@@ -15,7 +15,7 @@ libm         = .true.
 
 &OUTPUT
 lfielddump   = .true.
-tfielddump   = 10.
+tinstantdump   = 10.
 fieldvars    = 'u0,v0,w0,p0,th,qt'
 ltdump       = .true.
 lxytdump     = .true.

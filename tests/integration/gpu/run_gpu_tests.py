@@ -273,14 +273,16 @@ def validate_matrix(matrix: Mapping[str, Any]) -> None:
                 expected_rank = assertion.get("expected_rank")
                 if expected_rank is not None and (
                     not isinstance(expected_rank, list)
-                    or len(expected_rank) != 2
+                    or len(expected_rank) not in (1, 2)
                     or any(not isinstance(rank, int) or rank < 0 for rank in expected_rank)
                 ):
                     errors.append(
-                        f"{assertion_label}: expected_rank must be [x_rank, y_rank]"
+                        f"{assertion_label}: expected_rank must be [x_rank] or [x_rank, y_rank]"
                     )
                 elif expected_rank is not None and nprocx is not None and nprocy is not None:
-                    if expected_rank[0] >= nprocx or expected_rank[1] >= nprocy:
+                    if expected_rank[0] >= nprocx or (
+                        len(expected_rank) == 2 and expected_rank[1] >= nprocy
+                    ):
                         errors.append(
                             f"{assertion_label}: expected_rank {expected_rank} lies outside "
                             f"the {nprocx} x {nprocy} process grid"
@@ -644,15 +646,20 @@ def _validate_output_assertions(
                 if coordinate_error:
                     continue
 
-                rank_match = re.fullmatch(
+                rank_match_2d = re.fullmatch(
                     rf"{re.escape(output)}\.(\d+)\.(\d+)\.{case_id:03d}\.nc",
                     path.name,
                 )
-                rank = (
-                    [int(rank_match.group(1)), int(rank_match.group(2))]
-                    if rank_match is not None
-                    else None
+                rank_match_1d = re.fullmatch(
+                    rf"{re.escape(output)}\.(\d+)\.{case_id:03d}\.nc",
+                    path.name,
                 )
+                if rank_match_2d is not None:
+                    rank = [int(rank_match_2d.group(1)), int(rank_match_2d.group(2))]
+                elif rank_match_1d is not None:
+                    rank = [int(rank_match_1d.group(1))]
+                else:
+                    rank = None
                 candidate = {
                     "value": peak_value,
                     "coordinates": coordinates,

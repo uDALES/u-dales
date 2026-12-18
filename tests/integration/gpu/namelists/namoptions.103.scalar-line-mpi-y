@@ -12,7 +12,7 @@ nprocy       = 2
 
 &OUTPUT
 lfielddump   = .true.
-tfielddump   = 0.25
+tinstantdump   = 0.25
 fieldvars    = 's1'
 /
 

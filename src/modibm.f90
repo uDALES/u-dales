@@ -27,7 +27,7 @@ module modibm
    use modcuda, only : facT1_d, fachf_d, facef_d, fac_tau_d, &
                        fac_htc_d, fac_cth_d, fac_pres_d, fac_pres2_d, fac_stage, &
                        facqsat_d, fachurel_d, facf_d, fachfi_d, facefi_d, &
-                       facnorm_d, facz0_d, facz0h_d, faclGR_d
+                       facnorm_d, facz0_d, facz0h_d, faclGR_d, facwater_d
 #endif
    use modibmdata
    !use wf_uno
@@ -1198,7 +1198,7 @@ module modibm
        end if
 
        if (lmoi) then
-         if (faclGR_d(fac)) then
+         if (faclGR_d(fac) .or. facwater_d(fac)) then
            if (iwq == 1) then
              if      (abs(nx-1.) < eps1 .and. abs(ny) < eps1 .and. abs(nz) < eps1) then
                flux = bcqfxp
@@ -1214,13 +1214,17 @@ module modibm
            else if (iwq == 2) then
              if (abs(htc*abs(utan)) > 0.) then
                qwall = facqsat_d(fac)
-               hurel = fachurel_d(fac)
                resa  = 1./(htc*abs(utan))
-               resc  = facf_d(fac,4)
-               ress  = facf_d(fac,5)
-               cveg  = 0.8
-               flux  = min(0., cveg * (qtair - qwall)         / (resa + resc) + &
-                           (1 - cveg)* (qtair - qwall * hurel) / (resa + ress))
+               if (facwater_d(fac)) then
+                 flux  = min(0., (qtair - qwall) / resa)
+               else
+                 hurel = fachurel_d(fac)
+                 resc  = facf_d(fac,4)
+                 ress  = facf_d(fac,5)
+                 cveg  = 0.8
+                 flux  = min(0., cveg * (qtair - qwall)         / (resa + resc) + &
+                             (1 - cveg)* (qtair - qwall * hurel) / (resa + ress))
+               end if
              end if
            end if
 
@@ -1630,7 +1634,7 @@ module modibm
 
 
    subroutine initibmnorm(fname, solid_info)
-     use readinput, only : read_sparse_ijk
+     use readsparsefiles, only : read_sparse_ijk
 
      character(11), intent(in) :: fname
 
@@ -1656,7 +1660,7 @@ module modibm
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
      use initfac,   only : facnorm, facz0
      use decomp_2d, only : zstart, zend
-     use readinput, only : read_sparse_ijk
+     use readsparsefiles, only : read_sparse_ijk
 
      character(20), intent(in) :: fname_bnd, fname_sec
      type(bound_info_type) :: bound_info
@@ -3527,7 +3531,7 @@ module modibm
      use modglobal, only : dxdydzfi, &
                            xhat, yhat, zhat, vec0, ltempeq, lmoist, iwalltemp, iwallmoist, lEB, lwritefac, nfcts, rk3step, totheatflux, totqflux
      use modfields, only : u0, v0, w0, thl0, thlp, qt0, qtp, pres0
-     use initfac,   only : facT, facnorm, fachf, facef, facqsat, fachurel, facf, faclGR, faca
+     use initfac,   only : facT, facnorm, fachf, facef, facqsat, fachurel, facf, faclGR, facwater, faca
      use modmpi,    only : comm3d, mpi_sum, mpierr, my_real
      use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz
 
@@ -3633,7 +3637,7 @@ module modibm
        end if
 
        ! Latent heat
-       if (lmoist .and. faclGR(fac)) then
+       if (lmoist .and. (faclGR(fac) .or. facwater(fac))) then
          if (iwallmoist == 1) then ! probably remove this eventually, only relevant to grid-aligned facets
            if     (is_equal(norm, xhat)) then
              flux = bcqfxp
@@ -3650,12 +3654,17 @@ module modibm
          elseif (iwallmoist == 2) then
             if (abs(htc*abs(utan)) > 0.) then
                qwall = facqsat(fac) ! saturation humidity
-               hurel = fachurel(fac) ! relative humidity
                resa = 1./(htc*abs(utan)) ! aerodynamic resistance
-               resc = facf(fac,4) ! canopy resistance
-               ress = facf(fac,5) ! soil resistance
-               cveg = 0.8 ! vegetation fraction
-               flux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
+               if (facwater(fac)) then
+                  ! open water: saturated surface, aerodynamic resistance only
+                  flux = moist_flux(0., resa, qtair, qwall, 1., 0., 0.)
+               else
+                  hurel = fachurel(fac) ! relative humidity
+                  resc = facf(fac,4) ! canopy resistance
+                  ress = facf(fac,5) ! soil resistance
+                  cveg = 0.8 ! vegetation fraction
+                  flux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
+               end if
             end if
          end if
 

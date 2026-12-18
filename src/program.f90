@@ -37,13 +37,14 @@ program uDALES
 #endif
 #endif
   use modglobal,         only : initglobal,rk3step,timeleft
-  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT, &
+  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART, &
+                                TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT, &
                                 TEST_MPI_OPERATORS,TEST_IBM_CELL_LOOKUP,TEST_NUDGE,TEST_IBM_WALLFUN, &
                                 TEST_PERIODIC_EBCORR,TEST_MASSCORR,TEST_IBMNORM,TEST_EB, &
                                 TEST_VEGETATION,TEST_CHECKSIM,TEST_DRIVER_PLANES, &
                                 TEST_THERMODYNAMICS,TEST_TSTEP,TEST_TIMEDEP,TEST_POISSON, &
                                 TEST_ZGRID_METRICS,TEST_SGS_STATS
-  use modstartup,        only : readnamelists,init2decomp,checkinitvalues,readinitfiles,exitmodules
+  use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
   use modboundary,       only : initboundary,boundary,boundary_conditions,grwdamp,exchange_halos
@@ -63,27 +64,33 @@ program uDALES
   use initfac,           only : readfacetfiles
   use modEB,             only : initEB,EB
   use moddriver,         only : initdriver
+  use modchecksim,       only : initchecksim,checksim
+  use modtimedep,        only : inittimedep,timedep_step
   use modadvection,      only : advection
   use modtstep,          only : inittstep,tstep_update,tstep_integrate
   use modscalsource,     only : createscals,scalsource,exitscals
 
-!----------------------------------------------------------------
-!     0.1     USE STATEMENTS FOR ADDONS STATISTICAL ROUTINES
-!----------------------------------------------------------------
-  use modchecksim,     only : initchecksim,checksim
-  use modstat_nc,      only : initstat_nc
-  use modfielddump,    only : initfielddump,fielddump,exitfielddump
-  use modstatsdump,    only : initstatsdump,statsdump,exitstatsdump
+!------------------------------------------------------------------------------
+!     0.1     USE STATEMENTS FOR STATISTICAL AND INSTANTANEOUS OUTPUT ROUTINES
+!------------------------------------------------------------------------------
+  use modstatsdump,      only : initstatsdump,statsdump,exitstatsdump    !tg3315
+  use stats,             only : stats_init,stats_main,stats_exit
+  use instant,           only : instant_init,instant_main,instant_exit
 #if defined(_GPU)
-  use modfielddump,    only : fielddump_will_sample
-  use modstatsdump,    only : statsdump_will_sample
+  use modstatsdump,      only : statsdump_will_sample
+  use stats,             only : stats_will_sample
+  use instant,           only : instant_will_sample
 #endif
-  use modtimedep,      only : inittimedep,timedep_step
-  use tests,           only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators,tests_ibm_cell_lookup,tests_nudge,tests_ibm_wallfun, &
-                            tests_periodic_ebcorr,tests_masscorr,tests_ibmnorm,tests_eb, &
-                            tests_vegetation,tests_checksim,tests_driver_planes, &
-                            tests_thermodynamics,tests_tstep,tests_timedep,tests_poisson, &
-                            tests_zgrid_metrics,tests_sgs_statistics
+
+!------------------------------------------------------------------------------
+!     0.2     USE STATEMENTS FOR TESTS
+!------------------------------------------------------------------------------
+  use tests,             only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators, &
+                                tests_ibm_cell_lookup,tests_nudge,tests_ibm_wallfun, &
+                                tests_periodic_ebcorr,tests_masscorr,tests_ibmnorm,tests_eb, &
+                                tests_vegetation,tests_checksim,tests_driver_planes, &
+                                tests_thermodynamics,tests_tstep,tests_timedep,tests_poisson, &
+                                init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics
   implicit none
 
   real    :: stime
@@ -95,7 +102,11 @@ program uDALES
   stime = MPI_Wtime()
 
   !call startup
-  call readnamelists
+  call initrunparams
+
+  ! TEST_ROUNDTRIP is dispatched before init2decomp because it manages its
+  ! own decomposition setup and teardown in init_tests/exit_tests.
+  call execute_early_runmode_actions
 
   call init2decomp
 
@@ -139,15 +150,13 @@ program uDALES
 !---------------------------------------------------------
   call initchecksim ! Could be deprecated
 
-  call initstat_nc ! Could be deprecated
-
   call initstatsdump
+  call stats_init
+  call instant_init
 
   call initEB
 
   call inittimedep
-
-  call initfielddump
 
   call boundary
 
@@ -156,8 +165,6 @@ program uDALES
   ! call createpurifiers
 
   call init_heatpump
-
-  !call fielddump
 
 #if defined(_GPU)
   ! Device initialisation, all of it, and only once every host initialisation
@@ -175,7 +182,6 @@ program uDALES
   call enableDeviceHostChecks
 #endif
 #endif
-
   call print_time('After initialization')
 
 !------------------------------------------------------
@@ -262,19 +268,22 @@ program uDALES
     call checksim
 
 #if defined(_GPU)
-    if (fielddump_will_sample()) call updateHostForFielddump
+    if (statsdump_will_sample()) call updateHostForStatsdump
 #endif
-
-    call fielddump
+    call statsdump     ! will depricate soon; contains tke budget only(not working)
 
 #if defined(_GPU)
-    if (statsdump_will_sample()) then
+    if (stats_will_sample()) then
        call updateVegDiagHost
        call updateHostForStatsdump
     end if
 #endif
+    call stats_main
 
-    call statsdump
+#if defined(_GPU)
+    if (instant_will_sample()) call updateHostForFielddump
+#endif
+    call instant_main
 
     call boundary_conditions
 
@@ -296,9 +305,10 @@ program uDALES
 !--------------------------------------------------------
 !    4    FINALIZE ADD ONS AND THE MAIN PROGRAM
 !-------------------------------------------------------
-  call exitfielddump
   call exitstatsdump     !tg3315
   call exit_heatpump
+  call stats_exit
+  call instant_exit
   !call exitmodules
   !call exittest
 
@@ -313,6 +323,18 @@ program uDALES
   call exitmpi
 
 contains
+  subroutine execute_early_runmode_actions
+    select case (runmode)
+      case (TEST_ROUNDTRIP)
+        call init_tests
+        call tests_roundtrip
+        call exit_tests
+        stop
+      case default
+        return
+    end select
+  end subroutine execute_early_runmode_actions
+
   subroutine print_time(phase_name)
 #if defined(_GPU)
     use modcuda, only : checkCUDA
@@ -381,6 +403,9 @@ contains
         test_failed = .not. tests_sgs_statistics()
       case (TEST_2DCOMP_INIT_EXIT)
         call tests_2decomp_init_exit
+      case (TEST_IO)
+        write(*,*) 'TEST_IO mode not yet implemented'
+        invalid_runmode = .true.
       case default
         write(*,*) 'Unknown runmode:', runmode
         invalid_runmode = .true.

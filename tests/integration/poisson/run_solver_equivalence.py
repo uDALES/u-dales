@@ -48,7 +48,7 @@ BASE_NAMELIST = GPU_TEST_DIR / "namelists" / "namoptions.103.dry"
 # 1e-7 relative; the restart files (initd) hold the double-precision state and
 # are the sensitive part of the comparison. TRESTART makes every run write one
 # at t = 1 and at t = 2.
-REQUIRED_OUTPUTS = ("fielddump", "tdump", "xytdump", "initd")
+REQUIRED_OUTPUTS = ("ins_field", "stats_t", "stats_xyt", "initd")
 TRESTART = 1.0
 IRANDOM = 43
 RANDU = 0.1
@@ -200,9 +200,9 @@ def main() -> int:
             elif nprocs > 1:
                 # The ipoiss=0 reference on this decomposition must itself agree
                 # with the 1x1 reference in the domain-averaged statistics.
-                passed, detail = _compare(reference_1x1["dir"], reference["dir"], ("xytdump",), tolerance)
-                print(f"    xytdump vs 1x1 reference: {detail}\n    result: {'PASS' if passed else 'FAIL'}")
-                results.append((f"cpu-ipoiss0-{tag} xytdump vs 1x1", passed, ""))
+                passed, detail = _compare(reference_1x1["dir"], reference["dir"], ("stats_xyt",), tolerance)
+                print(f"    stats_xyt vs 1x1 reference: {detail}\n    result: {'PASS' if passed else 'FAIL'}")
+                results.append((f"cpu-ipoiss0-{tag} stats_xyt vs 1x1", passed, ""))
 
             candidates = []
             if nprocs <= args.max_ranks:
@@ -220,9 +220,9 @@ def main() -> int:
                 print(f"    all outputs vs ipoiss=0 {tag}: {detail}")
                 results.append((label, passed, ""))
                 if nprocs > 1:
-                    passed_xy, detail_xy = _compare(reference_1x1["dir"], run["dir"], ("xytdump",), tolerance)
-                    print(f"    xytdump vs 1x1 reference: {detail_xy}")
-                    results.append((f"{label} xytdump vs 1x1", passed_xy, ""))
+                    passed_xy, detail_xy = _compare(reference_1x1["dir"], run["dir"], ("stats_xyt",), tolerance)
+                    print(f"    stats_xyt vs 1x1 reference: {detail_xy}")
+                    results.append((f"{label} stats_xyt vs 1x1", passed_xy, ""))
                     passed = passed and passed_xy
                 print(f"    result: {'PASS' if passed else 'FAIL'}")
 

@@ -27,7 +27,7 @@ BCtopT       = 2
 
 &OUTPUT
 lfielddump   = .true.
-tfielddump   = 3.
+tinstantdump   = 3.
 fieldvars    = 'u0,v0,w0'
 ltdump       = .true.
 lxytdump     = .true.

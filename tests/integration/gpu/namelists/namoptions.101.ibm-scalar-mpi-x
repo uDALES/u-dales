@@ -72,7 +72,7 @@ nscasrcl     = 1
 
 &OUTPUT
 lfielddump   = .true.
-tfielddump   = 0.5
+tinstantdump   = 0.5
 fieldvars    = 'u0,v0,w0,p0,th,s1'
 ltdump       = .true.
 lxytdump     = .true.

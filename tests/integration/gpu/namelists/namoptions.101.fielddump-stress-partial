@@ -69,7 +69,7 @@ nsv          = 0
 
 &OUTPUT
 lfielddump   = .true.
-tfielddump   = 0.5
+tinstantdump   = 0.5
 fieldvars    = 'u0,v0,w0,ty,tz'
 ltdump       = .false.
 lxytdump     = .false.

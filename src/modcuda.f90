@@ -14,7 +14,7 @@ module modcuda
                              iadv_sv, iadv_thl, iadv_kappa, iadv_upw, &
                              xh, &
                              eps1, numol, prandtlmoli, prandtlturb, grav, fkar2, &
-                             fielddump_wants
+                             fielddump_wants, instant_wants
    use modfields,      only: u0, v0, w0, pres0, e120, thl0, thl0c, qt0, sv0, &
                              ql0, ql0h, thl0h, qt0h, presf, presh, exnf, exnh, IIw, &
                              up, vp, wp, e12p, thlp, thlpc, qtp, svp, &
@@ -32,7 +32,7 @@ module modcuda
                              cn, cm, ch1, ch2, ce1, ce2, dampmin, prandtli, c_vreman
    use modsurfdata,    only: thvs
    use initfac,        only: facT, fachf, facef, fachfi, facefi, facqsat, fachurel, facf, &
-                             facnorm, facz0, facz0h, faclGR
+                             facnorm, facz0, facz0h, faclGR, facwater
    use modinletdata,   only: u0driver, umdriver, v0driver, vmdriver, w0driver, wmdriver, &
                              thl0driver, thlmdriver, qt0driver, qtmdriver, &
                              sv0driver, svmdriver
@@ -117,7 +117,7 @@ module modcuda
    !
    ! Fixed facet properties, mirrored once by initFacetsDevice.
    real, device, allocatable :: facnorm_d(:,:), facz0_d(:), facz0h_d(:)
-   logical, device, allocatable :: faclGR_d(:)
+   logical, device, allocatable :: faclGR_d(:), facwater_d(:)
    real, device, allocatable :: facT1_d(:)                  ! outdoor surface temperature
    ! Green-roof properties. The energy balance rewrites all of these whenever it
    ! solves, so they are refreshed alongside facT rather than mirrored once.
@@ -732,6 +732,7 @@ module modcuda
          end if
          if (lheatsec) then
             allocate(faclGR_d(1:nfcts)); faclGR_d = faclGR
+            allocate(facwater_d(1:nfcts)); facwater_d = facwater
             if (allocated(facqsat)) then
                allocate(facqsat_d(1:nfcts))
                allocate(fachurel_d(1:nfcts))
@@ -910,6 +911,16 @@ module modcuda
             if (any(lback .neqv. faclGR(1:nfcts))) then
                write(*,'(A,I0,3A)') 'Stale facet mirror on rank ', myid, &
                     ': faclGR_d differs from faclGR at ', trim(where), '.'
+               error stop 1
+            end if
+            deallocate(lback)
+         end if
+         if (allocated(facwater_d)) then
+            allocate(lback(1:nfcts))
+            lback = facwater_d
+            if (any(lback .neqv. facwater(1:nfcts))) then
+               write(*,'(A,I0,3A)') 'Stale facet mirror on rank ', myid, &
+                    ': facwater_d differs from facwater at ', trim(where), '.'
                error stop 1
             end if
             deallocate(lback)
@@ -1289,24 +1300,24 @@ module modcuda
          pulled(F_PWP) = .true.
       end subroutine pull_pwp
 
-      !> Bring down what fielddump is about to read.
+      !> Bring down what instant_main (fields, slices, probes) is about to read.
       subroutine updateHostForFielddump
          implicit none
 
-         call pull_u0
-         call pull_v0
-         call pull_w0
+         if (instant_wants('u0') .or. fielddump_wants('di') .or. fielddump_wants('ux')) call pull_um
+         if (instant_wants('v0') .or. fielddump_wants('di') .or. fielddump_wants('vy')) call pull_vm
+         if (instant_wants('w0') .or. fielddump_wants('di') .or. fielddump_wants('wz')) call pull_wm
 
-         if (fielddump_wants('p0')) call pull_pres0
-         if (ltempeq .and. fielddump_wants('th')) call pull_thl0
-         if (lmoist  .and. fielddump_wants('qt')) call pull_qt0
-         if (ltempeq .and. fielddump_wants('ql')) call pull_ql0
+         if (instant_wants('p0')) call pull_pres0
+         if (ltempeq .and. (instant_wants('th') .or. instant_wants('ta') .or. instant_wants('rh'))) call pull_thlm
+         if (lmoist  .and. (instant_wants('qt') .or. instant_wants('rh'))) call pull_qtm
+         if (ltempeq .and. (instant_wants('ql') .or. instant_wants('ta') .or. instant_wants('rh'))) call pull_ql0
 
-         ! sv0 comes down whole, so any one of the five scalar codes is enough.
+         ! svm comes down whole, so any one of the five scalar codes is enough.
          if (nsv > 0) then
-            if (fielddump_wants('s1') .or. fielddump_wants('s2') .or. &
-                fielddump_wants('s3') .or. fielddump_wants('s4') .or. &
-                fielddump_wants('s5')) call pull_sv0
+            if (instant_wants('s1') .or. instant_wants('s2') .or. &
+                instant_wants('s3') .or. instant_wants('s4') .or. &
+                instant_wants('s5')) call pull_svm
          end if
 
          if (fielddump_wants('tx')) call pull_tau_x
@@ -1315,7 +1326,7 @@ module modcuda
          if (ltempeq .and. fielddump_wants('hf')) call pull_thl_flux
 
          ! Poisson diagnostics are computed at dump time on the host from these
-         ! (modfielddump::compute_derived), so they come down only when asked for.
+         ! (out_instants::compute_derived), so they come down only when asked for.
          if (fielddump_wants('pd')) call pull_p
          if (fielddump_wants('pu') .or. fielddump_wants('rs') .or. fielddump_wants('du')) call pull_pup
          if (fielddump_wants('pv') .or. fielddump_wants('rs') .or. fielddump_wants('dv')) call pull_pvp
@@ -1327,7 +1338,7 @@ module modcuda
 
       end subroutine updateHostForFielddump
 
-      !> Bring down what statsdump is about to read.
+      !> Bring down what statsdump / stats_main is about to read.
       subroutine updateHostForStatsdump
          implicit none
 
@@ -1338,7 +1349,10 @@ module modcuda
          call pull_ekm
          call pull_ekh
 
-         if (ltempeq) call pull_thlm
+         if (ltempeq) then
+            call pull_thlm
+            call pull_ql0
+         end if
          if (lmoist)  call pull_qtm
          if (nsv > 0) call pull_svm
 
@@ -1709,22 +1723,27 @@ module modcuda
          select case (label)
 
          case ('fielddump')
-            ! div is formed from these before fieldvars is consulted at all.
-            call check3(label, 'u0', u0, u0_d)
-            call check3(label, 'v0', v0, v0_d)
-            call check3(label, 'w0', w0, w0_d)
+            if (instant_wants('u0') .or. fielddump_wants('di') .or. fielddump_wants('ux')) &
+               call check3(label, 'um', um, um_d)
+            if (instant_wants('v0') .or. fielddump_wants('di') .or. fielddump_wants('vy')) &
+               call check3(label, 'vm', vm, vm_d)
+            if (instant_wants('w0') .or. fielddump_wants('di') .or. fielddump_wants('wz')) &
+               call check3(label, 'wm', wm, wm_d)
 
-            if (fielddump_wants('p0')) call check3(label, 'pres0', pres0, pres0_d)
-            if (ltempeq .and. fielddump_wants('th')) call check3(label, 'thl0', thl0, thl0_d)
-            if (lmoist  .and. fielddump_wants('qt')) call check3(label, 'qt0',  qt0,  qt0_d)
-            if (ltempeq .and. fielddump_wants('ql')) call check3(label, 'ql0',  ql0,  ql0_d)
+            if (instant_wants('p0')) call check3(label, 'pres0', pres0, pres0_d)
+            if (ltempeq .and. (instant_wants('th') .or. instant_wants('ta') .or. instant_wants('rh'))) &
+               call check3(label, 'thlm', thlm, thlm_d)
+            if (lmoist  .and. (instant_wants('qt') .or. instant_wants('rh'))) &
+               call check3(label, 'qtm',  qtm,  qtm_d)
+            if (ltempeq .and. (instant_wants('ql') .or. instant_wants('ta') .or. instant_wants('rh'))) &
+               call check3(label, 'ql0',  ql0,  ql0_d)
 
             if (nsv > 0) then
-               if (fielddump_wants('s1') .or. fielddump_wants('s2') .or. &
-                   fielddump_wants('s3') .or. fielddump_wants('s4') .or. &
-                   fielddump_wants('s5')) then
+               if (instant_wants('s1') .or. instant_wants('s2') .or. &
+                   instant_wants('s3') .or. instant_wants('s4') .or. &
+                   instant_wants('s5')) then
                   do n = 1, nsv
-                     call check3(label, 'sv0', sv0(:,:,:,n), sv0_d(:,:,:,n))
+                     call check3(label, 'svm', svm(:,:,:,n), svm_d(:,:,:,n))
                   end do
                end if
             end if
@@ -1751,7 +1770,10 @@ module modcuda
             call check3(label, 'ekm', ekm, ekm_d)
             call check3(label, 'ekh', ekh, ekh_d)
 
-            if (ltempeq) call check3(label, 'thlm', thlm, thlm_d)
+            if (ltempeq) then
+               call check3(label, 'thlm', thlm, thlm_d)
+               call check3(label, 'ql0',  ql0,  ql0_d)
+            end if
             if (lmoist)  call check3(label, 'qtm',  qtm,  qtm_d)
             if (nsv > 0) then
                do n = 1, nsv

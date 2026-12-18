@@ -113,7 +113,7 @@ contains
 #else
     use m_halo,     only : halo_exchange
 #endif
-    use readinput,  only : read_sparse_ijk, read_sparse_real
+    use readsparsefiles, only : read_sparse_ijk, read_sparse_real
     implicit none
     integer :: i,j,k,m
     integer :: npts
@@ -904,11 +904,8 @@ contains
       vegp%omega  = veg_stage_c
     end if
 
-    ! Only the first two species. statsdump accumulates tr_sv1t and tr_sv2t
-    ! and has no third, so components above two would cross the bus for a
-    ! reader that does not exist. If a tr_sv3t is ever added, this bound and
-    ! that accumulator have to move together.
-    do n = 1, min(nsv, 2)
+    ! Bring down every species that out_stats::stats_compute_tree_scalar accumulates.
+    do n = 1, nsv
       veg_stage_c   = vegp_sv_d(:,n)
       vegp%sv(:,n)  = veg_stage_c
     end do

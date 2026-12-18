@@ -11,7 +11,7 @@ nprocy = 2
 /
 &OUTPUT
 lfielddump = .true.
-tfielddump = 1.0
+tinstantdump = 1.0
 fieldvars = 'u0,v0,w0,p0'
 ltdump = .true.
 lxytdump = .true.

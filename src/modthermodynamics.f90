@@ -35,7 +35,7 @@ module modthermodynamics
 
   implicit none
   !   private
-  public :: thermodynamics,calc_halflev,thermodynamics_step
+  public :: thermodynamics,calc_halflev,thermodynamics_step,air_temperature,relative_humidity
   public :: lqlnr
 #if defined(_GPU) && defined(UDALES_DEBUG)
   public :: thermodynamics_device, diagfld_device, calc_halflev_device, &
@@ -66,6 +66,27 @@ module modthermodynamics
   real, device, allocatable :: twodzh_d(:), dzhpair_d(:), chi_thv_d(:)
 #endif
 contains
+
+  pure elemental real function air_temperature(thl, ql, exner) result(temp)
+    use modglobal, only : rlvocp
+    implicit none
+    real, intent(in) :: thl, ql, exner
+
+    temp = thl*exner + rlvocp*ql
+  end function air_temperature
+
+  pure elemental real function relative_humidity(qt, ql, temp, pressure) result(rh)
+    use modglobal, only : rd, rv, es0, at, bt, tmelt
+    implicit none
+    real, intent(in) :: qt, ql, temp, pressure
+    real :: epsilon, qv, vapor_pressure, saturation_vapor_pressure
+
+    epsilon = rd/rv
+    qv = qt - ql
+    vapor_pressure = qv*pressure/(epsilon + (1.0-epsilon)*qv)
+    saturation_vapor_pressure = es0*exp(at*(temp-tmelt)/(temp-bt))
+    rh = 100.0*vapor_pressure/saturation_vapor_pressure
+  end function relative_humidity
 
   !> Allocate and initialize arrays
   subroutine initthermodynamics
@@ -164,7 +185,7 @@ contains
     call avexy_ibm(thvh(kb:ke+kh),thv0h(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIw(ib:ie,jb:je,kb:ke+kh),IIws(kb:ke+kh),.false.)
 
 !    if (libm) then
-!      call avexy_ibm(thvh(kb:ke),thv0h(ib:ie,jb:je,kb:ke),ib,ie,jb,je,kb,ke,IIw(ib:ie,jb:je,kb:ke),IIws(kb:ke))    
+!      call avexy_ibm(thvh(kb:ke),thv0h(ib:ie,jb:je,kb:ke),ib,ie,jb,je,kb,ke,kh,IIw(ib:ie,jb:je,kb:ke),IIws(kb:ke))    
 !    else
 !      call slabsum(thvh,kb,ke+kh,thv0h(:,:,kb:ke+kh),ib-ih,ie+ih,jb-jh,je+jh,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)
 !     !redefine halflevel thv using calculated thv

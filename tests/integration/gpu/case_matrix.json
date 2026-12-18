@@ -127,9 +127,9 @@
       "namelist": "tests/integration/gpu/namelists/namoptions.103.dry",
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "momentum",
@@ -157,9 +157,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "thermodynamics",
@@ -192,9 +192,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "profile-nudging",
@@ -225,9 +225,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "time-dependent-nudging",
@@ -255,9 +255,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "Kappa-temperature-advection",
@@ -281,9 +281,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "stretched-vertical-grid",
@@ -306,9 +306,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "one-equation-SGS",
@@ -334,9 +334,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "stretched-vertical-grid",
@@ -362,9 +362,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "stretched-vertical-grid",
@@ -392,9 +392,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump",
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
         "initd",
         "inits"
       ],
@@ -410,7 +410,7 @@
         "trestart": 0.5,
         "runtime": 2.0,
         "lfielddump": true,
-        "tfielddump": 1.0,
+        "tinstantdump": 1.0,
         "loneeqn": true,
         "ltempeq": true,
         "lmoist": true,
@@ -429,9 +429,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "fixed-bottom-heat-flux",
@@ -458,9 +458,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "non-neutral-flat-bottom-wall",
@@ -488,9 +488,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "Coriolis",
@@ -520,9 +520,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "profile-Coriolis-forcing",
@@ -546,9 +546,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "gravity-damping-2",
@@ -571,9 +571,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "gravity-damping-3",
@@ -596,9 +596,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "X-profile-inflow",
@@ -624,9 +624,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "Y-profile-inflow",
@@ -653,9 +653,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "top-no-slip",
@@ -683,9 +683,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "three-species-chemistry",
@@ -708,9 +708,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "immersed-boundary",
@@ -734,9 +734,9 @@
       "namelist": "tests/integration/gpu/namelists/namoptions.100.ibm-reconstruction",
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "immersed-boundary",
@@ -756,8 +756,8 @@
       "namelist": "tests/integration/processor_boundaries/namoptions.526.serial",
       "nprocs": 1,
       "required_outputs": [
-        "tdump",
-        "treedump"
+        "stats_t",
+        "stats_tree"
       ],
       "coverage": [
         "vegetation",
@@ -773,8 +773,8 @@
       "namelist": "tests/integration/gpu/namelists/namoptions.526.sveg",
       "nprocs": 1,
       "required_outputs": [
-        "tdump",
-        "treedump"
+        "stats_t",
+        "stats_tree"
       ],
       "coverage": [
         "vegetation",
@@ -798,8 +798,8 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "tdump",
-        "treedump"
+        "stats_t",
+        "stats_tree"
       ],
       "coverage": [
         "vegetation",
@@ -823,9 +823,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump",
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
         "facEB",
         "facT",
         "fac"
@@ -853,9 +853,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump",
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
         "facEB",
         "facT",
         "fac"
@@ -886,9 +886,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "heat-pump-temperature-tendency",
@@ -909,7 +909,7 @@
       "namelist": "tests/integration/gpu/namelists/namoptions.101.fielddump-stress",
       "nprocs": 1,
       "required_outputs": [
-        "fielddump"
+        "ins_field"
       ],
       "coverage": [
         "fielddump-divergence",
@@ -931,7 +931,7 @@
       "namelist": "tests/integration/gpu/namelists/namoptions.101.fielddump-stress-partial",
       "nprocs": 1,
       "required_outputs": [
-        "fielddump"
+        "ins_field"
       ],
       "coverage": [
         "fielddump-partial-stress-selection"
@@ -953,10 +953,10 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "ydump",
-        "ytdump",
-        "xydump",
-        "xytdump",
+        "stats_y",
+        "stats_yt",
+        "stats_xy",
+        "stats_xyt",
         "mintdump"
       ],
       "coverage": [
@@ -986,9 +986,9 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "kslicedump",
-        "islicedump",
-        "jslicedump"
+        "stats_tkslice",
+        "stats_tislice",
+        "stats_tjslice"
       ],
       "coverage": [
         "statsdump-k-slice",
@@ -996,9 +996,9 @@
         "statsdump-j-slice"
       ],
       "namelist_assertions": {
-        "lkslicedump": true,
-        "lislicedump": true,
-        "ljslicedump": true,
+        "ltkslicedump": true,
+        "ltislicedump": true,
+        "ltjslicedump": true,
         "lmoist": true
       },
       "timeout_seconds": 600
@@ -1015,7 +1015,7 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump"
+        "ins_field"
       ],
       "coverage": [
         "scalar-point-source",
@@ -1035,8 +1035,8 @@
       "output_assertions": [
         {
           "type": "global_peak",
-          "output": "fielddump",
-          "variable": "sca1",
+          "output": "ins_field",
+          "variable": "s1",
           "record": -1,
           "minimum_value": 0.1,
           "expected_coordinates": {
@@ -1046,8 +1046,7 @@
           },
           "coordinate_atol": 1e-06,
           "expected_rank": [
-            1,
-            0
+            1
           ]
         }
       ],
@@ -1065,7 +1064,7 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump"
+        "ins_field"
       ],
       "coverage": [
         "scalar-line-source",
@@ -1085,8 +1084,8 @@
       "output_assertions": [
         {
           "type": "global_peak",
-          "output": "fielddump",
-          "variable": "sca1",
+          "output": "ins_field",
+          "variable": "s1",
           "record": -1,
           "minimum_value": 0.1,
           "expected_coordinates": {
@@ -1095,8 +1094,7 @@
           },
           "coordinate_atol": 1e-06,
           "expected_rank": [
-            0,
-            1
+            0
           ]
         }
       ],
@@ -1110,9 +1108,9 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "multi-GPU",
@@ -1134,9 +1132,9 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "multi-GPU",
@@ -1158,9 +1156,9 @@
       "nprocs": 4,
       "minimum_gpus": 4,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "multi-GPU",
@@ -1182,9 +1180,9 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "multi-GPU",
@@ -1207,9 +1205,9 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "multi-GPU",
@@ -1235,9 +1233,9 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "multi-GPU",
@@ -1262,9 +1260,9 @@
       "nprocs": 4,
       "minimum_gpus": 4,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "multi-GPU",
@@ -1290,9 +1288,9 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "fielddump",
-        "tdump",
-        "xytdump"
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
       ],
       "coverage": [
         "immersed-boundary",
@@ -1322,8 +1320,8 @@
       ],
       "nprocs": 1,
       "required_outputs": [
-        "xydump",
-        "xytdump",
+        "stats_xy",
+        "stats_xyt",
         "mintdump",
         "tkedump"
       ],
@@ -1353,8 +1351,8 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "xydump",
-        "xytdump",
+        "stats_xy",
+        "stats_xyt",
         "mintdump",
         "tkedump"
       ],
@@ -1379,8 +1377,8 @@
       "nprocs": 2,
       "minimum_gpus": 2,
       "required_outputs": [
-        "tdump",
-        "treedump"
+        "stats_t",
+        "stats_tree"
       ],
       "coverage": [
         "vegetation",

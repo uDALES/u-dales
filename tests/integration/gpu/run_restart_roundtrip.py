@@ -79,8 +79,8 @@ CASE: Dict[str, Any] = {
     "nprocs": 1,
     "timeout_seconds": 300,
 }
-PARITY_OUTPUTS_COLD = ["fielddump", "tdump", "xytdump", "initd", "inits"]
-PARITY_OUTPUTS_WARM = ["fielddump", "tdump", "xytdump"]
+PARITY_OUTPUTS_COLD = ["ins_field", "stats_t", "stats_xyt", "initd", "inits"]
+PARITY_OUTPUTS_WARM = ["ins_field", "stats_t", "stats_xyt"]
 EXACT = {"default": {"atol": 0.0, "rtol": 0.0}}
 # Observed on the A4000: 1.7e-13 on thl0 (three ulps at 288 K), below 4e-15
 # on everything else. 1e-11 leaves that sixty times over and is still 1e5
@@ -162,9 +162,9 @@ def compare_last_records(reference: Path, candidate: Path,
 
 
 def _fielddump(run_dir: Path, case_id: int) -> Path:
-    files = sorted(run_dir.glob(f"fielddump*.{case_id:03d}.nc"))
+    files = sorted(run_dir.glob(f"ins_field*.{case_id:03d}.nc"))
     if len(files) != 1:
-        raise FileNotFoundError(f"expected one fielddump in {run_dir}, found {[f.name for f in files]}")
+        raise FileNotFoundError(f"expected one ins_field in {run_dir}, found {[f.name for f in files]}")
     return files[0]
 
 
