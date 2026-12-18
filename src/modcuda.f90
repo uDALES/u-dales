@@ -1709,7 +1709,10 @@ module modcuda
       !! Debug builds only, and it copies everything down a second time, so it
       !! is not cheap - but the GPU parity cases are 64^3 and run in a second.
       subroutine assertHostMatchesDevice(label)
-         use modmpi, only : myid
+         use modmpi,    only : myid
+         use modglobal, only : lfielddump, fieldvars, &
+                               lislicedump, ljslicedump, lkslicedump, slicevars, &
+                               lprobedump, probevars
          implicit none
 
          character(len=*), intent(in) :: label
@@ -1723,42 +1726,45 @@ module modcuda
          select case (label)
 
          case ('fielddump')
-            if (instant_wants('u0') .or. fielddump_wants('di') .or. fielddump_wants('ux')) &
+            ! Derived independently of instant_wants / fielddump_wants using
+            ! out_instants.f90's own output flags and substring matching, so a
+            ! bug in instant_wants or updateHostForFielddump aborts here.
+            if (reader_uses('u0') .or. field_uses('di') .or. field_uses('ux')) &
                call check3(label, 'um', um, um_d)
-            if (instant_wants('v0') .or. fielddump_wants('di') .or. fielddump_wants('vy')) &
+            if (reader_uses('v0') .or. field_uses('di') .or. field_uses('vy')) &
                call check3(label, 'vm', vm, vm_d)
-            if (instant_wants('w0') .or. fielddump_wants('di') .or. fielddump_wants('wz')) &
+            if (reader_uses('w0') .or. field_uses('di') .or. field_uses('wz')) &
                call check3(label, 'wm', wm, wm_d)
 
-            if (instant_wants('p0')) call check3(label, 'pres0', pres0, pres0_d)
-            if (ltempeq .and. (instant_wants('th') .or. instant_wants('ta') .or. instant_wants('rh'))) &
+            if (reader_uses('p0')) call check3(label, 'pres0', pres0, pres0_d)
+            if (ltempeq .and. (reader_uses('th') .or. reader_uses('ta') .or. reader_uses('rh'))) &
                call check3(label, 'thlm', thlm, thlm_d)
-            if (lmoist  .and. (instant_wants('qt') .or. instant_wants('rh'))) &
+            if (lmoist  .and. (reader_uses('qt') .or. reader_uses('rh'))) &
                call check3(label, 'qtm',  qtm,  qtm_d)
-            if (ltempeq .and. (instant_wants('ql') .or. instant_wants('ta') .or. instant_wants('rh'))) &
+            if (ltempeq .and. (reader_uses('ql') .or. reader_uses('ta') .or. reader_uses('rh'))) &
                call check3(label, 'ql0',  ql0,  ql0_d)
 
             if (nsv > 0) then
-               if (instant_wants('s1') .or. instant_wants('s2') .or. &
-                   instant_wants('s3') .or. instant_wants('s4') .or. &
-                   instant_wants('s5')) then
+               if (reader_uses('s1') .or. reader_uses('s2') .or. &
+                   reader_uses('s3') .or. reader_uses('s4') .or. &
+                   reader_uses('s5')) then
                   do n = 1, nsv
                      call check3(label, 'svm', svm(:,:,:,n), svm_d(:,:,:,n))
                   end do
                end if
             end if
 
-            if (fielddump_wants('tx')) call check3(label, 'tau_x', tau_x, tau_x_d)
-            if (fielddump_wants('ty')) call check3(label, 'tau_y', tau_y, tau_y_d)
-            if (fielddump_wants('tz')) call check3(label, 'tau_z', tau_z, tau_z_d)
-            if (ltempeq .and. fielddump_wants('hf')) &
+            if (field_uses('tx')) call check3(label, 'tau_x', tau_x, tau_x_d)
+            if (field_uses('ty')) call check3(label, 'tau_y', tau_y, tau_y_d)
+            if (field_uses('tz')) call check3(label, 'tau_z', tau_z, tau_z_d)
+            if (ltempeq .and. field_uses('hf')) &
                call check3(label, 'thl_flux', thl_flux, thl_flux_d)
-            if (fielddump_wants('pd')) call check3(label, 'p', p, p_d)
-            if (fielddump_wants('pu') .or. fielddump_wants('rs') .or. fielddump_wants('du')) &
+            if (field_uses('pd')) call check3(label, 'p', p, p_d)
+            if (field_uses('pu') .or. field_uses('rs') .or. field_uses('du')) &
                call check3(label, 'pup', pup, pup_d)
-            if (fielddump_wants('pv') .or. fielddump_wants('rs') .or. fielddump_wants('dv')) &
+            if (field_uses('pv') .or. field_uses('rs') .or. field_uses('dv')) &
                call check3(label, 'pvp', pvp, pvp_d)
-            if (fielddump_wants('pw') .or. fielddump_wants('rs') .or. fielddump_wants('dw')) &
+            if (field_uses('pw') .or. field_uses('rs') .or. field_uses('dw')) &
                call check3(label, 'pwp', pwp, pwp_d)
 
          case ('statsdump')
@@ -1812,6 +1818,21 @@ module modcuda
          end select
 
       contains
+
+         logical function field_uses(code)
+            implicit none
+            character(len=2), intent(in) :: code
+            field_uses = lfielddump .and. index(trim(fieldvars), code) > 0
+         end function field_uses
+
+         logical function reader_uses(code)
+            implicit none
+            character(len=2), intent(in) :: code
+            reader_uses = field_uses(code) .or. &
+                          ((lislicedump .or. ljslicedump .or. lkslicedump) .and. &
+                           index(trim(slicevars), code) > 0) .or. &
+                          (lprobedump .and. index(trim(probevars), code) > 0)
+         end function reader_uses
 
          !> Bring one device field down into scratch and require exact equality.
          !!

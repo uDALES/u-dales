@@ -156,6 +156,7 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | thl_top | -1. | `REAL` >= 0 | Temperature at the top boundary. | [K] |
 | qt_top | -1. | `REAL` >= 0| Humidity at the top boundary. | [kg/kg] |
 | wttop | 0. | `REAL` | Temperature flux at the top boundary. | [Km/s] |
+| wqtop | 0. | `REAL` | Moisture flux at the top boundary. | [kg/kg m/s] |
 | BCbotm | 2 | 1,2,3 | Boundary condition for momentum at domain bottom (if `lbottom = .true.`). | - |
 | BCbotT | 1 | 1,2 | Boundary condition for temperature at domain bottom (if `lbottom = .true.`). | - |
 | BCbotq | 1 | 1 | Boundary condition for humidity at domain bottom (if `lbottom = .true.`). | - |

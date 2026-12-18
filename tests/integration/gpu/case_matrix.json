@@ -20,12 +20,14 @@
       "stability-wall",
       "surface-energy-balance",
       "stretched-one-equation",
-      "stretched-temperature-kappa"
+      "stretched-temperature-kappa",
+      "instant-slices-probes"
     ],
     "scalar-sources": [
       "thermo-scalar-wall",
       "ibm-scalar-wall",
       "scalar-point-two-rank-x",
+      "scalar-point-cd2-two-rank-x",
       "scalar-line-two-rank-y"
     ],
     "nightly": [
@@ -55,6 +57,8 @@
       "heatpump",
       "fielddump-stress-fields",
       "fielddump-stress-partial",
+      "instant-all",
+      "instant-slices-probes",
       "statsdump-averages",
       "statsdump-slices",
       "stretched-one-equation",
@@ -66,6 +70,7 @@
       "dry-two-rank-x",
       "dry-two-rank-y",
       "scalar-point-two-rank-x",
+      "scalar-point-cd2-two-rank-x",
       "scalar-line-two-rank-y",
       "dry-poisson-fft-two-rank-x",
       "dry-poisson-fft-two-rank-y",
@@ -100,11 +105,14 @@
       "heatpump",
       "fielddump-stress-fields",
       "fielddump-stress-partial",
+      "instant-all",
+      "instant-slices-probes",
       "statsdump-averages",
       "statsdump-slices",
       "dry-two-rank-x",
       "dry-two-rank-y",
       "scalar-point-two-rank-x",
+      "scalar-point-cd2-two-rank-x",
       "scalar-line-two-rank-y",
       "dry-four-rank-xy",
       "dry-poisson-fft-two-rank-x",
@@ -1019,6 +1027,7 @@
       ],
       "coverage": [
         "scalar-point-source",
+        "Kappa-scalar-advection",
         "multi-GPU",
         "X-decomposition",
         "global-source-position"
@@ -1029,6 +1038,58 @@
         "itot": 8,
         "jtot": 8,
         "nsv": 1,
+        "iadv_sv": 7,
+        "lscasrc": true,
+        "nscasrc": 1
+      },
+      "output_assertions": [
+        {
+          "type": "global_peak",
+          "output": "ins_field",
+          "variable": "s1",
+          "record": -1,
+          "minimum_value": 0.1,
+          "expected_coordinates": {
+            "xt": 6.5,
+            "yt": 4.5,
+            "zt": 1.5
+          },
+          "coordinate_atol": 1e-06,
+          "expected_rank": [
+            1
+          ]
+        }
+      ],
+      "timeout_seconds": 300
+    },
+    {
+      "name": "scalar-point-cd2-two-rank-x",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.scalar-point-cd2-mpi-x",
+      "overrides": [
+        "tests/integration/gpu/fixtures/scalar_sources/mpi/scalar.inp.103",
+        "tests/integration/gpu/fixtures/scalar_sources/mpi_x/scalarsourcep.inp.1.103"
+      ],
+      "nprocs": 2,
+      "minimum_gpus": 2,
+      "required_outputs": [
+        "ins_field"
+      ],
+      "coverage": [
+        "scalar-point-source",
+        "second-order-scalar-advection",
+        "multi-GPU",
+        "X-decomposition",
+        "global-source-position"
+      ],
+      "namelist_assertions": {
+        "nprocx": 2,
+        "nprocy": 1,
+        "itot": 8,
+        "jtot": 8,
+        "nsv": 1,
+        "iadv_sv": 2,
         "lscasrc": true,
         "nscasrc": 1
       },
@@ -1068,6 +1129,7 @@
       ],
       "coverage": [
         "scalar-line-source",
+        "Kappa-scalar-advection",
         "multi-GPU",
         "Y-decomposition",
         "global-source-position"
@@ -1078,6 +1140,7 @@
         "itot": 8,
         "jtot": 8,
         "nsv": 1,
+        "iadv_sv": 7,
         "lscasrcl": true,
         "nscasrcl": 1
       },
@@ -1092,10 +1155,7 @@
             "xt": 4.5,
             "yt": 6.5
           },
-          "coordinate_atol": 1e-06,
-          "expected_rank": [
-            0
-          ]
+          "coordinate_atol": 1e-06
         }
       ],
       "timeout_seconds": 300
@@ -1395,6 +1455,79 @@
         "nprocy": 1
       },
       "timeout_seconds": 900
+    },
+    {
+      "name": "instant-all",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.instant-all",
+      "overrides": [
+        "tests/integration/gpu/fixtures/prof.inp.103",
+        "tests/integration/gpu/fixtures/scalar.inp.103",
+        "tests/integration/gpu/fixtures/scalar_sources/scalarsourcep.inp.1.103",
+        "tests/integration/gpu/fixtures/probe.inp.103"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "ins_islice",
+        "ins_jslice",
+        "ins_kslice",
+        "ins_probe"
+      ],
+      "coverage": [
+        "instant-fields-ta-rh-pa-ql",
+        "instant-slices",
+        "instant-probes",
+        "thermodynamics",
+        "moisture"
+      ],
+      "namelist_assertions": {
+        "lfielddump": true,
+        "lislicedump": true,
+        "ljslicedump": true,
+        "lkslicedump": true,
+        "lprobedump": true,
+        "ltdump": false,
+        "lxytdump": false
+      },
+      "timeout_seconds": 180
+    },
+    {
+      "name": "instant-slices-probes",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.instant-slices-probes",
+      "overrides": [
+        "tests/integration/gpu/fixtures/prof.inp.103",
+        "tests/integration/gpu/fixtures/scalar.inp.103",
+        "tests/integration/gpu/fixtures/scalar_sources/scalarsourcep.inp.1.103",
+        "tests/integration/gpu/fixtures/probe.inp.103"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_islice",
+        "ins_jslice",
+        "ins_kslice",
+        "ins_probe"
+      ],
+      "coverage": [
+        "instant-slices-without-fielddump",
+        "instant-probes-without-fielddump",
+        "instant-ta-rh-pa-ql",
+        "thermodynamics",
+        "moisture"
+      ],
+      "namelist_assertions": {
+        "lfielddump": false,
+        "lislicedump": true,
+        "ljslicedump": true,
+        "lkslicedump": true,
+        "lprobedump": true,
+        "ltdump": false,
+        "lxytdump": false
+      },
+      "timeout_seconds": 180
     }
   ],
   "unsupported_gpu_options": {

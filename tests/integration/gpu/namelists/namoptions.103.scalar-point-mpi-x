@@ -33,7 +33,7 @@ igrw_damp    = 0
 
 &DYNAMICS
 ipoiss       = 0
-iadv_sv      = 2
+iadv_sv      = 7
 /
 
 &NAMSUBGRID
