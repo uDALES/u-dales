@@ -12,13 +12,29 @@ from __future__ import annotations
 
 from .export import ExportManifest, export_run
 from .geometry import export_geometry
+from .styles import (
+    COLORMAPS,
+    STYLE_PRESETS,
+    apply_style_to_config,
+    get_colormap,
+    get_style_preset,
+    list_colormaps,
+    list_styles,
+)
 from .trees import export_trees
 from .volumes import export_vdb_sequence
 
 __all__ = [
+    "COLORMAPS",
     "ExportManifest",
-    "export_run",
+    "STYLE_PRESETS",
+    "apply_style_to_config",
     "export_geometry",
+    "export_run",
     "export_trees",
     "export_vdb_sequence",
+    "get_colormap",
+    "get_style_preset",
+    "list_colormaps",
+    "list_styles",
 ]

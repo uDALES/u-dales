@@ -32,12 +32,13 @@ python -m udblend.export /path/to/case/957 \
 
 ## 2. Build a Headless Blender Scene
 
-All lighting, materials, cameras, and timeline keyframes are driven by a JSON configuration file (`--config`):
+All lighting, materials, cameras, and timeline keyframes are driven by a JSON configuration file (`--config`). You can optionally layer one of the calibrated uDALES house look presets (`--style`) and colour-vision-deficiency-safe colour maps (`--colormap`) underneath your config (`udales-photoreal`, `udales-architectural`, `udales-dark`; colour ramps `cp_coral_blue`, `temp_thermal`, `dark_glow_cp`) — any explicit keys in `--config` override the preset defaults:
 
 ```bash
 blender -b -P tools/python/udblend/scene.py -- \
     --manifest /path/to/export/957_out/manifest.json \
     --config /path/to/config.json \
+    --style udales-photoreal \
     --out-blend /path/to/scene.blend \
     --pack-resources
 ```
@@ -48,11 +49,14 @@ For quick single-still look-dev checks:
 blender -b -P tools/python/udblend/scene.py -- \
     --manifest /path/to/export/957_out/manifest.json \
     --config /path/to/config.json \
+    --style udales-photoreal \
     --render-still /path/to/stills/check_f \
     --render-frames 48,180,300,480,680 \
     --samples 48 \
     --res 1920x1080
 ```
+
+For the complete visual style guide, flow-visualisation rules, and HX1 GPU render-farm workflow distilled from the showcase film, see the repo-local skill `.github/skills/udales-viz/`.
 
 ## 3. Render & Composite
 

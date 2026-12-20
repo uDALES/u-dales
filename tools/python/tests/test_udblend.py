@@ -412,6 +412,58 @@ class TestUDBlend(unittest.TestCase):
             # In free canyon air (x=8.5, y=8.5 -> ix=8, iy=8, dist > 1.0 m): untouched 1.0 at all heights!
             np.testing.assert_allclose(f1[8, 8, :], 1.0, atol=1e-5)
 
+    def test_style_presets_and_colormaps(self) -> None:
+        from udblend.styles import (
+            apply_style_to_config,
+            get_colormap,
+            get_style_preset,
+            list_colormaps,
+            list_styles,
+        )
+
+        styles = list_styles()
+        self.assertIn("udales-photoreal", styles)
+        self.assertIn("udales-architectural", styles)
+        self.assertIn("udales-dark", styles)
+
+        cmaps = list_colormaps()
+        self.assertIn("cp_coral_blue", cmaps)
+        self.assertIn("temp_thermal", cmaps)
+
+        for name in styles:
+            preset = get_style_preset(name)
+            # Cycles volume speckle guard: density_gamma must stay 1.0
+            self.assertEqual(preset["smoke"]["density_gamma"], 1.0)
+            # Unified facade & ground colormap + unlit ground emission active
+            self.assertEqual(preset["pressure"]["colormap"], preset["pressure"]["ground_colormap"])
+            self.assertGreater(preset["pressure"]["ground_emission_strength"], 0.0)
+            # Persistent data enabled by default for GPU render farms
+            self.assertTrue(preset["render"]["persistent_data"])
+
+        # Deep-merge preserves user overrides while filling missing house-style sections
+        user_cfg = {
+            "render": {"resolution": [1280, 720], "samples": 32},
+            "world": {"sun_elevation_deg": 25.0},
+            "cameras": {"main": {"location": [0, -50, 20], "target": [0, 0, 5]}},
+        }
+        merged = apply_style_to_config(user_cfg, "udales-photoreal", colormap="temp_thermal")
+        self.assertEqual(merged["render"]["resolution"], [1280, 720])
+        self.assertEqual(merged["render"]["samples"], 32)
+        self.assertEqual(merged["render"]["backend"], "OPTIX")
+        self.assertEqual(merged["world"]["sun_elevation_deg"], 25.0)
+        self.assertEqual(merged["world"]["sun_rotation_deg"], 140.0)
+        self.assertIn("smoke", merged)
+        self.assertIn("flow_ribbons", merged)
+        self.assertEqual(merged["pressure"]["colormap"], get_colormap("temp_thermal"))
+        self.assertEqual(merged["pressure"]["ground_colormap"], get_colormap("temp_thermal"))
+        # Original user config must not be mutated
+        self.assertNotIn("smoke", user_cfg)
+
+        with self.assertRaises(KeyError):
+            get_style_preset("nonexistent-style")
+        with self.assertRaises(KeyError):
+            get_colormap("nonexistent-cmap")
+
 
 if __name__ == "__main__":
     unittest.main()

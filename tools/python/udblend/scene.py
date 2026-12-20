@@ -44,6 +44,8 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--samples", type=int, default=None, help="Override Cycles samples")
     parser.add_argument("--res", type=str, default=None, help="Override resolution as WxH (e.g. 1920x1080)")
     parser.add_argument("--backend", type=str, default=None, help="Cycles GPU backend: OPTIX, CUDA, or CPU")
+    parser.add_argument("--style", type=str, default=None, help="Named uDALES style preset (e.g. udales-photoreal, udales-architectural, udales-dark)")
+    parser.add_argument("--colormap", type=str, default=None, help="Named CVD-safe colour ramp override (e.g. cp_coral_blue, temp_thermal, dark_glow_cp)")
     parser.add_argument("--smoke-density", type=float, default=None, help="Override smoke density multiplier")
     parser.add_argument("--pressure-mix", type=float, default=None, help="Override building pressure mix [0..1]")
     parser.add_argument("--pack-resources", action="store_true", help="Pack external textures into saved .blend")
@@ -3433,6 +3435,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     export_dir = manifest_path.parent
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     cfg = json.loads(args.config.resolve().read_text(encoding="utf-8"))
+
+    # Apply named uDALES style preset (CLI --style or config["style"]) as defaults underneath cfg
+    style_name = args.style or cfg.get("style")
+    if style_name or args.colormap:
+        # Load sibling styles.py directly so Blender's bundled Python does not
+        # trigger udblend/__init__.py (which imports export deps like f90nml/netCDF4).
+        import importlib.util
+
+        _styles_path = Path(__file__).resolve().with_name("styles.py")
+        _spec = importlib.util.spec_from_file_location("_udblend_styles", _styles_path)
+        assert _spec is not None and _spec.loader is not None
+        _styles_mod = importlib.util.module_from_spec(_spec)
+        _spec.loader.exec_module(_styles_mod)
+
+        if style_name:
+            cfg = _styles_mod.apply_style_to_config(cfg, str(style_name), colormap=args.colormap)
+        elif args.colormap:
+            stops = _styles_mod.get_colormap(str(args.colormap))
+            cfg.setdefault("pressure", {})
+            cfg["pressure"]["colormap"] = stops
+            cfg["pressure"]["ground_colormap"] = stops
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
