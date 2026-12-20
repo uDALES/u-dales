@@ -5,9 +5,14 @@ Runs without Blender or OpenVDB on small synthetic uDALES inputs.
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+_PYTHON_DIR = str(Path(__file__).resolve().parents[1])
+if _PYTHON_DIR not in sys.path:
+    sys.path.insert(0, _PYTHON_DIR)
 
 import numpy as np
 import trimesh
