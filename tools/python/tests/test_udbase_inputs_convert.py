@@ -88,12 +88,12 @@ class TestConvertCase101(unittest.TestCase):
         self.assertEqual(kind, "udales")
         prof = legacy.read_prof(self.dir / "prof.inp.101", self.cfg.ktot)
         for k, v in prof.items():
-            np.testing.assert_array_equal(data["/profiles"][k], v)
+            np.testing.assert_array_equal(data["/init"][k], v)
         sv = legacy.read_scalar(self.dir / "scalar.inp.101", self.cfg.ktot, self.cfg.nsv)
-        np.testing.assert_array_equal(data["/profiles"]["sv"], sv)
+        np.testing.assert_array_equal(data["/init"]["sv"], sv)
         ls = legacy.read_lscale(self.dir / "lscale.inp.101", self.cfg.ktot)
         for k in ("ug", "thlpcar"):
-            np.testing.assert_array_equal(data["/lscale"][k], ls[k])
+            np.testing.assert_array_equal(data["/forcing"][k], ls[k])
         for x in "uvwc":
             g = data[f"/ibm/{x}"]
             solid = legacy.read_ijk(self.dir / f"solid_{x}.txt", self.cfg.counts[f"nsolpts_{x}"])
@@ -101,8 +101,11 @@ class TestConvertCase101(unittest.TestCase):
             self.assertEqual(g["solid"].dtype, np.int32)
             fs = legacy.read_facet_sections(self.dir / f"facet_sections_{x}.txt",
                                             self.cfg.counts[f"nfctsecs_{x}"])
-            np.testing.assert_array_equal(g["bnddst"], fs["bnddst"])
-            self.assertIn("fluid_boundary", g)
+            self.assertEqual(g["sections"].shape, (len(fs["secfacids"]), 4))
+            np.testing.assert_array_equal(g["sections"][:, 3], fs["bnddst"])
+            self.assertIn("boundary", g)
+            self.assertNotIn("fluid_boundary", g)
+            self.assertEqual(set(g), {"solid", "boundary", "sections"})
         self.assertFalse((self.dir / "veg.nc.inp.101").exists())
         self.assertFalse((self.dir / "timedep.nc.inp.101").exists())
 
@@ -122,7 +125,7 @@ class TestConvertCase101(unittest.TestCase):
     def test_second_run_refuses_and_leaves_file(self):
         p = _convert(self.dir)[0]
         before = p.read_bytes()
-        with self.assertRaisesRegex(ConvertRefused, r"udales\.nc\.inp\.101.*/profiles"):
+        with self.assertRaisesRegex(ConvertRefused, r"udales\.nc\.inp\.101.*/init"):
             _convert(self.dir)
         self.assertEqual(p.read_bytes(), before)
 
@@ -133,7 +136,7 @@ class TestConvertCase101(unittest.TestCase):
         lines[2] = lines[2].replace(lines[2].split()[1], "299.123", 1)
         prof.write_text("".join(lines))
         _convert(self.dir, force=True)
-        thl = read_input_file(p)[1]["/profiles"]["thl"]
+        thl = read_input_file(p)[1]["/init"]["thl"]
         self.assertEqual(thl[0], 299.123)
 
     def test_kinds_filter_and_unknown_kind(self):
@@ -188,15 +191,15 @@ class TestGroupMerge(unittest.TestCase):
         hidden = self.dir / "lscale.hidden"
         lscale.rename(hidden)
         p = _convert(self.dir)[0]
-        self.assertEqual(set(read_input_file(p)[1]), {"/profiles"})
+        self.assertEqual(set(read_input_file(p)[1]), {"/init"})
         hidden.rename(lscale)
-        prof_before = read_input_file(p)[1]["/profiles"]["thl"].copy()
+        prof_before = read_input_file(p)[1]["/init"]["thl"].copy()
         (self.dir / "prof.inp.300").unlink()
         out = _convert(self.dir)
         self.assertEqual(out, [p])
         data = read_input_file(p)[1]
-        self.assertEqual(set(data), {"/profiles", "/lscale"})
-        np.testing.assert_array_equal(data["/profiles"]["thl"], prof_before)
+        self.assertEqual(set(data), {"/init", "/forcing"})
+        np.testing.assert_array_equal(data["/init"]["thl"], prof_before)
         srcs = {s["name"] for s in json.loads(read_input_file(p)[2]["source_files"])}
         self.assertEqual(srcs, {"prof.inp.300", "lscale.inp.300"})
 
@@ -206,7 +209,7 @@ class TestGroupMerge(unittest.TestCase):
             _convert(self.dir)
         msg = str(cm.exception)
         self.assertIn("udales.nc.inp.300", msg)
-        self.assertIn("/profiles", msg)
+        self.assertIn("/init", msg)
         self.assertIn("--force", msg)
 
 
@@ -222,14 +225,17 @@ class TestVegAndSurplus(unittest.TestCase):
                             for x in w), [str(x.message) for x in w])
         _, data, attrs = read_input_file(d / "veg.nc.inp.526")
         g = data["/"]
-        n = g["vegpts"].shape[0]
+        n = g["i"].shape[0]
         self.assertEqual(g["sveg"].shape, (n,))
         self.assertEqual(g["lad"].shape, (n,))
-        self.assertEqual(g["vegpts"].dtype, np.int32)
+        for c in "ijk":
+            self.assertEqual(g[c].dtype, np.int32)
+            self.assertEqual(g[c].shape, (n,))
+        self.assertNotIn("vegpts", g)
         _, ud, _ = read_input_file(d / "udales.nc.inp.526")
         self.assertEqual(ud["/ibm/c"]["solid"].shape, (0, 3))
         self.assertEqual(ud["/ibm/u"]["solid"].shape, (0, 3))
-        self.assertEqual(ud["/ibm/w"]["secfacids"].shape, (0,))
+        self.assertEqual(ud["/ibm/w"]["sections"].shape, (0, 4))
 
     def test_veg_force_and_refuse(self):
         d = _case(self, CASES / "526")
@@ -274,7 +280,12 @@ class TestTimedep(unittest.TestCase):
         kind, data, attrs = read_input_file(out[0])
         self.assertEqual(set(data), {"/surf", "/lw", "/nudge"})
         self.assertEqual(data["/surf"]["bctfz"].tolist(), [5.0, 10.0])
+        self.assertEqual(data["/surf"]["time_surf"].tolist(), [0.0, 60.0])
         self.assertEqual(data["/lw"]["skyLW"].tolist(), [300.5, 310.25])
+        self.assertEqual(data["/lw"]["time_lw"].tolist(), [0.0, 60.0])
+        self.assertEqual(data["/nudge"]["time_nudge"].tolist(), [0.0, 60.0])
+        for g in data.values():
+            self.assertNotIn("time", g)
         self.assertEqual(data["/nudge"]["thl"].shape, (2, self.cfg.ktot))
         self.assertEqual(attrs["sig_ktot"], self.cfg.ktot)
 
@@ -338,7 +349,7 @@ class TestVerify(unittest.TestCase):
     def _tamper(self, real):
         def fake(path, *a, **k):
             kind, data, attrs = real(path, *a, **k)
-            data["/profiles"]["thl"] = np.nextafter(data["/profiles"]["thl"], np.inf)
+            data["/init"]["thl"] = np.nextafter(data["/init"]["thl"], np.inf)
             return kind, data, attrs
         return fake
 
@@ -355,7 +366,7 @@ class TestVerify(unittest.TestCase):
 
         def fake(path, *a, **k):
             kind, data, attrs = real(path, *a, **k)
-            data["/profiles"]["thl"] = data["/profiles"]["thl"].astype("f4")
+            data["/init"]["thl"] = data["/init"]["thl"].astype("f4")
             return kind, data, attrs
         with mock.patch.object(convert, "read_input_file", fake):
             with self.assertRaisesRegex(ValueError, "dtype"):
@@ -386,7 +397,7 @@ class TestVerify(unittest.TestCase):
             kind, data, attrs = real(path, *a, **k)
             calls.append(1)
             if len(calls) > 1:  # the first read is the pre-write look at the existing file
-                data["/lscale"]["ug"] = data["/lscale"]["ug"] + 1.0
+                data["/forcing"]["ug"] = data["/forcing"]["ug"] + 1.0
             return kind, data, attrs
         (d / "prof.inp.300").unlink()
         with mock.patch.object(convert, "read_input_file", fake):
@@ -432,12 +443,12 @@ class TestForceGuards(unittest.TestCase):
 
     def test_force_warns_about_dropped_groups(self):
         _, w = _warns(convert.convert_case, self.dir, force=True)
-        self.assertTrue(any("/lscale" in m and "dropp" in m for m in w), w)
-        self.assertEqual(set(read_input_file(self.nc)[1]), {"/profiles"})
+        self.assertTrue(any("/forcing" in m and "dropp" in m for m in w), w)
+        self.assertEqual(set(read_input_file(self.nc)[1]), {"/init"})
 
     def test_force_remove_text_refuses_when_dropping(self):
         before = self.nc.read_bytes()
-        with self.assertRaisesRegex(ConvertRefused, r"/lscale.*without --remove-text"):
+        with self.assertRaisesRegex(ConvertRefused, r"/forcing.*without --remove-text"):
             _convert(self.dir, force=True, remove_text=True)
         self.assertEqual(self.nc.read_bytes(), before)
         self.assertTrue((self.dir / "prof.inp.300").exists())
@@ -451,7 +462,7 @@ class TestForceGuards(unittest.TestCase):
         self.nc.write_bytes(b"not netcdf")
         _, w = _warns(convert.convert_case, self.dir, force=True)
         self.assertFalse(any("dropp" in m for m in w), w)
-        self.assertEqual(set(read_input_file(self.nc)[1]), {"/profiles"})
+        self.assertEqual(set(read_input_file(self.nc)[1]), {"/init"})
 
     def test_force_keeps_file_mode(self):
         os.chmod(self.nc, 0o640)
@@ -572,7 +583,7 @@ class TestCli(unittest.TestCase):
         (d / "lscale.inp.300").unlink()
         r = self.run_cli("--force", "--remove-text", d)
         self.assertEqual(r.returncode, 1, r.stderr)
-        self.assertIn("/lscale", r.stderr)
+        self.assertIn("/forcing", r.stderr)
 
     def test_missing_case_dir_exit_two(self):
         self.assertEqual(self.run_cli("/nonexistent/case").returncode, 2)
@@ -594,3 +605,134 @@ class TestCli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRev3Convert(unittest.TestCase):
+    def test_sections_roundtrip_to_int32_and_f8_columns_is_exact(self):
+        from udbase_inputs.ncio import unpack_sections
+        d = _case(self, CASES / "101")
+        out = _convert(d, kinds=["udales"])
+        data = read_input_file(out[0])[1]
+        cfg = load_case_config(d)
+        total = 0
+        for x in "uvwc":
+            fs = legacy.read_facet_sections(d / f"facet_sections_{x}.txt",
+                                            cfg.counts[f"nfctsecs_{x}"])
+            sec = data[f"/ibm/{x}"]["sections"]
+            self.assertEqual(sec.dtype, np.float64)
+            ids, areas, bnd, dst = unpack_sections(sec)
+            self.assertEqual((ids.dtype, bnd.dtype), (np.int32, np.int32))
+            self.assertEqual((areas.dtype, dst.dtype), (np.float64, np.float64))
+            np.testing.assert_array_equal(ids, fs["secfacids"])
+            np.testing.assert_array_equal(bnd, fs["secbndptids"])
+            np.testing.assert_array_equal(areas.view("u8"), fs["secareas"].view("u8"))
+            np.testing.assert_array_equal(dst.view("u8"), fs["bnddst"].view("u8"))
+            total += len(ids)
+        self.assertGreater(total, 0)
+
+    def test_pack_unpack_extremes(self):
+        from udbase_inputs.ncio import pack_sections, unpack_sections
+        ids = np.array([1, 2 ** 31 - 1, 0], np.int32)
+        bnd = np.array([7, 2 ** 31 - 1, 0], np.int32)
+        area = np.array([0.1, 1 / 3, 99999.9999])
+        dst = np.array([-0.5, 1e-300, 9999.9999])
+        a, b, c, e = unpack_sections(pack_sections(ids, area, bnd, dst))
+        np.testing.assert_array_equal(a, ids)
+        np.testing.assert_array_equal(c, bnd)
+        np.testing.assert_array_equal(b, area)
+        np.testing.assert_array_equal(e, dst)
+
+    def test_forcing_still_written_when_lscale_exists_and_absent_otherwise(self):
+        d = _case(self, CASES / "101")
+        self.assertIn("/forcing", read_input_file(_convert(d, kinds=["udales"])[0])[1])
+        d2 = _case(self, CASES / "101")
+        (d2 / "lscale.inp.101").unlink()
+        data = read_input_file(_convert(d2, kinds=["udales"])[0])[1]
+        self.assertNotIn("/forcing", data)
+        self.assertIn("/init", data)
+
+    def test_init_sv_is_one_array(self):
+        d = _case(self, CASES / "101")
+        data = read_input_file(_convert(d, kinds=["udales"])[0])[1]
+        self.assertEqual(data["/init"]["sv"].shape, (load_case_config(d).nsv,
+                                                      load_case_config(d).ktot))
+        self.assertFalse([n for n in data["/init"] if n.startswith("sv") and n != "sv"])
+
+
+def _sw_text(nfcts, times=(0.0, 60.0)):
+    txt = "# h\n" + " ".join(str(t) for t in times) + "\n"
+    for f in range(nfcts):
+        txt += " ".join(str(f + 0.25 * k) for k in range(len(times))) + "\n"
+    return txt
+
+
+class TestSwMerge(unittest.TestCase):
+    def setUp(self):
+        self.dir = _case(self, CASES / "101")  # nfcts = 320
+        self.cfg = load_case_config(self.dir)
+
+    def test_netsw_and_sveg_share_time_sw(self):
+        (self.dir / "timedepsw.inp.101").write_text(_sw_text(self.cfg.nfcts))
+        (self.dir / "timedepsveg.inp.101").write_text(_sw_text(5))
+        out = _convert(self.dir, kinds=["timedep"])
+        data = read_input_file(out[0])[1]
+        self.assertEqual(set(data), {"/sw"})
+        sw = data["/sw"]
+        self.assertEqual(set(sw), {"time_sw", "netsw", "sveg"})
+        self.assertEqual(sw["netsw"].shape, (self.cfg.nfcts, 2))
+        self.assertEqual(sw["sveg"].shape, (5, 2))
+        self.assertEqual(sw["time_sw"].tolist(), [0.0, 60.0])
+        srcs = {s["name"] for s in json.loads(read_input_file(out[0])[2]["source_files"])}
+        self.assertEqual(srcs, {"timedepsw.inp.101", "timedepsveg.inp.101"})
+
+    def test_sveg_alone_and_netsw_alone(self):
+        (self.dir / "timedepsveg.inp.101").write_text(_sw_text(5))
+        sw = read_input_file(_convert(self.dir, kinds=["timedep"])[0])[1]["/sw"]
+        self.assertEqual(set(sw), {"time_sw", "sveg"})
+        d = _case(self, CASES / "101")
+        (d / "timedepsw.inp.101").write_text(_sw_text(self.cfg.nfcts))
+        sw = read_input_file(_convert(d, kinds=["timedep"])[0])[1]["/sw"]
+        self.assertEqual(set(sw), {"time_sw", "netsw"})
+
+    def test_different_time_rows_raise_naming_both_files(self):
+        (self.dir / "timedepsw.inp.101").write_text(_sw_text(self.cfg.nfcts))
+        (self.dir / "timedepsveg.inp.101").write_text(_sw_text(5, times=(0.0, 30.0)))
+        with self.assertRaises(ValueError) as cm:
+            _convert(self.dir, kinds=["timedep"])
+        self.assertIn("timedepsw.inp.101", str(cm.exception))
+        self.assertIn("timedepsveg.inp.101", str(cm.exception))
+        self.assertFalse((self.dir / "timedep.nc.inp.101").exists())
+        self.assertEqual(_leftovers(self.dir), [])
+        (self.dir / "timedepsveg.inp.101").write_text(_sw_text(5, times=(0.0, 60.0, 120.0)))
+        with self.assertRaisesRegex(ValueError, "timedepsw.inp.101.*timedepsveg.inp.101"):
+            _convert(self.dir, kinds=["timedep"])
+
+    def test_sw_switch_off_warning_maps_to_ltimedepsw(self):
+        (self.dir / "timedepsveg.inp.101").write_text(_sw_text(5))
+        _, w = _warns(convert.convert_case, self.dir, kinds=["timedep"])
+        self.assertTrue(any("/sw" in m and "ltimedepsw = .false." in m and "will not read" in m
+                            for m in w), w)
+
+    def test_nvegpts_mismatch_between_veg_and_timedep_files(self):
+        d = _case(self, CASES / "300")
+        _write_small_veg(d)  # two points
+        (d / "timedepsveg.inp.300").write_text(_sw_text(3))
+        with self.assertRaises(ValueError) as cm:
+            _convert(d)
+        msg = str(cm.exception)
+        for part in ("veg.nc.inp.300", "timedep.nc.inp.300", "nvegpts", "2", "3"):
+            self.assertIn(part, msg)
+        self.assertFalse((d / "veg.nc.inp.300").exists())
+        self.assertFalse((d / "timedep.nc.inp.300").exists())
+        (d / "timedepsveg.inp.300").write_text(_sw_text(2))
+        out = _convert(d)
+        self.assertEqual(sorted(p.name for p in out), ["timedep.nc.inp.300", "udales.nc.inp.300",
+                                                     "veg.nc.inp.300"])
+
+    def test_nvegpts_checked_against_existing_veg_file(self):
+        d = _case(self, CASES / "300")
+        _write_small_veg(d)
+        _convert(d, kinds=["veg"])
+        (d / "timedepsveg.inp.300").write_text(_sw_text(3))
+        with self.assertRaisesRegex(ValueError, "veg.nc.inp.300.*nvegpts|nvegpts.*veg.nc.inp.300"):
+            _convert(d, kinds=["timedep"])

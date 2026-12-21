@@ -18,6 +18,8 @@ class Var:
     long_name: str
     legacy: str  # where the values come from in the legacy text inputs
     optional: bool = False
+    attrs: tuple = ()  # ((name, str value), ...) variable attributes
+    int_cols: tuple = ()  # f8 variable (n, m): columns that hold integers, exact below 2**53
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,10 @@ class Group:
     dims: tuple  # dimensions created in this group
     vars: tuple
     optional: bool
+    # how the optional variables of a present group combine: "all_or_none",
+    # "free" (any subset) or "at_least_one" (any non-empty subset)
+    var_rule: str = "all_or_none"
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -41,12 +47,15 @@ _COMMON_SIG = ("sig_itot", "sig_jtot", "sig_ktot", "sig_xlen", "sig_ylen",
                "sig_geometry_file", "sig_geometry_sha256")
 
 
-def _f(name, dims, units, long_name, legacy, optional=False):
-    return Var(name, "f8", tuple(dims), units, long_name, legacy, optional)
+def _f(name, dims, units, long_name, legacy, optional=False, **kw):
+    return Var(name, "f8", tuple(dims), units, long_name, legacy, optional, **kw)
 
 
-def _i(name, dims, units, long_name, legacy, optional=False):
-    return Var(name, "i4", tuple(dims), units, long_name, legacy, optional)
+def _i(name, dims, units, long_name, legacy, optional=False, **kw):
+    return Var(name, "i4", tuple(dims), units, long_name, legacy, optional, **kw)
+
+
+SECTIONS_COLUMNS = "facet_id area boundary_point_id distance"
 
 
 def _ibm_group(x):
@@ -55,24 +64,22 @@ def _ibm_group(x):
         (
             _i("solid", ("nsolpts", "ijk"), "1", "solid points (1-based i,j,k)",
                f"solid_{x}.txt"),
-            _i("fluid_boundary", ("nbndpts", "ijk"), "1",
+            _i("boundary", ("nbndpts", "ijk"), "1",
                "fluid boundary points (1-based i,j,k)", f"fluid_boundary_{x}.txt", True),
-            _i("secfacids", ("nfctsecs",), "1", "facet id of each section",
-               f"facet_sections_{x}.txt col 1", True),
-            _f("secareas", ("nfctsecs",), "m2", "area of each facet section",
-               f"facet_sections_{x}.txt col 2", True),
-            _i("secbndptids", ("nfctsecs",), "1", "boundary point id of each section",
-               f"facet_sections_{x}.txt col 3", True),
-            _f("bnddst", ("nfctsecs",), "m", "distance to the facet of each section",
-               f"facet_sections_{x}.txt col 4", True),
+            _f("sections", ("nfctsecs", "nsec"), "mixed",
+               "facet sections: facet id, area [m2], boundary point id, distance [m]",
+               f"facet_sections_{x}.txt cols 1-4", True,
+               attrs=(("columns", SECTIONS_COLUMNS),), int_cols=(0, 2)),
         ),
-        True)
+        True, note="the same variable and dimension names in every grid; `boundary` and "
+                   "`sections` are both present or both absent; the id columns of "
+                   "`sections` are integers stored exactly as doubles")
 
 
 _UDALES = FileSpec(
-    "udales", "udales", ("zt", "ijk"),
+    "udales", "udales", ("zt", "ijk", "nsec"),
     (
-        Group("/profiles", ("nsv",), (
+        Group("/init", ("nsv",), (
             _f("zt", ("zt",), "m", "full-level height", "prof.inp col 1"),
             _f("thl", ("zt",), "K", "liquid water potential temperature", "prof.inp col 2"),
             _f("qt", ("zt",), "kg kg-1", "total specific humidity", "prof.inp col 3"),
@@ -81,28 +88,30 @@ _UDALES = FileSpec(
             _f("tke", ("zt",), "m2 s-2", "subgrid turbulent kinetic energy", "prof.inp col 6"),
             _f("sv", ("nsv", "zt"), "1", "scalar profiles", "scalar.inp cols 2..nsv+1", True),
         ), False),
-        Group("/lscale", (), (
-            _f("ug", ("zt",), "m s-1", "geostrophic wind x", "lscale.inp col 2"),
-            _f("vg", ("zt",), "m s-1", "geostrophic wind y", "lscale.inp col 3"),
-            _f("pgx", ("zt",), "m s-2", "pressure gradient x", "lscale.inp col 4"),
-            _f("pgy", ("zt",), "m s-2", "pressure gradient y", "lscale.inp col 5"),
-            _f("wfls", ("zt",), "m s-1", "large-scale vertical velocity", "lscale.inp col 6"),
-            _f("dqtdxls", ("zt",), "kg kg-1 m-1", "large-scale dqt/dx", "lscale.inp col 7"),
-            _f("dqtdyls", ("zt",), "kg kg-1 m-1", "large-scale dqt/dy", "lscale.inp col 8"),
-            _f("dqtdtls", ("zt",), "kg kg-1 s-1", "large-scale dqt/dt", "lscale.inp col 9"),
-            _f("thlpcar", ("zt",), "K s-1", "large-scale thl tendency", "lscale.inp col 10"),
-        ), False),
+        Group("/forcing", (), (
+            _f("ug", ("zt",), "m s-1", "geostrophic wind x", "lscale.inp col 2", True),
+            _f("vg", ("zt",), "m s-1", "geostrophic wind y", "lscale.inp col 3", True),
+            _f("pgx", ("zt",), "m s-2", "pressure gradient x", "lscale.inp col 4", True),
+            _f("pgy", ("zt",), "m s-2", "pressure gradient y", "lscale.inp col 5", True),
+            _f("wfls", ("zt",), "m s-1", "large-scale vertical velocity", "lscale.inp col 6", True),
+            _f("dqtdxls", ("zt",), "kg kg-1 m-1", "large-scale dqt/dx", "lscale.inp col 7", True),
+            _f("dqtdyls", ("zt",), "kg kg-1 m-1", "large-scale dqt/dy", "lscale.inp col 8", True),
+            _f("dqtdtls", ("zt",), "kg kg-1 s-1", "large-scale dqt/dt", "lscale.inp col 9", True),
+            _f("thlpcar", ("zt",), "K s-1", "large-scale thl tendency", "lscale.inp col 10", True),
+        ), True, "free",
+              "constant large-scale forcing; an absent group or variable means zero"),
         Group("/ibm", (), (), True),
         _ibm_group("u"), _ibm_group("v"), _ibm_group("w"), _ibm_group("c"),
     ),
     _COMMON_SIG + ("sig_nsv", "sig_libm"))
 
 _VEG = FileSpec(
-    "veg", "veg", ("nvegpts", "ijk"),
+    "veg", "veg", ("nvegpts",),
     (
         Group("/", (), (
-            _i("vegpts", ("nvegpts", "ijk"), "1", "vegetation points (1-based i,j,k)",
-               "veg.inp"),
+            _i("i", ("nvegpts",), "1", "vegetation point index i (1-based)", "veg.inp col 1"),
+            _i("j", ("nvegpts",), "1", "vegetation point index j (1-based)", "veg.inp col 2"),
+            _i("k", ("nvegpts",), "1", "vegetation point index k (1-based)", "veg.inp col 3"),
             _i("id", ("nvegpts",), "1", "vegetation type id", "veg_params.inp col 1"),
             _f("lad", ("nvegpts",), "m2 m-3", "leaf area density", "veg_params.inp col 2"),
             _f("cd", ("nvegpts",), "1", "drag coefficient", "veg_params.inp col 3"),
@@ -110,7 +119,7 @@ _VEG = FileSpec(
             _f("dec", ("nvegpts",), "1", "extinction coefficient", "veg_params.inp col 5"),
             _f("lsize", ("nvegpts",), "m", "characteristic leaf size", "veg_params.inp col 6"),
             _f("r_s", ("nvegpts",), "s m-1", "stomatal resistance", "veg_params.inp col 7"),
-            _f("sveg", ("nvegpts",), "1", "vegetation scalar source", "sveg.inp", True),
+            _f("sveg", ("nvegpts",), "W m-3", "absorbed shortwave", "sveg.inp", True),
         ), False),
     ),
     _COMMON_SIG)
@@ -118,33 +127,34 @@ _VEG = FileSpec(
 _TIMEDEP = FileSpec(
     "timedep", "timedep", ("zt",),
     (
-        Group("/surf", ("time",), (
-            _f("time", ("time",), "s", "time", "timedepsurf.inp col 1"),
-            _f("bctfxm", ("time",), "K m s-1", "heat flux west", "timedepsurf.inp col 2"),
-            _f("bctfxp", ("time",), "K m s-1", "heat flux east", "timedepsurf.inp col 3"),
-            _f("bctfym", ("time",), "K m s-1", "heat flux south", "timedepsurf.inp col 4"),
-            _f("bctfyp", ("time",), "K m s-1", "heat flux north", "timedepsurf.inp col 5"),
-            _f("bctfz", ("time",), "K m s-1", "heat flux top", "timedepsurf.inp col 6"),
+        Group("/surf", ("time_surf",), (
+            _f("time_surf", ("time_surf",), "s", "time", "timedepsurf.inp col 1"),
+            _f("bctfxm", ("time_surf",), "K m s-1", "heat flux west", "timedepsurf.inp col 2"),
+            _f("bctfxp", ("time_surf",), "K m s-1", "heat flux east", "timedepsurf.inp col 3"),
+            _f("bctfym", ("time_surf",), "K m s-1", "heat flux south", "timedepsurf.inp col 4"),
+            _f("bctfyp", ("time_surf",), "K m s-1", "heat flux north", "timedepsurf.inp col 5"),
+            _f("bctfz", ("time_surf",), "K m s-1", "heat flux top", "timedepsurf.inp col 6"),
         ), True),
-        Group("/nudge", ("time",), (
-            _f("time", ("time",), "s", "time", "timedepnudge.inp time rows"),
-            _f("thl", ("time", "zt"), "K", "nudging thl", "timedepnudge.inp"),
-            _f("qt", ("time", "zt"), "kg kg-1", "nudging qt", "timedepnudge.inp"),
-            _f("u", ("time", "zt"), "m s-1", "nudging u", "timedepnudge.inp"),
-            _f("v", ("time", "zt"), "m s-1", "nudging v", "timedepnudge.inp"),
+        Group("/nudge", ("time_nudge",), (
+            _f("time_nudge", ("time_nudge",), "s", "time", "timedepnudge.inp time rows"),
+            _f("thl", ("time_nudge", "zt"), "K", "nudging thl", "timedepnudge.inp"),
+            _f("qt", ("time_nudge", "zt"), "kg kg-1", "nudging qt", "timedepnudge.inp"),
+            _f("u", ("time_nudge", "zt"), "m s-1", "nudging u", "timedepnudge.inp"),
+            _f("v", ("time_nudge", "zt"), "m s-1", "nudging v", "timedepnudge.inp"),
         ), True),
-        Group("/lw", ("time",), (
-            _f("time", ("time",), "s", "time", "timedeplw.inp col 1"),
-            _f("skyLW", ("time",), "W m-2", "incoming sky longwave", "timedeplw.inp col 2"),
+        Group("/lw", ("time_lw",), (
+            _f("time_lw", ("time_lw",), "s", "time", "timedeplw.inp col 1"),
+            _f("skyLW", ("time_lw",), "W m-2", "incoming sky longwave", "timedeplw.inp col 2"),
         ), True),
-        Group("/sw", ("time", "nfcts"), (
-            _f("time", ("time",), "s", "time", "timedepsw.inp time row"),
-            _f("netsw", ("nfcts", "time"), "W m-2", "net shortwave per facet", "timedepsw.inp"),
-        ), True),
-        Group("/sveg", ("time", "nvegpts"), (
-            _f("time", ("time",), "s", "time", "timedepsveg.inp time row"),
-            _f("sveg", ("nvegpts", "time"), "1", "vegetation scalar source", "timedepsveg.inp"),
-        ), True),
+        Group("/sw", ("time_sw", "nfcts", "nvegpts"), (
+            _f("time_sw", ("time_sw",), "s", "time", "timedepsw.inp / timedepsveg.inp time row"),
+            _f("netsw", ("nfcts", "time_sw"), "W m-2", "net shortwave per facet",
+               "timedepsw.inp", True),
+            _f("sveg", ("nvegpts", "time_sw"), "W m-3", "absorbed shortwave",
+               "timedepsveg.inp (written by udprep, never read by the solver)", True),
+        ), True, "at_least_one",
+              "facet and vegetation shortwave share `time_sw`; at least one of `netsw`, "
+              "`sveg` is present"),
     ),
     _COMMON_SIG)
 
@@ -182,14 +192,21 @@ def schema_markdown():
             dims = ", ".join(f"`{d}`" for d in g.dims) or "-"
             out.append(f"| `{g.path}` | {'yes' if g.optional else 'no'} | {dims} |")
         out.append("")
+        for g in spec.groups:
+            if g.note:
+                out.append(f"`{g.path}`: {g.note}.")
+                out.append("")
         out.append("| group | variable | optional | type | dims | units | meaning | "
                    "legacy source |")
         out.append("|---|---|---|---|---|---|---|---|")
         for g in spec.groups:
             for v in g.vars:
                 typ = {"f8": "double", "i4": "int"}[v.dtype]
+                meaning = v.long_name
+                for k, val in v.attrs:
+                    meaning += f"; attribute {k} = \"{val}\""
                 out.append(f"| `{g.path}` | `{v.name}` | {'yes' if v.optional else 'no'} | "
-                           f"{typ} | ({', '.join(v.dims)}) | {v.units} | {v.long_name} | "
+                           f"{typ} | ({', '.join(v.dims)}) | {v.units} | {meaning} | "
                            f"{v.legacy} |")
         out.append("")
     return "\n".join(out)

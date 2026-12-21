@@ -21,8 +21,8 @@ import numpy as np
 
 from . import legacy
 from .legacy import load_case_config
-from .ncio import (_check_attrs, _spec, check_input, commit_input_file, read_input_file,
-                   write_input_file)
+from .ncio import (_check_attrs, _spec, check_input, check_nvegpts, commit_input_file,
+                   input_dim, pack_sections, read_input_file, write_input_file)
 from .schema import FILES, file_name
 from .signature import _sha256, build_signature, compare_signature
 
@@ -43,15 +43,19 @@ LEGACY_FILES: dict[str, list[str]] = {
 # Group and variable names the converter places legacy data under.  Every name of the
 # NetCDF layout used in the logic below comes from here (the layout itself is defined in
 # ``schema.py``), so a rename of the format is a change to this table only.
-G_PROFILES, G_LSCALE, G_IBM = "/profiles", "/lscale", "/ibm/{x}"
-G_SURF, G_NUDGE, G_LW, G_SW, G_TSVEG = "/surf", "/nudge", "/lw", "/sw", "/sveg"
+G_INIT, G_FORCING, G_IBM = "/init", "/forcing", "/ibm/{x}"
+G_SURF, G_NUDGE, G_LW, G_SW = "/surf", "/nudge", "/lw", "/sw"
 G_VEG = "/"
-V_SV, V_SOLID, V_BOUNDARY = "sv", "solid", "fluid_boundary"
-V_VEGPTS, V_SVEG = "vegpts", "sveg"
+V_SV, V_SOLID, V_BOUNDARY, V_SECTIONS = "sv", "solid", "boundary", "sections"
+V_VEG_IJK = ("i", "j", "k")
+V_SVEG, V_NETSW = "sveg", "netsw"
 V_ZT, V_HEIGHT = "zt", "height"   # prof column 1; the height column of legacy files
+# time axis (dimension and coordinate variable) of each timedep group; the legacy readers
+# call it "time"
+T_AXIS = {G_SURF: "time_surf", G_NUDGE: "time_nudge", G_LW: "time_lw", G_SW: "time_sw"}
 _TIMEDEP_SWITCH = {G_SURF: "ltimedepsurf", G_NUDGE: "ltimedepnudge", G_LW: "ltimedeplw",
-                   G_SW: "ltimedepsw", G_TSVEG: "ltimedepsw"}
-_COMPLETE = (G_PROFILES, G_LSCALE)  # groups the solver needs in udales.nc.inp
+                   G_SW: "ltimedepsw"}
+_COMPLETE = (G_INIT,)  # groups the solver needs in udales.nc.inp (/forcing is optional)
 
 
 class ConvertRefused(FileExistsError):
@@ -102,6 +106,18 @@ def _warn_switches(kind, cfg, data, target):
         for g in data:
             if not getattr(cfg, _TIMEDEP_SWITCH[g]):
                 off(g, g, _TIMEDEP_SWITCH[g])
+            elif g == G_SW and V_NETSW not in data[g]:
+                warnings.warn(f"{target}: {G_SW} has no {V_NETSW} (only the vegetation "
+                              f"shortwave, which the solver never reads) but namoptions "
+                              f"ltimedepsw = .true. makes the solver read {V_NETSW}",
+                              stacklevel=3)
+
+
+def _axis(group, d):
+    """Rename the legacy ``time`` key of a timedep group to its time axis name."""
+    d = dict(d)
+    d[T_AXIS[group]] = d.pop("time")
+    return d
 
 
 def _build_udales(case_dir, cfg, files):
@@ -113,25 +129,25 @@ def _build_udales(case_dir, cfg, files):
     if prof_p.is_file():
         prof = legacy.read_prof(prof_p, cfg.ktot)
         zt_ref = prof[V_ZT]
-        data[G_PROFILES] = prof
+        data[G_INIT] = prof
         used.append(prof_p)
         if cfg.nsv > 0:
             if not scal_p.is_file():
                 raise ValueError(f"{scal_p}: not found, but namoptions nsv = {cfg.nsv} needs it")
             height, sv = legacy.read_scalar_with_height(scal_p, cfg.ktot, cfg.nsv)
             _check_height(scal_p, height, zt_ref, prof_p.name)
-            data[G_PROFILES][V_SV] = sv
+            data[G_INIT][V_SV] = sv
             used.append(scal_p)
     elif scal_p.is_file() and cfg.nsv > 0:
         raise ValueError(f"{prof_p}: not found; {scal_p.name} is stored with it in "
-                         f"{G_PROFILES}")
+                         f"{G_INIT}")
     if scal_p.is_file() and cfg.nsv == 0:
         warnings.warn(f"{scal_p}: ignored, namoptions nsv = 0 (the solver does not read it)",
                       stacklevel=2)
     if ls_p.is_file():
         ls = legacy.read_lscale(ls_p, cfg.ktot)
         _check_height(ls_p, ls.pop(V_HEIGHT), zt_ref, prof_p.name)
-        data[G_LSCALE] = ls
+        data[G_FORCING] = ls
         used.append(ls_p)
     for x in _IBM:
         solid, fb, fs = (p(f"{n}_{x}.txt") for n in ("solid", "fluid_boundary", "facet_sections"))
@@ -149,7 +165,9 @@ def _build_udales(case_dir, cfg, files):
         used.append(solid)
         if fb.is_file():
             g[V_BOUNDARY] = legacy.read_ijk(fb, c.get(f"nbndpts_{x}"))
-            g.update(legacy.read_facet_sections(fs, c.get(f"nfctsecs_{x}")))
+            fsec = legacy.read_facet_sections(fs, c.get(f"nfctsecs_{x}"))
+            g[V_SECTIONS] = pack_sections(fsec["secfacids"], fsec["secareas"],
+                                          fsec["secbndptids"], fsec["bnddst"])
             used += [fb, fs]
         data[G_IBM.format(x=x)] = g
     return data, used
@@ -164,7 +182,8 @@ def _build_veg(case_dir, cfg, files):
                              f"veg_params.inp{_hint(cfg.ltrees, 'ltrees')}")
     pts = legacy.read_veg(veg)
     n = pts.shape[0]
-    g = {V_VEGPTS: pts, **legacy.read_veg_params(par, n)}
+    g = {c: np.ascontiguousarray(pts[:, m]) for m, c in enumerate(V_VEG_IJK)}
+    g.update(legacy.read_veg_params(par, n))
     used = [veg, par]
     if sv.is_file():
         g[V_SVEG] = legacy.read_sveg(sv, n)
@@ -177,7 +196,8 @@ def _build_timedep(case_dir, cfg, files):
     p = lambda n: case_dir / f"{n}.inp.{ex}"  # noqa: E731
     data, used = {}, []
     if p("timedepsurf").is_file():
-        data[G_SURF] = legacy.read_timedepsurf(p("timedepsurf"), c.get("ntimedepsurf"))
+        data[G_SURF] = _axis(G_SURF, legacy.read_timedepsurf(p("timedepsurf"),
+                                                              c.get("ntimedepsurf")))
         used.append(p("timedepsurf"))
     if p("timedepnudge").is_file():
         nd = legacy.read_timedepnudge(p("timedepnudge"), c.get("ntimedepnudge"), cfg.ktot)
@@ -186,17 +206,28 @@ def _build_timedep(case_dir, cfg, files):
             zt = legacy.read_prof(prof_p, cfg.ktot)[V_ZT]
             _check_height(p("timedepnudge"), nd[V_HEIGHT], zt[np.newaxis, :], prof_p.name)
         del nd[V_HEIGHT]
-        data[G_NUDGE] = nd
+        data[G_NUDGE] = _axis(G_NUDGE, nd)
         used.append(p("timedepnudge"))
     if p("timedeplw").is_file():
-        data[G_LW] = legacy.read_timedeplw(p("timedeplw"), c.get("ntimedeplw"))
+        data[G_LW] = _axis(G_LW, legacy.read_timedeplw(p("timedeplw"), c.get("ntimedeplw")))
         used.append(p("timedeplw"))
+    sw = {}
     if p("timedepsw").is_file():
-        data[G_SW] = legacy.read_timedepsw(p("timedepsw"), c.get("ntimedepsw"), cfg.nfcts)
+        sw = _axis(G_SW, legacy.read_timedepsw(p("timedepsw"), c.get("ntimedepsw"), cfg.nfcts))
         used.append(p("timedepsw"))
     if p("timedepsveg").is_file():
-        data[G_TSVEG] = legacy.read_timedepsveg(p("timedepsveg"), c.get("ntimedepsw"))
+        # written by udprep, never read by the solver; it shares /sw and its time axis
+        tv = _axis(G_SW, legacy.read_timedepsveg(p("timedepsveg"), c.get("ntimedepsw")))
+        ax = T_AXIS[G_SW]
+        if sw and not np.array_equal(sw[ax], tv[ax]):
+            raise ValueError(
+                f"{p('timedepsw')} and {p('timedepsveg')}: the time rows differ "
+                f"({sw[ax].shape[0]} vs {tv[ax].shape[0]} entries or different values); the "
+                f"facet and vegetation shortwave share one time axis ({ax}) in {G_SW}")
+        sw.update(tv)
         used.append(p("timedepsveg"))
+    if sw:
+        data[G_SW] = sw
     return data, used
 
 
@@ -240,6 +271,27 @@ def _sources_json(paths, previous=None):
     for p in paths:
         merged[p.name] = _sha256(p)
     return json.dumps([{"name": n, "sha256": h} for n, h in sorted(merged.items())])
+
+
+def _check_vegetation_counts(case_dir, cfg, built):
+    """``nvegpts`` of ``/sw/sveg`` in timedep.nc.inp must equal that of veg.nc.inp.
+
+    Each side comes from the data about to be written, else from the file already there.
+    """
+    names = {k: file_name(k, cfg.expnr) for k in ("veg", "timedep")}
+    counts = {}
+    for kind, target, merged, attrs, used in built:
+        if kind == "veg":
+            counts[kind] = merged[G_VEG][V_VEG_IJK[0]].shape[0]
+        elif kind == "timedep" and V_SVEG in merged.get(G_SW, {}):
+            counts[kind] = merged[G_SW][V_SVEG].shape[0]
+    done = {b[0] for b in built}
+    if "veg" not in done and (case_dir / names["veg"]).is_file():
+        counts["veg"] = input_dim(case_dir / names["veg"], G_VEG, "nvegpts")
+    if "timedep" not in done and (case_dir / names["timedep"]).is_file():
+        counts["timedep"] = input_dim(case_dir / names["timedep"], G_SW, "nvegpts")
+    check_nvegpts(counts.get("timedep"), case_dir / names["timedep"],
+                  counts.get("veg"), case_dir / names["veg"])
 
 
 def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
@@ -327,6 +379,8 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                     warnings.warn(f"{target}: has no {g} group; the solver needs it",
                                   stacklevel=2)
         built.append((kind, target, merged, attrs, used))
+
+    _check_vegetation_counts(case_dir, cfg, built)
 
     # Phase 1: write every file to a temporary beside its target and verify it; phase 2:
     # move them all into place.  Any failure removes the temporaries; no target is touched.

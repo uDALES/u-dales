@@ -72,6 +72,31 @@ def _ancestors(path):
     return ["/" + "/".join(parts[:i]) for i in range(1, len(parts) + 1)]
 
 
+_EXACT = float(2 ** 53)
+
+
+def _check_int_cols(path, v, a):
+    for c in v.int_cols:
+        col = a[:, c]
+        if not (np.isfinite(col).all() and (col == np.floor(col)).all()
+                and (np.abs(col) < _EXACT).all()):
+            raise ValueError(f"variable {v.name!r} in {path!r}: column {c + 1} must hold "
+                             f"integers with abs < 2**53 (stored exactly as doubles)")
+
+
+def pack_sections(ids, areas, bndids, dist):
+    """The ``(n, 4)`` double ``sections`` array from the parsed columns (int32 ids, f8 reals)."""
+    out = np.empty((len(ids), 4), np.float64)
+    out[:, 0], out[:, 1], out[:, 2], out[:, 3] = ids, areas, bndids, dist
+    return out
+
+
+def unpack_sections(sections):
+    """Inverse of :func:`pack_sections`: ``(ids int32, areas f8, bndids int32, dist f8)``."""
+    return (sections[:, 0].astype(np.int32), sections[:, 1].copy(),
+            sections[:, 2].astype(np.int32), sections[:, 3].copy())
+
+
 def _validate(spec, data, attrs, partial=False):
     """Return ({root dim: length}, {group path: {dim: length}}) after checking.
 
@@ -90,6 +115,8 @@ def _validate(spec, data, attrs, partial=False):
     root = {}
     if "ijk" in spec.root_dims:
         root["ijk"] = 3
+    if "nsec" in spec.root_dims:
+        root["nsec"] = 4
     if "zt" in spec.root_dims:
         root["zt"] = int(attrs["sig_ktot"])
     lengths = {}
@@ -104,9 +131,11 @@ def _validate(spec, data, attrs, partial=False):
                 raise ValueError(f"unknown variable {name!r} in group {path!r}")
         opt = [v.name for v in g.vars if v.optional]
         present_opt = [n for n in opt if n in vs]
-        if present_opt and len(present_opt) != len(opt):
+        if g.var_rule == "all_or_none" and present_opt and len(present_opt) != len(opt):
             raise ValueError(f"group {path!r}: optional variables are all-or-none; "
                              f"missing {[n for n in opt if n not in vs]}")
+        if g.var_rule == "at_least_one" and opt and not present_opt:
+            raise ValueError(f"group {path!r}: at least one of {opt} is required")
         local = {}
         for v in g.vars:
             if v.name not in vs:
@@ -135,19 +164,22 @@ def _validate(spec, data, attrs, partial=False):
                 if d not in scope:
                     scope[d] = n
                 elif scope[d] != n:
-                    what = {"ijk": "must be 3", "zt": "must equal sig_ktot"}.get(
+                    what = {"ijk": "must be 3", "nsec": "must be 4",
+                            "zt": "must equal sig_ktot"}.get(
                         d, "must match the other variables")
                     raise ValueError(f"variable {v.name!r} in {path!r}: dimension {d!r} has "
                                      f"length {n}, {what} ({scope[d]})")
-        if path == "/profiles":
+            if v.int_cols:
+                _check_int_cols(path, v, a)
+        if path == "/init":
             nsv = int(attrs["sig_nsv"])
             if nsv > 0 and "sv" not in vs:
-                raise ValueError(f"variable 'sv' in '/profiles' is required when "
+                raise ValueError(f"variable 'sv' in '/init' is required when "
                                  f"sig_nsv={nsv} > 0")
             if nsv == 0 and "sv" in vs:
-                raise ValueError("variable 'sv' in '/profiles' must be absent when sig_nsv=0")
+                raise ValueError("variable 'sv' in '/init' must be absent when sig_nsv=0")
             if nsv > 0 and local["nsv"] != nsv:
-                raise ValueError(f"variable 'sv' in '/profiles': nsv={local['nsv']} differs "
+                raise ValueError(f"variable 'sv' in '/init': nsv={local['nsv']} differs "
                                  f"from sig_nsv={nsv}")
         lengths[path] = local
     return root, lengths
@@ -200,6 +232,8 @@ def write_input_file(path, kind, data, attrs, partial=False, commit=True):
                     var = grp.createVariable(name, v.dtype, v.dims)
                     var.units = v.units
                     var.long_name = v.long_name
+                    for k, val in v.attrs:
+                        var.setncattr(k, val)
                     if arr.size:
                         var[...] = arr
         if commit:
@@ -261,3 +295,31 @@ def read_input_file(path, validate=True):
         data = {}
         _walk(ds, "/", data)
     return kind, data, attrs
+
+
+def check_nvegpts(timedep_n, timedep_name, veg_n, veg_name):
+    """Raise ``ValueError`` naming both files when the vegetation point counts differ.
+
+    ``timedep_n`` is the ``nvegpts`` dimension of ``/sw`` in ``timedep.nc.inp`` (``None``
+    when ``/sw`` holds no ``sveg``: nothing to check), ``veg_n`` that of ``veg.nc.inp``.
+    """
+    if timedep_n is not None and veg_n is not None and int(timedep_n) != int(veg_n):
+        raise ValueError(f"nvegpts differs: {timedep_name} /sw has nvegpts = {timedep_n}, "
+                         f"{veg_name} has nvegpts = {veg_n}")
+
+
+def input_dim(path, group, dim):
+    """Length of dimension ``dim`` created in ``group`` of ``path``, or ``None``."""
+    with netCDF4.Dataset(path, "r") as ds:
+        grp = ds
+        for part in group.strip("/").split("/") if group != "/" else []:
+            if part not in grp.groups:
+                return None
+            grp = grp.groups[part]
+        return len(grp.dimensions[dim]) if dim in grp.dimensions else None
+
+
+def check_nvegpts_files(timedep_path, veg_path):
+    """:func:`check_nvegpts` on two files on disk (``/sw`` of timedep vs root of veg)."""
+    check_nvegpts(input_dim(timedep_path, "/sw", "nvegpts"), timedep_path,
+                  input_dim(veg_path, "/", "nvegpts"), veg_path)
