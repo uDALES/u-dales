@@ -911,11 +911,13 @@ class UDComfRadiation:
         )
         source_files = [
             case / f"namoptions.{expnr}", case / f"facets.inp.{expnr}",
-            case / f"factypes.inp.{expnr}", case / "solid_c.txt",
+            case / f"factypes.inp.{expnr}",
         ]
-        profile = case / f"prof.inp.{expnr}"
-        if profile.is_file():
-            source_files.append(profile)
+        # udales.nc.inp holds solid_c, prof.inp and the other grid inputs; text on old runs
+        for candidate in (case / f"udales.nc.inp.{expnr}", case / "solid_c.txt",
+                          case / f"prof.inp.{expnr}"):
+            if candidate.is_file():
+                source_files.append(candidate)
         stl_file = getattr(self.sim, "stl_file", None)
         if stl_file:
             source_files.append(case / stl_file)

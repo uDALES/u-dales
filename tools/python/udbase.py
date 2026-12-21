@@ -31,6 +31,7 @@ import udgrid
 from udgeom import UDGeom
 from udvis import UDVis, DEFAULT_BACKEND
 from exceptions import DependencyError, DataFormatError
+from udbase_inputs.reader import CaseInputs
 def _empty_2d(dtype: np.dtype) -> np.ndarray:
     return np.empty((0, 0), dtype=dtype)
 
@@ -126,6 +127,10 @@ class UDBase:
         if callable(path):
             path = path()
         self.path = Path(path).expanduser() if path else self.cpath
+
+        # NetCDF input files (udales.nc.inp, ...), read once; the loaders fall back to the
+        # legacy text inputs when the file holding their data is absent.
+        self._inputs = CaseInputs(self.path, self.expnr)
 
         # Configurable filenames/prefixes that are ACTUALLY consumed to build
         # paths (by loaders here or by the udvis facade). The other "configurable
@@ -228,6 +233,12 @@ class UDBase:
         if hasattr(self, 'ylen') and hasattr(self, 'jtot'):
             self.dy = self.ylen / self.jtot
 
+        # Deprecated counts (nsolpts_*, nbndpts_*, nfctsecs_*, ntrees, ntimedepsurf,
+        # ntimedepnudge) are no longer in namoptions: take them from the input files.
+        for key, val in self._inputs.counts(getattr(self, 'ktot', None)).items():
+            if not hasattr(self, key):
+                setattr(self, key, val)
+
     @staticmethod
     def read_matrix(filename, skiprows=1):
         """
@@ -308,8 +319,9 @@ class UDBase:
         generates uniform grid based on domain size and number of cells.
         """
         prof_file = self.path / f"prof.inp.{self.expnr}"
-        
-        if prof_file.exists():
+        nc_prof = self._inputs.prof()
+
+        if nc_prof is not None or prof_file.exists():
             # The file exists, so it is meant to define the grid. A parse or
             # grid-construction failure here would make every z-coordinate wrong;
             # raise instead of silently substituting a uniform grid. A genuinely
@@ -317,7 +329,7 @@ class UDBase:
             # the else branch below and keeps the warn-and-continue fallback.
             try:
                 # Load prof.inp - skip header lines
-                data = np.loadtxt(prof_file, skiprows=1)
+                data = nc_prof if nc_prof is not None else np.loadtxt(prof_file, skiprows=1)
 
                 self.zt = data[:, 0]  # cell centres
                 self.zm, self.dzt = udgrid.z_grid_from_profile(self.zt, self.zsize)
@@ -375,16 +387,20 @@ class UDBase:
         """Load solid point arrays for u, v, w, c grids."""
         for grid_type in ['u', 'v', 'w', 'c']:
             solid_file = self.path / f"solid_{grid_type}.txt"
-            
-            if solid_file.exists():
+            ibm = self._inputs.ibm(grid_type)
+
+            if ibm is not None and "solid" in ibm or solid_file.exists():
                 try:
-                    indices = self._load_sparse_file(
-                        solid_file,
-                        skiprows=1,
-                        dtype=int,
-                        min_cols=3,
-                        zero_based_cols=[0, 1, 2],
-                    )
+                    if ibm is not None and "solid" in ibm:
+                        indices = ibm["solid"].astype(int) - 1
+                    else:
+                        indices = self._load_sparse_file(
+                            solid_file,
+                            skiprows=1,
+                            dtype=int,
+                            min_cols=3,
+                            zero_based_cols=[0, 1, 2],
+                        )
 
                     mask = np.zeros((self.itot, self.jtot, self.ktot), dtype=bool)
                     if indices.size:
@@ -518,6 +534,21 @@ class UDBase:
         # Load facet sections
         self._load_facet_sections()
     
+    def _facsec_arrays(self, grid_type):
+        """``(sections (n, 4) float, fluid boundary (m, 3) int 0-based)`` of one grid.
+
+        Read from udales.nc.inp /ibm/<x> when it holds them, else from the text files.
+        """
+        ibm = self._inputs.ibm(grid_type)
+        if ibm is not None and "sections" in ibm and "boundary" in ibm:
+            return ibm["sections"], ibm["boundary"].astype(int) - 1
+        facsec = self._load_sparse_file(self.path / f"{self.ffacet_sections}_{grid_type}.txt",
+                                        skiprows=1, dtype=float, min_cols=4)
+        fluid = self._load_sparse_file(self.path / f"{self.ffluid_boundary}_{grid_type}.txt",
+                                       skiprows=1, dtype=int, min_cols=3,
+                                       zero_based_cols=[0, 1, 2])
+        return facsec, fluid
+
     def _load_facet_sections(self):
         """Load facet section information for u, v, w, c grids."""
         self.facsec = {}
@@ -525,22 +556,12 @@ class UDBase:
         for grid_type in ['u', 'v', 'w', 'c']:
             facsec_file = self.path / f"facet_sections_{grid_type}.txt"
             fluid_boundary_file = self.path / f"fluid_boundary_{grid_type}.txt"
-            
-            if facsec_file.exists() and fluid_boundary_file.exists():
+            ibm = self._inputs.ibm(grid_type)
+            nc = ibm is not None and "sections" in ibm and "boundary" in ibm
+
+            if nc or (facsec_file.exists() and fluid_boundary_file.exists()):
                 try:
-                    facsec_data = self._load_sparse_file(
-                        facsec_file,
-                        skiprows=1,
-                        dtype=float,
-                        min_cols=4,
-                    )
-                    fluid_boundary = self._load_sparse_file(
-                        fluid_boundary_file,
-                        skiprows=1,
-                        dtype=int,
-                        min_cols=3,
-                        zero_based_cols=[0, 1, 2],
-                    )
+                    facsec_data, fluid_boundary = self._facsec_arrays(grid_type)
                     if facsec_data.size == 0:
                         # Empty file is valid — this grid type has no face intersections.
                         continue
@@ -607,7 +628,7 @@ class UDBase:
         points_path = self.path / f"veg.inp.{self.expnr}"
         params_path = self.path / f"veg_params.inp.{self.expnr}"
 
-        if not points_path.exists() or not params_path.exists():
+        if self._inputs.veg() is None and (not points_path.exists() or not params_path.exists()):
             self._warn_load(f"veg.inp.{self.expnr} or veg_params.inp.{self.expnr} not found. Vegetation not loaded.")
             self.veg = None
             return
@@ -633,17 +654,27 @@ class UDBase:
         points_path = self.path / f"veg.inp.{self.expnr}"
         params_path = self.path / f"veg_params.inp.{self.expnr}"
         point_cols = [0, 1, 2] if zero_based else None
-        points = self._load_sparse_file(
-            points_path,
-            dtype=int,
-            min_cols=3,
-            zero_based_cols=point_cols,
-        )
-        params = self._load_sparse_file(
-            params_path,
-            dtype=float,
-            min_cols=7,
-        )
+        nc_veg = self._inputs.veg()
+        if nc_veg is not None:
+            points = nc_veg[0].astype(int)
+            if zero_based:
+                points -= 1
+            p = nc_veg[1]
+            params = np.column_stack([p[k] for k in p]).astype(float) if len(points) else _empty_2d(float)
+            if not len(points):
+                points = _empty_2d(int)
+        else:
+            points = self._load_sparse_file(
+                points_path,
+                dtype=int,
+                min_cols=3,
+                zero_based_cols=point_cols,
+            )
+            params = self._load_sparse_file(
+                params_path,
+                dtype=float,
+                min_cols=7,
+            )
 
         if points.size == 0 and params.size == 0:
             veg = {
@@ -795,7 +826,10 @@ class UDBase:
         --------
         >>> prof_data = sim.load_prof()
         """
-        fpath = self.path / f"{self.fprof}.{self.expnr}"      
+        nc_prof = self._inputs.prof()
+        if nc_prof is not None:
+            return nc_prof
+        fpath = self.path / f"{self.fprof}.{self.expnr}"
         if not fpath.exists():
             raise FileNotFoundError(f"Profile file not found: {fpath}") 
         return np.loadtxt(fpath, skiprows=2)
@@ -814,6 +848,9 @@ class UDBase:
         FileNotFoundError
             If lscale.inp file does not exist
         """
+        nc_lscale = self._inputs.lscale()
+        if nc_lscale is not None:
+            return nc_lscale
         fpath = self.path / f"{self.flscale}.{self.expnr}"
         if not fpath.exists():
             raise FileNotFoundError(f"Large-scale forcing file not found: {fpath}")
@@ -1822,25 +1859,15 @@ class UDBase:
         if var not in ('u', 'v', 'w', 'c'):
             raise ValueError("var must be 'u', 'v', 'w', or 'c'")
 
-        # Load facet section data
-        fname_sec = self.path / f"{self.ffacet_sections}_{var}.txt"
-        if not fname_sec.exists():
-            raise FileNotFoundError(f"Facet section file not found: {fname_sec}")
-        
-        facsecs = self._load_sparse_file(fname_sec, skiprows=1, dtype=float, min_cols=4)
-        
-        # Load fluid boundary points
-        fname_fluid = self.path / f"{self.ffluid_boundary}_{var}.txt"
-        if not fname_fluid.exists():
-            raise FileNotFoundError(f"Fluid boundary file not found: {fname_fluid}")
-        
-        fluid_boundary = self._load_sparse_file(
-            fname_fluid,
-            skiprows=1,
-            dtype=int,
-            min_cols=3,
-            zero_based_cols=[0, 1, 2],
-        )
+        # Load facet section data and fluid boundary points
+        ibm = self._inputs.ibm(var)
+        if ibm is None or "sections" not in ibm or "boundary" not in ibm:
+            for name, label in ((self.ffacet_sections, "Facet section"),
+                                (self.ffluid_boundary, "Fluid boundary")):
+                fname = self.path / f"{name}_{var}.txt"
+                if not fname.exists():
+                    raise FileNotFoundError(f"{label} file not found: {fname}")
+        facsecs, fluid_boundary = self._facsec_arrays(var)
 
         # Create structure matching MATLAB
         data = {

@@ -14,6 +14,7 @@ from netCDF4 import Dataset
 import numpy as np
 
 from udconfig import parse_namoptions
+from udbase_inputs.reader import netcdf_prof
 from .heights import bracketing_levels, configured_receptor_heights
 from .logs import stage_logger
 from .schedule import read_stats_schedule
@@ -310,7 +311,9 @@ def merge_statistics_outputs(
         raise ValueError("case_paths must be a nonempty sequence of paths")
     heights = configured_receptor_heights(destination)
     schedule = read_stats_schedule(destination)
-    profile = np.loadtxt(destination / f"prof.inp.{destination.name}", comments="#", ndmin=2)
+    profile = netcdf_prof(destination, destination.name)
+    if profile is None:
+        profile = np.loadtxt(destination / f"prof.inp.{destination.name}", comments="#", ndmin=2)
     z_model = np.asarray(profile[:, 0], dtype=float)
     brackets = bracketing_levels(z_model, heights)
     levels = tuple(sorted({k for lo, hi, _ in brackets.values() for k in (lo, hi)}))

@@ -19,6 +19,7 @@ import f90nml
 from netCDF4 import Dataset
 
 from udconfig import parse_namoptions
+from udbase_inputs.reader import netcdf_prof
 from udprep.solar import solar_position, solar_position_backend
 from .heights import bracketing_levels, configured_receptor_heights, height_tag, validate_heights
 from .schedule import StatsSchedule, read_stats_schedule, validate_statistics_times
@@ -66,7 +67,9 @@ def check_comfort_preflight(case_dir: Path) -> ComfortPreflight:
     case = Path(case_dir).expanduser().resolve()
     options_path = case / f"namoptions.{case.name}"
     options = {key.lower(): value for key, value in parse_namoptions(options_path).items()}
-    profile = np.loadtxt(case / f"prof.inp.{case.name}", comments="#", ndmin=2)
+    profile = netcdf_prof(case, case.name)
+    if profile is None:
+        profile = np.loadtxt(case / f"prof.inp.{case.name}", comments="#", ndmin=2)
     if profile.ndim != 2 or profile.shape[1] < 1 or not np.isfinite(profile[:, 0]).all():
         raise ValueError("Scalar-height profile is missing or invalid")
     heights = np.asarray(profile[:, 0], dtype=float)
