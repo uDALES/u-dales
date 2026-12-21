@@ -7,6 +7,7 @@ that is shorter than the solver needs raises, naming file and line.
 """
 from __future__ import annotations
 
+import re
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -84,6 +85,22 @@ def _float(key, v):
     raise ValueError(f"namoptions {key}: not a real: {v!r}")
 
 
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+
+
+def _check_one_assignment_per_line(path):
+    """The shared namoptions parser reads one ``key = value`` per line; refuse anything else."""
+    with open(path, encoding="utf-8") as f:
+        for lineno, line in enumerate(f, 1):
+            s = line.strip()
+            if s.startswith(("&", "!")) or "=" not in line:
+                continue
+            value = _QUOTED.sub("", line.partition("=")[2].split("!")[0]).strip()
+            if "=" in value or value.endswith(","):
+                raise ValueError(f"{path}:{lineno}: more than one assignment (or a trailing comma) "
+                                 f"on one namoptions line is not supported: {s!r}")
+
+
 def load_case_config(case_dir, expnr=None) -> CaseConfig:
     """Read ``namoptions.<expnr>``; absent keys take the solver's declared defaults.
 
@@ -97,10 +114,11 @@ def load_case_config(case_dir, expnr=None) -> CaseConfig:
             raise FileNotFoundError(
                 f"{case_dir}: expected exactly one namoptions.<expnr>, found {[p.name for p in found]}")
         expnr = found[0].name.split(".", 1)[1]
-    expnr = str(expnr)
+    expnr = f"{expnr:03d}" if isinstance(expnr, int) else str(expnr)
     path = case_dir / f"namoptions.{expnr}"
     if not path.is_file():
         raise FileNotFoundError(str(path))
+    _check_one_assignment_per_line(path)
     # Fortran namelists are case-insensitive.
     nml = {k.lower(): v for k, v in parse_namoptions(path).items()}
 
@@ -142,7 +160,10 @@ def _stack(cols, dtype):
 # ---------------------------------------------------------------- profiles
 
 def read_prof(path, ktot) -> dict[str, np.ndarray]:
-    """prof.inp: 2 header lines, ktot x 6 reals (src/modstartup.f90:562-573)."""
+    """prof.inp: 2 header lines, ktot x 6 reals (src/modstartup.f90:562-573).
+
+    Column 1 is also read into ``zf`` by src/modglobal.f90:746-753.
+    """
     r = LegacyText(path)
     r.skip_lines(2)
     zt, thl, qt, u, v, tke = r.read_n(ktot, "rrrrrr")
@@ -182,9 +203,17 @@ def read_lscale(path, ktot) -> dict[str, np.ndarray]:
 
 # ---------------------------------------------------------------- IBM
 
-def _resolve_count(r, npts):
-    """Records to read: the namelist count if given, else every data row left."""
-    return r.remaining_lines() if npts is None else npts
+def _nonblank_rows(path, skip):
+    """Non-blank lines after ``skip`` header lines (blank lines are not records)."""
+    with open(path, "rb") as f:
+        for _ in range(skip):
+            f.readline()
+        return sum(1 for line in f if line.strip())
+
+
+def _resolve_count(path, npts, skip):
+    """Records to read: the namelist count if given, else every non-blank data row."""
+    return _nonblank_rows(path, skip) if npts is None else npts
 
 
 def _warn_extra(r, path, npts):
@@ -201,7 +230,7 @@ def read_ijk(path, npts=None) -> np.ndarray:
     """
     r = LegacyText(path)
     r.skip_lines(1)
-    n = _resolve_count(r, npts)
+    n = _resolve_count(path, npts, 1)
     cols = r.read_n(n, "iii")
     _warn_extra(r, path, npts)
     return _stack(cols, np.int32)
@@ -211,7 +240,7 @@ def read_facet_sections(path, n=None) -> dict[str, np.ndarray]:
     """facet_sections_*.txt: 1 header, n x (int, real, int, real) (src/modibm.f90:362-368)."""
     r = LegacyText(path)
     r.skip_lines(1)
-    cnt = _resolve_count(r, n)
+    cnt = _resolve_count(path, n, 1)
     ids, areas, bndids, dst = r.read_n(cnt, "irir")
     _warn_extra(r, path, n)
     return {"secfacids": ids, "secareas": areas, "secbndptids": bndids, "bnddst": dst}
@@ -226,10 +255,15 @@ def read_veg(path) -> np.ndarray:
     """
     r = LegacyText(path)
     r.skip_lines(1)
-    n = r.count_until_failure("iii")
-    r = LegacyText(path)
-    r.skip_lines(1)
-    return _stack(r.read_n(n, "iii"), np.int32)
+    try:
+        return _stack(r.read_n(r.remaining_lines(), "iii"), np.int32)
+    except (ValueError, EOFError):  # something that is not a point row: count as the solver does
+        r = LegacyText(path)
+        r.skip_lines(1)
+        n = r.count_until_failure("iii")
+        r = LegacyText(path)
+        r.skip_lines(1)
+        return _stack(r.read_n(n, "iii"), np.int32)
 
 
 def read_veg_params(path, n) -> dict[str, np.ndarray]:
@@ -247,7 +281,9 @@ def read_sveg(path, n) -> np.ndarray:
     """
     r = LegacyText(path)
     r.skip_lines(1)
-    return r.read_n(n, "r")[0]
+    vals = r.read_n(n, "r")[0]
+    _warn_extra(r, path, n)
+    return vals
 
 
 # ---------------------------------------------------------------- time dependent
@@ -266,7 +302,7 @@ def read_timedepsurf(path, n=None) -> dict[str, np.ndarray]:
     r = LegacyText(path)
     r.skip_lines(2)
     if n is None:
-        n = r.remaining_lines()
+        n = _nonblank_rows(path, 2)
         _fallback(path, "ntimedepsurf", n)
     cols = r.read_n(n, "rrrrrr")
     return dict(zip(("time", "bctfxm", "bctfxp", "bctfym", "bctfyp", "bctfz"), cols))
@@ -302,7 +338,7 @@ def read_timedeplw(path, n=None) -> dict[str, np.ndarray]:
     r = LegacyText(path)
     r.skip_lines(2)
     if n is None:
-        n = r.remaining_lines()
+        n = _nonblank_rows(path, 2)
         _fallback(path, "ntimedeplw", n)
     time, sky = r.read_n(n, "rr")
     return {"time": time, "skyLW": sky}
@@ -316,11 +352,15 @@ def _read_time_by_point(path, key, n, npoints):
         n = r.peek_token_count()
         _fallback(path, key, n)
     time = np.array(r.read("r" * n), np.float64)
-    if npoints is None:
+    given = npoints is not None
+    if not given:
         npoints = r.remaining_lines()
+    cols = r.read_n(npoints, "r" * n)
+    if given:
+        _warn_extra(r, path, npoints)
     vals = np.empty((npoints, n), np.float64)
-    for i in range(npoints):
-        vals[i] = r.read("r" * n)
+    for j, c in enumerate(cols):
+        vals[:, j] = c
     return time, vals
 
 

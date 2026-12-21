@@ -48,7 +48,11 @@ def compare_signature(file_attrs: dict, expected: dict) -> list[str]:
         have = file_attrs[key]
         if key.startswith("sig_geometry") and (have == "" or want == ""):
             continue
-        same = math.isclose(have, want, rel_tol=1e-9) if isinstance(want, float) else have == want
+        if isinstance(want, float):
+            same = (isinstance(have, (int, float)) and not isinstance(have, bool)
+                    and math.isclose(have, want, rel_tol=1e-9))
+        else:
+            same = have == want
         if not same:
             out.append(f"{key}: file {have}, namoptions {want}")
     return out

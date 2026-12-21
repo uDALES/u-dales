@@ -83,6 +83,28 @@ class TestConfig(unittest.TestCase):
         c = load_case_config(d, "002")
         self.assertEqual((c.ktot, c.xlen, c.ltrees), (8, 15.0, True))
 
+    def test_second_key_on_a_line_raises_naming_file_and_line(self):
+        d = Path(_TMP.name) / "twokeys"
+        d.mkdir()
+        (d / "namoptions.003").write_text("&RUN\nlfoo = .true., libm = .false.\n/\n")
+        with self.assertRaisesRegex(ValueError, r"namoptions\.003:2"):
+            load_case_config(d)
+        (d / "namoptions.003").write_text("&RUN\nlibm = .false.,\n/\n")
+        with self.assertRaisesRegex(ValueError, r"namoptions\.003:2"):
+            load_case_config(d)
+
+    def test_equals_inside_a_quoted_string_is_fine(self):
+        d = Path(_TMP.name) / "quoted"
+        d.mkdir()
+        (d / "namoptions.004").write_text("&OUTPUT\nfieldvars = 'a=b,c'\n/\n&DOMAIN\nktot = 5\n/\n")
+        self.assertEqual(load_case_config(d).ktot, 5)
+
+    def test_integer_expnr_is_zero_padded(self):
+        d = Path(_TMP.name) / "intexp"
+        d.mkdir()
+        (d / "namoptions.005").write_text("&RUN\n/\n")
+        self.assertEqual(load_case_config(d, 5).expnr, "005")
+
     def test_missing_namoptions(self):
         with self.assertRaises(FileNotFoundError):
             load_case_config(_TMP.name, "999")
@@ -110,6 +132,19 @@ class TestProfiles(_CaseMixin, unittest.TestCase):
         for j, k in enumerate(names):
             self.assertTrue(np.array_equal(got[k], ref[:, j + 1]), k)
         self.assertTrue(np.array_equal(got["height"], ref[:, 0]))
+
+    def test_ibm_counts_match_namoptions_all_directions(self):
+        for x in "uvwc":
+            for kind, fn in (("nsolpts", "solid"), ("nbndpts", "fluid_boundary")):
+                n = self.cfg.counts[f"{kind}_{x}"]
+                self.assertEqual(len(legacy.read_ijk(self.f(f"{fn}_{x}.txt"))), n, (fn, x))
+            n = self.cfg.counts[f"nfctsecs_{x}"]
+            got = legacy.read_facet_sections(self.f(f"facet_sections_{x}.txt"), n)
+            self.assertEqual(len(got["secfacids"]), n, x)
+
+    def test_row_count_ignores_interior_blank_lines(self):
+        p = _write("blank.txt", "# h\n1 2 3\n\n4 5 6\n\n")
+        self.assertEqual(legacy.read_ijk(p).tolist(), [[1, 2, 3], [4, 5, 6]])
 
     def test_short_prof_raises_naming_file(self):
         with self.assertRaisesRegex(EOFError, "prof.inp.101"):
@@ -172,8 +207,17 @@ class TestVegetation(unittest.TestCase):
         self.assertTrue(np.array_equal(par["id"], pref[:, 0].astype(np.int32)))
         for j, k in enumerate(("lad", "cd", "ud", "dec", "lsize", "r_s")):
             self.assertTrue(np.array_equal(par[k], pref[:, j + 1]), k)
-        sv = legacy.read_sveg(self.dir / "sveg.inp.526", n)  # file holds more rows; solver ignores them
+        with self.assertWarns(UserWarning):  # file holds more rows; solver ignores them
+            sv = legacy.read_sveg(self.dir / "sveg.inp.526", n)
         self.assertTrue(np.array_equal(sv, np.loadtxt(self.dir / "sveg.inp.526", skiprows=1)[:n]))
+
+    def test_sveg_surplus_rows_warn(self):
+        with self.assertWarnsRegex(UserWarning, "sveg.inp.526"):
+            legacy.read_sveg(self.dir / "sveg.inp.526", 5)
+
+    def test_veg_with_trailing_garbage_falls_back_to_count(self):
+        p = _write("veg.inp.y", "# h\n1 2 3\n4 5 6\n\n")
+        self.assertEqual(legacy.read_veg(p).shape, (2, 3))
 
     def test_veg_count_stops_at_first_failure(self):
         p = _write("veg.inp.x", "# h\n1 2 3\n4 5 6\nend\n7 8 9\n")
@@ -228,6 +272,8 @@ class TestTimedep(unittest.TestCase):
         self.assertEqual(got["netsw"].tolist(), [[1, 2, 3], [4, 5, 6]])
         with self.assertRaises(EOFError):
             legacy.read_timedepsw(p, 3, 3)
+        with self.assertWarnsRegex(UserWarning, "sw"):
+            legacy.read_timedepsw(p, 3, 1)
 
     def test_sveg_counts_from_file_when_absent(self):
         p = _write("sveg", "# h\n0 3600\n1 2\n3 4\n5 6\n")
@@ -271,6 +317,30 @@ class TestSignature(_CaseMixin, unittest.TestCase):
         self.assertEqual(compare_signature(dict(sig, sig_geometry_sha256=""), sig), [])
         self.assertEqual(len(compare_signature(dict(sig, sig_geometry_sha256="ab"), sig)), 1)
         self.assertEqual(len(compare_signature({}, {"sig_ktot": 4})), 1)
+        self.assertEqual(len(compare_signature({"sig_xlen": "256.0"}, {"sig_xlen": 256.0})), 1)
+
+
+class TestOtherCases(unittest.TestCase):
+    def test_300_prof_and_lscale(self):
+        tmp, d = copy_case(CASES / "300")
+        self.addCleanup(tmp.cleanup)
+        k = load_case_config(d).ktot
+        ref = np.loadtxt(d / "prof.inp.300", skiprows=2, ndmin=2)
+        got = legacy.read_prof(d / "prof.inp.300", k)
+        self.assertTrue(np.array_equal(got["tke"], ref[:, 5]))
+        ls = np.loadtxt(d / "lscale.inp.300", skiprows=2, ndmin=2)
+        self.assertTrue(np.array_equal(legacy.read_lscale(d / "lscale.inp.300", k)["thlpcar"], ls[:, 9]))
+
+    def test_064_ibm_and_config(self):
+        tmp, d = copy_case(CASES / "064")
+        self.addCleanup(tmp.cleanup)
+        c = load_case_config(d)
+        for x in "uvwc":
+            n = c.counts[f"nsolpts_{x}"]
+            ref = np.loadtxt(d / f"solid_{x}.txt", skiprows=1, dtype=np.int64, ndmin=2)
+            got = legacy.read_ijk(d / f"solid_{x}.txt", n)
+            self.assertTrue(np.array_equal(got, ref.reshape(-1, 3)), x)
+        self.assertEqual(c.stl_file, "geom.064.stl")
 
 
 if __name__ == "__main__":
