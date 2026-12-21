@@ -87,7 +87,7 @@ module modglobal
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start
    logical :: lstratstart = .false.
-   logical :: lreadscal = .true. !<   warm start: read the scalar fields from the inits restart file (.false.: start them from scalar.inp)
+   logical :: lreadscal = .true. !<   warm start: read the scalar fields from the inits restart file (.false.: start them from /init/sv of udales.nc.inp)
    logical :: lreadfacT = .true. !<   warm start: read the facet state from the initf restart file (.false.: re-seed from Tfacinit*.inp)
 
    !Switches for boundary conditions
@@ -189,7 +189,7 @@ module modglobal
    logical :: lSIRANEinout = .false. !<
    logical :: ltempinout = .false. !<  seperate switch for inflow/outflow BC for temperature (only necessary when linoutflow.eqv..false.).
    logical :: lmoistinout = .false. !<  seperate switch for inflow/outflow BC for moisture (only necessary when linoutflow.eqv..false.).
-   logical :: lper2inout = .false. !<  switch that determines type of restart: .true. means switching from periodic to in/outflow: inlet profile is read from prof.inp
+   logical :: lper2inout = .false. !<  switch that determines type of restart: .true. means switching from periodic to in/outflow: inlet profile is read from /init of udales.nc.inp
    logical :: libm = .true. !<  switch that determines whether the Immersed Boundary Method is turned on
    logical :: lconservativeibm = .false. !<  switch that determines whether the conservative immersed boundary method is used (if libm is true) for temperature, moisture and scalars
    logical :: lwalldist = .false. !<  switch that determines whether the wall distances should be computed
@@ -572,13 +572,14 @@ contains
    !! Set courant number, calculate the grid sizes (both computational and physical), and set the coriolis parameter
    subroutine initglobal
       use modmpi,   only : comm3d, my_real, mpierr
+      use readncinit, only : read_zf
+      use readncinputs, only : nc_set_expnr
       use decomp_2d
       implicit none
 
       integer :: advarr(4)
       real phi, colat, silat, omega, omega_gs
       integer :: i, j, k
-      character(80) chmess
 
       ! Global constants
 
@@ -745,14 +746,9 @@ contains
 
       write (cexpnr, '(i3.3)') iexpnr
       if (nrank == 0) then
-         open (ifinput, file='prof.inp.'//cexpnr)
-         read (ifinput, '(a72)') chmess
-         read (ifinput, '(a72)') chmess
-
-         do k = kb, ke
-            read (ifinput, *) zf(k)
-         end do
-         close (ifinput)
+         ! cell-centre heights: zt of /init in udales.nc.inp.NNN (the first column of prof.inp)
+         call nc_set_expnr(iexpnr)
+         call read_zf(zf(kb:ke))
 
          ! ! J. Tomas: Read the x-coordinates of the cell centers from xgrid.inp.XXX
          ! ! SO: still reads for now, but need to remove any reference to xf, xh, etc eventually

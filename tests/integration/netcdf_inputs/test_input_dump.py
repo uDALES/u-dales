@@ -1,0 +1,157 @@
+"""Dump test of the solver's input arrays (issue #437, runmode TEST_DUMP_INPUTS = 1008).
+
+For each case: take the case's text as of REF (``export_ref_case``), convert a COPY with
+``bin/ud_inp2nc`` (the text is kept), run the solver at 1 rank with ``runmode = 1008`` and
+compare EVERY array the solver dumped (``inputdump.<expnr>.nc``) with ``np.array_equal``
+against the ``udbase_inputs.legacy`` parse of the REF text. The dump holds the solver's own
+arrays, never a re-read of the files, so this proves the solver read the NetCDF correctly.
+
+Environment (the test is skipped when no solver is given):
+
+    UDALES_EXE         path of a built solver executable (e.g. build/gnu-debug/u-dales)
+    UDALES_MPIEXEC     launcher, default "mpiexec"
+    UDALES_ENV_SCRIPT  optional shell script sourced before the run (modules)
+
+    UDALES_EXE=$PWD/build/gnu-debug/u-dales env -u PYTHONPATH tools/python/.venv/bin/python \
+        -m unittest tests/integration/netcdf_inputs/test_input_dump.py
+
+Adding an input (Tasks 8-10): append rows to ``MAPPINGS`` below, ``(dump variable, function
+(case text dir, config) -> expected array)``, and add the new variables to the solver's
+``tests_dump_inputs`` (src/tests.f90), named after the Fortran array.
+
+Transformation of the solver's arrays versus the file: ``e12prof`` of a cold start with
+``loneeqn`` is clipped to ``e12min`` (5e-5) when read; ``expected_e12`` applies the same
+clip, so the comparison stays exact.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[2] / "tools" / "python"))
+import f90nml  # noqa: E402
+from bitwise import patch_namoptions  # noqa: E402
+from ref import REPO_ROOT, env_cmd, export_ref_case  # noqa: E402
+from udbase_inputs import legacy  # noqa: E402
+
+E12MIN = 5.0e-5     # src/modglobal.f90 e12min
+
+
+def _prof(case, cfg):
+    return legacy.read_prof(case / f"prof.inp.{cfg.expnr}", cfg.ktot)
+
+
+def _lscale(case, cfg):
+    return legacy.read_lscale(case / f"lscale.inp.{cfg.expnr}", cfg.ktot)
+
+
+def expected_e12(case, cfg):
+    e12 = _prof(case, cfg)["tke"].copy()
+    nml = f90nml.read(str(case / f"namoptions.{cfg.expnr}"))
+    loneeqn = any(g.get("loneeqn", False) for g in nml.values() if isinstance(g, dict))
+    if loneeqn and e12.min() < E12MIN:
+        e12 = np.maximum(e12, E12MIN)
+    return e12
+
+
+def _sv(case, cfg):
+    # the solver dumps svprof(zt, nsv); netCDF4-python shows it reversed, (nsv, zt), like the legacy parse
+    return legacy.read_scalar(case / f"scalar.inp.{cfg.expnr}", cfg.ktot, cfg.nsv)
+
+
+# (dumped variable, expected value, only when nsv > 0)
+MAPPINGS = [
+    ("zf",      lambda c, g: _prof(c, g)["zt"],  False),
+    ("thlprof", lambda c, g: _prof(c, g)["thl"], False),
+    ("qtprof",  lambda c, g: _prof(c, g)["qt"],  False),
+    ("uprof",   lambda c, g: _prof(c, g)["u"],   False),
+    ("vprof",   lambda c, g: _prof(c, g)["v"],   False),
+    ("e12prof", expected_e12,                    False),
+    ("svprof",  _sv,                             True),
+] + [(k, (lambda k: lambda c, g: _lscale(c, g)[k])(k), False)
+     for k in ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")]
+
+# case ids: (case_rel, expnr)
+CASES = [("tests/cases/300", "300"), ("examples/101", "101")]
+
+
+def distinct_forcing(case, expnr, ktot):
+    """Rewrite lscale.inp so that all nine columns and all rows differ (the committed cases have
+    all-zero or nearly all-zero forcing, which could not show a swapped column)."""
+    rows = ["# distinct forcing", "# z ug vg pgx pgy wfls dqtdx dqtdy dqtdt thlp"]
+    for k in range(ktot):
+        vals = [(c + 1) * 1.0e-3 * (1 + 0.37 * k) + 1.0e-5 * c for c in range(9)]
+        rows.append(f"{k + 1.0:.1f} " + " ".join(f"{v:.9e}" for v in vals))
+    (case / f"lscale.inp.{expnr}").write_text("\n".join(rows) + "\n")
+
+
+def solver_exe():
+    exe = os.environ.get("UDALES_EXE")
+    if not exe or not Path(exe).is_file():
+        raise unittest.SkipTest("set UDALES_EXE to a built solver executable to run the input dump test")
+    return Path(exe)
+
+
+def run_dump(case_dir, expnr, exe):
+    """Run the solver at 1 rank with runmode 1008 in case_dir; return the dump's path."""
+    patch_namoptions(case_dir / f"namoptions.{expnr}",
+                     {"RUN": {"runmode": 1008, "nprocx": 1, "nprocy": 1}})
+    script = os.environ.get("UDALES_ENV_SCRIPT")
+    cmd = [*os.environ.get("UDALES_MPIEXEC", "mpiexec").split(), "-n", "1", str(exe), f"namoptions.{expnr}"]
+    r = subprocess.run(env_cmd(cmd, Path(script) if script else None), cwd=str(case_dir),
+                       capture_output=True, text=True, timeout=900)
+    if r.returncode != 0:
+        raise RuntimeError(f"solver failed ({r.returncode}):\n{r.stdout[-2000:]}{r.stderr[-2000:]}")
+    return case_dir / f"inputdump.{expnr}.nc"
+
+
+class InputDumpTest(unittest.TestCase):
+    def check_case(self, case_rel, expnr, prepare=None):
+        import netCDF4
+        exe = solver_exe()
+        with tempfile.TemporaryDirectory(prefix="udales-dump-") as tmp:
+            tmp = Path(tmp)
+            ref_case = export_ref_case(case_rel, tmp / "ref")      # REF text (SkipTest if no history)
+            if prepare is not None:
+                prepare(ref_case, expnr, legacy.load_case_config(ref_case, expnr).ktot)
+            work = tmp / "work"
+            shutil.copytree(ref_case, work)
+            conv = subprocess.run([sys.executable, str(REPO_ROOT / "bin" / "ud_inp2nc"), "--force", str(work)],
+                                  capture_output=True, text=True)
+            self.assertEqual(conv.returncode, 0, conv.stdout + conv.stderr)
+            self.assertTrue((work / f"udales.nc.inp.{expnr}").is_file())
+            self.assertTrue((work / f"prof.inp.{expnr}").is_file(), "the text must be kept")
+            dump = run_dump(work, expnr, exe)
+            cfg = legacy.load_case_config(ref_case, expnr)
+            with netCDF4.Dataset(str(dump)) as ds:
+                for name, fn, needs_sv in MAPPINGS:
+                    if needs_sv and cfg.nsv == 0:
+                        self.assertNotIn(name, ds.variables)
+                        continue
+                    got = np.asarray(ds.variables[name][:])
+                    want = np.asarray(fn(ref_case, cfg), dtype=np.float64)
+                    self.assertEqual(got.shape, want.shape, f"{case_rel}: {name} shape")
+                    self.assertTrue(np.array_equal(got, want),
+                                    f"{case_rel}: {name} differs (max |d| = "
+                                    f"{np.abs(got - want).max():.3e})")
+
+    def test_cases_300(self):
+        self.check_case(*CASES[0])
+
+    def test_examples_101(self):
+        self.check_case(*CASES[1])
+
+    def test_cases_300_distinct_forcing(self):
+        self.check_case(*CASES[0], prepare=distinct_forcing)
+
+
+if __name__ == "__main__":
+    unittest.main()

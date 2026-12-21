@@ -384,14 +384,14 @@ contains
 
   !> Verify the vertical grid metrics after initglobal (TEST_ZGRID_METRICS).
   !!
-  !! The solver reads only the cell centres zf from prof.inp and derives every
+  !! The solver reads only the cell centres zf from /init of udales.nc.inp and derives every
   !! other vertical metric (zh, dzf, dzh, their inverses and the kappa-scheme
   !! copies). The rest of the code relies on identities of that construction,
   !! most importantly that each centre is the midpoint of its own faces (which
   !! makes the plain 0.5 half-to-full-level averages exact on stretched grids)
   !! and that dzh is the mean of the adjacent dzf. This test asserts those
   !! identities for the grid actually loaded, so it validates uniform and
-  !! stretched prof.inp files alike. On a stretched grid it also requires a
+  !! stretched input grids alike. On a stretched grid it also requires a
   !! Poisson configuration that solves the vertical direction by Gaussian
   !! elimination (ipoiss=0 with BCzp=1, or ipoiss=3); the other branches
   !! assume equidistant spacing in their vertical eigenvalues and are already
@@ -886,12 +886,18 @@ contains
   !! program.f90), rank 0 writes inputdump.<expnr>.nc with what the solver itself holds, never
   !! by re-reading the files.  The run then exits cleanly on all ranks.  The dump of a case
   !! read from text must equal the dump of the same case read from NetCDF.
-  !! Skeleton (issue #437): the counts (global attributes) and zf; Tasks 7-10 add the arrays of
-  !! the profiles, IBM, vegetation and time-dependent inputs as their reads move to NetCDF.
+  !! Issue #437: the counts (global attributes), zf, the initial profiles (thlprof, qtprof,
+  !! uprof, vprof, e12prof, svprof) and the nine large-scale forcing arrays (ug, vg, pgx, pgy,
+  !! wfls, dqtdxls, dqtdyls, dqtdtls, thlpcar), each named after its Fortran array and written
+  !! over kb:ke; Tasks 8-10 add the IBM, vegetation and time-dependent inputs.
+  !! The arrays are as the solver holds them after start-up: e12prof of a cold start with
+  !! loneeqn is clipped to e12min on read (the dump of the other cases is exactly as read).
   logical function tests_dump_inputs()
     use netcdf
-    use modglobal,  only : iexpnr, ktot, ntrees, zf, kb, ke
+    use modglobal,  only : iexpnr, ktot, ntrees, zf, kb, ke, nsv
     use modmpi,     only : myid
+    use modfields,  only : thlprof, qtprof, uprof, vprof, e12prof, svprof, &
+                           ug, vg, pgx, pgy, wfls, dqtdxls, dqtdyls, dqtdtls, thlpcar
     use modibm,     only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
                            nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
                            nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
@@ -899,7 +905,10 @@ contains
     use readncinputs, only : nc_fail
 
     character(len=256) :: fname
-    integer :: ncid, status, dimid, varid
+    integer :: ncid, status, dimid, nsvdim, i
+    integer :: v_zf, v_thl, v_qt, v_u, v_v, v_e12, v_sv, v_f(9)
+    character(len=8), parameter :: FNAME_F(9) = (/ 'ug      ', 'vg      ', 'pgx     ', 'pgy     ', &
+         'wfls    ', 'dqtdxls ', 'dqtdyls ', 'dqtdtls ', 'thlpcar ' /)
 
     tests_dump_inputs = .true.
     if (myid /= 0) return
@@ -920,17 +929,50 @@ contains
 
     status = nf90_def_dim(ncid, 'zt', ktot, dimid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot define zt', status)
-    status = nf90_def_var(ncid, 'zf', nf90_double, (/ dimid /), varid)
-    if (status /= nf90_noerr) call nc_fail(fname, 'cannot define zf', status)
+    call defvar('zf', v_zf);       call defvar('thlprof', v_thl); call defvar('qtprof', v_qt)
+    call defvar('uprof', v_u);     call defvar('vprof', v_v);     call defvar('e12prof', v_e12)
+    do i = 1, 9
+      call defvar(trim(FNAME_F(i)), v_f(i))
+    end do
+    if (nsv > 0) then
+      status = nf90_def_dim(ncid, 'nsv', nsv, nsvdim)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define nsv', status)
+      ! Fortran order (zt, nsv): svprof(kb:ke, 1:nsv)
+      status = nf90_def_var(ncid, 'svprof', nf90_double, (/ dimid, nsvdim /), v_sv)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define svprof', status)
+    end if
     status = nf90_enddef(ncid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot end define mode', status)
-    status = nf90_put_var(ncid, varid, zf(kb:ke))
-    if (status /= nf90_noerr) call nc_fail(fname, 'cannot write zf', status)
+    call putvar('zf', v_zf, zf(kb:ke));         call putvar('thlprof', v_thl, thlprof(kb:ke))
+    call putvar('qtprof', v_qt, qtprof(kb:ke)); call putvar('uprof', v_u, uprof(kb:ke))
+    call putvar('vprof', v_v, vprof(kb:ke));    call putvar('e12prof', v_e12, e12prof(kb:ke))
+    call putvar('ug', v_f(1), ug(kb:ke));           call putvar('vg', v_f(2), vg(kb:ke))
+    call putvar('pgx', v_f(3), pgx(kb:ke));         call putvar('pgy', v_f(4), pgy(kb:ke))
+    call putvar('wfls', v_f(5), wfls(kb:ke));       call putvar('dqtdxls', v_f(6), dqtdxls(kb:ke))
+    call putvar('dqtdyls', v_f(7), dqtdyls(kb:ke)); call putvar('dqtdtls', v_f(8), dqtdtls(kb:ke))
+    call putvar('thlpcar', v_f(9), thlpcar(kb:ke))
+    if (nsv > 0) then
+      status = nf90_put_var(ncid, v_sv, svprof(kb:ke, 1:nsv))
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot write svprof', status)
+    end if
     status = nf90_close(ncid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot close', status)
     write(*, '(2A)') 'tests_dump_inputs: wrote ', trim(fname)
 
   contains
+    subroutine defvar(name, vid)
+      character(len=*), intent(in) :: name
+      integer, intent(out) :: vid
+      status = nf90_def_var(ncid, name, nf90_double, (/ dimid /), vid)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define '//name, status)
+    end subroutine defvar
+    subroutine putvar(name, vid, a)
+      character(len=*), intent(in) :: name
+      integer, intent(in) :: vid
+      real, intent(in) :: a(:)
+      status = nf90_put_var(ncid, vid, a)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot write '//name, status)
+    end subroutine putvar
     subroutine put(name, val)
       character(len=*), intent(in) :: name
       integer, intent(in) :: val

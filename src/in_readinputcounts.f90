@@ -50,7 +50,7 @@ contains
 
   !> Rank 0 reads the counts from the files; all ranks get them by MPI_BCAST.
   subroutine read_input_counts
-    use modglobal, only : ntrees, ltrees, libm, nsv, ltempeq, lmoist, lwritefac, iwallmom
+    use modglobal, only : ntrees, ltrees, libm, nsv, ltempeq, lmoist, lwritefac, iwallmom, iexpnr
     use modibm,    only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
                           nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
                           nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
@@ -65,6 +65,7 @@ contains
     logical :: needc
 
     cnt = 0
+    call nc_set_expnr(iexpnr)
     if (myid == 0) then
       call warn_deprecated_keys
 

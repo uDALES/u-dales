@@ -45,12 +45,18 @@ module readncinputs
   implicit none
   private
 
+  !> Experiment number of the input files.  Not taken from modglobal: modglobal itself reads
+  !! zf from udales.nc.inp (initglobal), so this module must not depend on it.  Set with
+  !! nc_set_expnr (read_input_counts and initglobal do).
+  integer, save :: nc_expnr = -1
+
   character(len=*), parameter, public :: STEM_UDALES  = 'udales.nc.inp.'
   character(len=*), parameter, public :: STEM_VEG     = 'veg.nc.inp.'
   character(len=*), parameter, public :: STEM_TIMEDEP = 'timedep.nc.inp.'
 
-  public :: nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, nc_has_dim, &
-            nc_has_var, nc_read, nc_read_r2, nc_read_r2_cols, nc_read_i2_cols, nc_var_dimlen, nc_case_dir, nc_input_name, nc_group_path
+  public :: nc_set_expnr, nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, nc_has_dim, &
+            nc_has_var, nc_read, nc_read_r2, nc_read_r2_cols, nc_read_i2_cols, nc_var_dimlen, &
+            nc_case_dir, nc_input_name, nc_group_path
 
   !> Generic reader of 1-d variables (2-d readers are explicit, see 'Dimension order' below).
   !! A zero-length target is checked but not read.
@@ -78,12 +84,17 @@ contains
     stop 1
   end subroutine nc_fail
 
+  subroutine nc_set_expnr(expnr)
+    integer, intent(in) :: expnr
+    nc_expnr = expnr
+  end subroutine nc_set_expnr
+
   !> Name of the input file with the given stem for the current experiment number.
   function nc_input_name(stem) result(fname)
-    use modglobal, only : iexpnr
     character(len=*), intent(in) :: stem
     character(len=len(stem)+3)   :: fname
-    write(fname, '(A,I3.3)') stem, iexpnr
+    if (nc_expnr < 0) call nc_fail(stem, 'internal error: experiment number not set (nc_set_expnr)')
+    write(fname, '(A,I3.3)') stem, nc_expnr
   end function nc_input_name
 
   !> The directory the solver runs in (as the user would pass it to bin/ud_inp2nc).
@@ -97,7 +108,6 @@ contains
   !> Open the input file with the given stem for reading.  If it does not exist and legacy text
   !! inputs of that kind do, the message says how to convert them.
   subroutine nc_open_input(stem, ncid, fname)
-    use modglobal, only : iexpnr
     character(len=*), intent(in)  :: stem
     integer, intent(out)          :: ncid
     character(len=*), intent(out) :: fname
@@ -108,7 +118,7 @@ contains
     fname = nc_input_name(stem)
     inquire(file=trim(fname), exist=ex)
     if (.not. ex) then
-      call legacy_names(stem, iexpnr, legacy)
+      call legacy_names(stem, nc_expnr, legacy)
       if (len_trim(legacy) > 0) then
         call nc_case_dir(dir)
         call nc_fail(fname, 'file not found, but found legacy text inputs ('//trim(legacy)// &
@@ -238,7 +248,8 @@ contains
   ! lists the dimensions of a variable in the REVERSE order.  Every reader below takes the
   ! expected dimension NAMES in the PYTHON (C) order as a comma separated string, e.g.
   ! 'time_nudge,zt', and checks names and lengths, so a square variable cannot be read
-  ! transposed:
+  ! transposed (a variable that uses the same dimension on both axes cannot be protected by
+  ! names, since both orders read the same names):
   !
   !   Python (n, m)  <->  Fortran file shape (m, n)
   !   nc_read_r2        whole variable; the target a has the FORTRAN file shape, a(m, n)
@@ -279,6 +290,8 @@ contains
         actual = dn
       end if
     end do
+    if (len_trim(pydims) == 0 .and. size(shp) > 1) &
+      call nc_fail(fname, trim(what)//': internal error, a 2-d read needs the expected dimension names')
     if (len_trim(pydims) > 0) then
       if (trim(actual) /= trim(pydims)) &
         call nc_fail(fname, trim(what)//' has dimensions ('//trim(actual)//'), expected ('// &
