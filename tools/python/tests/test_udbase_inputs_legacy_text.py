@@ -42,6 +42,11 @@ class TestParse(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_int("2147483648")
 
+    def test_int_admits_int32_min(self):
+        self.assertEqual(parse_int("-2147483648"), -2**31)
+        with self.assertRaises(ValueError):
+            parse_int("-2147483649")
+
     def test_int_rejects_real_text(self):
         self.assertEqual(parse_int("-12"), -12)
         with self.assertRaises(ValueError):
@@ -124,6 +129,20 @@ class TestLegacyText(unittest.TestCase):
     def test_read_n_eof(self):
         with self.assertRaises(EOFError):
             LegacyText(_file("1 2.0\n")).read_n(2, "ir")
+
+    def test_read_n_leading_blank_line_is_silent_under_warnings_as_errors(self):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            a = LegacyText(_file("\n1 2.0\n")).read_n(1, "ir")
+        self.assertEqual((a[0].tolist(), a[1].tolist()), ([1], [2.0]))
+
+    def test_read_n_too_many_requested_raises_before_allocating(self):
+        p = _file("1 2.0\n")
+        with mock.patch("udbase_inputs.legacy_text.np.empty",
+                        side_effect=AssertionError("allocated before the EOF check")):
+            with self.assertRaisesRegex(EOFError, f"{p}:"):
+                LegacyText(p).read_n(10**9, "ir")
 
     def test_read_n_uses_fast_path(self):
         r = LegacyText(_file("".join(f"{i} {i*0.5}\n" for i in range(50))))

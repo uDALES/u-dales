@@ -35,7 +35,7 @@ def parse_int(tok: str) -> int:
     if not _INT.match(tok):
         raise ValueError(f"not an integer: {tok!r}")
     val = int(tok)
-    if not -_INT32_MAX <= val <= _INT32_MAX:
+    if not -_INT32_MAX - 1 <= val <= _INT32_MAX:
         raise ValueError(f"integer out of 32-bit range: {tok!r}")
     return val
 
@@ -123,6 +123,8 @@ class LegacyText:
         chunk = self._data[self._starts[a] : self._ends[b - 1]]
         if any(c in chunk for c in _FORBIDDEN_BYTES):
             return None
+        if not chunk.strip():  # all blank: loadtxt would warn "no data"; the slow path reports EOF
+            return None
         try:
             text = chunk.decode("ascii")
             dtype = np.dtype(
@@ -160,6 +162,11 @@ class LegacyText:
         _check_kinds(kinds)
         if n < 0:
             raise ValueError(f"n must be >= 0, got {n}")
+        if n > self._nlines - self._pos:
+            raise self._err(
+                EOFError, f"{n} records requested but only {self._nlines - self._pos} lines remain",
+                self._nlines,
+            )
         out = [np.empty(n, np.int32 if k == "i" else np.float64) for k in kinds]
         done = 0
         while done < n:
@@ -201,6 +208,12 @@ class LegacyText:
         record as the '#' token (Fortran would continue onto the next record);
         a '#' record with too few tokens, e.g. a lone '#', raises ``ValueError``
         instead of being skipped silently.
+
+        Two remaining divergences from Fortran: a single-token record that does
+        not start with '#' is skipped alone (Fortran would continue onto the next
+        record to fill the second item), and a '#' record whose items do not
+        parse, e.g. ``# 5,``, is skipped (Fortran's iostat read fails and moves on
+        too, but ``5,`` would be accepted by the list-directed parser).
         """
         _check_kinds(kinds_after)
         while self._pos < self._nlines:
