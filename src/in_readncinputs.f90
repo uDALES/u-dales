@@ -50,12 +50,12 @@ module readncinputs
   character(len=*), parameter, public :: STEM_TIMEDEP = 'timedep.nc.inp.'
 
   public :: nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, nc_has_dim, &
-            nc_has_var, nc_read, nc_read_r2, nc_case_dir, nc_input_name, nc_group_path
+            nc_has_var, nc_read, nc_read_r2, nc_read_r2_cols, nc_read_i2_cols, nc_var_dimlen, nc_case_dir, nc_input_name, nc_group_path
 
-  !> Read a variable after checking that it exists, has the type and the shape the caller
-  !! expects.  A zero-length target is checked but not read.
+  !> Generic reader of 1-d variables (2-d readers are explicit, see 'Dimension order' below).
+  !! A zero-length target is checked but not read.
   interface nc_read
-    module procedure nc_read_r1, nc_read_i1, nc_read_r2_cols, nc_read_i2_cols
+    module procedure nc_read_r1, nc_read_i1
   end interface nc_read
 
 contains
@@ -233,90 +233,162 @@ contains
   end function nc_dimlen
 
   ! ---------------------------------------------------------------- readers
+  !
+  ! Dimension order.  The files are written by netCDF4-python in C order; the Fortran API
+  ! lists the dimensions of a variable in the REVERSE order.  Every reader below takes the
+  ! expected dimension NAMES in the PYTHON (C) order as a comma separated string, e.g.
+  ! 'time_nudge,zt', and checks names and lengths, so a square variable cannot be read
+  ! transposed:
+  !
+  !   Python (n, m)  <->  Fortran file shape (m, n)
+  !   nc_read_r2        whole variable; the target a has the FORTRAN file shape, a(m, n)
+  !                     (Python (time_nudge, zt) -> a(zt, time))
+  !   nc_read_r2_cols   Python (n, m) variable into a(n, m): Python column c (all n rows) is
+  !   nc_read_i2_cols   read with start/count straight into a(:, c); no transposed temporary
+  !                     (Python (nsolpts, ijk) -> pts(nsolpts, 3))
+  ! The 1-d readers take the dimension name optionally.
 
-  !> Variable id after checking type and the file (Fortran) shape against `shp`.
-  integer function checked_varid(grpid, name, fname, xtype, shp)
+  !> Variable id after checking type, then the dimension names (Python order, comma separated;
+  !! empty = names not checked) and the lengths.  `shp` is the expected Fortran file shape.
+  integer function checked_varid(grpid, name, fname, xtype, shp, pydims)
     integer, intent(in)          :: grpid, xtype, shp(:)
-    character(len=*), intent(in) :: name, fname
+    character(len=*), intent(in) :: name, fname, pydims
     integer :: status, varid, xt, nd, i, dimids(NF90_MAX_VAR_DIMS), n
-    character(len=512) :: what, a, b
+    character(len=512) :: what, a, b, actual
+    character(len=NF90_MAX_NAME) :: dn
 
     what = 'variable '//trim(name)//' in group '//trim(nc_group_path(grpid))
     status = nf90_inq_varid(grpid, trim(name), varid)
     if (status /= nf90_noerr) call nc_fail(fname, 'required '//trim(what)//' is missing')
     status = nf90_inquire_variable(grpid, varid, xtype=xt, ndims=nd, dimids=dimids)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire '//trim(what), status)
-    if (xt /= xtype) then
-      write(a, '(I0)') xt; write(b, '(I0)') xtype
-      call nc_fail(fname, trim(what)//' has NetCDF type '//trim(a)//', expected '//trim(b))
-    end if
+    if (xt /= xtype) &
+      call nc_fail(fname, trim(what)//' has type '//trim(xtype_name(xt))//', expected '//trim(xtype_name(xtype)))
     if (nd /= size(shp)) then
       write(a, '(I0)') nd; write(b, '(I0)') size(shp)
       call nc_fail(fname, trim(what)//' has '//trim(a)//' dimensions, expected '//trim(b))
     end if
+    ! actual names, Python order = reverse of the Fortran order
+    actual = ''
+    do i = nd, 1, -1
+      status = nf90_inquire_dimension(grpid, dimids(i), name=dn)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire dimension of '//trim(what), status)
+      if (len_trim(actual) > 0) then
+        actual = trim(actual)//','//trim(dn)
+      else
+        actual = dn
+      end if
+    end do
+    if (len_trim(pydims) > 0) then
+      if (trim(actual) /= trim(pydims)) &
+        call nc_fail(fname, trim(what)//' has dimensions ('//trim(actual)//'), expected ('// &
+                     trim(pydims)//')')
+    end if
     do i = 1, nd
-      status = nf90_inquire_dimension(grpid, dimids(i), len=n)
+      status = nf90_inquire_dimension(grpid, dimids(i), len=n, name=dn)
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire dimension of '//trim(what), status)
       if (n /= shp(i)) then
         write(a, '(I0)') n; write(b, '(I0)') shp(i)
-        call nc_fail(fname, trim(what)//': dimension '//trim(adjustl(dimname(grpid, dimids(i))))// &
-                     ' has length '//trim(a)//', expected '//trim(b))
+        call nc_fail(fname, trim(what)//': dimension '//trim(dn)//' has length '//trim(a)// &
+                     ', expected '//trim(b))
       end if
     end do
     checked_varid = varid
   end function checked_varid
 
-  function dimname(grpid, dimid) result(s)
-    integer, intent(in) :: grpid, dimid
-    character(len=NF90_MAX_NAME) :: s
-    if (nf90_inquire_dimension(grpid, dimid, name=s) /= nf90_noerr) s = '?'
-  end function dimname
+  function xtype_name(xt) result(s)
+    integer, intent(in) :: xt
+    character(len=16)   :: s
+    select case (xt)
+    case (nf90_byte);   s = 'byte'
+    case (nf90_char);   s = 'char'
+    case (nf90_short);  s = 'short'
+    case (nf90_int);    s = 'int'
+    case (nf90_float);  s = 'float'
+    case (nf90_double); s = 'double'
+    case (nf90_int64);  s = 'int64'
+    case (nf90_string); s = 'string'
+    case default;       write(s, '(A,I0)') 'type ', xt
+    end select
+  end function xtype_name
 
-  !> Fortran shape of a 1-d variable of length size(a).
-  subroutine nc_read_r1(grpid, name, fname, a)
+  !> Length of dimension `dname` of variable `name` (one of the dimensions of the variable
+  !! itself, so a same-named dimension of another group cannot be picked up).
+  integer function nc_var_dimlen(grpid, name, fname, dname)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname, dname
+    integer :: status, varid, nd, i, dimids(NF90_MAX_VAR_DIMS), n
+    character(len=NF90_MAX_NAME) :: dn
+
+    status = nf90_inq_varid(grpid, trim(name), varid)
+    if (status /= nf90_noerr) &
+      call nc_fail(fname, 'required variable '//trim(name)//' in group '//trim(nc_group_path(grpid))//' is missing')
+    status = nf90_inquire_variable(grpid, varid, ndims=nd, dimids=dimids)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire variable '//trim(name), status)
+    do i = 1, nd
+      status = nf90_inquire_dimension(grpid, dimids(i), name=dn, len=n)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire dimension of '//trim(name), status)
+      if (trim(dn) == trim(dname)) then
+        nc_var_dimlen = n
+        return
+      end if
+    end do
+    call nc_fail(fname, 'variable '//trim(name)//' in group '//trim(nc_group_path(grpid))// &
+                 ' has no dimension '//trim(dname))
+    nc_var_dimlen = -1
+  end function nc_var_dimlen
+
+  subroutine nc_read_r1(grpid, name, fname, a, pydims)
     integer, intent(in)          :: grpid
     character(len=*), intent(in) :: name, fname
     real, intent(out)            :: a(:)
+    character(len=*), intent(in), optional :: pydims
     integer :: varid, status
-    varid = checked_varid(grpid, name, fname, nf90_double, (/ size(a) /))
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ size(a) /), opt(pydims))
     if (size(a) == 0) return
     status = nf90_get_var(grpid, varid, a)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
   end subroutine nc_read_r1
 
-  subroutine nc_read_i1(grpid, name, fname, a)
+  subroutine nc_read_i1(grpid, name, fname, a, pydims)
     integer, intent(in)          :: grpid
     character(len=*), intent(in) :: name, fname
     integer, intent(out)         :: a(:)
+    character(len=*), intent(in), optional :: pydims
     integer :: varid, status
-    varid = checked_varid(grpid, name, fname, nf90_int, (/ size(a) /))
+    varid = checked_varid(grpid, name, fname, nf90_int, (/ size(a) /), opt(pydims))
     if (size(a) == 0) return
     status = nf90_get_var(grpid, varid, a)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
   end subroutine nc_read_i1
 
-  !> Whole 2-d variable whose Fortran file shape equals shape(a), e.g. a Python (time, zt)
-  !! variable into a(zt, time).
-  subroutine nc_read_r2(grpid, name, fname, a)
+  function opt(s) result(r)
+    character(len=*), intent(in), optional :: s
+    character(len=256) :: r
+    r = ''
+    if (present(s)) r = s
+  end function opt
+
+  !> Whole 2-d variable into a(m, n) = the Fortran file shape; `pydims` = Python order, 'n_name,m_name'.
+  subroutine nc_read_r2(grpid, name, fname, a, pydims)
     integer, intent(in)          :: grpid
-    character(len=*), intent(in) :: name, fname
+    character(len=*), intent(in) :: name, fname, pydims
     real, intent(out)            :: a(:,:)
     integer :: varid, status
-    varid = checked_varid(grpid, name, fname, nf90_double, (/ size(a,1), size(a,2) /))
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ size(a,1), size(a,2) /), pydims)
     if (size(a) == 0) return
     status = nf90_get_var(grpid, varid, a)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
   end subroutine nc_read_r2
 
-  !> Python (n, m) variable into a(n, m): the file holds Fortran shape (m, n), and each Python
-  !! column c is read with start/count straight into a(:, c).
-  subroutine nc_read_r2_cols(grpid, name, fname, a)
+  !> Python (n, m) variable into a(n, m); `pydims` = 'n_name,m_name'.
+  subroutine nc_read_r2_cols(grpid, name, fname, a, pydims)
     integer, intent(in)          :: grpid
-    character(len=*), intent(in) :: name, fname
+    character(len=*), intent(in) :: name, fname, pydims
     real, intent(out)            :: a(:,:)
     integer :: varid, status, c, n, m
     n = size(a, 1); m = size(a, 2)
-    varid = checked_varid(grpid, name, fname, nf90_double, (/ m, n /))
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ m, n /), pydims)
     if (n == 0 .or. m == 0) return
     do c = 1, m
       status = nf90_get_var(grpid, varid, a(:, c), start=(/ c, 1 /), count=(/ 1, n /))
@@ -324,13 +396,13 @@ contains
     end do
   end subroutine nc_read_r2_cols
 
-  subroutine nc_read_i2_cols(grpid, name, fname, a)
+  subroutine nc_read_i2_cols(grpid, name, fname, a, pydims)
     integer, intent(in)          :: grpid
-    character(len=*), intent(in) :: name, fname
+    character(len=*), intent(in) :: name, fname, pydims
     integer, intent(out)         :: a(:,:)
     integer :: varid, status, c, n, m
     n = size(a, 1); m = size(a, 2)
-    varid = checked_varid(grpid, name, fname, nf90_int, (/ m, n /))
+    varid = checked_varid(grpid, name, fname, nf90_int, (/ m, n /), pydims)
     if (n == 0 .or. m == 0) return
     do c = 1, m
       status = nf90_get_var(grpid, varid, a(:, c), start=(/ c, 1 /), count=(/ 1, n /))

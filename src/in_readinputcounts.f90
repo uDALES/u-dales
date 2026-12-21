@@ -60,7 +60,7 @@ contains
     integer, parameter :: NCNT = 17
     integer :: cnt(NCNT)   ! 1-4 nsolpts, 5-8 nbndpts, 9-12 nfctsecs (u,v,w,c), 13 nvegpts, 14-17 ntimedep(surf,nudge,lw,sw)
     integer :: nsol(4), nbnd(4), nsec(4)
-    integer :: ncid, g
+    integer :: ncid, g, grp
     character(len=256) :: fname
     logical :: needc
 
@@ -72,11 +72,11 @@ contains
       call nc_open_input(STEM_UDALES, ncid, fname)
       call check_signature(ncid, fname, 'udales', .true.)
       call check_zt(ncid, fname)
-      g = nc_group(ncid, '/init', fname, .true.)   ! required: aborts if absent
+      grp = nc_group(ncid, '/init', fname, .true.)   ! required: aborts if absent
 
       nsol = 0; nbnd = 0; nsec = 0
       if (libm) then
-        g = nc_group(ncid, '/ibm', fname, .true.)
+        grp = nc_group(ncid, '/ibm', fname, .true.)
         needc = ltempeq .or. lmoist .or. nsv > 0 .or. lwritefac
         do g = 1, 4
           if (g < 4) then
@@ -160,16 +160,20 @@ contains
     character(len=4096) :: msg
     character(len=256)  :: sval
     character(len=16)   :: nam
-    integer :: status, ival, lval
+    integer :: status, ival, lval, xt, alen
 
     ! format version and kind (not namoptions-related: separate messages)
-    status = nf90_get_att(ncid, nf90_global, 'udales_input_format', ival)
+    status = nf90_inquire_attribute(ncid, nf90_global, 'udales_input_format', xtype=xt, len=alen)
     if (status /= nf90_noerr) call nc_fail(fname, 'global attribute udales_input_format is missing; '// &
                                            'not a uDALES input file')
+    if (xt /= nf90_int .or. alen /= 1) &
+      call nc_fail(fname, 'global attribute udales_input_format has the wrong type (expected one int)')
+    status = nf90_get_att(ncid, nf90_global, 'udales_input_format', ival)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot read udales_input_format', status)
     if (ival /= INPUT_FORMAT) then
       write(sval, '(A,I0,A,I0,A)') 'udales_input_format is ', ival, ', this solver reads format ', &
-                                   INPUT_FORMAT, '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.'
-      call nc_fail(fname, trim(sval))
+                                   INPUT_FORMAT, '. '
+      call nc_fail(fname, trim(sval)//rerun_hint())
     end if
     sval = ''
     status = nf90_get_att(ncid, nf90_global, 'udales_input_kind', sval)
@@ -181,9 +185,12 @@ contains
     call cmp_int('sig_itot', itot)
     call cmp_int('sig_jtot', jtot)
     call cmp_int('sig_ktot', ktot)
-    ! Exact compare: the converter stores float(namoptions text) (Python: correctly rounded
-    ! decimal -> IEEE double) and the solver's real is 8 bytes (-r8 / -fdefault-real-8), read
-    ! from the same decimal text by the Fortran namelist read (also correctly rounded).
+    ! Exact compare.  The converter stores float(namoptions text) (Python: correctly rounded
+    ! decimal -> IEEE double); the solver's real is 8 bytes (-r8 / -fdefault-real-8) and the
+    ! namelist read parses the same text.  Both agree exactly for tokens of up to 17
+    ! significant digits.  On longer tokens carrying an exponent ifort 2023 can differ by one
+    ! ulp from a correctly rounded parse; that would show up here as a mismatch, and the
+    ! remedy is to write the length with at most 17 significant digits.
     call cmp_dbl('sig_xlen', xlen)
     call cmp_dbl('sig_ylen', ylen)
     if (full) then
@@ -194,7 +201,7 @@ contains
     end if
     if (len_trim(msg) > 0) &
       call nc_fail(fname, 'does not match '//trim(nam)//': '//trim(msg)// &
-                   '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+                   '. '//rerun_hint())
   contains
     subroutine append(s)
       character(len=*), intent(in) :: s
@@ -209,19 +216,20 @@ contains
     subroutine cmp_int(key, want)
       character(len=*), intent(in) :: key
       integer, intent(in) :: want
-      integer :: have, st, t
+      integer :: have, st, t, n
       character(len=64) :: a, b
       write(b, '(I0)') want
-      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t)
+      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t, len=n)
       if (st /= nf90_noerr) then
         call append(key//' missing in file, namoptions='//trim(b))
         return
       end if
-      if (t /= nf90_int) then
-        call append(key//' has the wrong type in file, namoptions='//trim(b))
+      if (t /= nf90_int .or. n /= 1) then
+        call append(key//' has the wrong type in file (expected one int), namoptions='//trim(b))
         return
       end if
       st = nf90_get_att(ncid, nf90_global, key, have)
+      if (st /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key, st)
       write(a, '(I0)') have
       if (have /= want) call append(key//' file='//trim(a)//' namoptions='//trim(b))
     end subroutine cmp_int
@@ -230,23 +238,32 @@ contains
       character(len=*), intent(in) :: key
       real, intent(in) :: want
       real(kind=8) :: have
-      integer :: st, t
+      integer :: st, t, n
       character(len=64) :: a, b
       write(b, '(G0)') want
-      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t)
+      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t, len=n)
       if (st /= nf90_noerr) then
         call append(key//' missing in file, namoptions='//trim(b))
         return
       end if
-      if (t /= nf90_double) then
-        call append(key//' has the wrong type in file, namoptions='//trim(b))
+      if (t /= nf90_double .or. n /= 1) then
+        call append(key//' has the wrong type in file (expected one double), namoptions='//trim(b))
         return
       end if
       st = nf90_get_att(ncid, nf90_global, key, have)
+      if (st /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key, st)
       write(a, '(G0)') have
       if (have /= real(want, 8)) call append(key//' file='//trim(a)//' namoptions='//trim(b))
     end subroutine cmp_dbl
   end subroutine check_signature
+
+  !> Advice appended to every stale-input message, with the directory the solver runs in.
+  function rerun_hint() result(h)
+    character(len=1100) :: h
+    character(len=1024) :: dir
+    call nc_case_dir(dir)
+    h = 'Rerun preprocessing or bin/ud_inp2nc --force '//trim(dir)//'.'
+  end function rerun_hint
 
   !> The vertical dimension must be ktot.
   subroutine check_zt(ncid, fname)
@@ -259,7 +276,7 @@ contains
     if (n /= ktot) then
       write(a, '(I0)') n; write(b, '(I0)') ktot
       call nc_fail(fname, 'dimension zt='//trim(a)//' differs from namoptions ktot='//trim(b)// &
-                   '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+                   '. '//rerun_hint())
     end if
   end subroutine check_zt
 
@@ -281,19 +298,18 @@ contains
     path = '/ibm/'//grid
     grp = nc_group(ncid, trim(path), fname, required)
     if (grp < 0) return
-    if (required) then
-      if (.not. nc_has_var(grp, 'solid')) &
-        call nc_fail(fname, 'required variable solid in group '//trim(path)//' is missing')
-    end if
-    if (nc_has_dim(grp, 'nsolpts')) nsolpts = nc_dimlen(grp, 'nsolpts', fname)
+    ! counts are the lengths of the variables' own dimensions (names verified by nc_var_dimlen)
+    if (required .and. .not. nc_has_var(grp, 'solid')) &
+      call nc_fail(fname, 'required variable solid in group '//trim(path)//' is missing')
+    if (nc_has_var(grp, 'solid')) nsolpts = nc_var_dimlen(grp, 'solid', fname, 'nsolpts')
     if (need_bnd .and. required) then
       if (.not. nc_has_var(grp, 'boundary')) &
         call nc_fail(fname, 'required variable boundary in group '//trim(path)//' is missing')
       if (.not. nc_has_var(grp, 'sections')) &
         call nc_fail(fname, 'required variable sections in group '//trim(path)//' is missing')
     end if
-    if (nc_has_dim(grp, 'nbndpts'))  nbndpts  = nc_dimlen(grp, 'nbndpts', fname)
-    if (nc_has_dim(grp, 'nfctsecs')) nfctsecs = nc_dimlen(grp, 'nfctsecs', fname)
+    if (nc_has_var(grp, 'boundary')) nbndpts  = nc_var_dimlen(grp, 'boundary', fname, 'nbndpts')
+    if (nc_has_var(grp, 'sections')) nfctsecs = nc_var_dimlen(grp, 'sections', fname, 'nfctsecs')
   end subroutine ibm_counts
 
   ! ---------------------------------------------------------------- time dependent inputs
@@ -320,7 +336,7 @@ contains
       if (nz /= ktot) then
         write(a, '(I0)') nz; write(b, '(I0)') ktot
         call nc_fail(fname, 'dimension zt='//trim(a)//' differs from namoptions ktot='//trim(b)// &
-                     '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+                     '. '//rerun_hint())
       end if
     end if
     if (ltimedeplw) then
@@ -338,7 +354,7 @@ contains
       if (nf /= nfcts) then
         write(a, '(I0)') nf; write(b, '(I0)') nfcts
         call nc_fail(fname, 'group /sw dimension nfcts='//trim(a)//' differs from namoptions nfcts='// &
-                     trim(b)//'. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+                     trim(b)//'. '//rerun_hint())
       end if
     end if
   end subroutine timedep_counts

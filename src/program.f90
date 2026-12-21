@@ -140,6 +140,16 @@ program uDALES
 
   call init_heatpump
 
+  ! TEST_DUMP_INPUTS: all start-up reads are done; write what the solver holds and stop
+  if (runmode == TEST_DUMP_INPUTS) then
+    if (.not. tests_dump_inputs()) then
+      call exitmpi
+      stop 1
+    end if
+    call exitmpi
+    stop 0
+  end if
+
   call print_time('After initialization')
 
 !------------------------------------------------------
@@ -288,7 +298,7 @@ contains
     test_failed = .false.
     invalid_runmode = .false.
     select case (runmode)
-      case (RUN_COLDSTART, RUN_WARMSTART, RUN_DRIVER, RUN_STRATSTART)
+      case (RUN_COLDSTART, RUN_WARMSTART, RUN_DRIVER, RUN_STRATSTART, TEST_DUMP_INPUTS)
         return
         ! Normal execution mode, do nothing special here
       case (TEST_SPARSE_IJK)
@@ -298,8 +308,6 @@ contains
         test_failed = .not. tests_mpi_operators()
       case (TEST_ZGRID_METRICS)
         test_failed = .not. tests_zgrid_metrics()
-      case (TEST_DUMP_INPUTS)
-        test_failed = .not. tests_dump_inputs()
       case (TEST_SGS_STATS)
         test_failed = .not. tests_sgs_statistics()
       case (TEST_2DCOMP_INIT_EXIT)

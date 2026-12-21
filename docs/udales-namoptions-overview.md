@@ -84,13 +84,13 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | nnudge | 0 | `INTEGER` | Number of points from bottom to nudge. | - |
 | tnudge | 60. | `REAL` | Time scale for nudging | - |
 | ltimedepsurf | .false. | .true. or .false. | Switch for time-dependent surface heat flux (`bctfz` etc - see BC section). | - |
-| ntimedepsurf | 0 | `REAL` | Number of time-dependent surface heat fluxes in file `timedepsurf.inp.xxx`. | - |
+| ntimedepsurf | -1 | `REAL` | Number of time-dependent surface heat fluxes in file `timedepsurf.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | ltimedepnudge | .false. | .true. or .false. | Switch for time-dependent profiles. When `lnudge = .true.`, then this switch causes the nudging profile to vary in time. If using inflow-outflow boundary conditions with inflow given by profile (`BCxm/BCxT/BCxq = 2`), then the inflow profile varies in time. | - |
-| ntimedepnudge | 0 | `REAL` | Number of time-dependent nudging profiles in file `timedepnudge.inp.xxx`. | - |
+| ntimedepnudge | -1 | `REAL` | Number of time-dependent nudging profiles in file `timedepnudge.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | ltimedepsw | .false. | .true. or .false. | Time-dependent shortwave radiation on facets | - |
-| ntimedepsw | 0 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedepsw.inp.xxx`. | - |
+| ntimedepsw | -1 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedepsw.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | ltimedeplw | .false. | .true. or .false. | Time-dependent longwave radiation on facets. | - |
-| ntimedeplw | 0 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedeplw.inp.xxx`. | - |
+| ntimedeplw | -1 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedeplw.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 
 <!---
 | ifixuinf | 0 | 1, 2 | Choice for free stream forcing. (0 = nothing) | |
@@ -210,18 +210,18 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | iwallmoist | 1 | 1, 2 |  Building wall moisture flux. | - |
 | iwallscal | 1 | 1, 2 | Building wall scalar flux | - |
 | lbottom | .false. | .true., .false. | Switch for using wall function as bottom BC. *Used only if no ground facets.* | - |
-| nsolpts_u | 0 | `INTEGER` | Number of solid points on u-grid. | - |
-| nsolpts_v | 0 | `INTEGER` | Number of solid points on v-grid. | - |
-| nsolpts_w | 0 | `INTEGER` | Number of solid points on w-grid. | - |
-| nsolpts_c | 0 | `INTEGER` | Number of solid points on c-grid. | - |
-| nbndpts_u | 0 | `INTEGER` | Number of fluid boundary points on u-grid. | - |
-| nbndpts_v | 0 | `INTEGER` | Number of fluid boundary points on v-grid. | - |
-| nbndpts_w | 0 | `INTEGER` | Number of fluid boundary points on w-grid. | - |
-| nbndpts_c | 0 | `INTEGER` | Number of fluid boundary points on c-grid. | - |
-| nfctsecs_u | 0 | `INTEGER` | Number of facet sections on u-grid. | - |
-| nfctsecs_v | 0 | `INTEGER` | Number of facet sections on v-grid. | - |
-| nfctsecs_w | 0 | `INTEGER` | Number of facet sections on w-grid. | - |
-| nfctsecs_c | 0 | `INTEGER` | Number of facet sections on c-grid. | - |
+| nsolpts_u | -1 | `INTEGER` | Number of solid points on u-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nsolpts_v | -1 | `INTEGER` | Number of solid points on v-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nsolpts_w | -1 | `INTEGER` | Number of solid points on w-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nsolpts_c | -1 | `INTEGER` | Number of solid points on c-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_u | -1 | `INTEGER` | Number of fluid boundary points on u-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_v | -1 | `INTEGER` | Number of fluid boundary points on v-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_w | -1 | `INTEGER` | Number of fluid boundary points on w-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_c | -1 | `INTEGER` | Number of fluid boundary points on c-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_u | -1 | `INTEGER` | Number of facet sections on u-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_v | -1 | `INTEGER` | Number of facet sections on v-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_w | -1 | `INTEGER` | Number of facet sections on w-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_c | -1 | `INTEGER` | Number of facet sections on c-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | lnorec | .false. | .true. or .false. | Switch for not using reconstruction. | - |
 
 ## Namelist ENERGYBALANCE

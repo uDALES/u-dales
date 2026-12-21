@@ -882,24 +882,24 @@ contains
     end if
   end function compare_real_3d
 
-  !> TEST_DUMP_INPUTS: rank 0 writes inputdump.<expnr>.nc with what the solver took from the
-  !! NetCDF input files, then the run exits cleanly.  Used by the bit-for-bit input checks:
-  !! the dump of a case read from text must equal the dump of the same case read from NetCDF.
-  !! Skeleton (issue #437): the counts (global attributes) and /init zt; the arrays of the
-  !! IBM, vegetation and time-dependent inputs are added where those reads move to NetCDF.
+  !> TEST_DUMP_INPUTS: after ALL start-up reads (dispatched at the end of the initialisation in
+  !! program.f90), rank 0 writes inputdump.<expnr>.nc with what the solver itself holds, never
+  !! by re-reading the files.  The run then exits cleanly on all ranks.  The dump of a case
+  !! read from text must equal the dump of the same case read from NetCDF.
+  !! Skeleton (issue #437): the counts (global attributes) and zf; Tasks 7-10 add the arrays of
+  !! the profiles, IBM, vegetation and time-dependent inputs as their reads move to NetCDF.
   logical function tests_dump_inputs()
     use netcdf
-    use modglobal,  only : iexpnr, ktot, ntrees
+    use modglobal,  only : iexpnr, ktot, ntrees, zf, kb, ke
     use modmpi,     only : myid
     use modibm,     only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
                            nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
                            nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
     use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
-    use readncinputs, only : STEM_UDALES, nc_open_input, nc_close_input, nc_group, nc_read, nc_fail
+    use readncinputs, only : nc_fail
 
-    character(len=256) :: fname, fin
-    integer :: ncid, ncin, grp, status, dimid, varid
-    real, allocatable :: zt(:)
+    character(len=256) :: fname
+    integer :: ncid, status, dimid, varid
 
     tests_dump_inputs = .true.
     if (myid /= 0) return
@@ -918,20 +918,14 @@ contains
     call put('ntimedepsurf', ntimedepsurf);   call put('ntimedepnudge', ntimedepnudge)
     call put('ntimedeplw', ntimedeplw);       call put('ntimedepsw', ntimedepsw)
 
-    ! /init zt: exercises the readers (the solver still takes zf from prof.inp until the profiles move)
-    call nc_open_input(STEM_UDALES, ncin, fin)
-    grp = nc_group(ncin, '/init', fin, .true.)
-    allocate(zt(ktot))
-    call nc_read(grp, 'zt', fin, zt)
-    call nc_close_input(ncin, fin)
-
     status = nf90_def_dim(ncid, 'zt', ktot, dimid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot define zt', status)
-    status = nf90_def_var(ncid, 'zt', nf90_double, (/ dimid /), varid)
-    if (status /= nf90_noerr) call nc_fail(fname, 'cannot define zt', status)
+    status = nf90_def_var(ncid, 'zf', nf90_double, (/ dimid /), varid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot define zf', status)
     status = nf90_enddef(ncid)
-    status = nf90_put_var(ncid, varid, zt)
-    if (status /= nf90_noerr) call nc_fail(fname, 'cannot write zt', status)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot end define mode', status)
+    status = nf90_put_var(ncid, varid, zf(kb:ke))
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot write zf', status)
     status = nf90_close(ncid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot close', status)
     write(*, '(2A)') 'tests_dump_inputs: wrote ', trim(fname)
