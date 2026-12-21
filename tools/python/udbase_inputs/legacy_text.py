@@ -73,6 +73,19 @@ class LegacyText:
     def lineno(self) -> int:
         return self._pos + 1
 
+    def remaining_lines(self) -> int:
+        """Lines after the cursor, not counting trailing blank lines."""
+        end = self._nlines
+        while end > self._pos and not self._line(end - 1).strip():
+            end -= 1
+        return end - self._pos
+
+    def peek_token_count(self) -> int:
+        """Number of whitespace-separated tokens in the next line (cursor unchanged)."""
+        if self._pos >= self._nlines:
+            raise self._err(EOFError, "end of file")
+        return len(self._line(self._pos).split())
+
     def _line(self, i: int) -> str:
         return self._data[self._starts[i] : self._ends[i]].decode("ascii", "replace")
 
