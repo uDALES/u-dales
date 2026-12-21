@@ -6,7 +6,7 @@ Operational recipe verified during the `0.25 m` uDALES showcase production run (
 
 ## 1. Portable Blender LTS Installation (No Admin / No Internet on Compute Nodes)
 
-Download the official Linux tarball **on a login node** (compute nodes may lack internet) and unpack under your project directory or `$EPHEMERAL`:
+Download the official Linux tarball **on a login node** (compute nodes may lack internet) and unpack under your project directory or `~/tmp/<name>` (note: HX1 has no `$EPHEMERAL` filesystem):
 
 ```bash
 # Example (Blender 4.5.18 LTS):

@@ -46,6 +46,7 @@ def _parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--backend", type=str, default=None, help="Cycles GPU backend: OPTIX, CUDA, or CPU")
     parser.add_argument("--style", type=str, default=None, help="Named uDALES style preset (e.g. udales-photoreal, udales-architectural, udales-dark)")
     parser.add_argument("--colormap", type=str, default=None, help="Named CVD-safe colour ramp override (e.g. cp_coral_blue, temp_thermal, dark_glow_cp)")
+    parser.add_argument("--asset-dir", type=Path, default=None, help="Root directory for optional external assets (or set UDBLEND_ASSET_DIR)")
     parser.add_argument("--smoke-density", type=float, default=None, help="Override smoke density multiplier")
     parser.add_argument("--pressure-mix", type=float, default=None, help="Override building pressure mix [0..1]")
     parser.add_argument("--pack-resources", action="store_true", help="Pack external textures into saved .blend")
@@ -273,7 +274,7 @@ def _build_building_material(
 
     When `cp_atlas_info` provides a UV-mapped grayscale PNG atlas sequence
     (`building_cp_atlas_first`), building Cp evolves natively via GPU image
-    sampling (`UVMap_Cp`, `Closest` interpolation) with ZERO per-frame mesh/BVH
+    sampling (`UVMap_Cp`, `Closest` interpolation), avoiding per-frame mesh/BVH
     rebuild. Otherwise falls back to the static mesh attribute.
 
     Returns (material, pressure_mix_value_node).
@@ -707,7 +708,7 @@ def _import_buildings_and_ground(
             att = mesh.attributes.new(name=key, type="FLOAT", domain="FACE")
             att.data.foreach_set("value", np.asarray(attrs[key], dtype=np.float32))
 
-    # Attach smooth corner-interpolated pressure (ZERO visible triangles, crisp 90 deg corners)
+    # Attach smooth corner-interpolated pressure (preserves sharp 90 deg edges)
     n_loops = len(mesh.loops)
     if "pressure_norm_corner" in attrs and len(attrs["pressure_norm_corner"]) == n_loops:
         att_s = mesh.attributes.new(name="pressure_norm_smooth", type="FLOAT", domain="CORNER")
@@ -769,9 +770,10 @@ def _import_buildings_and_ground(
     mesh.materials.append(bld_mat)
     pmix_nodes: List[Any] = [pmix_node]
 
-    # Ground: either full coastal setting (plaza + promenade + beach + sea + low dunes)
-    # or a clean open circular disc extending to the horizon.
-    if cfg.get("coastal"):
+    # Ground: coastal setting only when explicitly enabled via coastal.enabled = true;
+    # otherwise build a plain urban ground plane extending to the horizon.
+    coastal_cfg = cfg.get("coastal")
+    if isinstance(coastal_cfg, dict) and bool(coastal_cfg.get("enabled", False)):
         gnd_obj = _build_coastal_environment(scene, export_dir, manifest, cfg, pmix_nodes)
     else:
         bounds = geom.get("domain_bounds", [[0, 0, 0], [256, 128, 128]])
@@ -976,7 +978,7 @@ def _add_ground_cp_overlay(
     )
     pmix_nodes.append(pmix)
 
-    # Combine pmix * blend_strength * box_mask -> unlit Emission MixShader (ZERO shadow tinting!)
+    # Combine pmix * blend_strength * box_mask via unlit Emission MixShader to prevent shadow tinting.
     fac_a = nt.nodes.new("ShaderNodeMath"); fac_a.operation = "MULTIPLY"
     fac_a.inputs[1].default_value = blend_strength
     nt.links.new(pmix.outputs[0], fac_a.inputs[0])
@@ -1057,7 +1059,7 @@ def _build_coastal_environment(
 
     # --- 1. Coastal Promenade Road (Y_s = -13..-3) + crisp concrete curbs ---
     # (Hard-bounded Coastal_Plaza rectangle removed; seamless ground north of curb Y_s=-3
-    # extends continuously to +-far via Coastal_North_Seamless with ZERO rectangular seam!)
+    # extends continuously to +-far via Coastal_North_Seamless without a seam.)
     mat_prom = bpy.data.materials.new("uDALES_Promenade")
     mat_prom.use_nodes = True
     nt = mat_prom.node_tree
@@ -1207,7 +1209,7 @@ def _build_coastal_environment(
     _make_strip_mesh("Coastal_Beach", -far, far, -50.0, -13.0, 128, 28, _beach_z, frame, mat_sand, col)
 
     # --- 4. Flat Coastal Sea + Thin Clean Shoreline Foam + Soft-Edged LES Gust Patches ---
-    # ZERO fake wave bands / big ripples / offshore breakers!
+    # Flat water surface without geometric wave displacement.
     mat_sea = bpy.data.materials.new("uDALES_CoastalSea")
     mat_sea.use_nodes = True
     nt = mat_sea.node_tree
@@ -1232,7 +1234,7 @@ def _build_coastal_environment(
     micro_n.inputs["Roughness"].default_value = 0.55
     nt.links.new(micro_map.outputs["Vector"], micro_n.inputs["Vector"])
 
-    # Soft-edged LES cat's-paws gust patches (C^1 periodic in X & Y -> ZERO horizontal seam anywhere!)
+    # Soft-edged LES wind-gust roughness patches (C^1 periodic in X and Y).
     gust_val_socket = None
     if gust_img is not None:
         g_map = nt.nodes.new("ShaderNodeMapping")
@@ -1514,7 +1516,7 @@ def _build_coastal_environment(
         )
         return -0.015 + s_in * s_out * dune_h + ridge_h
 
-    # Single seamless non-uniformly graded mesh from Y_s=-3 to +far (ZERO seams anywhere!)
+    # Single seamless non-uniformly graded mesh from Y_s=-3 to +far.
     import bmesh
     xs_n = np.concatenate([
         -np.geomspace(far, 450.0, 14),
@@ -1546,21 +1548,22 @@ def _build_coastal_environment(
     obj_n.parent = frame
     col.objects.link(obj_n)
 
-    # --- 6. Photoreal Poly Haven CC0 Shrub Clusters (ZERO smooth green geometric blobs!) ---
+    # --- 6. Optional Poly Haven CC0 shrub clusters ---
     hedges = manifest.get("hedges") or []
+    asset_root = _get_asset_root(cfg)
     if hedges:
         default_shrub_blends = [
-            "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/searsia_lucida/searsia_lucida_2k.blend",
-            "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_02/shrub_02_2k.blend",
-            "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_01/shrub_01_2k.blend",
-            "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_03/shrub_03_2k.blend",
-            "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_04/shrub_04_2k.blend",
+            "shrubs/searsia_lucida/searsia_lucida_2k.blend",
+            "shrubs/shrub_02/shrub_02_2k.blend",
+            "shrubs/shrub_01/shrub_01_2k.blend",
+            "shrubs/shrub_03/shrub_03_2k.blend",
+            "shrubs/shrub_04/shrub_04_2k.blend",
         ]
         shrub_blends = ccfg.get("shrub_blends", default_shrub_blends)
         shrub_variants = _load_scatter_asset_variants(
-            shrub_blends, preferred_lods=("LOD1", "LOD2", "LOD0", ""), min_verts=400, max_variants_per_file=6
+            shrub_blends, asset_root=asset_root, preferred_lods=("LOD1", "LOD2", "LOD0", ""), min_verts=400, max_variants_per_file=6
         )
-        print(f"[udblend] Loaded {len(shrub_variants)} photoreal Poly Haven shrub variants", flush=True)
+        print(f"[udblend] Loaded {len(shrub_variants)} shrub scatter variants", flush=True)
 
         if shrub_variants:
             rng_h = np.random.default_rng(707)
@@ -1661,14 +1664,14 @@ def _build_coastal_environment(
             })
     if dune_grass:
         default_grass_blends = [
-            "/gpfs/home/mvr/projects/animations/blender/assets/grass/grass_medium_02/grass_medium_02_2k.blend",
-            "/gpfs/home/mvr/projects/animations/blender/assets/grass/grass_bermuda_01/grass_bermuda_01_2k.blend",
+            "grass/grass_medium_02/grass_medium_02_2k.blend",
+            "grass/grass_bermuda_01/grass_bermuda_01_2k.blend",
         ]
         grass_blends = ccfg.get("grass_blends", default_grass_blends)
         grass_variants = _load_scatter_asset_variants(
-            grass_blends, preferred_lods=("LOD0", "LOD1", ""), min_verts=100, max_variants_per_file=6
+            grass_blends, asset_root=asset_root, preferred_lods=("LOD0", "LOD1", ""), min_verts=100, max_variants_per_file=6
         )
-        print(f"[udblend] Loaded {len(grass_variants)} photoreal Poly Haven dune grass variants", flush=True)
+        print(f"[udblend] Loaded {len(grass_variants)} dune grass scatter variants", flush=True)
 
         if grass_variants:
             for gi, g in enumerate(dune_grass):
@@ -1690,18 +1693,36 @@ def _build_coastal_environment(
     return frame
 
 
+def _get_asset_root(cfg: Dict[str, Any]) -> Optional[Path]:
+    """Resolve optional external asset root from config `asset_dir` or `UDBLEND_ASSET_DIR`."""
+    raw = cfg.get("asset_dir") or os.environ.get("UDBLEND_ASSET_DIR")
+    return Path(str(raw)).expanduser() if raw else None
+
+
+def _resolve_asset_path(raw_path: str, asset_root: Optional[Path]) -> Optional[Path]:
+    p = Path(raw_path).expanduser()
+    if p.is_absolute():
+        return p if p.is_file() else None
+    if asset_root is not None:
+        cand = asset_root / p
+        return cand if cand.is_file() else None
+    return p if p.is_file() else None
+
+
 def _load_scatter_asset_variants(
     asset_paths: Sequence[str],
     *,
+    asset_root: Optional[Path] = None,
     preferred_lods: Sequence[str] = ("LOD1", "LOD2", "LOD0", ""),
     min_verts: int = 150,
     max_variants_per_file: int = 6,
 ) -> List[Tuple[Any, float, float, float]]:
-    """Load individual botanical variants from Poly Haven multi-variant/multi-LOD .blend files.
+    """Load individual botanical variants from multi-variant/multi-LOD .blend files.
 
-    Picks strictly ONE LOD per variant, skips `_geo`/`geometry_nodes` duplicates and
+    Picks strictly one LOD per variant, skips `_geo`/`geometry_nodes` duplicates and
     tiny stray blades, bakes world transform, centers each variant at (0, 0, z_min=0),
     and returns `(mesh, native_wx, native_wy, native_h)` for lightweight GPU instancing.
+    Missing optional files are skipped with a warning.
     """
     import re
     import bpy
@@ -1711,8 +1732,13 @@ def _load_scatter_asset_variants(
     out: List[Tuple[Any, float, float, float]] = []
 
     for bpath in asset_paths:
-        p = Path(bpath)
-        if not p.is_file():
+        p = _resolve_asset_path(str(bpath), asset_root)
+        if p is None:
+            print(
+                f"[udblend] WARNING: optional scatter asset not found, skipping: {bpath} "
+                f"(set asset_dir or UDBLEND_ASSET_DIR)",
+                flush=True,
+            )
             continue
         with bpy.data.libraries.load(str(p), link=False) as (df, dt):
             dt.objects = list(df.objects)
@@ -2007,7 +2033,7 @@ def _create_coastal_palm_prototypes(cfg: Dict[str, Any]) -> List[Any]:
     nt_s.links.new(sbump.outputs["Normal"], bsdf_s.inputs["Normal"])
 
     # 3. Rich deep Mediterranean olive-green palm frond material (matching pine_tree_01 / searsia_burchellii)
-    #    with subtle warm sunlit tip gradient along UV u (0 = inner rachis, 1 = outer tip), ZERO pastel mint!
+    #    with warm sunlit tip gradient along UV u (0 = inner rachis, 1 = outer tip).
     frond_mat = bpy.data.materials.new("uDALES_PalmFrond")
     frond_mat.use_nodes = True
     nt_f = frond_mat.node_tree
@@ -2073,7 +2099,7 @@ def _create_coastal_palm_prototypes(cfg: Dict[str, Any]) -> List[Any]:
         bm_c = bmesh.new()
         uv_layer_c = bm_c.loops.layers.uv.new("UVMap_Frond")
 
-        # 1. Slender, natural cylindrical ringed coastal palm trunk (NO megaphone cone flare!)
+        # 1. Slender cylindrical ringed palm trunk.
         n_rings = 44
         n_seg = 12
         trunk_h = 0.72
@@ -2134,7 +2160,7 @@ def _create_coastal_palm_prototypes(cfg: Dict[str, Any]) -> List[Any]:
                 f.material_index = 1
                 f.smooth = True
 
-        # 2. Tall graceful sweeping pinnate fronds with DENSE, finely packed coastal palm leaflets!
+        # 2. Sweeping pinnate fronds with finely packed palm leaflets.
         n_fronds = sp["n_fronds"]
         for fi in range(n_fronds):
             tier_u = fi / max(n_fronds - 1, 1)
@@ -3435,6 +3461,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     export_dir = manifest_path.parent
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     cfg = json.loads(args.config.resolve().read_text(encoding="utf-8"))
+    if args.asset_dir is not None:
+        cfg["asset_dir"] = str(args.asset_dir.resolve())
 
     # Apply named uDALES style preset (CLI --style or config["style"]) as defaults underneath cfg
     style_name = args.style or cfg.get("style")

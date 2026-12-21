@@ -5,14 +5,9 @@ Runs without Blender or OpenVDB on small synthetic uDALES inputs.
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-_PYTHON_DIR = str(Path(__file__).resolve().parents[1])
-if _PYTHON_DIR not in sys.path:
-    sys.path.insert(0, _PYTHON_DIR)
 
 import numpy as np
 import trimesh
@@ -463,6 +458,30 @@ class TestUDBlend(unittest.TestCase):
             get_style_preset("nonexistent-style")
         with self.assertRaises(KeyError):
             get_colormap("nonexistent-cmap")
+
+    def test_uniform_z_cap_inference_and_coastal_gating(self) -> None:
+        from udblend.flow_vis import _build_uniform_z_interp, _infer_uniform_z_cap
+
+        # Uniform 0.25 m up to z = 10.0 m, then stretched above -> cap inferred at 10.0 m
+        zt_stretched = np.array([0.25, 0.50, 0.75, 1.0, 1.25, 1.75, 2.5, 4.0], dtype=np.float64)
+        self.assertAlmostEqual(_infer_uniform_z_cap(zt_stretched), 1.25, places=6)
+        z_uni, _, _, _ = _build_uniform_z_interp(zt_stretched, dz=0.25, z_max_cap=None)
+        self.assertLessEqual(float(z_uni[-1]), 1.25 + 1e-6)
+
+        # Purely uniform grid -> cap reaches full top of zt
+        zt_uniform = np.array([0.5, 1.5, 2.5, 3.5, 4.5], dtype=np.float64)
+        self.assertAlmostEqual(_infer_uniform_z_cap(zt_uniform), 4.5, places=6)
+
+        # Coastal helpers (sea_gusts, sand_streaks) must be off by default in export_run
+        import inspect
+        from udblend.flow_vis import export_all_flow_vis
+
+        sig_exp = inspect.signature(export_run)
+        self.assertIs(sig_exp.parameters["enable_sea_gusts"].default, False)
+        self.assertIs(sig_exp.parameters["enable_blowing_sand"].default, False)
+        sig_fv = inspect.signature(export_all_flow_vis)
+        self.assertIs(sig_fv.parameters["enable_sea_gusts"].default, False)
+        self.assertIs(sig_fv.parameters["enable_blowing_sand"].default, False)
 
 
 if __name__ == "__main__":

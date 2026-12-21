@@ -14,7 +14,11 @@ import argparse
 import copy
 import json
 import math
+import os
 from pathlib import Path
+from typing import Optional
+
+from udblend.styles import get_style_preset
 
 
 def _orbit_pt(tgt, dist: float, elev_deg: float, azim_deg: float):
@@ -80,16 +84,25 @@ def _build_dolly_keyframes(
 
 
 def build_configs(
-    base_look_path: Path,
+    base_look_path: Optional[Path],
     out_dir: Path,
     *,
+    asset_dir: Optional[Path] = None,
     mode: str = "production",
     smoke_frame_start: int = 372,
     smoke_density_scale: float = 0.18,
     smoke_density_max: float = 0.22,
     smoke_emission_strength: float = 3.8,
 ) -> None:
-    base = json.loads(base_look_path.read_text(encoding="utf-8"))
+    if base_look_path is not None and base_look_path.is_file():
+        base = json.loads(base_look_path.read_text(encoding="utf-8"))
+    else:
+        base = get_style_preset("udales-photoreal")
+        base.setdefault("coastal", {})
+    base.setdefault("coastal", {})
+    base["coastal"]["enabled"] = True
+    if asset_dir is not None:
+        base["asset_dir"] = str(asset_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     is_prod = (mode == "production")
@@ -114,17 +127,17 @@ def build_configs(
         "color": [1.0, 0.94, 0.78, 1.0],
         "strength": 2.25,
     }
-    # Photoreal Poly Haven CC0 shrubs & dune grass
+    # Relative Poly Haven CC0 shrub and dune grass paths (resolved under asset_dir / UDBLEND_ASSET_DIR)
     base["coastal"]["shrub_blends"] = [
-        "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/searsia_lucida/searsia_lucida_2k.blend",
-        "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_02/shrub_02_2k.blend",
-        "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_01/shrub_01_2k.blend",
-        "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_03/shrub_03_2k.blend",
-        "/gpfs/home/mvr/projects/animations/blender/assets/shrubs/shrub_04/shrub_04_2k.blend",
+        "shrubs/searsia_lucida/searsia_lucida_2k.blend",
+        "shrubs/shrub_02/shrub_02_2k.blend",
+        "shrubs/shrub_01/shrub_01_2k.blend",
+        "shrubs/shrub_03/shrub_03_2k.blend",
+        "shrubs/shrub_04/shrub_04_2k.blend",
     ]
     base["coastal"]["grass_blends"] = [
-        "/gpfs/home/mvr/projects/animations/blender/assets/grass/grass_medium_02/grass_medium_02_2k.blend",
-        "/gpfs/home/mvr/projects/animations/blender/assets/grass/grass_bermuda_01/grass_bermuda_01_2k.blend",
+        "grass/grass_medium_02/grass_medium_02_2k.blend",
+        "grass/grass_bermuda_01/grass_bermuda_01_2k.blend",
     ]
 
     # Thin, airy, pure sunlit white smoke (ZERO tan/brown tint; roof-height masked in VDB export!)
@@ -405,7 +418,14 @@ def main() -> int:
     ap.add_argument(
         "--base",
         type=Path,
-        default=Path("/gpfs/home/mvr/projects/animations/blender/looks/look_coastal_photoreal.json"),
+        default=None,
+        help="Optional base look JSON (defaults to udblend.styles 'udales-photoreal' preset)",
+    )
+    ap.add_argument(
+        "--asset-dir",
+        type=Path,
+        default=Path(os.environ["UDBLEND_ASSET_DIR"]) if os.environ.get("UDBLEND_ASSET_DIR") else None,
+        help="Root directory for external assets (or set UDBLEND_ASSET_DIR)",
     )
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--mode", choices=["animatic", "production"], default="production")
@@ -417,6 +437,7 @@ def main() -> int:
     build_configs(
         args.base,
         args.out_dir,
+        asset_dir=args.asset_dir,
         mode=args.mode,
         smoke_frame_start=args.smoke_frame_start,
         smoke_density_scale=args.smoke_density_scale,

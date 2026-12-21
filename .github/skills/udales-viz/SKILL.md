@@ -18,7 +18,7 @@ Use this skill whenever the user asks to:
 
 1. **Physics honesty:** Every smoke plume, ribbon, tracer particle, pressure colour, temperature colour, foliage sway, blowing-sand gust, and sea roughness patch must come directly from uDALES LES output. Staging (chapter cross-fades, opening before source onset, short temporal sub-stepping between snapshots) is allowed; invented flow, sculpted smoke, or non-data colours are not.
 2. **Licensed assets only:** Use CC0 / SIL OFL (or equivalent public-use) external textures, HDRIs, 3D plants, and fonts. Record every asset's source URL and licence in a `CREDITS.md` next to renders and copy into `docs/` when committing a public film.
-3. **Never commit large binaries:** Keep simulation output, `.vdb` sequences, raw frames, encoded videos, downloaded assets, and packed `.blend` files out of Git (store large data on `$EPHEMERAL` / scratch and link into the project folder).
+3. **Never commit large binaries:** Keep simulation output, `.vdb` sequences, raw frames, encoded videos, downloaded assets, and packed `.blend` files out of Git (store large data in cluster scratch — e.g. `~/tmp/<name>` on HX1 or `$EPHEMERAL` on CX3 — and link into the project folder).
 4. **Visually inspect stills before farming:** Never launch a multi-GPU 4K/1080p frame farm without first rendering and inspecting representative hero frames across every chapter.
 
 ## Proven 4-Stage Production Workflow

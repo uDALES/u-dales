@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -922,7 +923,8 @@ def main() -> int:
     ap.add_argument(
         "--font",
         type=Path,
-        default=Path("/gpfs/home/mvr/projects/animations/blender/assets/fonts/Montserrat-ExtraBold.ttf"),
+        default=None,
+        help="Path to TrueType font (e.g. Montserrat-ExtraBold.ttf; defaults to $UDBLEND_ASSET_DIR/fonts/Montserrat-ExtraBold.ttf)",
     )
     ap.add_argument("--xlen", type=float, default=256.0)
     ap.add_argument("--ylen", type=float, default=128.0)
@@ -939,11 +941,22 @@ def main() -> int:
     ap.add_argument("--with-ground", action="store_true", help="Include watertight ground facets (default: building facets only, stl_ground=.false.).")
     args = ap.parse_args()
 
+    font_path = args.font
+    if font_path is None:
+        asset_root = os.environ.get("UDBLEND_ASSET_DIR")
+        if asset_root:
+            font_path = Path(asset_root).expanduser() / "fonts" / "Montserrat-ExtraBold.ttf"
+    if font_path is None or not font_path.is_file():
+        raise FileNotFoundError(
+            "Font file required: pass --font /path/to/Montserrat-ExtraBold.ttf or set UDBLEND_ASSET_DIR "
+            "(see docs/udales-blender-credits.md for download details)."
+        )
+
     args.out_dir.mkdir(parents=True, exist_ok=True)
     origin_xy = (args.origin_x, args.origin_y)
 
-    # 1. Build 2D letter polygons in scene coordinates (widened u->D spacing = 14.5 m!)
-    letters_2d, letters_meta = build_word_polygons(args.font, cap_height=25.0, letter_gap=6.0, u_d_gap=14.5)
+    # 1. Build 2D letter polygons in scene coordinates (u->D spacing = 14.5 m)
+    letters_2d, letters_meta = build_word_polygons(font_path, cap_height=25.0, letter_gap=6.0, u_d_gap=14.5)
     print("Redesigned letter footprints (scene frame):")
     for ch, m in letters_meta.items():
         print(f"  {ch}: x=[{m['x_min']:6.1f},{m['x_max']:6.1f}] y=[{m['y_min']:4.1f},{m['y_max']:4.1f}] est_stroke={m['est_stroke_width']:.2f} m")

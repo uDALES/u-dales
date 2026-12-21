@@ -1048,10 +1048,29 @@ def export_flow_particles(
     }
 
 
-def _build_uniform_z_interp(zt: np.ndarray, dz: float = 1.0, z_max_cap: float = 35.5):
-    """Precompute linear interpolation weights mapping k-slice `zt` to a uniform `dz` grid."""
+def _infer_uniform_z_cap(zt: np.ndarray, stretch_tol: float = 1.05) -> float:
+    """Return the top elevation of the uniform-dz portion of `zt` (or `zt[-1]` if uniform)."""
+    if len(zt) <= 2:
+        return float(zt[-1])
+    diffs = np.diff(zt.astype(np.float64))
+    dz0 = float(diffs[0])
+    if dz0 <= 0.0:
+        return float(zt[-1])
+    stretched = np.where(diffs > dz0 * stretch_tol)[0]
+    if stretched.size > 0:
+        return float(zt[int(stretched[0])])
+    return float(zt[-1])
+
+
+def _build_uniform_z_interp(zt: np.ndarray, dz: float = 1.0, z_max_cap: Optional[float] = None):
+    """Precompute linear interpolation weights mapping k-slice `zt` to a uniform `dz` grid.
+
+    When `z_max_cap` is None, the upper bound is derived automatically from the
+    uniform-spacing region of `zt` (where consecutive `dz` stays within 5% of `dz[0]`).
+    """
     z0 = float(zt[0])
-    z1 = min(float(zt[-1]), z_max_cap)
+    cap = _infer_uniform_z_cap(zt) if z_max_cap is None else float(z_max_cap)
+    z1 = min(float(zt[-1]), cap)
     if z1 <= z0 + 1e-6 or len(zt) <= 1:
         z_uni = np.array([z0], dtype=np.float64)
         ik0 = np.zeros(1, dtype=np.int32)
@@ -1766,7 +1785,7 @@ def export_q_criterion_meshes(
     dy = float(yt[1] - yt[0]) if len(yt) > 1 else 1.0
     x0_g, y0_g = float(xt[0]), float(yt[0])
 
-    z_uni, ik0, ik1, wz_z = _build_uniform_z_interp(zt, dz=1.0, z_max_cap=35.5)
+    z_uni, ik0, ik1, wz_z = _build_uniform_z_interp(zt, dz=1.0, z_max_cap=None)
     dz = float(z_uni[1] - z_uni[0]) if len(z_uni) > 1 else 1.0
     z0_g = float(z_uni[0])
 
@@ -1932,8 +1951,15 @@ def export_all_flow_vis(
     q_frame_range: Optional[Tuple[int, int]] = None,
     q_extra_frames: Optional[Sequence[int]] = None,
     skip_pressure: bool = False,
+    enable_sea_gusts: bool = False,
+    enable_blowing_sand: bool = False,
 ) -> Optional[Dict[str, Any]]:
-    """Export all k-slice-driven flow visualization assets if ins_kslice files exist."""
+    """Export k-slice-driven flow visualization assets if ins_kslice files exist.
+
+    Coastal-specific helpers (`sea_gusts`, `sand_streaks`) are disabled by default
+    so plain urban cases export only generic pressure, wind ribbons, particles,
+    and optional Q-criterion fields.
+    """
     if not discover_kslice_files(case_dir, expnr):
         return None
     kslices = load_kslices(case_dir, expnr)
@@ -1953,16 +1979,18 @@ def export_all_flow_vis(
             substeps=substeps,
         )
     if "u" in kslices and "v" in kslices:
-        result["sea_gusts"] = export_sea_gust_sequence(kslices, out_dir, substeps=substeps)
+        if enable_sea_gusts:
+            result["sea_gusts"] = export_sea_gust_sequence(kslices, out_dir, substeps=substeps)
         city_meta_path = case_dir / "city_meta.json"
         if city_meta_path.is_file():
             cmeta = json.loads(city_meta_path.read_text(encoding="utf-8"))
             if cmeta.get("trees"):
                 result["tree_wind"] = export_tree_wind_sway(kslices, cmeta["trees"], out_dir, substeps=substeps)
         if "w" in kslices:
-            result["sand_streaks"] = export_blowing_sand_streaks(
-                kslices, out_dir, n_particles=n_sand_particles, substeps=substeps
-            )
+            if enable_blowing_sand:
+                result["sand_streaks"] = export_blowing_sand_streaks(
+                    kslices, out_dir, n_particles=n_sand_particles, substeps=substeps
+                )
             result["flow_particles"] = export_flow_particles(
                 kslices, out_dir, stl_path=stl_path, n_particles=n_flow_particles, substeps=substeps
             )

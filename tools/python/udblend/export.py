@@ -87,6 +87,8 @@ def export_run(
     flow_vis_only: bool = False,
     skip_pressure: bool = False,
     enable_q_criterion: bool = False,
+    enable_sea_gusts: bool = False,
+    enable_blowing_sand: bool = False,
     dry_run_npz_only: bool = False,
 ) -> ExportManifest:
     """Export geometry (+ facet pressure), OpenVDB volume sequence, and trees."""
@@ -112,6 +114,8 @@ def export_run(
             substeps=substeps,
             q_frame_range=q_range,
             skip_pressure=skip_pressure,
+            enable_sea_gusts=enable_sea_gusts,
+            enable_blowing_sand=enable_blowing_sand,
         ) or {}
         merged_fvis = dict(prev.get("flow_vis") or {})
         merged_fvis.update(flow_vis_new)
@@ -170,6 +174,8 @@ def export_run(
         substeps=substeps,
         q_frame_range=q_range,
         skip_pressure=skip_pressure,
+        enable_sea_gusts=enable_sea_gusts,
+        enable_blowing_sand=enable_blowing_sand,
     )
 
     scene_transform = None
@@ -227,6 +233,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--flow-vis-only", action="store_true", help="Update only flow_vis assets & manifest in-place")
     parser.add_argument("--skip-pressure", action="store_true", help="Skip re-exporting pressure atlases (reuse existing)")
     parser.add_argument("--enable-q", action="store_true", help="Export Q-criterion vortex isosurfaces (disabled by default at 1 m)")
+    parser.add_argument("--sea-gusts", action="store_true", help="Export periodic sea-surface gust tile sequence (coastal scenes)")
+    parser.add_argument("--blowing-sand", action="store_true", help="Export near-ground gust-thresholded blowing-sand streaks (coastal scenes)")
     args = parser.parse_args(argv)
 
     manifest = export_run(
@@ -249,6 +257,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         flow_vis_only=args.flow_vis_only,
         skip_pressure=args.skip_pressure,
         enable_q_criterion=args.enable_q,
+        enable_sea_gusts=args.sea_gusts,
+        enable_blowing_sand=args.blowing_sand,
     )
     print(f"Exported uDALES expnr {manifest.expnr:03d} -> {args.out_dir / 'manifest.json'}")
     print(

@@ -58,7 +58,21 @@ blender -b -P tools/python/udblend/scene.py -- \
 
 For the complete visual style guide, flow-visualisation rules, and HX1 GPU render-farm workflow distilled from the showcase film, see the repo-local skill `.github/skills/udales-viz/`.
 
-## 3. Render & Composite
+## 3. External Assets (`UDBLEND_ASSET_DIR`)
+
+Optional botanical scatter assets, PBR textures, HDRIs, and fonts are never bundled in the repository. Set `UDBLEND_ASSET_DIR` (or pass `--asset-dir` / config key `"asset_dir"`) to a local directory using relative paths underneath it:
+
+```text
+$UDBLEND_ASSET_DIR/
+  fonts/Montserrat-ExtraBold.ttf
+  fonts/Montserrat-Bold.ttf
+  shrubs/<asset>/<asset>_2k.blend
+  grass/<asset>/<asset>_2k.blend
+```
+
+Missing optional assets are skipped with a warning rather than failing the scene build. Download links and CC0 / SIL OFL licences for every asset used in the showcase example are listed in `docs/udales-blender-credits.md`.
+
+## 4. Render & Composite
 
 Render frame ranges in parallel across GPU workers using Cycles OptiX with `use_persistent_data = True` and GPU OpenImageDenoise:
 
@@ -69,7 +83,7 @@ blender -b /path/to/scene.blend -P tools/python/udblend/scene.py -- ...
 
 For the showcase film example (parametric city generator, 30 s 4-chapter camera/timeline config builder, and swappable PIL/FFmpeg typography compositor), see `tools/python/examples/blender_showcase/`.
 
-## 4. Running Unit Tests
+## 5. Running Unit Tests
 
 The `udblend` unit tests run offline without Blender or OpenVDB:
 

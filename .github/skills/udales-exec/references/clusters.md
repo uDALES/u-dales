@@ -183,7 +183,7 @@ Run / gather:
 
 Host patterns:
 - `login*.hx1.hpc.ic.ac.uk`, compute nodes `hx1-*-gpu-*`
-- PBS Pro (`qsub` / `qstat`); `$EPHEMERAL` for large simulation/export/render data
+- PBS Pro (`qsub` / `qstat`); HX1 has no `$EPHEMERAL` filesystem — place large simulation, export, and render data under `~/tmp/<name>`
 - Hard per-user GPU ceiling: **12 concurrent GPUs** (shared across simulations, tests, and Blender renders)
 
 GPU solver scaling & memory datapoint (verified 2026-12-20 on `case/957`):

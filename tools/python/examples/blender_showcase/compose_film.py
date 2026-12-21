@@ -21,21 +21,40 @@ grouped cleanly over the turquoise sea in the bottom band, NO dimming, NO full s
 from __future__ import annotations
 
 import argparse
+import os
 import shlex
 import subprocess
+import warnings
 from pathlib import Path
 from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 
-FONT_EXTRABOLD = Path("/gpfs/home/mvr/projects/animations/blender/assets/fonts/Montserrat-ExtraBold.ttf")
-FONT_BOLD = Path("/gpfs/home/mvr/projects/animations/blender/assets/fonts/Montserrat-Bold.ttf")
+DEFAULT_FONT_EXTRABOLD = "fonts/Montserrat-ExtraBold.ttf"
+DEFAULT_FONT_BOLD = "fonts/Montserrat-Bold.ttf"
 
 
-def _font(path: Path, size: int) -> ImageFont.FreeTypeFont:
-    if path.is_file():
+def _resolve_font_path(rel_name: str, font_dir: Optional[Path] = None) -> Optional[Path]:
+    if font_dir is not None:
+        for cand in (font_dir / Path(rel_name).name, font_dir / rel_name):
+            if cand.is_file():
+                return cand
+    asset_root = os.environ.get("UDBLEND_ASSET_DIR")
+    if asset_root:
+        cand = Path(asset_root).expanduser() / rel_name
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _font(rel_name: str, size: int, font_dir: Optional[Path] = None) -> ImageFont.FreeTypeFont:
+    path = _resolve_font_path(rel_name, font_dir=font_dir)
+    if path is not None:
         return ImageFont.truetype(str(path), size=size)
+    warnings.warn(
+        f"Font {rel_name!r} not found (pass --font-dir or set UDBLEND_ASSET_DIR); falling back to PIL default font."
+    )
     return ImageFont.load_default()
 
 
@@ -99,13 +118,14 @@ def make_section_label_png(
     height: int,
     label: str,
     y_frac: Optional[float] = None,
+    font_dir: Optional[Path] = None,
 ) -> None:
     """Minimal clean white lower-third physics label (NO background box, NO scene dimming)."""
     im = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     s = min(width, height) / 1080.0
     is_portrait = height > width
     f_size = max(16, int(round((38 if is_portrait else 38) * s)))
-    font = _font(FONT_BOLD, f_size)
+    font = _font(DEFAULT_FONT_BOLD, f_size, font_dir=font_dir)
     if y_frac is None:
         y_frac = 0.905 if is_portrait else 0.908
     cy = int(round(height * y_frac))
@@ -129,13 +149,14 @@ def make_endcard_headline_png(
     height: int,
     headline: str = "Watch the city breathe",
     y_frac: Optional[float] = None,
+    font_dir: Optional[Path] = None,
 ) -> None:
     """Large crisp white headline positioned cleanly in the upper turquoise sea band (NO full stop!)."""
     im = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     s = min(width, height) / 1080.0
     is_portrait = height > width
     f_size = max(22, int(round((62 if is_portrait else 66) * s)))
-    font = _font(FONT_BOLD, f_size)
+    font = _font(DEFAULT_FONT_BOLD, f_size, font_dir=font_dir)
     if y_frac is None:
         y_frac = 0.680 if is_portrait else 0.720
     cy = int(round(height * y_frac))
@@ -161,6 +182,7 @@ def make_endcard_sublines_png(
     url: str = "udales.github.io/u-dales",
     y_frac_tag: Optional[float] = None,
     y_frac_url: Optional[float] = None,
+    font_dir: Optional[Path] = None,
 ) -> None:
     """Enlarged descriptor (~58% of headline) + URL (~46% of headline) grouped right underneath
     the headline over the turquoise sea."""
@@ -171,8 +193,8 @@ def make_endcard_sublines_png(
     # Clearly enlarged relative to headline (66/62): ~58% descriptor, ~46% URL!
     f_tag_sz = max(16, int(round((36 if is_portrait else 38) * s)))
     f_url_sz = max(14, int(round((29 if is_portrait else 30) * s)))
-    f_tag = _font(FONT_BOLD, f_tag_sz)
-    f_url = _font(FONT_BOLD, f_url_sz)
+    f_tag = _font(DEFAULT_FONT_BOLD, f_tag_sz, font_dir=font_dir)
+    f_url = _font(DEFAULT_FONT_BOLD, f_url_sz, font_dir=font_dir)
 
     draw_m = ImageDraw.Draw(im)
     tb_tag = draw_m.textbbox((0, 0), tagline, font=f_tag)
@@ -227,6 +249,7 @@ def compose_still_with_endcard(
     head_y_frac: Optional[float] = None,
     bot_tag_y_frac: Optional[float] = None,
     bot_url_y_frac: Optional[float] = None,
+    font_dir: Optional[Path] = None,
 ) -> None:
     """Composite all 3 sea-grouped end-card lines cleanly onto a single still PNG."""
     base = Image.open(src_still).convert("RGBA")
@@ -234,9 +257,9 @@ def compose_still_with_endcard(
     tmp_h = out_still.parent / "_tmp_endcard_head.png"
     tmp_s = out_still.parent / "_tmp_endcard_sub.png"
     out_still.parent.mkdir(parents=True, exist_ok=True)
-    make_endcard_headline_png(tmp_h, w, h, headline=headline, y_frac=head_y_frac)
+    make_endcard_headline_png(tmp_h, w, h, headline=headline, y_frac=head_y_frac, font_dir=font_dir)
     make_endcard_sublines_png(
-        tmp_s, w, h, tagline=tagline, url=url, y_frac_tag=bot_tag_y_frac, y_frac_url=bot_url_y_frac
+        tmp_s, w, h, tagline=tagline, url=url, y_frac_tag=bot_tag_y_frac, y_frac_url=bot_url_y_frac, font_dir=font_dir
     )
     with Image.open(tmp_h) as ov_h, Image.open(tmp_s) as ov_s:
         base.alpha_composite(ov_h)
@@ -246,13 +269,15 @@ def compose_still_with_endcard(
     tmp_s.unlink(missing_ok=True)
 
 
-def compose_still_with_label(src_still: Path, out_still: Path, label: str) -> None:
+def compose_still_with_label(
+    src_still: Path, out_still: Path, label: str, *, font_dir: Optional[Path] = None
+) -> None:
     """Composite a single lower-third physics label onto a still PNG for verification."""
     base = Image.open(src_still).convert("RGBA")
     w, h = base.size
     tmp_l = out_still.parent / "_tmp_section_label.png"
     out_still.parent.mkdir(parents=True, exist_ok=True)
-    make_section_label_png(tmp_l, w, h, label=label)
+    make_section_label_png(tmp_l, w, h, label=label, font_dir=font_dir)
     with Image.open(tmp_l) as ov_l:
         base.alpha_composite(ov_l)
     base.convert("RGB").save(out_still)
@@ -278,6 +303,7 @@ def prep_film(
     head_y_frac: Optional[float] = None,
     bot_tag_y_frac: Optional[float] = None,
     bot_url_y_frac: Optional[float] = None,
+    font_dir: Optional[Path] = None,
 ) -> list[list[str]]:
     first_frame = Path(frames_pattern % 1)
     if not first_frame.is_file():
@@ -302,12 +328,12 @@ def prep_film(
     p_head = work_dir / "endcard_headline.png"
     p_sub = work_dir / "endcard_sublines.png"
 
-    make_section_label_png(p_lbl1, w, h, "Wind")
-    make_section_label_png(p_lbl2, w, h, "Wind-induced pressure")
-    make_section_label_png(p_lbl3, w, h, "Pollutant transport")
-    make_endcard_headline_png(p_head, w, h, headline=headline, y_frac=head_y_frac)
+    make_section_label_png(p_lbl1, w, h, "Wind", font_dir=font_dir)
+    make_section_label_png(p_lbl2, w, h, "Wind-induced pressure", font_dir=font_dir)
+    make_section_label_png(p_lbl3, w, h, "Pollutant transport", font_dir=font_dir)
+    make_endcard_headline_png(p_head, w, h, headline=headline, y_frac=head_y_frac, font_dir=font_dir)
     make_endcard_sublines_png(
-        p_sub, w, h, tagline=tagline, url=url, y_frac_tag=bot_tag_y_frac, y_frac_url=bot_url_y_frac
+        p_sub, w, h, tagline=tagline, url=url, y_frac_tag=bot_tag_y_frac, y_frac_url=bot_url_y_frac, font_dir=font_dir
     )
 
     # Exact Stage 4 Production frame timings at `fps` (default 24 fps, 720 frames = 30.0 s):
@@ -357,6 +383,7 @@ def prep_single_chapter_clip(
     crf: int = 18,
     fade_in_frame: int = 24,
     fade_out_frame: int = 142,
+    font_dir: Optional[Path] = None,
 ) -> list[list[str]]:
     """Compose a standalone chapter review clip with a single minimal lower-third label."""
     first_frame = Path(frames_pattern % 1)
@@ -368,7 +395,7 @@ def prep_single_chapter_clip(
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     work_dir.mkdir(parents=True, exist_ok=True)
     p_lbl = work_dir / "label_clip.png"
-    make_section_label_png(p_lbl, w, h, label)
+    make_section_label_png(p_lbl, w, h, label, font_dir=font_dir)
 
     def _t(frame_num: int) -> str:
         return f"{frame_num / float(fps):.4f}"
@@ -473,6 +500,7 @@ def main() -> int:
     ap.add_argument("--blend-frames", type=int, default=24)
     ap.add_argument("--fade-in-frame", type=int, default=24)
     ap.add_argument("--fade-out-frame", type=int, default=142)
+    ap.add_argument("--font-dir", type=Path, default=None, help="Directory containing Montserrat TTF fonts (or set UDBLEND_ASSET_DIR)")
     args = ap.parse_args()
 
     if args.mode == "still":
@@ -485,12 +513,13 @@ def main() -> int:
             head_y_frac=args.head_y_frac,
             bot_tag_y_frac=args.bot_tag_y_frac,
             bot_url_y_frac=args.bot_url_y_frac,
+            font_dir=args.font_dir,
         )
         print(f"Composed end-card still -> {args.out_mp4}")
         return 0
 
     if args.mode == "label":
-        compose_still_with_label(Path(args.frames), args.out_mp4, label=args.label)
+        compose_still_with_label(Path(args.frames), args.out_mp4, label=args.label, font_dir=args.font_dir)
         print(f"Composed section-label still -> {args.out_mp4}")
         return 0
 
@@ -501,12 +530,14 @@ def main() -> int:
             add_overlays=not args.no_overlays,
             headline=args.headline, tagline=args.tagline, url=args.url,
             head_y_frac=args.head_y_frac, bot_tag_y_frac=args.bot_tag_y_frac, bot_url_y_frac=args.bot_url_y_frac,
+            font_dir=args.font_dir,
         )
     elif args.mode == "chapter_clip":
         cmds = prep_single_chapter_clip(
             args.frames, args.out_mp4, args.work_dir,
             label=args.label, fps=args.fps, crf=args.crf,
             fade_in_frame=args.fade_in_frame, fade_out_frame=args.fade_out_frame,
+            font_dir=args.font_dir,
         )
     else:
         cmds = prep_seamless_loop(
