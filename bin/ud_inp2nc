@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""
+ud_inp2nc - convert the legacy text inputs of a case to NetCDF-4 input files.
+
+Writes udales.nc.inp.NNN (prof, scalar, lscale, IBM point lists), veg.nc.inp.NNN
+(veg, veg_params, sveg) and timedep.nc.inp.NNN (timedep*) next to namoptions.NNN.
+Facet and SEB text inputs are not converted.  Each file is read back and checked
+bit-exact.  namoptions is never edited.
+
+Usage:
+  ud_inp2nc [--expnr NNN] [--force] [--remove-text] CASE_DIR
+
+Exit status: 0 success or nothing to convert; 1 an existing NetCDF file was not
+overwritten (use --force); 2 error.
+"""
+
+import argparse
+import os
+import sys
+import warnings
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "python"))
+
+
+def _warn(message, category, filename, lineno, file=None, line=None):
+    print(f"ud_inp2nc: warning: {message}", file=sys.stderr)
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="ud_inp2nc", description=__doc__.split("\n\n")[0])
+    ap.add_argument("case_dir")
+    ap.add_argument("--expnr", help="experiment number (default: the only namoptions.* in CASE_DIR)")
+    ap.add_argument("--force", action="store_true",
+                    help="rewrite existing NetCDF files completely from the text")
+    ap.add_argument("--remove-text", action="store_true",
+                    help="delete the converted text files after the verified write")
+    args = ap.parse_args(argv[1:])
+    warnings.showwarning = _warn
+    warnings.simplefilter("always")
+    try:
+        import udbase
+        written = udbase.convert_legacy_inputs(args.case_dir, expnr=args.expnr,
+                                               force=args.force, remove_text=args.remove_text)
+    except FileExistsError as e:  # an existing NetCDF file is not overwritten
+        print(f"ud_inp2nc: {' '.join(str(e).split())}", file=sys.stderr)
+        return 1
+    except Exception as e:
+        print(f"ud_inp2nc: error: {' '.join(str(e).split())}", file=sys.stderr)
+        return 2
+    if not written:
+        print("ud_inp2nc: nothing to convert")
+    for p in written:
+        print(f"ud_inp2nc: wrote {p}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

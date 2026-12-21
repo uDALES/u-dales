@@ -1,0 +1,434 @@
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+import warnings
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+import udbase
+from _common import REPO_ROOT, copy_case
+from udbase_inputs import convert, legacy
+from udbase_inputs.convert import ConvertRefused
+from udbase_inputs.legacy import load_case_config
+from udbase_inputs.ncio import read_input_file
+from udbase_inputs.signature import build_signature
+
+CASES = REPO_ROOT / "tests" / "cases"
+EXAMPLES = REPO_ROOT / "examples"
+CLI = REPO_ROOT / "bin" / "ud_inp2nc"
+PY = sys.executable
+
+
+def _case(test, source):
+    tmp, d = copy_case(source)
+    test.addCleanup(tmp.cleanup)
+    return d
+
+
+def _convert(*a, **k):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return convert.convert_case(*a, **k)
+
+
+class TestLegacySources(unittest.TestCase):
+    def test_finds_existing_files_only(self):
+        d = CASES / "101"
+        src = convert.legacy_sources(d, load_case_config(d))
+        self.assertEqual(set(src), {"udales"})
+        names = {p.name for p in src["udales"]}
+        self.assertIn("prof.inp.101", names)
+        self.assertIn("solid_u.txt", names)
+        self.assertNotIn("facets.inp.101", names)
+        self.assertNotIn("Tfacinit.inp.101", names)
+
+    def test_runonly_case_has_nothing(self):
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "namoptions.007").write_text("&RUN\niexpnr = 7\n/\n")
+            self.assertEqual(convert.legacy_sources(t, load_case_config(t)), {})
+
+
+class TestConvertCase101(unittest.TestCase):
+    def setUp(self):
+        self.dir = _case(self, CASES / "101")
+        self.cfg = load_case_config(self.dir)
+
+    def test_writes_udales_file_matching_text(self):
+        out = _convert(self.dir)
+        self.assertEqual([p.name for p in out], ["udales.nc.inp.101"])
+        kind, data, attrs = read_input_file(out[0])
+        self.assertEqual(kind, "udales")
+        prof = legacy.read_prof(self.dir / "prof.inp.101", self.cfg.ktot)
+        for k, v in prof.items():
+            np.testing.assert_array_equal(data["/profiles"][k], v)
+        sv = legacy.read_scalar(self.dir / "scalar.inp.101", self.cfg.ktot, self.cfg.nsv)
+        np.testing.assert_array_equal(data["/profiles"]["sv"], sv)
+        ls = legacy.read_lscale(self.dir / "lscale.inp.101", self.cfg.ktot)
+        for k in ("ug", "thlpcar"):
+            np.testing.assert_array_equal(data["/lscale"][k], ls[k])
+        for x in "uvwc":
+            g = data[f"/ibm/{x}"]
+            solid = legacy.read_ijk(self.dir / f"solid_{x}.txt", self.cfg.counts[f"nsolpts_{x}"])
+            np.testing.assert_array_equal(g["solid"], solid)
+            self.assertEqual(g["solid"].dtype, np.int32)
+            fs = legacy.read_facet_sections(self.dir / f"facet_sections_{x}.txt",
+                                            self.cfg.counts[f"nfctsecs_{x}"])
+            np.testing.assert_array_equal(g["bnddst"], fs["bnddst"])
+            self.assertIn("fluid_boundary", g)
+        self.assertFalse((self.dir / "veg.nc.inp.101").exists())
+        self.assertFalse((self.dir / "timedep.nc.inp.101").exists())
+
+    def test_signature_and_sources(self):
+        out = _convert(self.dir)
+        attrs = read_input_file(out[0])[2]
+        for k, v in build_signature(self.cfg, self.dir, "udales").items():
+            self.assertEqual(attrs[k], v, k)
+        srcs = json.loads(attrs["source_files"])
+        by = {s["name"]: s["sha256"] for s in srcs}
+        self.assertEqual(by["prof.inp.101"],
+                         hashlib.sha256((self.dir / "prof.inp.101").read_bytes()).hexdigest())
+        self.assertIn("solid_u.txt", by)
+        self.assertNotIn("facets.inp.101", by)
+        self.assertIn("ud_inp2nc", attrs["created_by"])
+
+    def test_second_run_refuses_and_leaves_file(self):
+        p = _convert(self.dir)[0]
+        before = p.read_bytes()
+        with self.assertRaisesRegex(ConvertRefused, r"udales\.nc\.inp\.101.*/profiles"):
+            _convert(self.dir)
+        self.assertEqual(p.read_bytes(), before)
+
+    def test_force_rewrites_from_text(self):
+        p = _convert(self.dir)[0]
+        prof = self.dir / "prof.inp.101"
+        lines = prof.read_text().splitlines(keepends=True)
+        lines[2] = lines[2].replace(lines[2].split()[1], "299.123", 1)
+        prof.write_text("".join(lines))
+        _convert(self.dir, force=True)
+        thl = read_input_file(p)[1]["/profiles"]["thl"]
+        self.assertEqual(thl[0], 299.123)
+
+    def test_kinds_filter_and_unknown_kind(self):
+        self.assertEqual(_convert(self.dir, kinds=["veg"]), [])
+        with self.assertRaisesRegex(ValueError, "unknown kind"):
+            _convert(self.dir, kinds=["bogus"])
+
+    def test_stale_signature_aborts_even_with_new_groups(self):
+        p = _convert(self.dir)[0]
+        nml = self.dir / "namoptions.101"
+        text = nml.read_text()
+        self.assertIn("itot", text)
+        import re
+        nml.write_text(re.sub(r"(?m)^itot\s*=\s*\d+", "itot = 7", text))
+        with self.assertRaisesRegex(ValueError, r"sig_itot: file \d+, namoptions 7"):
+            _convert(self.dir)
+        before = p.read_bytes()
+        with self.assertRaises(ValueError):
+            _convert(self.dir)
+        self.assertEqual(p.read_bytes(), before)
+
+    def test_force_ignores_stale_signature(self):
+        _convert(self.dir)
+        nml = self.dir / "namoptions.101"
+        import re
+        nml.write_text(re.sub(r"(?m)^itot\s*=\s*\d+", "itot = 7", nml.read_text()))
+        out = _convert(self.dir, force=True)
+        self.assertEqual(read_input_file(out[0])[2]["sig_itot"], 7)
+
+    def test_corrupt_existing_attributes_are_rejected(self):
+        import netCDF4
+        p = _convert(self.dir)[0]
+        with netCDF4.Dataset(p, "a") as ds:
+            ds.setncattr("sig_ktot", np.int32(0))
+        with self.assertRaisesRegex(ValueError, "sig_ktot"):
+            _convert(self.dir)
+
+    def test_namoptions_never_touched(self):
+        nml = self.dir / "namoptions.101"
+        before = nml.read_bytes()
+        _convert(self.dir)
+        _convert(self.dir, force=True)
+        self.assertEqual(nml.read_bytes(), before)
+
+
+class TestGroupMerge(unittest.TestCase):
+    def setUp(self):
+        self.dir = _case(self, CASES / "300")
+
+    def test_adds_missing_group_keeps_existing(self):
+        lscale = self.dir / "lscale.inp.300"
+        hidden = self.dir / "lscale.hidden"
+        lscale.rename(hidden)
+        p = _convert(self.dir)[0]
+        self.assertEqual(set(read_input_file(p)[1]), {"/profiles"})
+        hidden.rename(lscale)
+        prof_before = read_input_file(p)[1]["/profiles"]["thl"].copy()
+        (self.dir / "prof.inp.300").unlink()
+        out = _convert(self.dir)
+        self.assertEqual(out, [p])
+        data = read_input_file(p)[1]
+        self.assertEqual(set(data), {"/profiles", "/lscale"})
+        np.testing.assert_array_equal(data["/profiles"]["thl"], prof_before)
+        srcs = {s["name"] for s in json.loads(read_input_file(p)[2]["source_files"])}
+        self.assertEqual(srcs, {"prof.inp.300", "lscale.inp.300"})
+
+    def test_existing_group_refused_names_file_and_group(self):
+        _convert(self.dir)
+        with self.assertRaises(ConvertRefused) as cm:
+            _convert(self.dir)
+        msg = str(cm.exception)
+        self.assertIn("udales.nc.inp.300", msg)
+        self.assertIn("/profiles", msg)
+        self.assertIn("--force", msg)
+
+
+class TestVegAndSurplus(unittest.TestCase):
+    def test_526_converts_with_surplus_warning(self):
+        d = _case(self, CASES / "526")
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            out = convert.convert_case(d)
+        names = sorted(p.name for p in out)
+        self.assertEqual(names, ["udales.nc.inp.526", "veg.nc.inp.526"])
+        self.assertTrue(any("sveg.inp.526" in str(x.message) and "more data row" in str(x.message)
+                            for x in w), [str(x.message) for x in w])
+        _, data, attrs = read_input_file(d / "veg.nc.inp.526")
+        g = data["/"]
+        n = g["vegpts"].shape[0]
+        self.assertEqual(g["sveg"].shape, (n,))
+        self.assertEqual(g["lad"].shape, (n,))
+        self.assertEqual(g["vegpts"].dtype, np.int32)
+        _, ud, _ = read_input_file(d / "udales.nc.inp.526")
+        self.assertEqual(ud["/ibm/c"]["solid"].shape, (0, 3))
+        self.assertEqual(ud["/ibm/u"]["solid"].shape, (0, 3))
+        self.assertEqual(ud["/ibm/w"]["secfacids"].shape, (0,))
+
+    def test_veg_force_and_refuse(self):
+        d = _case(self, CASES / "526")
+        _convert(d, kinds=["veg"])
+        with self.assertRaises(ConvertRefused):
+            _convert(d, kinds=["veg"])
+        _convert(d, kinds=["veg"], force=True)
+
+    def test_missing_veg_params_is_an_error_naming_the_file(self):
+        d = _case(self, CASES / "525")
+        (d / "veg_params.inp.525").unlink()
+        with self.assertRaisesRegex(ValueError, "veg_params.inp.525"):
+            _convert(d, kinds=["veg"])
+
+
+_TD_SURF = "# a\n# b\n0 1 2 3 4 5\n60 6 7 8 9 10\n"
+_TD_LW = "# a\n# b\n0 300.5\n60 310.25d0\n"
+
+
+def _nudge(ktot):
+    out = "# header\n"
+    for t in (0.0, 60.0):
+        out += f"# {t}\n"
+        for k in range(ktot):
+            out += f"{k + 0.5} {t + k} {k * 0.1} {k * 0.2} {k * 0.3}\n"
+    return out
+
+
+class TestTimedep(unittest.TestCase):
+    def setUp(self):
+        self.dir = _case(self, CASES / "300")
+        self.cfg = load_case_config(self.dir)
+        (self.dir / "timedepsurf.inp.300").write_text(_TD_SURF)
+        (self.dir / "timedeplw.inp.300").write_text(_TD_LW)
+        (self.dir / "timedepnudge.inp.300").write_text(_nudge(self.cfg.ktot))
+
+    def test_timedep_groups(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            out = convert.convert_case(self.dir, kinds=["timedep"])
+        self.assertEqual([p.name for p in out], ["timedep.nc.inp.300"])
+        kind, data, attrs = read_input_file(out[0])
+        self.assertEqual(set(data), {"/surf", "/lw", "/nudge"})
+        self.assertEqual(data["/surf"]["bctfz"].tolist(), [5.0, 10.0])
+        self.assertEqual(data["/lw"]["skyLW"].tolist(), [300.5, 310.25])
+        self.assertEqual(data["/nudge"]["thl"].shape, (2, self.cfg.ktot))
+        self.assertEqual(attrs["sig_ktot"], self.cfg.ktot)
+
+    def test_fallback_count_warning_is_a_python_warning(self):
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            convert.convert_case(self.dir, kinds=["timedep"])
+        self.assertTrue(any("ntimedepsurf" in str(x.message) for x in w))
+
+    def test_height_mismatch_warns(self):
+        txt = _nudge(self.cfg.ktot).replace("0.5 ", "99.5 ", 1)
+        (self.dir / "timedepnudge.inp.300").write_text(txt)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            convert.convert_case(self.dir, kinds=["timedep"])
+        self.assertTrue(any("timedepnudge.inp.300" in str(x.message)
+                            and "height" in str(x.message) for x in w))
+
+
+class TestRemoveText(unittest.TestCase):
+    def test_remove_only_converted_files(self):
+        d = _case(self, CASES / "101")
+        (d / "facetarea.inp.101").write_text("x\n")
+        (d / "vf.nc").write_bytes(b"")
+        (d / "svf.inp.101").write_text("x\n")
+        keep = ["facets.inp.101", "factypes.inp.101", "Tfacinit.inp.101", "facetarea.inp.101",
+                "vf.nc", "svf.inp.101", "namoptions.101", "scalarsourcel.inp.1.101",
+                "geom.101.STL"]
+        before = {n: (d / n).read_bytes() for n in keep}
+        out = udbase.convert_legacy_inputs(d, remove_text=True)
+        self.assertEqual([p.name for p in out], ["udales.nc.inp.101"])
+        for n in keep:
+            self.assertEqual((d / n).read_bytes(), before[n], n)
+        for n in ("prof.inp.101", "scalar.inp.101", "lscale.inp.101", "solid_u.txt",
+                  "fluid_boundary_c.txt", "facet_sections_w.txt"):
+            self.assertFalse((d / n).exists(), n)
+
+    def test_nothing_removed_when_refused(self):
+        d = _case(self, CASES / "300")
+        _convert(d)
+        with self.assertRaises(ConvertRefused):
+            udbase.convert_legacy_inputs(d, remove_text=True)
+        self.assertTrue((d / "prof.inp.300").exists())
+
+    def test_remove_text_requires_verify(self):
+        d = _case(self, CASES / "300")
+        with self.assertRaisesRegex(ValueError, "verify"):
+            convert.convert_case(d, verify=False, remove_text=True)
+        self.assertFalse((d / "udales.nc.inp.300").exists())
+
+
+class TestRunOnlyCase(unittest.TestCase):
+    def test_noop(self):
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "namoptions.007").write_text("&RUN\niexpnr = 7\n/\n")
+            self.assertEqual(udbase.convert_legacy_inputs(t), [])
+            self.assertEqual(sorted(os.listdir(t)), ["namoptions.007"])
+
+
+class TestVerify(unittest.TestCase):
+    def _tamper(self, real):
+        def fake(path, *a, **k):
+            kind, data, attrs = real(path, *a, **k)
+            data["/profiles"]["thl"] = np.nextafter(data["/profiles"]["thl"], np.inf)
+            return kind, data, attrs
+        return fake
+
+    def test_mismatch_deletes_new_file(self):
+        d = _case(self, CASES / "300")
+        with mock.patch.object(convert, "read_input_file", self._tamper(convert.read_input_file)):
+            with self.assertRaisesRegex(ValueError, "verif.*thl"):
+                _convert(d)
+        self.assertFalse((d / "udales.nc.inp.300").exists())
+
+    def test_dtype_mismatch_detected(self):
+        d = _case(self, CASES / "300")
+        real = convert.read_input_file
+
+        def fake(path, *a, **k):
+            kind, data, attrs = real(path, *a, **k)
+            data["/profiles"]["thl"] = data["/profiles"]["thl"].astype("f4")
+            return kind, data, attrs
+        with mock.patch.object(convert, "read_input_file", fake):
+            with self.assertRaisesRegex(ValueError, "dtype"):
+                _convert(d)
+
+    def test_attribute_mismatch_detected(self):
+        d = _case(self, CASES / "300")
+        real = convert.read_input_file
+
+        def fake(path, *a, **k):
+            kind, data, attrs = real(path, *a, **k)
+            attrs["created_by"] = "someone else"
+            return kind, data, attrs
+        with mock.patch.object(convert, "read_input_file", fake):
+            with self.assertRaisesRegex(ValueError, "created_by"):
+                _convert(d)
+
+    def test_update_mismatch_keeps_file_and_says_partial(self):
+        d = _case(self, CASES / "300")
+        (d / "lscale.inp.300").rename(d / "lscale.hidden")
+        p = _convert(d)[0]
+        (d / "lscale.hidden").rename(d / "lscale.inp.300")
+        real = convert.read_input_file
+        calls = []
+
+        def fake(path, *a, **k):
+            kind, data, attrs = real(path, *a, **k)
+            calls.append(1)
+            if len(calls) > 1:  # the first read is the pre-write look at the existing file
+                data["/lscale"]["ug"] = data["/lscale"]["ug"] + 1.0
+            return kind, data, attrs
+        (d / "prof.inp.300").unlink()
+        with mock.patch.object(convert, "read_input_file", fake):
+            with self.assertRaisesRegex(ValueError, "partial"):
+                _convert(d)
+        self.assertTrue(p.exists())
+
+
+class TestCli(unittest.TestCase):
+    def run_cli(self, *args):
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        return subprocess.run([PY, "-B", str(CLI), *map(str, args)], capture_output=True,
+                              text=True, env=env)
+
+    def test_is_executable(self):
+        self.assertTrue(os.access(CLI, os.X_OK))
+
+    def test_exit_codes(self):
+        d = _case(self, CASES / "300")
+        r = self.run_cli(d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("udales.nc.inp.300", r.stdout)
+        r = self.run_cli(d)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("--force", r.stderr)
+        self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+        r = self.run_cli("--force", d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_nothing_to_convert_exits_zero(self):
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "namoptions.007").write_text("&RUN\niexpnr = 7\n/\n")
+            r = self.run_cli(t)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("nothing to convert", r.stdout)
+
+    def test_error_exit_two_with_file_and_line(self):
+        d = _case(self, CASES / "300")
+        p = d / "prof.inp.300"
+        lines = p.read_text().splitlines(keepends=True)
+        lines[4] = "oops 1 2 3 4 5\n"
+        p.write_text("".join(lines))
+        r = self.run_cli(d)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("prof.inp.300", r.stderr)
+        self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+        self.assertFalse((d / "udales.nc.inp.300").exists())
+
+    def test_missing_case_dir_exit_two(self):
+        self.assertEqual(self.run_cli("/nonexistent/case").returncode, 2)
+
+    def test_warnings_go_to_stderr_and_remove_text(self):
+        d = _case(self, CASES / "526")
+        r = self.run_cli("--remove-text", d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("sveg.inp.526", r.stderr)
+        self.assertFalse((d / "sveg.inp.526").exists())
+        self.assertTrue((d / "facets.inp.526").exists())
+        self.assertTrue((d / "namoptions.526").exists())
+
+    def test_expnr_option(self):
+        d = _case(self, CASES / "300")
+        r = self.run_cli("--expnr", "300", d)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

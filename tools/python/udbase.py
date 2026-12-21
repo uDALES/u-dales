@@ -1989,6 +1989,22 @@ class UDBase:
         return self.__repr__()
 
 
+def convert_legacy_inputs(case_dir, expnr=None, kinds=None, force=False,
+                          remove_text=False) -> List[Path]:
+    """Convert a case's legacy text inputs into the NetCDF input files.
+
+    Writes ``udales.nc.inp.NNN`` / ``veg.nc.inp.NNN`` / ``timedep.nc.inp.NNN`` (``kinds``
+    picks some of ``"udales"``, ``"veg"``, ``"timedep"``), verifies each bit-exactly and
+    returns the files written.  Facet and SEB text is not converted.  A group already in
+    an existing file raises ``FileExistsError`` unless ``force=True`` (rewrite the whole
+    file); a stale signature raises ``ValueError``.  ``remove_text=True`` deletes the
+    converted text files after the verified write.  namoptions is never edited.
+    """
+    from udbase_inputs.convert import convert_case
+    return convert_case(case_dir, expnr=expnr, kinds=kinds, force=force, verify=True,
+                        remove_text=remove_text)
+
+
 if __name__ == "__main__":
     # Basic test
     print("UDBase module loaded successfully")

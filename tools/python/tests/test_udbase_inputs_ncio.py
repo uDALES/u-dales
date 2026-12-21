@@ -392,6 +392,47 @@ class TestSchema(unittest.TestCase):
                 self.assertIn(s, ATTR_TYPES)
 
 
+class TestPartialAndReadValidation(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+        self.path = os.path.join(self._td.name, "x.nc.inp.001")
+
+    def test_partial_write_allows_missing_required_group(self):
+        d = {"/lscale": _udales()["/lscale"]}
+        with self.assertRaisesRegex(ValueError, "required group '/profiles'"):
+            write_input_file(self.path, "udales", d, _attrs())
+        write_input_file(self.path, "udales", d, _attrs(), partial=True)
+        self.assertEqual(set(read_input_file(self.path)[1]), {"/lscale"})
+
+    def test_partial_still_needs_some_group(self):
+        with self.assertRaisesRegex(ValueError, "at least one group"):
+            write_input_file(self.path, "udales", {}, _attrs(), partial=True)
+
+    def _corrupt(self, name, value):
+        import netCDF4
+        write_input_file(self.path, "udales", _udales(), _attrs())
+        with netCDF4.Dataset(self.path, "a") as ds:
+            ds.setncattr(name, value)
+
+    def test_read_rejects_out_of_range_signature(self):
+        for name, value in (("sig_ktot", np.int32(0)), ("sig_nsv", np.int32(-1)),
+                            ("sig_itot", np.int32(0)), ("sig_xlen", np.float64("nan")),
+                            ("sig_ylen", np.float64("inf"))):
+            with self.subTest(name=name):
+                self._corrupt(name, value)
+                with self.assertRaisesRegex(ValueError, name):
+                    read_input_file(self.path)
+
+    def test_read_validation_can_be_skipped(self):
+        self._corrupt("sig_ktot", np.int32(0))
+        self.assertEqual(read_input_file(self.path, validate=False)[2]["sig_ktot"], 0)
+
+    def test_read_accepts_valid_file(self):
+        write_input_file(self.path, "udales", _udales(), _attrs())
+        self.assertEqual(read_input_file(self.path)[2]["sig_itot"], 8)
+
+
 class TestSchemaMarkdown(unittest.TestCase):
     def test_names_every_variable(self):
         md = schema_markdown()

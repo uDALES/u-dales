@@ -72,14 +72,17 @@ def _ancestors(path):
     return ["/" + "/".join(parts[:i]) for i in range(1, len(parts) + 1)]
 
 
-def _validate(spec, data, attrs):
-    """Return ({root dim: length}, {group path: {dim: length}}) after checking."""
+def _validate(spec, data, attrs, partial=False):
+    """Return ({root dim: length}, {group path: {dim: length}}) after checking.
+
+    ``partial`` allows required groups to be absent (a file built group by group).
+    """
     by_path = {g.path: g for g in spec.groups}
     for path in data:
         if path not in by_path:
             raise ValueError(f"unknown group {path!r} for kind {spec.kind!r}")
     for g in spec.groups:
-        if not g.optional and g.path not in data:
+        if not g.optional and g.path not in data and not partial:
             raise ValueError(f"required group {g.path!r} is missing")
     if not data:
         raise ValueError(f"kind {spec.kind!r} needs at least one group")
@@ -158,14 +161,16 @@ def _group(ds, path):
     return grp
 
 
-def write_input_file(path, kind, data, attrs):
+def write_input_file(path, kind, data, attrs, partial=False):
     """Validate ``data``/``attrs`` against ``FILES[kind]`` and write ``path`` atomically.
 
-    The file gets the mode a plainly created file would (0666 & ~umask).
+    The file gets the mode a plainly created file would (0666 & ~umask).  With
+    ``partial=True`` required groups may be absent: files are filled group by group by
+    several writers and only the solver insists on completeness.
     """
     spec = _spec(kind)
     attrs = _check_attrs(spec, attrs)
-    root_len, group_len = _validate(spec, data, attrs)
+    root_len, group_len = _validate(spec, data, attrs, partial)
     by_path = {g.path: g for g in spec.groups}
 
     d = os.path.dirname(os.path.abspath(path))
@@ -207,8 +212,13 @@ def _walk(grp, path, out):
         _walk(sub, path.rstrip("/") + "/" + name, out)
 
 
-def read_input_file(path):
-    """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4 dtype."""
+def read_input_file(path, validate=True):
+    """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4 dtype.
+
+    ``validate`` applies the writer's range checks to the ``sig_*`` attributes found
+    on disk (``sig_nsv >= 0``, ``sig_itot/jtot/ktot >= 1``, finite lengths) and raises
+    ``ValueError`` naming the file and attribute.
+    """
     with open(path, "rb"):  # raises the genuine FileNotFoundError / PermissionError
         pass
     try:
@@ -226,6 +236,12 @@ def read_input_file(path):
         if attrs.get("udales_input_format") != FORMAT_VERSION:
             raise ValueError(f"{path}: unsupported udales_input_format "
                              f"{attrs.get('udales_input_format')!r}")
+        if validate:
+            for name in sorted(k for k in attrs if k.startswith("sig_") and k in ATTR_TYPES):
+                try:
+                    _coerce_attr(name, attrs[name])
+                except ValueError as e:
+                    raise ValueError(f"{path}: {e}") from e
         data = {}
         _walk(ds, "/", data)
     return kind, data, attrs
