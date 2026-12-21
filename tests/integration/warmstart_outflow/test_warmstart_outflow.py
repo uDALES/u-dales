@@ -198,8 +198,8 @@ dpdx         = 0.
 def _read_scalar_interior(inits_path: Path, itot: int = 16, jtot: int = 16, ktot: int = 32) -> np.ndarray:
     """Read sv0 interior [k, j, i] from sequential-unformatted scalar restart file."""
     recs = _records(inits_path)
-    # modsave writes svm then sv0 (each of shape (ktot+1, jtot+2, itot+2) in C-order)
-    sv0 = np.frombuffer(recs[1], dtype="<f8").reshape((ktot + 1, jtot + 2, itot + 2))
+    # modsave writes sv0 in record 0 (shape (ktot+1, jtot+2, itot+2) for ih=jh=kh=1), then timee in record 1
+    sv0 = np.frombuffer(recs[0], dtype="<f8").reshape((ktot + 1, jtot + 2, itot + 2))
     return sv0[:-1, 1:-1, 1:-1]
 
 
