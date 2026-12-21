@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from udinput.legacy_text import LegacyText, parse_int, parse_real
+from udbase_inputs.legacy_text import LegacyText, parse_int, parse_real
 
 
 def _file(text):

@@ -4,8 +4,8 @@ import unittest
 
 import numpy as np
 
-from udinput.ncio import read_input_file, write_input_file
-from udinput.schema import FILES, FORMAT_VERSION, file_name, schema_markdown
+from udbase_inputs.ncio import read_input_file, write_input_file
+from udbase_inputs.schema import FILES, FORMAT_VERSION, file_name, schema_markdown
 
 NZ = 4
 
