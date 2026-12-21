@@ -3357,10 +3357,10 @@ module modibm
                deallocate(varsfac)
 
                tfac = timee
-               if (dtfac >= 1.0) then
-                  tnextfac = NINT((timee + dtfac))*1.0
-               else
-                  tnextfac = tnextfac + dtfac
+               if (dtfac > 0.) then
+                  do while (tnextfac <= timee)
+                     tnextfac = tnextfac + dtfac
+                  end do
                end if
 
                fac_tau_x_av = 0.

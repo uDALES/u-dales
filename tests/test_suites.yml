@@ -383,6 +383,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/geostrophic_forcing/test_geostrophic_forcing.py"
+      - label: "supported: warm-start convective outflow velocity"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/warmstart_outflow/test_warmstart_outflow.py"
       - label: "supported: fielddump output-time diagnostics"
         class: supported
         kind: integration
@@ -629,6 +639,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/geostrophic_forcing/test_geostrophic_forcing.py"
+      - label: "supported: warm-start convective outflow velocity"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/warmstart_outflow/test_warmstart_outflow.py"
       - label: "supported: stretched grid integration"
         class: supported
         kind: integration

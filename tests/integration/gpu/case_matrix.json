@@ -21,7 +21,8 @@
       "surface-energy-balance",
       "stretched-one-equation",
       "stretched-temperature-kappa",
-      "instant-slices-probes"
+      "instant-slices-probes",
+      "ibm-dry-fac-scalar"
     ],
     "scalar-sources": [
       "thermo-scalar-wall",
@@ -49,6 +50,7 @@
       "top-flux-noslip",
       "chemistry",
       "ibm-scalar-wall",
+      "ibm-dry-fac-scalar",
       "ibm-reconstruction",
       "vegetation",
       "vegetation-sveg",
@@ -97,6 +99,7 @@
       "top-flux-noslip",
       "chemistry",
       "ibm-scalar-wall",
+      "ibm-dry-fac-scalar",
       "ibm-reconstruction",
       "vegetation",
       "vegetation-sveg",
@@ -732,6 +735,35 @@
         "nsv": 1,
         "lscasrcl": true,
         "nscasrcl": 1
+      },
+      "timeout_seconds": 600
+    },
+    {
+      "name": "ibm-dry-fac-scalar",
+      "case_id": 101,
+      "base_case": "tests/cases/101",
+      "namelist": "tests/integration/gpu/namelists/namoptions.101.ibm-dry-fac-scalar",
+      "overrides": [
+        "tests/integration/gpu/fixtures/scalar_sources/scalarsourcel.inp.1.101"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "fac",
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
+      ],
+      "coverage": [
+        "immersed-boundary",
+        "ibm-dry-wallfun-guard",
+        "fractional-dtfac",
+        "scalar-line-source"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "ltempeq": false,
+        "lwritefac": true,
+        "nsv": 1
       },
       "timeout_seconds": 600
     },

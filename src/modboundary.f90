@@ -227,7 +227,7 @@ contains
 
    subroutine boundary
       use modglobal,      only : kb, ke, khc, dzf, zh, nsv, &
-                                 ltempeq, lmoist, luvolflowr, lvvolflowr, luoutflowr, &
+                                 ltempeq, lmoist, luvolflowr, lvvolflowr, luoutflowr, linoutflow, &
                                  uflowrate, vflowrate, &
                                  BCxm, BCym, BCxT, BCyT, BCxq, BCyq, BCxs, BCys, BCtopm, BCtopT, BCtopq, BCtops, &
                                  BCtopm_freeslip, BCtopm_noslip, BCtopm_pressure, &
@@ -268,8 +268,12 @@ contains
         uouttot = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
         vouttot = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
      else
-        uouttot = uflowrate
-        if (lvvolflowr) then
+        if (.not. linoutflow) then
+           uouttot = uflowrate
+        else
+           uouttot = ubulk
+        end if
+        if (lvvolflowr .and. .not. linoutflow) then
            vouttot = vflowrate
         else
            vouttot = vbulk
@@ -532,7 +536,7 @@ contains
    !! over ktot levels - there is nothing here for a kernel to do.
    subroutine boundary_device
       use modglobal,      only : kb, ke, dzf, zh, nsv, &
-                                 ltempeq, lmoist, luvolflowr, lvvolflowr, luoutflowr, &
+                                 ltempeq, lmoist, luvolflowr, lvvolflowr, luoutflowr, linoutflow, &
                                  uflowrate, vflowrate, &
                                  BCxm, BCym, BCxT, BCyT, BCxq, BCyq, BCxs, BCys, BCtopm, BCtopT, BCtopq, BCtops, &
                                  BCtopm_freeslip, BCtopm_noslip, BCtopm_pressure, &
@@ -568,8 +572,12 @@ contains
         uouttot = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
         vouttot = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
      else
-        uouttot = uflowrate
-        if (lvvolflowr) then
+        if (.not. linoutflow) then
+           uouttot = uflowrate
+        else
+           uouttot = ubulk
+        end if
+        if (lvvolflowr .and. .not. linoutflow) then
            vouttot = vflowrate
         else
            vouttot = vbulk
