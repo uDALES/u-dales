@@ -105,6 +105,15 @@ def _write_prof_u(run_dir: Path, u_val: float) -> None:
     prof.write_text("\n".join(lines[:2] + body) + "\n", encoding="utf-8")
 
 
+def _write_scalar_source_p(run_dir: Path, x_s: float, y_s: float, z_s: float, ss: float, sig: float) -> None:
+    lines = [
+        "# Point scalar source",
+        "# xS  yS  zS  SS  sigS",
+        f"{x_s:8.3f} {y_s:8.3f} {z_s:8.3f} {ss:8.3f} {sig:8.3f}",
+    ]
+    (run_dir / f"scalarsourcep.inp.1.{CASE_ID}").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def _write_namoptions(
     run_dir: Path,
     *,
@@ -116,15 +125,18 @@ def _write_namoptions(
     bcxm: int,
     lwarmstart: bool,
     startfile: str = "",
+    lscasrc: bool = False,
 ) -> None:
     warm_lines = ""
-    scal_warm_lines = ""
+    scal_extra = ""
     if lwarmstart:
         warm_lines = (
             f"lwarmstart   = .true.\n"
             f"startfile    = '{startfile}'\n"
         )
-        scal_warm_lines = "lreadscal    = .true.\n"
+        scal_extra += "lreadscal    = .true.\n"
+    if lscasrc:
+        scal_extra += "lscasrc      = .true.\nnscasrc      = 1\n"
     bctopm = 3 if bcxm == 2 else 1
     text = f"""&RUN
 iexpnr       = {CASE_ID}
@@ -176,7 +188,7 @@ BCtops       = 1
 
 &SCALARS
 nsv          = 1
-{scal_warm_lines}/
+{scal_extra}/
 
 &NAMSUBGRID
 lvreman      = .true.
@@ -268,15 +280,75 @@ class WarmstartOutflow(unittest.TestCase):
 
     def test_profile_inflow_warmstart_uses_ubulk_not_unused_uflowrate(self) -> None:
         """Profile inflow (BCxm=2, linoutflow=.true.) must not switch uouttot to unused uflowrate."""
-        # u = 4.0 m/s across 16 m domain for 2.0 s (~8 m = 0.5 domain pass),
-        # while unused uflowrate = 1.0. If uouttot wrongly used uflowrate = 1.0,
-        # 4x incoming vs 1x outgoing flux causes large pile-up at the east boundary.
-        sv = self._run_two_stage(bcxm=2, u_init=4.0, uflowrate=1.0, warm_runtime=2.0)
-        east_mean = float(sv[:, :, -1].mean())
-        domain_mean = float(sv.mean())
-        print(f"[BCxm=2 warmstart] mean(sv)={domain_mean:.3f}  east_mean={east_mean:.3f}")
-        self.assertLess(domain_mean, 0.65, msg=f"scalar did not exit cleanly (mean={domain_mean:.3f})")
-        self.assertLess(east_mean, 1.15, msg=f"scalar piled up at east outflow (east_mean={east_mean:.3f})")
+        # Note: on warm start with linoutflow=.true., modstartup sets svprof from the
+        # restart inlet plane sv0(ib). We therefore seed a localized Gaussian puff at
+        # x = 10.5 m (keeping the inlet plane at sv = 0) during cold start, then turn the
+        # source off on warm start and advect 8 m at u = 4.0 m/s (with unused uflowrate = 1.0).
+        # With uouttot = ubulk = 4.0 m/s, the puff exits cleanly out the east boundary;
+        # with uouttot = uflowrate = 1.0 m/s, 4x incoming vs 1x outgoing flux piles up at ie.
+        with tempfile.TemporaryDirectory(prefix="udales_warmstart_profile_") as td:
+            run_dir = Path(td)
+            shutil.copytree(CASE_DIR, run_dir, dirs_exist_ok=True)
+            _write_prof_u(run_dir, 4.0)
+            _write_scalar_inp(run_dir, 0.0)
+            _write_scalar_source_p(run_dir, x_s=10.5, y_s=8.0, z_s=16.0, ss=50.0, sig=1.5)
+            _write_namoptions(
+                run_dir,
+                runtime=0.2,
+                trestart=0.2,
+                dtmax=0.05,
+                u_init=4.0,
+                uflowrate=1.0,
+                bcxm=2,
+                lwarmstart=False,
+                lscasrc=True,
+            )
+            res1 = _run(run_dir)
+            self.assertEqual(res1.returncode, 0, msg=f"cold start failed:\n{res1.stdout}\n{res1.stderr}")
+
+            initd_files = sorted(run_dir.glob(f"initd*.{CASE_ID}"))
+            inits_files = sorted(run_dir.glob(f"inits*.{CASE_ID}"))
+            self.assertEqual(len(initd_files), 1)
+            self.assertEqual(len(inits_files), 1)
+            sv_before = _read_scalar_interior(inits_files[0])
+            mass_before = float(sv_before.sum())
+            self.assertGreater(mass_before, 0.1, msg="seeded puff missing in Stage 1 restart")
+
+            _write_namoptions(
+                run_dir,
+                runtime=2.2,
+                trestart=2.0,
+                dtmax=0.05,
+                u_init=4.0,
+                uflowrate=1.0,
+                bcxm=2,
+                lwarmstart=True,
+                startfile=initd_files[0].name,
+                lscasrc=False,
+            )
+            res2 = _run(run_dir)
+            self.assertEqual(res2.returncode, 0, msg=f"warm start failed:\n{res2.stdout}\n{res2.stderr}")
+
+            inits_files = sorted(run_dir.glob(f"inits*.{CASE_ID}"))
+            self.assertGreaterEqual(len(inits_files), 2)
+            sv_after = _read_scalar_interior(inits_files[-1])
+            mass_after = float(sv_after.sum())
+            east_max = float(sv_after[:, :, -1].max())
+            peak_before = float(sv_before.max())
+            print(
+                f"[BCxm=2 warmstart] mass_ratio={mass_after / mass_before:.3f}  "
+                f"east_max/peak_before={east_max / peak_before:.3f}"
+            )
+            self.assertLess(
+                mass_after,
+                0.25 * mass_before,
+                msg=f"puff failed to exit cleanly (mass_after={mass_after:.3f}, mass_before={mass_before:.3f})",
+            )
+            self.assertLess(
+                east_max,
+                0.35 * peak_before,
+                msg=f"puff piled up at east outflow (east_max={east_max:.3f}, peak_before={peak_before:.3f})",
+            )
 
 
 if __name__ == "__main__":
