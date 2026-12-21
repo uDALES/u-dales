@@ -1,14 +1,22 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from udbase_inputs.legacy_text import LegacyText, parse_int, parse_real
 
 
+_TMP = tempfile.TemporaryDirectory()
+
+
+def tearDownModule():
+    _TMP.cleanup()
+
+
 def _file(text):
-    fd, p = tempfile.mkstemp()
+    fd, p = tempfile.mkstemp(dir=_TMP.name)
     os.write(fd, text.encode())
     os.close(fd)
     return p
@@ -24,6 +32,15 @@ class TestParse(unittest.TestCase):
         for tok in ("nan", "inf", "1_0", "0x1", "", "1.5f"):
             with self.assertRaises(ValueError):
                 parse_real(tok)
+
+    def test_real_rejects_overflow_to_inf(self):
+        with self.assertRaises(ValueError):
+            parse_real("1e400")
+
+    def test_int_rejects_int32_overflow(self):
+        self.assertEqual(parse_int("2147483647"), 2147483647)
+        with self.assertRaises(ValueError):
+            parse_int("2147483648")
 
     def test_int_rejects_real_text(self):
         self.assertEqual(parse_int("-12"), -12)
@@ -108,6 +125,49 @@ class TestLegacyText(unittest.TestCase):
         with self.assertRaises(EOFError):
             LegacyText(_file("1 2.0\n")).read_n(2, "ir")
 
+    def test_read_n_uses_fast_path(self):
+        r = LegacyText(_file("".join(f"{i} {i*0.5}\n" for i in range(50))))
+        with mock.patch.object(LegacyText, "read", side_effect=AssertionError("slow path used")):
+            a = r.read_n(50, "ir")
+        self.assertEqual(a[0].tolist(), list(range(50)))
+
+    def test_read_n_crosses_chunk_boundary(self):
+        n = 25
+        text = "".join(f"{i} {i*0.5}\n" for i in range(n))
+        with mock.patch("udbase_inputs.legacy_text._CHUNK", 10):
+            r = LegacyText(_file(text))
+            with mock.patch.object(LegacyText, "read", side_effect=AssertionError):
+                a = r.read_n(n, "ir")
+        self.assertEqual(a[0].tolist(), list(range(n)))
+        self.assertEqual(a[1].tolist(), [i * 0.5 for i in range(n)])
+        self.assertEqual(r.lineno, n + 1)
+
+    def test_read_n_forbidden_char_in_header_does_not_poison_data(self):
+        r = LegacyText(_file("# a, b / c\n" + "".join(f"{i} 1.5\n" for i in range(5))))
+        r.skip_lines(1)
+        with mock.patch.object(LegacyText, "read", side_effect=AssertionError):
+            self.assertEqual(r.read_n(5, "ir")[0].tolist(), list(range(5)))
+
+    def test_read_n_negative(self):
+        with self.assertRaises(ValueError):
+            LegacyText(_file("1\n")).read_n(-1, "i")
+
+    def test_read_int32_overflow_names_line(self):
+        p = _file("1\n99999999999\n")
+        r = LegacyText(p)
+        r.read("i")
+        with self.assertRaisesRegex(ValueError, f"{p}:2:"):
+            r.read("i")
+
+    def test_read_real_overflow_names_line(self):
+        p = _file("1e400\n")
+        with self.assertRaisesRegex(ValueError, f"{p}:1:"):
+            LegacyText(p).read("r")
+
+    def test_file_without_trailing_newline_and_crlf(self):
+        r = LegacyText(_file("1 2.0\r\n3 4.0"))
+        self.assertEqual(r.read_n(2, "ir")[0].tolist(), [1, 3])
+
     def test_count_until_failure(self):
         r = LegacyText(_file("# h\n1 2 3\n4 5 6\n\n"))
         r.skip_lines(1)
@@ -120,6 +180,13 @@ class TestLegacyText(unittest.TestCase):
         self.assertEqual(r.find_marker("r"), [7200.0])
         with self.assertRaises(EOFError):
             r.find_marker("r")
+
+    def test_find_marker_skips_comment_text_but_rejects_lone_hash(self):
+        r = LegacyText(_file("# some header\n# 5\n"))
+        self.assertEqual(r.find_marker("r"), [5.0])
+        p = _file("#\n# 5\n")
+        with self.assertRaisesRegex(ValueError, f"{p}:1:"):
+            LegacyText(p).find_marker("r")
 
 
 if __name__ == "__main__":
