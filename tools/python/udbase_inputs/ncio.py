@@ -10,6 +10,7 @@ from .schema import ATTR_TYPES, FILES, FORMAT_VERSION
 # {group path: {variable name: array}}; the root group is "/"
 InputData = dict[str, dict[str, np.ndarray]]
 
+_POSITIVE = ("sig_itot", "sig_jtot", "sig_ktot")
 _BASE_ATTRS = ("udales_input_format", "udales_input_kind", "source_files", "created_by")
 
 
@@ -33,10 +34,17 @@ def _coerce_attr(name, value):
         info = np.iinfo(np.int32)
         if not info.min <= int(value) <= info.max:
             raise ValueError(f"attribute {name!r} out of int32 range: {value!r}")
+        lo = 0 if name == "sig_nsv" else 1 if name in _POSITIVE else None
+        if lo is not None and int(value) < lo:
+            raise ValueError(f"attribute {name!r} must be >= {lo}, got {value!r}")
         return np.int32(value)
     if not isinstance(value, (int, float, np.integer, np.floating)):
         raise ValueError(f"attribute {name!r} must be double, got {value!r}")
-    if not np.isfinite(float(value)):
+    try:
+        finite = np.isfinite(float(value))
+    except OverflowError:
+        finite = False
+    if not finite:
         raise ValueError(f"attribute {name!r} must be finite, got {value!r}")
     return np.float64(value)
 
@@ -134,7 +142,7 @@ def _validate(spec, data, attrs):
                 raise ValueError(f"variable 'sv' in '/profiles' is required when "
                                  f"sig_nsv={nsv} > 0")
             if nsv == 0 and "sv" in vs:
-                raise ValueError(f"variable 'sv' in '/profiles' must be absent when sig_nsv=0")
+                raise ValueError("variable 'sv' in '/profiles' must be absent when sig_nsv=0")
             if nsv > 0 and local["nsv"] != nsv:
                 raise ValueError(f"variable 'sv' in '/profiles': nsv={local['nsv']} differs "
                                  f"from sig_nsv={nsv}")
@@ -201,13 +209,11 @@ def _walk(grp, path, out):
 
 def read_input_file(path):
     """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4 dtype."""
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"{path}: no such file")
+    with open(path, "rb"):  # raises the genuine FileNotFoundError / PermissionError
+        pass
     try:
         ds = netCDF4.Dataset(path, "r")
     except OSError as e:
-        if not os.access(path, os.R_OK):
-            raise PermissionError(f"{path}: not readable") from e
         raise ValueError(f"{path}: not a uDALES input file ({e})") from e
     with ds:
         attrs = {k: ds.getncattr(k) for k in ds.ncattrs()}

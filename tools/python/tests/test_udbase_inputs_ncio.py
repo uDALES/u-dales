@@ -259,6 +259,32 @@ class TestNcio(unittest.TestCase):
             read_input_file(self.path)
         self.assertIn("not a uDALES input file", str(cm.exception))
 
+    def test_count_attribute_ranges(self):
+        for name, val in [("sig_nsv", -1), ("sig_itot", 0), ("sig_jtot", -3),
+                          ("sig_ktot", 0), ("sig_xlen", 10**400)]:
+            a = _attrs()
+            a[name] = val
+            self._fails("udales", _udales(), a, name)
+
+    def test_negative_nsv_with_and_without_sv(self):
+        a = _attrs()
+        a["sig_nsv"] = -1
+        d = _udales()
+        self._fails("udales", d, a, "sig_nsv")
+        del d["/profiles"]["sv"]
+        self._fails("udales", d, a, "sig_nsv")
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores modes")
+    def test_read_unreadable_file(self):
+        write_input_file(self.path, "udales", _udales(), _attrs())
+        os.chmod(self.path, 0)
+        try:
+            with self.assertRaises(PermissionError) as cm:
+                read_input_file(self.path)
+            self.assertEqual(cm.exception.filename, self.path)
+        finally:
+            os.chmod(self.path, 0o644)
+
     def test_root_dims_always_created(self):
         d = _udales()
         del d["/ibm/u"]
