@@ -15,7 +15,7 @@ Environment (the test is skipped when no solver is given):
     UDALES_EXE=$PWD/build/gnu-debug/u-dales env -u PYTHONPATH tools/python/.venv/bin/python \
         -m unittest tests/integration/netcdf_inputs/test_input_dump.py
 
-Adding an input (Tasks 8-10): append rows to ``MAPPINGS`` below, ``(dump variable, function
+Adding an input (Tasks 9-10): append rows to ``MAPPINGS`` below, ``(dump variable, function
 (case text dir, config) -> expected array)``, and add the new variables to the solver's
 ``tests_dump_inputs`` (src/tests.f90), named after the Fortran array.
 
@@ -80,6 +80,37 @@ MAPPINGS = [
 ] + [(k, (lambda k: lambda c, g: _lscale(c, g)[k])(k), False)
      for k in ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")]
 
+# ---- IBM (Task 8): the solver dumps, per grid X in u v w c, solid_X (nsolpts, 3), boundary_X
+# (nbndpts, 3) and sections_X (nfctsecs, 4: facet_id, area, boundary_point_id, distance); an
+# empty array or a group the solver does not read is not written.
+GRIDS = "uvwc"
+
+
+def _ibm_read(cfg, kind, grid):
+    """Does the solver read this IBM input? (initibm: solid_u/v/w always when libm; boundary and
+    sections of u/v/w when iwallmom > 1; everything of c with ltempeq/lmoist/nsv/lwritefac.)"""
+    if not cfg.libm:
+        return False
+    if grid == "c":
+        return bool(cfg.ltempeq or cfg.lmoist or cfg.nsv > 0 or cfg.lwritefac)
+    return kind == "solid" or cfg.iwallmom > 1
+
+
+def _ibm_expected(kind, grid):
+    def fn(case, cfg):
+        name = {"solid": f"solid_{grid}.txt", "boundary": f"fluid_boundary_{grid}.txt",
+                "sections": f"facet_sections_{grid}.txt"}[kind]
+        if kind == "sections":
+            d = legacy.read_facet_sections(case / name)
+            return np.column_stack([d["secfacids"], d["secareas"], d["secbndptids"], d["bnddst"]]
+                                   ).astype(np.float64).reshape(-1, 4)
+        return legacy.read_ijk(case / name).reshape(-1, 3)
+    return fn
+
+
+IBM_MAPPINGS = [(f"{kind}_{g}", kind, g, _ibm_expected(kind, g))
+                for g in GRIDS for kind in ("solid", "boundary", "sections")]
+
 # case ids: (case_rel, expnr)
 CASES = [("tests/cases/300", "300"), ("examples/101", "101")]
 
@@ -143,12 +174,33 @@ class InputDumpTest(unittest.TestCase):
                     self.assertTrue(np.array_equal(got, want),
                                     f"{case_rel}: {name} differs (max |d| = "
                                     f"{np.abs(got - want).max():.3e})")
+                self.check_ibm(ds, ref_case, cfg, case_rel)
+
+    def check_ibm(self, ds, ref_case, cfg, case_rel):
+        for name, kind, grid, fn in IBM_MAPPINGS:
+            want = np.asarray(fn(ref_case, cfg)) if _ibm_read(cfg, kind, grid) else None
+            if want is None or want.shape[0] == 0:
+                self.assertNotIn(name, ds.variables, f"{case_rel}: {name} must not be dumped")
+                continue
+            self.assertIn(name, ds.variables, f"{case_rel}: {name} missing from the dump")
+            got = np.asarray(ds.variables[name][:])
+            self.assertEqual(got.shape, want.shape, f"{case_rel}: {name} shape")
+            self.assertEqual(got.dtype, want.dtype if kind == "sections" else np.int32,
+                             f"{case_rel}: {name} type")
+            self.assertTrue(np.array_equal(got, want), f"{case_rel}: {name} differs")
 
     def test_cases_300(self):
         self.check_case(*CASES[0])
 
     def test_examples_101(self):
         self.check_case(*CASES[1])
+
+    def test_cases_064(self):
+        self.check_case("tests/cases/064", "064")
+
+    def test_examples_001(self):
+        # nsolpts_c = 0: zero-length dimensions of /ibm/c
+        self.check_case("examples/001", "001")
 
     def test_cases_300_distinct_forcing(self):
         self.check_case(*CASES[0], prepare=distinct_forcing)

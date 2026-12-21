@@ -161,7 +161,7 @@ between multiple components rather than one isolated API.
 
 - `directshortwave/`: Python-driven preprocessing integration tests for direct
   shortwave on committed cases `100` and `525`
-- `ibm_sparse_input/`: MPI validation for `read_sparse_ijk()` using `runmode = 1004`
+- `ibm_sparse_input/`: MPI validation for `read_nc_sparse_ijk()` using `runmode = 1004`
 - `input/`: namelist input interface checks. `test_roundtrip_input.py` runs
   `u-dales`, writes the interpreted namelist state from the last rank, and
   compares input and output namelists with `f90nml`; `test_sourcecode.py`

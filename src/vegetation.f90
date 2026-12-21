@@ -56,13 +56,13 @@ contains
   subroutine init_vegetation
     use modglobal,  only : ltrees,ltreedump,itree_mode,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB,ib,ie,jb,je,kb,ke,ih,jh,kh,cexpnr,nsv,dzf,dzh
     use modmpi,     only : myid,comm3d,mpierr,MY_REAL
-    use readsparsefiles, only : read_sparse_ijk, read_sparse_real
+    use readsparsefiles, only : distribute_sparse_ijk, read_sparse_real
     use decomp_2d,  only : exchange_halo_x, exchange_halo_y, exchange_halo_z
     implicit none
     integer :: i,j,k,m
     integer :: npts
     integer, allocatable :: ids_loc(:)
-    integer, allocatable :: pts_in(:,:)
+    integer, allocatable :: pts_in(:,:), pts_glob(:,:)
     character(200) :: filename
     integer :: ierr, ifinput
     character(256) :: line
@@ -153,7 +153,22 @@ contains
     call MPI_BCAST(rs_all, npts, MY_REAL, 0, comm3d, mpierr)
     call MPI_BCAST(sveg_exists, 1, MPI_LOGICAL, 0, comm3d, mpierr)
 
-    call read_sparse_ijk('veg.inp.'//trim(cexpnr), npts, veg%npts, ids_loc, pts_in, nskip=1)
+    ! TEMPORARY (until vegetation moves to veg.nc.inp, Task 9): veg.inp is still text; rank 0
+    ! reads it here and the shared distribution routine does the broadcast and rank filter.
+    allocate(pts_glob(npts, 3))
+    if (myid == 0) then
+      open(ifinput, file='veg.inp.'//trim(cexpnr), status='old', iostat=ierr)
+      read(ifinput, '(a256)', iostat=ierr) line  ! skip header
+      do m = 1, npts
+        read(ifinput, *, iostat=ierr) pts_glob(m,1), pts_glob(m,2), pts_glob(m,3)
+        if (ierr /= 0) then
+          write(*, '(A,I0,A,A)') 'ERROR: Cannot read data line ', m, ' from veg.inp.', trim(cexpnr)
+          stop 1
+        end if
+      end do
+      close(ifinput)
+    end if
+    call distribute_sparse_ijk(pts_glob, npts, veg%npts, ids_loc, pts_in, 'veg.inp.'//trim(cexpnr))
     if (sveg_exists) then
       call read_sparse_real('sveg.inp.'//trim(cexpnr), npts, ids_loc, sveg_loc, nskip=1)
     end if

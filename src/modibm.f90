@@ -108,6 +108,14 @@ module modibm
 
    type(bound_info_type) :: bound_info_u, bound_info_v, bound_info_w, bound_info_c
 
+   !> Global IBM inputs as read, kept on rank 0 only for the input dump test (runmode 1008;
+   !! tests_dump_inputs); never allocated in a production run.  Index 1-4 = grid u, v, w, c.
+   type dump_ibm_type
+     integer, allocatable :: solid(:,:), boundary(:,:)
+     real, allocatable    :: sections(:,:)     ! facet_id, area, boundary_point_id, distance
+   end type dump_ibm_type
+   type(dump_ibm_type) :: dump_ibm(4)
+
    integer :: nstatfac=7, ncidfac, nrecfac=0
    character(80), allocatable :: ncstatfac(:,:)
    character(80) :: facname = 'fac.xxx.nc'
@@ -145,9 +153,9 @@ module modibm
      solid_info_u%nsolpts = nsolpts_u
      solid_info_v%nsolpts = nsolpts_v
      solid_info_w%nsolpts = nsolpts_w
-     call initibmnorm('solid_u.txt', solid_info_u)
-     call initibmnorm('solid_v.txt', solid_info_v)
-     call initibmnorm('solid_w.txt', solid_info_w)
+     call initibmnorm('u', solid_info_u)
+     call initibmnorm('v', solid_info_v)
+     call initibmnorm('w', solid_info_w)
 
      ! Define (real) masks
      ! Hopefully this can be removed eventually if (integer) IIx halos can be communicated
@@ -175,18 +183,18 @@ module modibm
        bound_info_u%nfctsecs = nfctsecs_u
        bound_info_v%nfctsecs = nfctsecs_v
        bound_info_w%nfctsecs = nfctsecs_w
-       call initibmwallfun('fluid_boundary_u.txt', 'facet_sections_u.txt', xhat, bound_info_u)
-       call initibmwallfun('fluid_boundary_v.txt', 'facet_sections_v.txt', yhat, bound_info_v)
-       call initibmwallfun('fluid_boundary_w.txt', 'facet_sections_w.txt', zhat, bound_info_w)
+       call initibmwallfun('u', xhat, bound_info_u)
+       call initibmwallfun('v', yhat, bound_info_v)
+       call initibmwallfun('w', zhat, bound_info_w)
      end if
 
      if (ltempeq .or. lmoist .or. nsv>0 .or. lwritefac) then
        solid_info_c%nsolpts = nsolpts_c
-       call initibmnorm('solid_c.txt', solid_info_c)
+       call initibmnorm('c', solid_info_c)
 
        bound_info_c%nbndpts = nbndpts_c
        bound_info_c%nfctsecs = nfctsecs_c
-       call initibmwallfun('fluid_boundary_c.txt', 'facet_sections_c.txt', vec0, bound_info_c)
+       call initibmwallfun('c', vec0, bound_info_c)
 
        allocate(mask_c(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)); mask_c = 1.
        mask_c(:,:,kb-kh) = 0.
@@ -251,17 +259,26 @@ module modibm
    end subroutine initibm
 
 
-   subroutine initibmnorm(fname, solid_info)
-     use readsparsefiles, only : read_sparse_ijk
+   !> Solid points of grid `grid` (u, v, w or c) from /ibm/<grid>/solid of udales.nc.inp
+   subroutine initibmnorm(grid, solid_info)
+     use modglobal, only : runmode
+     use readsparsefiles, only : read_nc_sparse_ijk
 
-     character(11), intent(in) :: fname
+     character(len=1), intent(in) :: grid
 
      type(solid_info_type), intent(inout) :: solid_info
 
      integer, allocatable :: ids_loc(:), pts_loc(:,:)
 
-     ! Use generic read_sparse_ijk to read and distribute solid points
-     call read_sparse_ijk(fname, solid_info%nsolpts, solid_info%nsolptsrank, ids_loc, pts_loc)
+     ! Read and distribute the solid points; the global array is kept only for the input dump
+     ! test (runmode 1008), see tests_dump_inputs
+     if (runmode == 1008) then
+       call read_nc_sparse_ijk('/ibm/'//grid, 'solid', 'nsolpts', solid_info%nsolpts, solid_info%nsolptsrank, &
+                               ids_loc, pts_loc, dump_ibm(gridnum(grid))%solid)
+     else
+       call read_nc_sparse_ijk('/ibm/'//grid, 'solid', 'nsolpts', solid_info%nsolpts, solid_info%nsolptsrank, &
+                               ids_loc, pts_loc)
+     end if
      
      ! Transfer ownership of arrays (no copying, no conversion needed)
      call move_alloc(ids_loc, solid_info%solptsrank)
@@ -272,15 +289,18 @@ module modibm
    end subroutine initibmnorm
 
 
-   subroutine initibmwallfun(fname_bnd, fname_sec, dir, bound_info)
-     use modglobal, only : ifinput, ib, itot, ih, jb, jtot, jh, kb, ke, ktot, kh, &
+   !> Fluid boundary points and facet sections of grid `grid` (u, v, w or c) from
+   !! /ibm/<grid>/boundary and /ibm/<grid>/sections of udales.nc.inp
+   subroutine initibmwallfun(grid, dir, bound_info)
+     use modglobal, only : runmode, ib, itot, ih, jb, jtot, jh, kb, ke, ktot, kh, &
                            xf, yf, zf, xh, yh, zh, dx, dy, xhat, yhat, zhat, eps1
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
      use initfac,   only : facnorm, facz0
      use decomp_2d, only : zstart, zend
-     use readsparsefiles, only : read_sparse_ijk
+     use readsparsefiles, only : read_nc_sparse_ijk
+     use readncinputs, only : STEM_UDALES, nc_open_input, nc_close_input, nc_group, nc_read_r2_col
 
-     character(20), intent(in) :: fname_bnd, fname_sec
+     character(len=1), intent(in) :: grid
      type(bound_info_type) :: bound_info
      real, intent(in), dimension(3) :: dir
      real, dimension(ib:itot+ih) :: xgrid
@@ -300,14 +320,17 @@ module modibm
      real, dimension(6) :: inter_dists
      real :: xc, yc, zc, xl, yl, zl, xu, yu, zu
      integer n, m, norm_align, dir_align, pos, p, kc
-     character(80) :: chmess
+     integer :: ncid, grp
+     character(len=256) :: fname_sec
+     real, allocatable :: col(:)
 
      integer, dimension(:), allocatable :: ids_loc
      integer, dimension(:,:), allocatable :: pts_loc
 
-     ! Read boundary points using generic read_sparse_ijk routine (skips 1 header line)
-     ! Request both local and global arrays since sections need global indices
-     call read_sparse_ijk(fname_bnd, bound_info%nbndpts, bound_info%nbndptsrank, ids_loc, pts_loc, nskip=1, pts_glob_out=bound_info%bndpts)
+     ! Read boundary points; request both local and global arrays since sections need global indices
+     call read_nc_sparse_ijk('/ibm/'//grid, 'boundary', 'nbndpts', bound_info%nbndpts, bound_info%nbndptsrank, &
+                             ids_loc, pts_loc, bound_info%bndpts)
+     if (runmode == 1008 .and. myid == 0) dump_ibm(gridnum(grid))%boundary = bound_info%bndpts
     
      ! Transfer ownership of local arrays (no copying, no conversion needed)
      call move_alloc(ids_loc, bound_info%bndptsrank)
@@ -361,19 +384,32 @@ module modibm
      end select
 
      if (myid == 0) then
-       open (ifinput, file=fname_sec)
-       read (ifinput, '(a80)') chmess
-       do n = 1, bound_info%nfctsecs
-         read (ifinput, *) bound_info%secfacids(n), bound_info%secareas(n), bound_info%secbndptids(n), bound_info%bnddst(n)
-                           !bound_info%intpts(n,1),  bound_info%intpts(n,2), bound_info%intpts(n,3)
-       end do
-       close (ifinput)
+       ! sections(nfctsecs, nsec): facet_id, area, boundary_point_id, distance; read column by
+       ! column (no 2-d temporary); the ids are integers stored as doubles
+       call nc_open_input(STEM_UDALES, ncid, fname_sec)
+       grp = nc_group(ncid, '/ibm/'//grid, fname_sec, .true.)
+       allocate(col(bound_info%nfctsecs))
+       call nc_read_r2_col(grp, 'sections', fname_sec, 1, 4, col, 'nfctsecs,nsec')
+       call col_to_int(col, 'facet_id', bound_info%secfacids)
+       call nc_read_r2_col(grp, 'sections', fname_sec, 2, 4, bound_info%secareas, 'nfctsecs,nsec')
+       call nc_read_r2_col(grp, 'sections', fname_sec, 3, 4, col, 'nfctsecs,nsec')
+       call col_to_int(col, 'boundary_point_id', bound_info%secbndptids)
+       call nc_read_r2_col(grp, 'sections', fname_sec, 4, 4, bound_info%bnddst, 'nfctsecs,nsec')
+       deallocate(col)
+       call nc_close_input(ncid, fname_sec)
+       if (runmode == 1008) then   ! input dump test: keep the global sections (rank 0)
+         allocate(dump_ibm(gridnum(grid))%sections(bound_info%nfctsecs, 4))
+         dump_ibm(gridnum(grid))%sections(:,1) = real(bound_info%secfacids)
+         dump_ibm(gridnum(grid))%sections(:,2) = bound_info%secareas
+         dump_ibm(gridnum(grid))%sections(:,3) = real(bound_info%secbndptids)
+         dump_ibm(gridnum(grid))%sections(:,4) = bound_info%bnddst
+       end if
 
        ! The facet arrays run from 1 to nfcts, so a facet id outside that range would be
        ! read out of bounds by the wall functions. Reject it here with a clear message.
        do n = 1, bound_info%nfctsecs
          if ((bound_info%secfacids(n) < 1) .or. (bound_info%secfacids(n) > ubound(facz0, 1))) then
-           write (0, *) 'ERROR: ', trim(fname_sec), ' line ', n + 1, ': facet id ', bound_info%secfacids(n), &
+           write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections row ', n, ': facet id ', bound_info%secfacids(n), &
              ' is outside 1..', ubound(facz0, 1)
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if
@@ -686,7 +722,31 @@ module modibm
      deallocate(lbndptsrank)
      deallocate(ibuf1, ibuf2, rbuf1, rbuf2, rbuf3, ibufu, ibufv, ibufw, ibufc, lbuf1, lbuf2)
 
+   contains
+
+     !> A column of sections that holds integers stored as doubles: convert with nint, abort if not integral.
+     subroutine col_to_int(c, what, ia)
+       real, intent(in)     :: c(:)
+       character(len=*), intent(in) :: what
+       integer, intent(out) :: ia(:)
+       integer :: q
+       do q = 1, size(c)
+         if (c(q) /= real(nint(c(q)))) then
+           write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections column ', what, ' row ', q, &
+             ' is not an integer: ', c(q)
+           call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
+         end if
+         ia(q) = nint(c(q))
+       end do
+     end subroutine col_to_int
+
    end subroutine initibmwallfun
+
+   !> Index 1-4 of the grid letter u, v, w, c
+   integer function gridnum(grid)
+     character(len=1), intent(in) :: grid
+     gridnum = index('uvwc', grid)
+   end function gridnum
 
 
    subroutine plane_line_intersection(norm, V0, P0, P1, I, check, dist)

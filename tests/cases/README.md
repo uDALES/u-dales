@@ -25,7 +25,7 @@ Current consumers:
 - `integration/fielddump_diagnostics/test_fielddump_diagnostics.py`
   - `300/` on 2x2 ranks with every output-time fielddump diagnostic requested
 - `integration/ibm_sparse_input/run_test.sh`
-  - `101/` as the staged base case for the `read_sparse_ijk()` IBM test
+  - `101/` as the staged base case for the `read_nc_sparse_ijk()` IBM test
 - `integration/directshortwave/test_directshortwave.py`
   - `100/` for the legacy Fortran vs f2py vs Python no-tree reference test
   - `525/` for the tree-enabled `facsec` vs `moller` comparison

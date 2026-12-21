@@ -42,13 +42,13 @@ contains
 
   end subroutine tests_2decomp_init_exit
 
-  !> Test read_sparse_ijk by comparing with actual IBM initialization
+  !> Test read_nc_sparse_ijk by comparing with actual IBM initialization
   !> This test calls initibm which populates all global arrays,
-  !> then compares with the generic read_sparse_ijk routine
+  !> then compares with the read_nc_sparse_ijk routine
   !> Returns .true. if all tests pass, .false. otherwise
   logical function tests_read_sparse_ijk()
     use modglobal,    only : runmode
-    use readsparsefiles, only : read_sparse_ijk
+    use readsparsefiles, only : read_nc_sparse_ijk
     use modibm,       only : initibm
     use modibm,       only : solid_info_u, solid_info_v, solid_info_w, solid_info_c
     use modibm,       only : bound_info_u, bound_info_v, bound_info_w, bound_info_c
@@ -68,7 +68,7 @@ contains
       write(*, '(A, I8)') 'runmode = ', runmode
       write(*, '(A)') 'tests_read_sparse_ijk: SPARSE INPUT FILE TEST'
       write(*, '(A)') '------------------------------------------------'
-      write(*, '(A)') 'Testing sparse solid_*.txt and fluid_boundary_*.txt files'
+      write(*, '(A)') 'Testing sparse /ibm/<grid>/solid and /ibm/<grid>/boundary of udales.nc.inp'
     end if
 
     ! Read facet files and initialize IBM - populates all global arrays
@@ -78,42 +78,42 @@ contains
     all_passed = .true.
     
     ! Test solid_u
-    call read_sparse_ijk('solid_u.txt', nsolpts_u, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/u', 'solid', 'nsolpts', nsolpts_u, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_solid(solid_info_u, npts_loc_new, ids_loc_new, pts_loc_new, 'solid_u')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
     ! Test solid_v
-    call read_sparse_ijk('solid_v.txt', nsolpts_v, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/v', 'solid', 'nsolpts', nsolpts_v, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_solid(solid_info_v, npts_loc_new, ids_loc_new, pts_loc_new, 'solid_v')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
     ! Test solid_w
-    call read_sparse_ijk('solid_w.txt', nsolpts_w, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/w', 'solid', 'nsolpts', nsolpts_w, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_solid(solid_info_w, npts_loc_new, ids_loc_new, pts_loc_new, 'solid_w')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
     ! Test solid_c
-    call read_sparse_ijk('solid_c.txt', nsolpts_c, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/c', 'solid', 'nsolpts', nsolpts_c, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_solid(solid_info_c, npts_loc_new, ids_loc_new, pts_loc_new, 'solid_c')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
     ! Test fluid_boundary_u
-    call read_sparse_ijk('fluid_boundary_u.txt', nbndpts_u, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/u', 'boundary', 'nbndpts', nbndpts_u, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_boundary(bound_info_u, npts_loc_new, ids_loc_new, pts_loc_new, 'fluid_boundary_u')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
     ! Test fluid_boundary_v
-    call read_sparse_ijk('fluid_boundary_v.txt', nbndpts_v, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/v', 'boundary', 'nbndpts', nbndpts_v, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_boundary(bound_info_v, npts_loc_new, ids_loc_new, pts_loc_new, 'fluid_boundary_v')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
     ! Test fluid_boundary_w
-    call read_sparse_ijk('fluid_boundary_w.txt', nbndpts_w, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/w', 'boundary', 'nbndpts', nbndpts_w, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_boundary(bound_info_w, npts_loc_new, ids_loc_new, pts_loc_new, 'fluid_boundary_w')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
     ! Test fluid_boundary_c
-    call read_sparse_ijk('fluid_boundary_c.txt', nbndpts_c, npts_loc_new, ids_loc_new, pts_loc_new, 1)
+    call read_nc_sparse_ijk('/ibm/c', 'boundary', 'nbndpts', nbndpts_c, npts_loc_new, ids_loc_new, pts_loc_new)
     if (.not. compare_boundary(bound_info_c, npts_loc_new, ids_loc_new, pts_loc_new, 'fluid_boundary_c')) all_passed = .false.
     deallocate(ids_loc_new, pts_loc_new)
     
@@ -134,7 +134,7 @@ contains
     
   end function tests_read_sparse_ijk
 
-  !> Compare sparse solid points returned by read_sparse_ijk against
+  !> Compare sparse solid points returned by read_nc_sparse_ijk against
   !! the reference arrays populated by initibm.
   function compare_solid(solid_info, npts_loc_new, ids_loc_new, pts_loc_new, label) result(passed)
     use modmpi, only : myid
@@ -172,7 +172,7 @@ contains
     
   end function compare_solid
   
-  !> Compare sparse fluid-boundary points returned by read_sparse_ijk
+  !> Compare sparse fluid-boundary points returned by read_nc_sparse_ijk
   !! against the reference arrays populated by initibm.
   function compare_boundary(bound_info, npts_loc_new, ids_loc_new, pts_loc_new, label) result(passed)
     use modmpi, only : myid
@@ -889,7 +889,7 @@ contains
   !! Issue #437: the counts (global attributes), zf, the initial profiles (thlprof, qtprof,
   !! uprof, vprof, e12prof, svprof) and the nine large-scale forcing arrays (ug, vg, pgx, pgy,
   !! wfls, dqtdxls, dqtdyls, dqtdtls, thlpcar), each named after its Fortran array and written
-  !! over kb:ke; Tasks 8-10 add the IBM, vegetation and time-dependent inputs.
+  !! over kb:ke; Task 8 adds the IBM inputs (solid_X, boundary_X, sections_X per grid X); Tasks 9-10 add the vegetation and time-dependent inputs.
   !! The arrays are as the solver holds them after start-up: e12prof of a cold start with
   !! loneeqn is clipped to e12min on read (the dump of the other cases is exactly as read).
   logical function tests_dump_inputs()
@@ -901,11 +901,14 @@ contains
     use modibm,     only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
                            nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
                            nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
+    use modibm,     only : dump_ibm
     use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
     use readncinputs, only : nc_fail
 
     character(len=256) :: fname
-    integer :: ncid, status, dimid, nsvdim, i
+    integer :: ncid, status, dimid, nsvdim, i, g
+    integer :: ijkdim, secdim, nd, vid
+    character(len=1) :: gl
     integer :: v_zf, v_thl, v_qt, v_u, v_v, v_e12, v_sv, v_f(9)
     character(len=8), parameter :: FNAME_F(9) = (/ 'ug      ', 'vg      ', 'pgx     ', 'pgy     ', &
          'wfls    ', 'dqtdxls ', 'dqtdyls ', 'dqtdtls ', 'thlpcar ' /)
@@ -941,8 +944,40 @@ contains
       status = nf90_def_var(ncid, 'svprof', nf90_double, (/ dimid, nsvdim /), v_sv)
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot define svprof', status)
     end if
+    ! IBM (Task 8): the global arrays as read, per grid, named by grid (solid_u, boundary_u,
+    ! sections_u, ...).  Fortran file shape (ijk, n) / (nsec, n), which netCDF4-python shows as
+    ! (n, ijk) / (n, nsec).  An empty array (a dimension of length 0 would be unlimited in
+    ! the classic model) or a group the solver does not read is not written.
+    status = nf90_def_dim(ncid, 'ijk', 3, ijkdim)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot define ijk', status)
+    status = nf90_def_dim(ncid, 'nsec', 4, secdim)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot define nsec', status)
+    do g = 1, 4
+      gl = 'uvwc'(g:g)
+      if (allocated(dump_ibm(g)%solid)) then
+        if (size(dump_ibm(g)%solid, 1) > 0) call defibm('solid_'//gl, 'nsolpts_'//gl, ijkdim, size(dump_ibm(g)%solid, 1))
+      end if
+      if (allocated(dump_ibm(g)%boundary)) then
+        if (size(dump_ibm(g)%boundary, 1) > 0) call defibm('boundary_'//gl, 'nbndpts_'//gl, ijkdim, size(dump_ibm(g)%boundary, 1))
+      end if
+      if (allocated(dump_ibm(g)%sections)) then
+        if (size(dump_ibm(g)%sections, 1) > 0) call defibm('sections_'//gl, 'nfctsecs_'//gl, secdim, size(dump_ibm(g)%sections, 1))
+      end if
+    end do
     status = nf90_enddef(ncid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot end define mode', status)
+    do g = 1, 4
+      gl = 'uvwc'(g:g)
+      if (allocated(dump_ibm(g)%solid)) then
+        if (size(dump_ibm(g)%solid, 1) > 0) call putibm_i('solid_'//gl, transpose(dump_ibm(g)%solid))
+      end if
+      if (allocated(dump_ibm(g)%boundary)) then
+        if (size(dump_ibm(g)%boundary, 1) > 0) call putibm_i('boundary_'//gl, transpose(dump_ibm(g)%boundary))
+      end if
+      if (allocated(dump_ibm(g)%sections)) then
+        if (size(dump_ibm(g)%sections, 1) > 0) call putibm_r('sections_'//gl, transpose(dump_ibm(g)%sections))
+      end if
+    end do
     call putvar('zf', v_zf, zf(kb:ke));         call putvar('thlprof', v_thl, thlprof(kb:ke))
     call putvar('qtprof', v_qt, qtprof(kb:ke)); call putvar('uprof', v_u, uprof(kb:ke))
     call putvar('vprof', v_v, vprof(kb:ke));    call putvar('e12prof', v_e12, e12prof(kb:ke))
@@ -960,6 +995,28 @@ contains
     write(*, '(2A)') 'tests_dump_inputs: wrote ', trim(fname)
 
   contains
+    subroutine defibm(name, dname, cdim, n)
+      character(len=*), intent(in) :: name, dname
+      integer, intent(in) :: cdim, n
+      status = nf90_def_dim(ncid, dname, n, nd)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define '//dname, status)
+      status = nf90_def_var(ncid, name, merge(nf90_int, nf90_double, name(1:4) /= 'sect'), (/ cdim, nd /), vid)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define '//name, status)
+    end subroutine defibm
+    subroutine putibm_i(name, a)
+      character(len=*), intent(in) :: name
+      integer, intent(in) :: a(:,:)
+      status = nf90_inq_varid(ncid, name, vid)
+      if (status == nf90_noerr) status = nf90_put_var(ncid, vid, a)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot write '//name, status)
+    end subroutine putibm_i
+    subroutine putibm_r(name, a)
+      character(len=*), intent(in) :: name
+      real, intent(in) :: a(:,:)
+      status = nf90_inq_varid(ncid, name, vid)
+      if (status == nf90_noerr) status = nf90_put_var(ncid, vid, a)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot write '//name, status)
+    end subroutine putibm_r
     subroutine defvar(name, vid)
       character(len=*), intent(in) :: name
       integer, intent(out) :: vid

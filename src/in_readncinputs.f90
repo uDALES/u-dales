@@ -55,7 +55,7 @@ module readncinputs
   character(len=*), parameter, public :: STEM_TIMEDEP = 'timedep.nc.inp.'
 
   public :: nc_set_expnr, nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, nc_has_dim, &
-            nc_has_var, nc_read, nc_read_r2, nc_read_r2_cols, nc_read_i2_cols, nc_var_dimlen, &
+            nc_has_var, nc_read, nc_read_r2, nc_read_r2_cols, nc_read_i2_cols, nc_read_r2_col, nc_var_dimlen, &
             nc_case_dir, nc_input_name, nc_group_path
 
   !> Generic reader of 1-d variables (2-d readers are explicit, see 'Dimension order' below).
@@ -408,6 +408,19 @@ contains
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
     end do
   end subroutine nc_read_r2_cols
+
+  !> One column c (of ncols) of a Python (n, ncols) double variable into a(n); `pydims` = 'n_name,m_name'.
+  subroutine nc_read_r2_col(grpid, name, fname, c, ncols, a, pydims)
+    integer, intent(in)          :: grpid, c, ncols
+    character(len=*), intent(in) :: name, fname, pydims
+    real, intent(out)            :: a(:)
+    integer :: varid, status, n
+    n = size(a)
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ ncols, n /), pydims)
+    if (n == 0) return
+    status = nf90_get_var(grpid, varid, a, start=(/ c, 1 /), count=(/ 1, n /))
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
+  end subroutine nc_read_r2_col
 
   subroutine nc_read_i2_cols(grpid, name, fname, a, pydims)
     integer, intent(in)          :: grpid
