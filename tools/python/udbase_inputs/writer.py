@@ -72,13 +72,14 @@ def write_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
     spec = FILES[kind]
     target = case_dir / file_name(kind, cfg.expnr)
     attrs = build_signature(cfg, case_dir, kind)
+    sig = dict(attrs)       # what the case says; source_files / created_by are provenance
     attrs["source_files"] = "[]"
     attrs["created_by"] = CREATED_BY_UDPREP
     existing = _read(target)
     if existing is not None:
         ekind, _, eattrs = existing
         if ekind == kind:
-            bad = compare_signature(eattrs, attrs)
+            bad = compare_signature(eattrs, sig)
             if bad:
                 raise ValueError(f"{target}: does not match the case ({'; '.join(bad)}); delete "
                                  f"{target.name} or rerun the preprocessing (UDPrep.run_all) to "

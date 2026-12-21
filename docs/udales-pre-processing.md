@@ -156,6 +156,33 @@ overfull facets exceed 5% of total facet area, the correction removes more than
 `UDALES_VIEW_FACTOR_POLICY=strict` before `write_inputs.sh -p` to reject any
 material row-closure violation rather than repair it.
 
+## Supplying your own profiles, surface fluxes and nudging
+
+The solver reads its initial profiles from `/init` of `udales.nc.inp.###` and the time-dependent surface fluxes and nudging profiles from `/surf` and `/nudge` of `udales_forcing.nc.inp.###`. Instead of writing text files, build the arrays in Python and hand them to a `UDPrep` setter. The setter checks them against the case (`ktot`, `nsv`), converts them to float64, stores them as given (no rounding) and keeps every other group of the file. Errors name the argument and the shape expected.
+
+``` python
+import numpy as np
+from udprep import UDPrep
+
+prep = UDPrep("001", "experiments/001")
+ktot = prep.sim.ktot
+
+# Initial profiles on the full levels sim.zt: shape (ktot,); sv is (nsv, ktot), required if nsv > 0
+prep.forcing.set_profiles(thl=thl, qt=qt, u=u, v=v, tke=tke, sv=sv)
+
+# Surface heat fluxes, K m s-1: time (ntime,) strictly increasing, seconds; one value per time
+prep.timedep.set_surface_fluxes(time, bctfxm, bctfxp, bctfym, bctfyp, bctfz)
+
+# Nudging profiles: time (ntime,), the others (ntime, ktot)
+prep.timedep.set_nudging(time, thl, qt, u, v)
+```
+
+- A `time` of length 1 is valid and means a constant.
+- Run the setters after the grid is known and before or after a full `prep.run_all()`: with an unchanged case signature `run_all` keeps `/init` set by `set_profiles` and the `/surf` and `/nudge` groups. If the case changed (grid, domain, `nsv`, ...) the stale files are deleted and logged, and the setters must be called again.
+- `set_surface_fluxes` and `set_nudging` need `udales.nc.inp.###`: run the forcing stage or `set_profiles` first.
+- The setters do not change `namoptions`. Set `ltimedepsurf = .true.` and/or `ltimedepnudge = .true.` yourself; the setters warn when the switch is off.
+- Old text files (`prof.inp`, `timedepsurf.inp`, `timedepnudge.inp`) are converted with `ud_inp2nc` / `udbase.convert_legacy_inputs` instead.
+
 ## Facet-size uniformisation
 
 uDALES treats every STL triangle as one facet with a single surface temperature

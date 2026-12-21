@@ -17,6 +17,7 @@ from scipy.interpolate import CubicSpline
 from udbase_inputs.quantize import quantize
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
+from ._user_arrays import as_array
 
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("forcing", {})
 FIELDS: List[str] = list(DEFAULTS.keys())
@@ -280,6 +281,29 @@ class ForcingSection(Section):
         if old_init is not None and "sv" in old_init:
             init["sv"] = old_init["sv"]
         _nc.write(self.sim, "udales", {"/init": init})
+
+    def set_profiles(self, thl, qt, u, v, tke, sv=None) -> Path:
+        """Write user-supplied initial profiles to ``/init`` of udales.nc.inp, replacing it.
+
+        ``thl``, ``qt``, ``u``, ``v``, ``tke`` are 1-D arrays of shape ``(ktot,)`` on the case's
+        full levels ``zt``; ``sv`` has shape ``(nsv, ktot)`` and is required when ``nsv > 0``.
+        Values are stored as given (float64, no rounding).  A later ``write_prof`` (or a full
+        ``run_all`` with an unchanged signature) keeps these profiles; ``write_prof(force=True)``
+        replaces them.  The file's other groups (e.g. ``/ibm``) stay.
+        """
+        if self.sim is None:
+            raise ValueError("UDBase instance must be provided")
+        ktot, nsv = int(self.sim.ktot), int(self.sim.nsv or 0)
+        init = {"zt": as_array("zt (sim.zt)", self.sim.zt, (ktot,))}
+        for name, val in (("thl", thl), ("qt", qt), ("u", u), ("v", v), ("tke", tke)):
+            init[name] = as_array(name, val, (ktot,))
+        if nsv > 0:
+            if sv is None:
+                raise ValueError(f"sv: required when nsv > 0; expected shape {(nsv, ktot)}")
+            init["sv"] = as_array("sv", sv, (nsv, ktot))
+        elif sv is not None:
+            as_array("sv", sv, (0, ktot))   # nsv = 0: only an empty array is acceptable
+        return _nc.write(self.sim, "udales", {"/init": init})
 
     def generate_lscale(self) -> None:
         """Compute the large-scale forcing array (generate_lscale in MATLAB)."""

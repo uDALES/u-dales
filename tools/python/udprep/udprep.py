@@ -36,6 +36,7 @@ from .udprep_init import validate_expnr
 from .udprep_bcs import SPEC as BCS_SPEC
 from .udprep_grid import SPEC as GRID_SPEC
 from .udprep_forcing import SPEC as FORCING_SPEC
+from .udprep_timedep import SPEC as TIMEDEP_SPEC
 from .udprep_ibm import SPEC as IBM_SPEC
 from .udprep_radiation import SPEC as RADIATION_SPEC
 from .udprep_scalars import SPEC as SCALARS_SPEC
@@ -51,6 +52,7 @@ class UDPrep:
     SECTION_SPECS = [
         GRID_SPEC,
         FORCING_SPEC,
+        TIMEDEP_SPEC,
         BCS_SPEC,
         SCALARS_SPEC,
         VEGETATION_SPEC,
