@@ -10,17 +10,25 @@ from pathlib import Path
 import numpy as np
 
 from . import legacy
+from .legacy import _LSCALE, _VEG_PARAMS
 from .ncio import read_input_file
 from .schema import file_name
 
-_LSCALE = ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")
 _PROF = ("zt", "thl", "qt", "u", "v", "tke")
-_VEG_PARAMS = ("id", "lad", "cd", "ud", "dec", "lsize", "r_s")
+_IBM_COUNTS = {"nsolpts": ("solid", "solid_{}.txt"), "nbndpts": ("boundary", "fluid_boundary_{}.txt"),
+               "nfctsecs": ("sections", "facet_sections_{}.txt")}
+COUNT_KEYS = tuple(f"{k}_{x}" for k in _IBM_COUNTS for x in "uvwc") + (
+    "ntrees", "ntimedepsurf", "ntimedepnudge")
+# text sources per kind, for the stale-NetCDF check ({} = expnr, * = glob)
+_TEXT = {"udales": ("prof.inp.{}", "scalar.inp.{}", "solid_?.txt", "fluid_boundary_?.txt",
+                    "facet_sections_?.txt"),
+         "udales_forcing": ("lscale.inp.{}", "timedepsurf.inp.{}", "timedepnudge.inp.{}"),
+         "veg": ("veg.inp.{}", "veg_params.inp.{}"), "veg_forcing": ("sveg.inp.{}",)}
 
 
 class CaseInputs:
-    def __init__(self, path, expnr):
-        self.path, self.expnr = Path(path), expnr
+    def __init__(self, path, expnr, warn=None):
+        self.path, self.expnr, self._warn = Path(path), expnr, warn
         self._cache = {}
 
     def groups(self, kind):
@@ -28,6 +36,13 @@ class CaseInputs:
         if kind not in self._cache:
             p = self.path / file_name(kind, self.expnr)
             self._cache[kind] = read_input_file(p)[1] if p.is_file() else None
+            if self._cache[kind] is not None and self._warn is not None:
+                newer = [t.name for pat in _TEXT[kind]
+                         for t in self.path.glob(pat.format(self.expnr))
+                         if t.stat().st_mtime > p.stat().st_mtime]
+                if newer:
+                    self._warn(f"{p.name} is older than {', '.join(sorted(newer))}; the NetCDF "
+                               f"file is used. Re-convert it, or remove it to use the text.")
         return self._cache[kind]
 
     def _group(self, kind, name):
@@ -39,14 +54,28 @@ class CaseInputs:
         g = self._group("udales", "/init")
         return None if g is None else np.column_stack([g[k] for k in _PROF])
 
-    def lscale(self):
-        """``(ktot, 10)`` array: zt then the nine large-scale columns (absent ones zero)."""
-        g, init = self._group("udales_forcing", "/largescale"), self._group("udales", "/init")
-        if g is None or init is None:
+    def lscale(self, zt=None):
+        """``(ktot, 10)`` array: zt then the nine large-scale columns.
+
+        An absent /largescale group (or variable) is zero.  ``zt`` is udales /init/zt, or the
+        given text-profile heights when udales.nc.inp is absent; ``None`` if neither exists.
+        """
+        if self.groups("udales_forcing") is None:
             return None
-        zt = init["zt"]
+        init = self._group("udales", "/init")
+        zt = init["zt"] if init is not None else zt
+        if zt is None:
+            return None
+        g = self._group("udales_forcing", "/largescale") or {}
         cols = [g[k][0] if k in g else np.zeros_like(zt) for k in _LSCALE]
         return np.column_stack([zt, *cols])
+
+    def sections(self, x):
+        """``(sections (n,4) float, boundary (m,3) int32 1-based)`` copies, or ``None``."""
+        g = self.ibm(x)
+        if g is None or "sections" not in g or "boundary" not in g:
+            return None
+        return g["sections"].copy(), g["boundary"].copy()
 
     def ibm(self, x):
         """``{'solid', 'boundary', 'sections'}`` (1-based int32 / float64; missing ones absent)."""
@@ -59,43 +88,41 @@ class CaseInputs:
             return None
         return np.column_stack([g["i"], g["j"], g["k"]]), {k: g[k] for k in _VEG_PARAMS}
 
-    def counts(self, ktot=None):
-        """The deprecated namelist counts, from the NetCDF dims or the text row counts."""
-        out = {}
-        for x in "uvwc":
+    def count(self, key, ktot=None):
+        """One deprecated namelist count from the NetCDF dims or the text rows, else ``None``.
+
+        May raise OSError/ValueError/EOFError on an unreadable source; the caller guards.
+        """
+        kind, _, x = key.partition("_")
+        if x in tuple("uvwc") and kind in _IBM_COUNTS:
+            var, text = _IBM_COUNTS[kind]
             g = self.ibm(x)
-            if g is not None:
-                for key, var in (("nsolpts", "solid"), ("nbndpts", "boundary"),
-                                 ("nfctsecs", "sections")):
-                    if var in g:
-                        out[f"{key}_{x}"] = len(g[var])
-                continue
-            for key, name, var in (("nsolpts", "solid_{}.txt", "solid"),
-                                   ("nbndpts", "fluid_boundary_{}.txt", "boundary"),
-                                   ("nfctsecs", "facet_sections_{}.txt", "sections")):
-                p = self.path / name.format(x)
-                if p.is_file():
-                    out[f"{key}_{x}"] = legacy._nonblank_rows(p, 1)
-        veg = self.veg()
-        p = self.path / f"veg.inp.{self.expnr}"
-        if veg is not None:
-            out["ntrees"] = len(veg[0])
-        elif p.is_file():
-            out["ntrees"] = len(legacy.read_veg(p))
-        forcing = self.groups("udales_forcing") or {}
-        p = self.path / f"timedepsurf.inp.{self.expnr}"
-        if "/surf" in forcing:
-            out["ntimedepsurf"] = len(forcing["/surf"]["time_surf"])
-        elif p.is_file():
-            out["ntimedepsurf"] = legacy._nonblank_rows(p, 2)
-        p = self.path / f"timedepnudge.inp.{self.expnr}"
-        if "/nudge" in forcing:
-            out["ntimedepnudge"] = len(forcing["/nudge"]["time_nudge"])
-        elif p.is_file() and ktot:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                out["ntimedepnudge"] = len(legacy.read_timedepnudge(p, None, ktot)["time"])
-        return out
+            if g is not None and var in g:
+                return len(g[var])
+            p = self.path / text.format(x)
+            return legacy._nonblank_rows(p, 1) if p.is_file() else None
+        if key == "ntrees":
+            veg = self.veg()
+            p = self.path / f"veg.inp.{self.expnr}"
+            if veg is not None:
+                return len(veg[0])
+            return len(legacy.read_veg(p)) if p.is_file() else None
+        group, var, text, skip = {"ntimedepsurf": ("/surf", "time_surf", "timedepsurf.inp", 2),
+                                  "ntimedepnudge": ("/nudge", "time_nudge", "timedepnudge.inp", 1)
+                                  }[key]
+        g = self._group("udales_forcing", group)
+        if g is not None:
+            return len(g[var])
+        p = self.path / f"{text}.{self.expnr}"
+        if not p.is_file():
+            return None
+        if key == "ntimedepsurf":
+            return legacy._nonblank_rows(p, skip)
+        if not ktot:
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return len(legacy.read_timedepnudge(p, None, ktot)["time"])
 
 
 def netcdf_prof(case_dir, expnr):

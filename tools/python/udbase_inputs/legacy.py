@@ -268,12 +268,15 @@ def read_veg(path) -> np.ndarray:
         return _stack(r.read_n(n, "iii"), np.int32)
 
 
+_VEG_PARAMS = ("id", "lad", "cd", "ud", "dec", "lsize", "r_s")
+
+
 def read_veg_params(path, n) -> dict[str, np.ndarray]:
     """veg_params.inp: 1 header, n x (int, 6 reals) (src/vegetation.f90:106-130)."""
     r = LegacyText(path)
     r.skip_lines(1)
     cols = r.read_n(n, "irrrrrr")
-    return dict(zip(("id", "lad", "cd", "ud", "dec", "lsize", "r_s"), cols))
+    return dict(zip(_VEG_PARAMS, cols))
 
 
 def read_sveg(path, n) -> np.ndarray:

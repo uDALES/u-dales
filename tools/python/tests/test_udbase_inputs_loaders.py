@@ -139,6 +139,67 @@ class LoadersAgree(unittest.TestCase):
         self.assertIsNone(netcdf_prof(text, nr))
         equal(self, netcdf_prof(nc, nr), self.load(text, nr).load_prof(), "prof")
 
+    def _copy(self, name, tag):
+        text, nc, nr = self.dirs[name]
+        d = Path(self.tmp.name) / tag
+        shutil.copytree(nc, d)
+        return d, nr
+
+    def test_truncated_timedepnudge_text_does_not_break_construction(self):
+        text, _, nr = self.dirs["timedep_300"]
+        d = Path(self.tmp.name) / "trunc"
+        shutil.copytree(text, d)
+        p = d / f"namoptions.{nr}"
+        p.write_text("".join(l for l in p.read_text().splitlines(True)
+                             if not COUNT_KEYS.match(l)))
+        f = d / f"timedepnudge.inp.{nr}"
+        f.write_text("".join(f.read_text().splitlines(True)[:6]))
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            sim = UDBase(nr, d, load_geometry=False)
+        self.assertFalse(hasattr(sim, "ntimedepnudge"))
+        self.assertTrue(any("ntimedepnudge" in str(x.message) for x in w))
+        self.assertTrue(hasattr(sim, "ntimedepsurf"))
+
+    def test_absent_largescale_group_is_zero(self):
+        from udbase_inputs.ncio import read_input_file, write_input_file
+        d, nr = self._copy("timedep_300", "nolscale")
+        f = d / f"udales_forcing.nc.inp.{nr}"
+        kind, data, attrs = read_input_file(f)
+        del data["/largescale"]
+        f.unlink()
+        write_input_file(f, kind, data, attrs, partial=True)
+        sim = self.load(d, nr)
+        ls = sim.load_lscale()
+        self.assertEqual(ls.shape, (int(sim.ktot), 10))
+        self.assertTrue(np.array_equal(ls[:, 0], sim.load_prof()[:, 0]))
+        self.assertFalse(ls[:, 1:].any())
+        (d / f"udales.nc.inp.{nr}").unlink()  # zt then from the text profile
+        text_prof = self.dirs["timedep_300"][0] / f"prof.inp.{nr}"
+        shutil.copy(text_prof, d / text_prof.name)
+        self.assertTrue(np.array_equal(self.load(d, nr).load_lscale()[:, 0],
+                                       ls[:, 0]))
+
+    def test_stale_netcdf_warns_once_per_kind(self):
+        d, nr = self._copy("force_300", "stale")
+        (d / f"lscale.inp.{nr}").write_text("# x\n# y\n")
+        import os
+        f = d / f"udales_forcing.nc.inp.{nr}"
+        os.utime(f, (1, 1))
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            sim = UDBase(nr, d, load_geometry=False)
+            sim.load_lscale()
+        msgs = [str(x.message) for x in w if "older than" in str(x.message)]
+        self.assertEqual(len(msgs), 1)
+        self.assertIn(f"lscale.inp.{nr}", msgs[0])
+
+    def test_facsec_arrays_are_copies(self):
+        sim = self.load(self.dirs["101"][1], "101")
+        a = sim.load_facsec("u")
+        a["area"][:] = -1.0
+        self.assertTrue((sim.load_facsec("u")["area"] > 0).all())
+
     def test_timedep_text_loaders_untouched(self):
         text, nc, nr = self.dirs["timedep_300"]
         equal(self, self.load(text, nr).load_timedeplw(), self.load(nc, nr).load_timedeplw(), "lw")
