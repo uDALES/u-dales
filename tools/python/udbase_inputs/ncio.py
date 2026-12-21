@@ -1,23 +1,35 @@
 """Write and read the NetCDF-4 solver input files described in ``schema.py``."""
 import os
-import tempfile
+import secrets
 
 import netCDF4
 import numpy as np
 
-from .schema import FILES, FORMAT_VERSION
+from .schema import ATTR_TYPES, FILES, FORMAT_VERSION
 
 # {group path: {variable name: array}}; the root group is "/"
-InputData = dict
+InputData = dict[str, dict[str, np.ndarray]]
 
 _BASE_ATTRS = ("udales_input_format", "udales_input_kind", "source_files", "created_by")
-_AUTO_ATTRS = ("udales_input_format", "udales_input_kind")
 
 
 def _spec(kind):
     if kind not in FILES:
         raise ValueError(f"unknown input file kind {kind!r}; expected one of {sorted(FILES)}")
     return FILES[kind]
+
+
+def _coerce_attr(name, value):
+    typ = ATTR_TYPES[name]
+    if typ == "str":
+        if not isinstance(value, str) or not value.isascii():
+            raise ValueError(f"attribute {name!r} must be an ASCII str, got {value!r}")
+        return value
+    if isinstance(value, (bool, int, np.integer)):
+        return np.int32(value) if typ == "int" else np.float64(value)
+    if typ == "double" and isinstance(value, (float, np.floating)):
+        return np.float64(value)
+    raise ValueError(f"attribute {name!r} must be {typ}, got {value!r}")
 
 
 def _check_attrs(spec, attrs):
@@ -30,6 +42,7 @@ def _check_attrs(spec, attrs):
             raise ValueError(f"unknown global attribute {k!r} for kind {spec.kind!r}")
     for k in sorted(allowed - set(attrs)):
         raise ValueError(f"missing global attribute {k!r} for kind {spec.kind!r}")
+    attrs = {k: _coerce_attr(k, v) for k, v in attrs.items()}
     if attrs["udales_input_format"] != FORMAT_VERSION:
         raise ValueError(f"udales_input_format must be {FORMAT_VERSION}")
     if attrs["udales_input_kind"] != spec.kind:
@@ -37,8 +50,13 @@ def _check_attrs(spec, attrs):
     return attrs
 
 
-def _validate(spec, data):
-    """Return {group path: {dim name: length}} after checking data against spec."""
+def _ancestors(path):
+    parts = path.strip("/").split("/") if path != "/" else []
+    return ["/" + "/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+
+
+def _validate(spec, data, attrs):
+    """Return ({root dim: length}, {group path: {dim: length}}) after checking."""
     by_path = {g.path: g for g in spec.groups}
     for path in data:
         if path not in by_path:
@@ -46,23 +64,29 @@ def _validate(spec, data):
     for g in spec.groups:
         if not g.optional and g.path not in data:
             raise ValueError(f"required group {g.path!r} is missing")
-    if all(g.optional for g in spec.groups if g.path != "/ibm") and not data:
+    if not data:
         raise ValueError(f"kind {spec.kind!r} needs at least one group")
 
     root = {}
+    if "ijk" in spec.root_dims:
+        root["ijk"] = 3
+    if "zt" in spec.root_dims:
+        root["zt"] = int(attrs["sig_ktot"])
     lengths = {}
     for path, vs in data.items():
         g = by_path[path]
-        known = {v.name: v for v in g.vars}
+        scope_dims = set(g.dims)
+        for anc in _ancestors(path)[:-1]:
+            if anc in by_path:
+                scope_dims |= set(by_path[anc].dims)
         for name in vs:
-            if name not in known:
+            if name not in {v.name for v in g.vars}:
                 raise ValueError(f"unknown variable {name!r} in group {path!r}")
-        opt = [v for v in g.vars if v.optional]
-        present_opt = [v.name for v in opt if v.name in vs]
-        if opt and present_opt and len(present_opt) != len(opt):
-            missing = [v.name for v in opt if v.name not in vs]
+        opt = [v.name for v in g.vars if v.optional]
+        present_opt = [n for n in opt if n in vs]
+        if present_opt and len(present_opt) != len(opt):
             raise ValueError(f"group {path!r}: optional variables are all-or-none; "
-                             f"missing {missing}")
+                             f"missing {[n for n in opt if n not in vs]}")
         local = {}
         for v in g.vars:
             if v.name not in vs:
@@ -70,49 +94,62 @@ def _validate(spec, data):
                     raise ValueError(f"required variable {v.name!r} missing in group {path!r}")
                 continue
             a = vs[v.name]
-            if not isinstance(a, np.ndarray) or a.dtype != np.dtype(v.dtype):
-                got = getattr(a, "dtype", type(a).__name__)
+            if not isinstance(a, np.ndarray) or a.ndim == 0:
+                raise ValueError(f"variable {v.name!r} in {path!r}: must be a numpy array "
+                                 f"with dims {v.dims}, got {type(a).__name__}"
+                                 f"{' (0-d)' if isinstance(a, np.ndarray) else ''}")
+            if a.dtype != np.dtype(v.dtype):
                 raise ValueError(f"variable {v.name!r} in {path!r}: dtype must be "
-                                 f"{np.dtype(v.dtype)}, got {got}")
+                                 f"{np.dtype(v.dtype)}, got {a.dtype}")
             if a.ndim != len(v.dims):
                 raise ValueError(f"variable {v.name!r} in {path!r}: expected dims {v.dims}, "
                                  f"got shape {a.shape}")
             for d, n in zip(v.dims, a.shape):
-                if d == "ijk" and n != 3:
-                    raise ValueError(f"variable {v.name!r} in {path!r}: dimension 'ijk' "
-                                     f"must have length 3, got {n}")
-                scope = root if d in spec.root_dims else local
-                if scope.setdefault(d, n) != n:
+                if d in spec.root_dims:
+                    scope = root
+                elif d in scope_dims:
+                    scope = local
+                else:
+                    raise ValueError(f"variable {v.name!r} in {path!r}: dimension {d!r} is "
+                                     f"not defined for the group")
+                if d not in scope:
+                    scope[d] = n
+                elif scope[d] != n:
+                    what = {"ijk": "must be 3", "zt": "must equal sig_ktot"}.get(
+                        d, "must match the other variables")
                     raise ValueError(f"variable {v.name!r} in {path!r}: dimension {d!r} has "
-                                     f"length {n}, expected {scope[d]}")
+                                     f"length {n}, {what} ({scope[d]})")
+        if path == "/profiles" and "sv" in vs and local["nsv"] != int(attrs["sig_nsv"]):
+            raise ValueError(f"variable 'sv' in '/profiles': nsv={local['nsv']} differs from "
+                             f"sig_nsv={int(attrs['sig_nsv'])}")
         lengths[path] = local
     return root, lengths
 
 
 def _group(ds, path):
     grp = ds
-    for part in path.strip("/").split("/") if path != "/" else []:
-        grp = grp.groups[part] if part in grp.groups else grp.createGroup(part)
+    if path != "/":
+        for part in path.strip("/").split("/"):
+            grp = grp.groups[part] if part in grp.groups else grp.createGroup(part)
     return grp
 
 
 def write_input_file(path, kind, data, attrs):
-    """Validate ``data``/``attrs`` against ``FILES[kind]`` and write ``path`` atomically."""
+    """Validate ``data``/``attrs`` against ``FILES[kind]`` and write ``path`` atomically.
+
+    The file gets the mode a plainly created file would (0666 & ~umask).
+    """
     spec = _spec(kind)
     attrs = _check_attrs(spec, attrs)
-    root_len, group_len = _validate(spec, data)
+    root_len, group_len = _validate(spec, data, attrs)
     by_path = {g.path: g for g in spec.groups}
 
     d = os.path.dirname(os.path.abspath(path))
-    fd, tmp = tempfile.mkstemp(dir=d, prefix=os.path.basename(path) + ".", suffix=".tmp")
-    os.close(fd)
+    tmp = os.path.join(d, f".{os.path.basename(path)}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
+    os.close(os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666))
     try:
         with netCDF4.Dataset(tmp, "w", format="NETCDF4") as ds:
             for k, v in attrs.items():
-                if isinstance(v, (bool, int, np.integer)):
-                    v = np.int32(v)
-                elif isinstance(v, (float, np.floating)):
-                    v = np.float64(v)
                 ds.setncattr(k, v)
             for dim, n in root_len.items():
                 ds.createDimension(dim, n)
@@ -143,15 +180,23 @@ def _walk(grp, path, out):
     if vars_:
         out[path] = vars_
     for name, sub in grp.groups.items():
-        _walk(sub, (path.rstrip("/") + "/" + name), out)
+        _walk(sub, path.rstrip("/") + "/" + name, out)
 
 
 def read_input_file(path):
     """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4 dtype."""
-    with netCDF4.Dataset(path, "r") as ds:
+    try:
+        ds = netCDF4.Dataset(path, "r")
+    except OSError as e:
+        raise ValueError(f"{path}: not a uDALES input file ({e})") from e
+    with ds:
         attrs = {k: ds.getncattr(k) for k in ds.ncattrs()}
         kind = attrs.get("udales_input_kind")
-        _spec(kind)
+        if kind is None:
+            raise ValueError(f"{path}: not a uDALES input file "
+                             f"(no udales_input_kind attribute)")
+        if kind not in FILES:
+            raise ValueError(f"{path}: unknown udales_input_kind {kind!r}")
         if attrs.get("udales_input_format") != FORMAT_VERSION:
             raise ValueError(f"{path}: unsupported udales_input_format "
                              f"{attrs.get('udales_input_format')!r}")

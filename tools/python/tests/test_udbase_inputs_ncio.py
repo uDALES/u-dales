@@ -1,11 +1,12 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from udbase_inputs.ncio import read_input_file, write_input_file
-from udbase_inputs.schema import FILES, FORMAT_VERSION, file_name, schema_markdown
+from udbase_inputs.schema import ATTR_TYPES, FILES, FORMAT_VERSION, file_name, schema_markdown
 
 NZ = 4
 
@@ -188,21 +189,148 @@ class TestNcio(unittest.TestCase):
         self.assertEqual(os.listdir(self.dir), ["x.nc.inp.001"])
 
     def test_temp_removed_on_late_error(self):
-        # unsupported attribute value type fails inside netCDF4, after the temp exists
-        a = _attrs()
-        a["created_by"] = object()
-        with self.assertRaises(Exception):
-            write_input_file(self.path, "udales", _udales(), a)
+        with mock.patch("udbase_inputs.ncio.os.replace", side_effect=OSError("boom")):
+            with self.assertRaises(OSError):
+                write_input_file(self.path, "udales", _udales(), _attrs())
         self.assertEqual(os.listdir(self.dir), [])
+
+    def test_file_mode_follows_umask(self):
+        plain = os.path.join(self.dir, "plain")
+        with open(plain, "w"):
+            pass
+        write_input_file(self.path, "udales", _udales(), _attrs())
+        self.assertEqual(os.stat(self.path).st_mode & 0o777, os.stat(plain).st_mode & 0o777)
+
+    def test_attribute_types_on_readback(self):
+        a = _attrs()
+        a["sig_xlen"] = 8  # int coerced to double
+        write_input_file(self.path, "udales", _udales(), a)
+        import netCDF4
+        with netCDF4.Dataset(self.path) as ds:
+            self.assertEqual(ds.getncattr("sig_xlen").dtype, np.float64)
+            self.assertEqual(ds.getncattr("sig_ktot").dtype, np.int32)
+            self.assertEqual(ds.getncattr("udales_input_format").dtype, np.int32)
+            self.assertIsInstance(ds.getncattr("created_by"), str)
+
+    def test_attribute_type_rejections(self):
+        for name, val in [("created_by", 5), ("created_by", "caf\u00e9"),
+                          ("sig_itot", 1.5), ("sig_itot", "8"), ("sig_xlen", "8")]:
+            a = _attrs()
+            a[name] = val
+            self._fails("udales", _udales(), a, name)
+
+    def test_zt_must_match_sig_ktot(self):
+        a = _attrs()
+        a["sig_ktot"] = NZ + 1
+        self._fails("udales", _udales(), a, "sig_ktot")
+
+    def test_nsv_must_match_sig_nsv(self):
+        a = _attrs()
+        a["sig_nsv"] = 3
+        self._fails("udales", _udales(), a, "sig_nsv")
+
+    def test_root_dims_always_created(self):
+        d = _udales()
+        del d["/ibm/u"]
+        write_input_file(self.path, "udales", d, _attrs())
+        import netCDF4
+        with netCDF4.Dataset(self.path) as ds:
+            self.assertEqual(len(ds.dimensions["ijk"]), 3)
+            self.assertEqual(len(ds.dimensions["zt"]), NZ)
+
+    def test_timedep_zt_dim_from_sig_ktot(self):
+        import netCDF4
+        write_input_file(self.path, "timedep", _timedep(), _attrs("timedep"))
+        with netCDF4.Dataset(self.path) as ds:
+            self.assertEqual(len(ds.dimensions["zt"]), NZ)
+
+    def test_zero_length_root_dim(self):
+        d = {"/": {"vegpts": np.zeros((0, 3), "i4"), "id": np.zeros(0, "i4")}}
+        for name in ("lad", "cd", "ud", "dec", "lsize", "r_s"):
+            d["/"][name] = np.zeros(0)
+        self.assertRoundTrip("veg", d)
+
+    def test_non_array_values(self):
+        for bad in (np.float64(1.0), np.array(1.0), [1.0] * NZ):
+            d = _udales()
+            d["/profiles"]["thl"] = bad
+            self._fails("udales", d, _attrs(), "thl")
+
+    def test_group_local_dim_not_visible_elsewhere(self):
+        d = _udales()
+        d["/lscale"]["ug"] = np.zeros((2, NZ))  # wrong rank
+        self._fails("udales", d, _attrs(), "ug")
+
+    def test_read_non_input_file_names_path(self):
+        import netCDF4
+        with netCDF4.Dataset(self.path, "w") as ds:
+            ds.createDimension("x", 1)
+        with self.assertRaises(ValueError) as cm:
+            read_input_file(self.path)
+        self.assertIn(self.path, str(cm.exception))
+        self.assertIn("not a uDALES input file", str(cm.exception))
+        with open(self.path, "w") as f:
+            f.write("plain text")
+        with self.assertRaises(ValueError) as cm:
+            read_input_file(self.path)
+        self.assertIn(self.path, str(cm.exception))
 
     def test_units_and_long_name_written(self):
         import netCDF4
         write_input_file(self.path, "udales", _udales(), _attrs())
         with netCDF4.Dataset(self.path) as ds:
             self.assertEqual(ds.data_model, "NETCDF4")
-            v = ds["/profiles/zt"]
-            self.assertEqual(v.units, "m")
-            self.assertTrue(v.long_name)
+            self.assertEqual(ds["/profiles/zt"].units, "m")
+        self.assertEqual(self._all_vars_have_metadata(), [])
+
+    def _all_vars_have_metadata(self):
+        import netCDF4
+        bad = []
+        full = {"udales": _udales(), "timedep": dict(_timedep(), **{
+            "/surf": {n: np.zeros(2) for n in ("time", "bctfxm", "bctfxp", "bctfym",
+                                                 "bctfyp", "bctfz")},
+            "/nudge": dict({"time": np.zeros(2)}, **{n: np.zeros((2, NZ))
+                                                      for n in ("thl", "qt", "u", "v")}),
+            "/lw": {"time": np.zeros(2), "skyLW": np.zeros(2)},
+            "/sveg": {"time": np.zeros(2), "sveg": np.zeros((3, 2))}})}
+        full["udales"]["/ibm/v"] = full["udales"]["/ibm/u"]
+        for kind, data in full.items():
+            write_input_file(self.path, kind, data, _attrs(kind))
+            specs = {(g.path, v.name): v for g in FILES[kind].groups for v in g.vars}
+            with netCDF4.Dataset(self.path) as ds:
+                for (gp, name), v in specs.items():
+                    if gp not in data and gp != "/ibm":
+                        continue
+                    if name not in data.get(gp, {}):
+                        continue
+                    var = ds[gp.rstrip("/") + "/" + name] if gp != "/" else ds[name]
+                    if var.units != v.units or var.long_name != v.long_name:
+                        bad.append((kind, gp, name))
+        return bad
+
+
+class TestSchema(unittest.TestCase):
+    def test_self_consistent(self):
+        for spec in FILES.values():
+            paths = [g.path for g in spec.groups]
+            self.assertEqual(len(paths), len(set(paths)))
+            for g in spec.groups:
+                if g.path != "/":
+                    parent = g.path.rsplit("/", 1)[0] or "/"
+                    self.assertTrue(parent == "/" or parent in paths, g.path)
+                names = [v.name for v in g.vars]
+                self.assertEqual(len(names), len(set(names)))
+                avail = set(spec.root_dims) | set(g.dims)
+                parts = g.path.strip("/").split("/")
+                for i in range(1, len(parts)):
+                    avail |= set(next(x.dims for x in spec.groups
+                                      if x.path == "/" + "/".join(parts[:i])))
+                for v in g.vars:
+                    self.assertIn(v.dtype, ("f8", "i4"))
+                    self.assertTrue(set(v.dims) <= avail, (g.path, v.name))
+                    self.assertTrue(v.units and v.long_name and v.legacy)
+            for s in spec.sig_items:
+                self.assertIn(s, ATTR_TYPES)
 
 
 class TestSchemaMarkdown(unittest.TestCase):
@@ -212,7 +340,11 @@ class TestSchemaMarkdown(unittest.TestCase):
             self.assertIn(file_name(spec.kind, "NNN"), md)
             for g in spec.groups:
                 for v in g.vars:
-                    self.assertIn(f"`{v.name}", md)
+                    self.assertIn(f"`{v.name}`", md)
+            for g in spec.groups:
+                self.assertIn(f"`{g.path}`", md)
+                for dim in g.dims:
+                    self.assertIn(f"`{dim}`", md)
             for s in spec.sig_items:
                 self.assertIn(s, md)
 

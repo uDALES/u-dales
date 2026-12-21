@@ -148,6 +148,16 @@ _TIMEDEP = FileSpec(
     ),
     _COMMON_SIG)
 
+# Global attribute types: "int" (NC_INT), "double" (NC_DOUBLE), "str" (ASCII NC_CHAR).
+ATTR_TYPES = {
+    "udales_input_format": "int", "udales_input_kind": "str",
+    "sig_itot": "int", "sig_jtot": "int", "sig_ktot": "int",
+    "sig_xlen": "double", "sig_ylen": "double",
+    "sig_nsv": "int", "sig_libm": "int",
+    "sig_geometry_file": "str", "sig_geometry_sha256": "str",
+    "source_files": "str", "created_by": "str",
+}
+
 FILES = {"udales": _UDALES, "veg": _VEG, "timedep": _TIMEDEP}
 
 
@@ -166,14 +176,20 @@ def schema_markdown():
                    f"Global `sig_*` attributes: "
                    f"{', '.join('`%s`' % s for s in spec.sig_items)}.")
         out.append("")
-        out.append("| group | variable | type | dims | units | meaning | legacy source |")
-        out.append("|---|---|---|---|---|---|---|")
+        out.append("| group | optional | dimensions created in the group |")
+        out.append("|---|---|---|")
         for g in spec.groups:
-            gname = g.path + (" (optional)" if g.optional else "")
+            dims = ", ".join(f"`{d}`" for d in g.dims) or "-"
+            out.append(f"| `{g.path}` | {'yes' if g.optional else 'no'} | {dims} |")
+        out.append("")
+        out.append("| group | variable | optional | type | dims | units | meaning | "
+                   "legacy source |")
+        out.append("|---|---|---|---|---|---|---|---|")
+        for g in spec.groups:
             for v in g.vars:
-                name = v.name + (" (optional)" if v.optional else "")
                 typ = {"f8": "double", "i4": "int"}[v.dtype]
-                out.append(f"| `{gname}` | `{name}` | {typ} | ({', '.join(v.dims)}) | "
-                           f"{v.units} | {v.long_name} | {v.legacy} |")
+                out.append(f"| `{g.path}` | `{v.name}` | {'yes' if v.optional else 'no'} | "
+                           f"{typ} | ({', '.join(v.dims)}) | {v.units} | {v.long_name} | "
+                           f"{v.legacy} |")
         out.append("")
     return "\n".join(out)
