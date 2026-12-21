@@ -744,6 +744,7 @@
       "base_case": "tests/cases/101",
       "namelist": "tests/integration/gpu/namelists/namoptions.101.ibm-dry-fac-scalar",
       "overrides": [
+        "tests/integration/gpu/fixtures/facetarea.inp.101",
         "tests/integration/gpu/fixtures/scalar_sources/scalarsourcel.inp.1.101"
       ],
       "nprocs": 1,
