@@ -25,11 +25,20 @@ def _coerce_attr(name, value):
         if not isinstance(value, str) or not value.isascii():
             raise ValueError(f"attribute {name!r} must be an ASCII str, got {value!r}")
         return value
-    if isinstance(value, (bool, int, np.integer)):
-        return np.int32(value) if typ == "int" else np.float64(value)
-    if typ == "double" and isinstance(value, (float, np.floating)):
-        return np.float64(value)
-    raise ValueError(f"attribute {name!r} must be {typ}, got {value!r}")
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"attribute {name!r} must be {typ}, got bool {value!r}")
+    if typ == "int":
+        if not isinstance(value, (int, np.integer)):
+            raise ValueError(f"attribute {name!r} must be int, got {value!r}")
+        info = np.iinfo(np.int32)
+        if not info.min <= int(value) <= info.max:
+            raise ValueError(f"attribute {name!r} out of int32 range: {value!r}")
+        return np.int32(value)
+    if not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError(f"attribute {name!r} must be double, got {value!r}")
+    if not np.isfinite(float(value)):
+        raise ValueError(f"attribute {name!r} must be finite, got {value!r}")
+    return np.float64(value)
 
 
 def _check_attrs(spec, attrs):
@@ -119,9 +128,16 @@ def _validate(spec, data, attrs):
                         d, "must match the other variables")
                     raise ValueError(f"variable {v.name!r} in {path!r}: dimension {d!r} has "
                                      f"length {n}, {what} ({scope[d]})")
-        if path == "/profiles" and "sv" in vs and local["nsv"] != int(attrs["sig_nsv"]):
-            raise ValueError(f"variable 'sv' in '/profiles': nsv={local['nsv']} differs from "
-                             f"sig_nsv={int(attrs['sig_nsv'])}")
+        if path == "/profiles":
+            nsv = int(attrs["sig_nsv"])
+            if nsv > 0 and "sv" not in vs:
+                raise ValueError(f"variable 'sv' in '/profiles' is required when "
+                                 f"sig_nsv={nsv} > 0")
+            if nsv == 0 and "sv" in vs:
+                raise ValueError(f"variable 'sv' in '/profiles' must be absent when sig_nsv=0")
+            if nsv > 0 and local["nsv"] != nsv:
+                raise ValueError(f"variable 'sv' in '/profiles': nsv={local['nsv']} differs "
+                                 f"from sig_nsv={nsv}")
         lengths[path] = local
     return root, lengths
 
@@ -185,9 +201,13 @@ def _walk(grp, path, out):
 
 def read_input_file(path):
     """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4 dtype."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{path}: no such file")
     try:
         ds = netCDF4.Dataset(path, "r")
     except OSError as e:
+        if not os.access(path, os.R_OK):
+            raise PermissionError(f"{path}: not readable") from e
         raise ValueError(f"{path}: not a uDALES input file ({e})") from e
     with ds:
         attrs = {k: ds.getncattr(k) for k in ds.ncattrs()}

@@ -100,7 +100,10 @@ class TestNcio(unittest.TestCase):
     def test_profiles_without_sv_and_without_ibm(self):
         d = _udales()
         del d["/profiles"]["sv"], d["/ibm/u"]
-        self.assertRoundTrip("udales", d)
+        a = _attrs()
+        a["sig_nsv"] = 0
+        write_input_file(self.path, "udales", d, a)
+        self.assertNotIn("sv", read_input_file(self.path)[1]["/profiles"])
 
     def test_ibm_without_sections(self):
         d = _udales()
@@ -229,6 +232,33 @@ class TestNcio(unittest.TestCase):
         a["sig_nsv"] = 3
         self._fails("udales", _udales(), a, "sig_nsv")
 
+    def test_sv_required_iff_nsv_positive(self):
+        d = _udales()
+        del d["/profiles"]["sv"]
+        self._fails("udales", d, _attrs(), "sv")  # sig_nsv=2, no sv
+        a = _attrs()
+        a["sig_nsv"] = 0
+        d = _udales()
+        d["/profiles"]["sv"] = np.zeros((0, NZ))
+        self._fails("udales", d, a, "sig_nsv")
+
+    def test_bad_attribute_values(self):
+        for name, val in [("sig_itot", True), ("sig_xlen", True), ("sig_itot", 2**40),
+                          ("sig_ktot", -2**40), ("sig_xlen", float("nan")),
+                          ("sig_ylen", float("inf"))]:
+            a = _attrs()
+            a[name] = val
+            self._fails("udales", _udales(), a, name)
+
+    def test_read_missing_and_text_file(self):
+        with self.assertRaises(FileNotFoundError):
+            read_input_file(os.path.join(self.dir, "nope"))
+        with open(self.path, "w") as f:
+            f.write("plain text")
+        with self.assertRaises(ValueError) as cm:
+            read_input_file(self.path)
+        self.assertIn("not a uDALES input file", str(cm.exception))
+
     def test_root_dims_always_created(self):
         d = _udales()
         del d["/ibm/u"]
@@ -293,6 +323,9 @@ class TestNcio(unittest.TestCase):
                                                       for n in ("thl", "qt", "u", "v")}),
             "/lw": {"time": np.zeros(2), "skyLW": np.zeros(2)},
             "/sveg": {"time": np.zeros(2), "sveg": np.zeros((3, 2))}})}
+        full["veg"] = {"/": dict({"vegpts": np.ones((2, 3), "i4"), "id": np.ones(2, "i4"),
+                                 "sveg": np.zeros(2)}, **{n: np.zeros(2) for n in (
+                                     "lad", "cd", "ud", "dec", "lsize", "r_s")})}
         full["udales"]["/ibm/v"] = full["udales"]["/ibm/u"]
         for kind, data in full.items():
             write_input_file(self.path, kind, data, _attrs(kind))
