@@ -29,7 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from bitwise import CaseRun, diff_stats, pair_dirs, run_pair  # noqa: E402
+from bitwise import CaseRun, diff_stats, make_stratstart, pair_dirs, run_pair  # noqa: E402
 from ref import REF_COMMIT, REPO_ROOT, build_solver, fft_diff  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
@@ -71,7 +71,14 @@ def _parse_patch(items):
 CASE_DEFAULTS = {
     "064": ({"nprocx": 2, "nprocy": 2, "nsteps": 6, "dt": 0.25},   # 64^3 with lEB: keep it small
             {"OUTPUT": {"lxytdump": False}}),                       # run shorter than the stats interval
+    # warm start (committed restart decomposition 2x2, dtmax 1); stats and field dumps off for the short run
+    "examples/102": ({"nprocx": 2, "nprocy": 2, "nsteps": 3, "dt": 1.0},
+                     {"OUTPUT": {"lxytdump": False, "lfielddump": False, "ltdump": False}}),
 }
+
+
+# restart files staged into the run directory of both sides (warm start: startfile = initd..._xxx_xxx)
+STAGE = {"examples/102": "examples/102/warmstart_files"}
 
 
 def make_case(name: str, args) -> CaseRun:
@@ -99,7 +106,8 @@ def make_case(name: str, args) -> CaseRun:
     extra = {g: dict(kv) for g, kv in CASE_DEFAULTS.get(name, ({}, {}))[1].items()}
     if name == "525":      # idriver=2 without driver files: not runnable as is
         extra.setdefault("INLET", {})["idriver"] = 0
-    return CaseRun(case=rel.rsplit("/", 1)[1], source="ref", case_rel=rel, extra=extra, **common)
+    return CaseRun(case=rel.rsplit("/", 1)[1], source="ref", case_rel=rel, extra=extra,
+                   stage_dir=str(REPO_ROOT / STAGE[rel]) if rel in STAGE else "", **common)
 
 
 def main(argv=None) -> int:
@@ -135,6 +143,9 @@ def main(argv=None) -> int:
                     help="namelist override applied to both sides (repeatable)")
     ap.add_argument("--perturb-new", action="append", default=[], metavar="GROUP.key=value",
                     help="patch the HEAD side's namelist only (harness self-test: must report differences)")
+    ap.add_argument("--lstratstart", action="store_true",
+                    help="run REF on each case from a cold start for 5 steps, stage its initd files on both "
+                         "sides and run the pair with RUN.lstratstart=.true. and RUN.startfile=<that file>")
     ap.add_argument("--self-test", choices=["ref"], help="run the REF solver on both sides")
     ap.add_argument("--diagnose-noise", action="store_true",
                     help="after a difference, also run REF against REF (a difference there means "
@@ -199,6 +210,8 @@ def main(argv=None) -> int:
                     rc = max(rc, 1)
                 print(f"{name}: row check {'ok' if all(res.values()) else 'FAILED'} ({time.time() - t0:.1f} s)")
                 continue
+            if args.lstratstart:
+                make_stratstart(run, ref_exe, wd / "strat-prep", args.mpiexec, env_script)
             diff = run_pair(run, ref_exe, new_exe, wd, args.mpiexec, args.keep_text,
                             perturb or None, env_script)
             status = "IDENTICAL" if not diff else "DIFFERENT: " + ", ".join(diff)

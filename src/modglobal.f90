@@ -747,6 +747,7 @@ contains
       write (cexpnr, '(i3.3)') iexpnr
       if (nrank == 0) then
          ! cell-centre heights: zt of /init in udales.nc.inp.NNN (the first column of prof.inp)
+         ! guard only: program.f90 has already set the experiment number (read_input_counts)
          call nc_set_expnr(iexpnr)
          call read_zf(zf(kb:ke))
 

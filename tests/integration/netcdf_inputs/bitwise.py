@@ -8,6 +8,7 @@ same namelist overrides. It returns the names of the restart files that differ.
 from __future__ import annotations
 
 import filecmp
+import re
 import shutil
 import struct
 import subprocess
@@ -37,6 +38,8 @@ class CaseRun:
     extra: Dict[str, Dict[str, object]] = field(default_factory=dict)  # {group: {key: value}}
     case_rel: str = ""           # repository-relative case dir when source == "ref"
     overlay: str = ""            # directory whose files are copied over the staged case
+    stage_dir: str = ""          # directory whose files (restart files) are copied into the run dir
+                                 # of BOTH sides, after the overlay
 
     @property
     def nprocs(self) -> int:
@@ -80,7 +83,40 @@ def stage_case(run: CaseRun, dest: Path) -> Path:
         for f in Path(run.overlay).iterdir():
             if f.is_file() and f.name != "BASE":
                 shutil.copy2(f, dest / f.name)
+    if run.stage_dir:
+        for f in Path(run.stage_dir).iterdir():
+            if f.is_file():
+                shutil.copy2(f, dest / f.name)
     return dest
+
+
+def make_stratstart(run: CaseRun, ref_exe: Path, workdir: Path, mpiexec: str,
+                    env_script: Optional[Path] = None, nsteps: int = 5) -> str:
+    """Prepare an lstratstart run of ``run``: run REF on the case's text from a cold start for
+    ``nsteps`` steps, keep its restart files in ``workdir/<case>-restart`` and set ``stage_dir``
+    (both sides get the files), ``RUN.lstratstart`` and ``RUN.startfile`` on ``run``.
+    Returns the start file name."""
+    workdir = Path(workdir)
+    first = CaseRun(case=run.case, source=run.source, nprocx=run.nprocx, nprocy=run.nprocy,
+                    nsteps=nsteps, dt=run.dt, extra=run.extra, case_rel=run.case_rel,
+                    overlay=run.overlay)
+    d = stage_case(first, workdir / f"{run.case}-start")
+    patch_namoptions(d / f"namoptions.{run.case}", overrides(first))
+    run_solver(ref_exe, d, run.case, run.nprocs, mpiexec, env_script=env_script)
+    stage = workdir / f"{run.case}-restart"
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    initd = sorted(p for p in d.glob(f"initd*.{run.case}") if p.is_file())
+    if not initd:
+        raise RuntimeError(f"the cold start of {run.case} wrote no initd file in {d}")
+    last = max(re.match(r"initd(\d+)_", p.name).group(1) for p in initd)
+    for p in d.glob(f"init[ds]{last}_*"):
+        shutil.copy2(p, stage / p.name)
+    startfile = re.sub(r"_\d+_\d+(\.\w+)$", r"_xxx_xxx\1", f"initd{last}_000_000.{run.case}")
+    run.stage_dir = str(stage)
+    run.extra.setdefault("RUN", {}).update({"lstratstart": True, "startfile": startfile})
+    return startfile
 
 
 # In-scope text inputs (converted by ud_inp2nc): after a conversion that removes text none may remain.

@@ -32,6 +32,7 @@
 ! along with this program.  If not, see <http://www.gnu.org/licenses/>.
 !
 module readncinit
+  use netcdf
   use readncinputs
   implicit none
   private
@@ -94,6 +95,9 @@ contains
       call opt_var('wfls', wfls)
       call opt_var('dqtdxls', dqtdxls); call opt_var('dqtdyls', dqtdyls)
       call opt_var('dqtdtls', dqtdtls); call opt_var('thlpcar', thlpcar)
+      call warn_unknown(grp)
+    else
+      write(*, '(A)') 'INFO: no /forcing group in '//trim(fname)//': large-scale forcing is zero'
     end if
     call nc_close_input(ncid, fname)
   contains
@@ -103,6 +107,34 @@ contains
       if (nc_has_var(grp, name)) call nc_read(grp, name, fname, a, 'zt')
     end subroutine opt_var
   end subroutine read_forcing
+
+  !> One warning line for the variables of /forcing that the solver does not know (e.g. a
+  !! misspelt name); they are ignored.
+  subroutine warn_unknown(grp)
+    integer, intent(in) :: grp
+    character(len=*), parameter :: KNOWN = ' ug vg pgx pgy wfls dqtdxls dqtdyls dqtdtls thlpcar '
+    character(len=NF90_MAX_NAME) :: vn
+    character(len=1024) :: list
+    integer :: nvar, i, status
+
+    list = ''
+    status = nf90_inquire(grp, nvariables=nvar)
+    if (status /= nf90_noerr) return
+    do i = 1, nvar
+      status = nf90_inquire_variable(grp, i, name=vn)
+      if (status /= nf90_noerr) cycle
+      if (index(KNOWN, ' '//trim(vn)//' ') > 0) cycle
+      if (len_trim(list) > 0) then
+        list = trim(list)//', '//trim(vn)
+      else
+        list = vn
+      end if
+    end do
+    if (len_trim(list) > 0) &
+      write(*, '(A)') 'WARNING: /forcing of '//trim(nc_input_name(STEM_UDALES))// &
+                      ': unknown variable(s) '//trim(list)//' ignored (known: ug, vg, pgx, pgy, wfls, '// &
+                      'dqtdxls, dqtdyls, dqtdtls, thlpcar)'
+  end subroutine warn_unknown
 
   subroutine open_init(ncid, grp, fname)
     integer, intent(out)          :: ncid, grp

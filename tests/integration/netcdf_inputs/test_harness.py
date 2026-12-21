@@ -185,6 +185,34 @@ class HarnessTests(unittest.TestCase):
             self.assertTrue((out / "prof.inp.300").is_file())     # from REF
             self.assertIn("ltimedepnudge", (out / "namoptions.300").read_text())
 
+    def test_stage_dir_and_102_defaults(self):
+        if not ref_available():
+            self.skipTest("REF commit not available")
+        import run_bitwise
+        import argparse
+        ns = argparse.Namespace(nprocx=None, nprocy=None, nsteps=None, dt=None)
+        run = run_bitwise.make_case("examples/102", ns)
+        self.assertEqual((run.nprocx, run.nprocy, run.nsteps, run.dt), (2, 2, 3, 1.0))
+        p = overrides(run)
+        self.assertFalse(p["OUTPUT"]["ltdump"])
+        self.assertFalse(p["OUTPUT"]["lfielddump"])
+        with tempfile.TemporaryDirectory() as d:
+            out = stage_case(run, Path(d) / "x")
+            self.assertTrue((out / "initd00000267_001_001.102").is_file())   # warmstart_files staged
+            self.assertTrue((out / "namoptions.102").is_file())
+
+    def test_force_fixture_overlay(self):
+        if not ref_available():
+            self.skipTest("REF commit not available")
+        import run_bitwise
+        import argparse
+        ns = argparse.Namespace(nprocx=None, nprocy=None, nsteps=None, dt=None)
+        run = run_bitwise.make_case("force_300", ns)
+        with tempfile.TemporaryDirectory() as d:
+            out = stage_case(run, Path(d) / "x")
+            self.assertIn("distinct forcing", (out / "lscale.inp.300").read_text())
+            self.assertTrue((out / "prof.inp.300").is_file())
+
     def test_build_refuses_workdir_inside_repo(self):
         with self.assertRaises(ValueError):
             build_solver("ref", "debug", REPO_ROOT / "build" / "ref", [])

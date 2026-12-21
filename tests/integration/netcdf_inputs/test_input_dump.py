@@ -56,8 +56,9 @@ def _lscale(case, cfg):
 def expected_e12(case, cfg):
     e12 = _prof(case, cfg)["tke"].copy()
     nml = f90nml.read(str(case / f"namoptions.{cfg.expnr}"))
-    loneeqn = any(g.get("loneeqn", False) for g in nml.values() if isinstance(g, dict))
-    if loneeqn and e12.min() < E12MIN:
+    flag = lambda key: any(g.get(key, False) for g in nml.values() if isinstance(g, dict))  # noqa: E731
+    # the solver clips on a cold and on a warm start, but NOT under lstratstart (modstartup.f90:464)
+    if flag("loneeqn") and not flag("lstratstart") and e12.min() < E12MIN:
         e12 = np.maximum(e12, E12MIN)
     return e12
 

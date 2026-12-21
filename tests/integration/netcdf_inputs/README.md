@@ -26,7 +26,9 @@ results-changing PR, so it is removed after the NetCDF-input PR merges.
 | `run_bitwise.py` | CLI for the HX1 campaign |
 | `hx1_gnu.sh`, `hx1_intel.sh` | `--env-script` files: modules for the GNU / Intel family (Intel: module purge + the `tools/build_executable.sh hx1` set) |
 | `test_harness.py` | unit tests of the harness (no solver run) |
+| `test_input_dump.py`, `test_input_dump_profiles.py` | dump tests of the solver's own input arrays (below) |
 | `fixtures/timedep_300/` | overlay on `tests/cases/300` (exported at REF): `namoptions.300` + hand-written `timedepsurf/nudge/lw.inp.300` |
+| `fixtures/force_300/` | overlay on `tests/cases/300`: `lscale.inp.300` with a different value in every row of all nine columns (the committed cases have all-zero forcing) |
 | `fixtures/timedep_064/` | overlay on `tests/cases/064`: `namoptions.064` + `timedepsurf/lw/sw.inp.064` |
 
 Nothing is written inside the repository, and the repository's `build/*` is never used: both source
@@ -69,6 +71,13 @@ case directory. `--extra GROUP.key=value` overrides on both sides; `--perturb-ne
 `--self-test ref` runs REF on both sides; `--row-check` perturbs every fixture row in turn (below).
 Exit status: 0 identical, 1 a difference (or a dead fixture row), 2 a build or run failed; the worst
 code over the cases wins. Every case runs inside its own try, so one failure does not abort the campaign.
+`examples/102` is the warm-start case: its `warmstart_files/*` are copied into the run directory of both
+sides (`STAGE` in `run_bitwise.py`, `CaseRun.stage_dir`) and the run is 2x2, 3 steps of dt=1, field and
+statistics dumps off; `lper2inout` is then `--cases examples/102 --extra RUN.lper2inout=.true.`.
+`--lstratstart` runs REF on each case from a cold start for 5 steps (`make_stratstart`), stages the
+resulting `initd*`/`inits*` files on both sides and runs the pair with `RUN.lstratstart=.true.` and
+`RUN.startfile=initdNNNNNNNN_xxx_xxx.<case>`: `--cases 300 --lstratstart`. The generic short-run
+overrides also set `OUTPUT.ltdump=.false.`.
 `tests/cases/525` is run with `idriver=0` automatically (no driver files); 064 with 2x2 ranks, 6 steps,
 `lxytdump=.false.`.
 
@@ -80,9 +89,29 @@ Unit tests: `env -u PYTHONPATH tools/python/.venv/bin/python -m unittest discove
 converted in-scope text so the solver must read NetCDF; the harness then asserts that
 `udales.nc.inp.<expnr>` exists and that no in-scope text (prof, lscale, scalar, timedep*, veg*, solid_*,
 fluid_boundary_*, facet_sections_*) remains, and prints the converter's stderr. When the HEAD-side
-executable is the REF solver (self-test) `keep_text` is forced to True. The CLI default is `--keep-text`
-**until Task 10 lands** (until then the solver reads text); **`keep_text=False` becomes the default once
-Task 10 lands**, and the harness is then only meaningful with it.
+executable is the REF solver (self-test) `keep_text` is forced to True. The solver reads NetCDF for every
+input whose read has moved (prof, scalar, lscale since Task 7: a stale text copy is ignored); `--keep-text`
+(the CLI default) only matters for the inputs still read as text, so it stays the default until the last
+of them (timedep, Task 10) has moved. **`keep_text=False` becomes the default then**, and the harness is
+only fully meaningful with it.
+
+## Dump tests
+
+`test_input_dump.py` (runmode `TEST_DUMP_INPUTS` = 1008) converts a copy of a case (text kept), runs the
+solver at 1 rank, and compares every array the solver dumped (`inputdump.<expnr>.nc`: what the solver
+holds after start-up, never a re-read) with `np.array_equal` against the `udbase_inputs.legacy` parse of
+the REF text. It is skipped unless a solver is given:
+
+| variable | meaning |
+|---|---|
+| `UDALES_EXE` | path of a built solver executable (required, else the tests skip) |
+| `UDALES_MPIEXEC` | launcher, default `mpiexec` |
+| `UDALES_ENV_SCRIPT` | optional script sourced before the run (modules), e.g. `hx1_gnu.sh` |
+
+`test_input_dump_profiles.py` reuses it with rewritten text, because the committed data cannot show a
+wrong profile or scalar value (profiles are constant in z, `scalar.inp.101` is all zeros): five profile
+columns, tke and sv that differ in every row and column, distinct forcing, and an `nsv = 2` variant of
+`examples/101`.
 
 ## Fixture design
 
