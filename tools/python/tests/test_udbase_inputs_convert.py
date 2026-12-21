@@ -530,10 +530,17 @@ class TestSwitchWarnings(unittest.TestCase):
                         ("/lw", "ltimedeplw")):
             self.assertTrue(any(key in m and f"{sw} = .false." in m and "will not read" in m
                                 for m in w), (key, w))
+        # every switch-off warning starts with the target file path
+        off = [m for m in w if "will not read" in m]
+        self.assertEqual(len(off), 4)
+        for m in off:
+            self.assertRegex(m, r"^\S*(veg|udales|timedep)\.nc\.inp\.300: ", m)
 
     def test_lone_stale_veg_file_names_the_switch(self):
         (self.dir / "veg_params.inp.300").unlink()
-        with self.assertRaisesRegex(ValueError, r"veg_params.*delete it if unused"):
+        with self.assertRaisesRegex(
+                ValueError, r"veg\.inp\.300 exists but veg_params\.inp\.300 is missing; "
+                            r"delete veg\.inp\.300 if unused \(namoptions ltrees = \.false\.\)"):
             _convert(self.dir, kinds=["veg"])
 
 
@@ -736,3 +743,106 @@ class TestSwMerge(unittest.TestCase):
         (d / "timedepsveg.inp.300").write_text(_sw_text(3))
         with self.assertRaisesRegex(ValueError, "veg.nc.inp.300.*nvegpts|nvegpts.*veg.nc.inp.300"):
             _convert(d, kinds=["timedep"])
+
+
+class TestForceVariableGuard(unittest.TestCase):
+    def _veg_case(self):
+        d = _case(self, CASES / "526")
+        _convert(d, kinds=["veg"])
+        (d / "sveg.inp.526").unlink()
+        return d
+
+    def _ibm_case(self):
+        d = _case(self, CASES / "101")
+        _convert(d, kinds=["udales"])
+        (d / "fluid_boundary_u.txt").unlink()
+        (d / "facet_sections_u.txt").unlink()
+        return d
+
+    def test_force_warns_when_a_variable_of_a_surviving_group_is_dropped_veg(self):
+        d = self._veg_case()
+        _, w = _warns(convert.convert_case, d, kinds=["veg"], force=True)
+        self.assertTrue(any("dropping" in m and "/sveg" in m
+                            and "veg.nc.inp.526" in m for m in w), w)
+        self.assertNotIn("sveg", read_input_file(d / "veg.nc.inp.526")[1]["/"])
+
+    def test_force_remove_text_refuses_veg_and_keeps_text(self):
+        d = self._veg_case()
+        before = (d / "veg.nc.inp.526").read_bytes()
+        with self.assertRaises(ConvertRefused) as cm:
+            _convert(d, kinds=["veg"], force=True, remove_text=True)
+        self.assertIn("/sveg", str(cm.exception))
+        self.assertIn("rerun without --remove-text", str(cm.exception))
+        self.assertEqual((d / "veg.nc.inp.526").read_bytes(), before)
+        self.assertTrue((d / "veg.inp.526").exists())
+        self.assertTrue((d / "veg_params.inp.526").exists())
+
+    def test_force_warns_ibm_variables_dropped(self):
+        d = self._ibm_case()
+        _, w = _warns(convert.convert_case, d, kinds=["udales"], force=True)
+        m = " ".join(x for x in w if "dropping" in x)
+        self.assertIn("/ibm/u/boundary", m)
+        self.assertIn("/ibm/u/sections", m)
+        self.assertEqual(set(read_input_file(d / "udales.nc.inp.101")[1]["/ibm/u"]), {"solid"})
+
+    def test_force_remove_text_refuses_ibm_and_keeps_text(self):
+        d = self._ibm_case()
+        with self.assertRaisesRegex(ConvertRefused, r"/ibm/u/boundary.*without --remove-text"):
+            _convert(d, kinds=["udales"], force=True, remove_text=True)
+        self.assertTrue((d / "prof.inp.101").exists())
+        self.assertTrue((d / "solid_u.txt").exists())
+        self.assertIn("boundary", read_input_file(d / "udales.nc.inp.101")[1]["/ibm/u"])
+
+    def test_force_with_same_variables_is_silent(self):
+        d = _case(self, CASES / "526")
+        _convert(d, kinds=["veg"])
+        _, w = _warns(convert.convert_case, d, kinds=["veg"], force=True)
+        self.assertFalse([m for m in w if "dropping" in m], w)
+
+
+class TestHintWording(unittest.TestCase):
+    def test_ibm_names_the_existing_file(self):
+        d = _case(self, CASES / "300")
+        (d / "fluid_boundary_u.txt").write_text("# h\n1 1 1\n")
+        with self.assertRaisesRegex(
+                ValueError, r"fluid_boundary_u\.txt exists but solid_u\.txt is missing; "
+                            r"delete fluid_boundary_u\.txt if unused "
+                            r"\(namoptions libm = \.false\.\)"):
+            _convert(d, kinds=["udales"])
+
+    def test_veg_params_without_veg(self):
+        d = _case(self, CASES / "300")
+        _write_small_veg(d)
+        (d / "veg.inp.300").unlink()
+        with self.assertRaisesRegex(
+                ValueError, r"veg_params\.inp\.300 exists but veg\.inp\.300 is missing; "
+                            r"delete veg_params\.inp\.300 if unused"):
+            _convert(d, kinds=["veg"])
+
+
+class TestCommitFailure(unittest.TestCase):
+    def test_second_commit_failure_names_replaced_targets_and_keeps_text(self):
+        d = _case(self, CASES / "525")
+        before = {n: (d / n).read_bytes() for n in os.listdir(d)}
+        real = convert.commit_input_file
+        calls = []
+
+        def flaky(tmp, target):
+            calls.append(target)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            return real(tmp, target)
+
+        with mock.patch.object(convert, "commit_input_file", flaky):
+            with self.assertRaises(OSError) as cm:
+                _convert(d, remove_text=True)
+        msg = str(cm.exception)
+        self.assertIn("disk full", msg)
+        self.assertIn(str(calls[0]), msg)      # already replaced
+        self.assertIn(str(calls[1]), msg)      # the one that failed
+        self.assertEqual(_leftovers(d), [])
+        self.assertEqual([n for n in os.listdir(d) if n.startswith(".")], [])
+        for n, b in before.items():            # all text kept, nothing removed
+            self.assertEqual((d / n).read_bytes(), b, n)
+        self.assertTrue((d / calls[0].name).exists())
+        self.assertFalse((d / calls[1].name).exists())

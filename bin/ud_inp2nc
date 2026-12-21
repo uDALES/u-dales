@@ -10,8 +10,10 @@ bit-exact.  namoptions is never edited.
 Usage:
   ud_inp2nc [--expnr NNN] [--force] [--remove-text] CASE_DIR
 
-Exit status: 0 success or nothing to convert; 1 an existing NetCDF file was not
-overwritten (use --force); 2 error.
+Exit status: 0 success or nothing to convert; 1 a write was refused and nothing was
+changed (an existing NetCDF group was not overwritten: use --force; or --force with
+--remove-text would drop groups/variables that have no text source: rerun without
+--remove-text); 2 error.
 """
 
 import argparse
@@ -41,7 +43,7 @@ def main(argv):
     try:
         written = udbase.convert_legacy_inputs(args.case_dir, expnr=args.expnr,
                                                force=args.force, remove_text=args.remove_text)
-    except udbase.ConvertRefused as e:  # an existing NetCDF file is not overwritten
+    except udbase.ConvertRefused as e:  # a write was refused (existing group without --force, or --force dropping data with --remove-text)
         print(f"ud_inp2nc: {' '.join(str(e).split())}", file=sys.stderr)
         return 1
     except Exception as e:

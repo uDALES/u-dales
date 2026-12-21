@@ -89,23 +89,25 @@ def _check_height(path, height, ref, ref_name):
                       stacklevel=3)
 
 
-def _hint(on, switch):
-    return "" if on else f"; delete it if unused (namoptions {switch} = .false.)"
+def _hint(on, switch, stale):
+    """What to do about a lone text file: ``stale`` names the file that does exist."""
+    return "" if on else f"; delete {stale} if unused (namoptions {switch} = .false.)"
 
 
 def _warn_switches(kind, cfg, data, target):
     """Existence keys the conversion; say when the solver would not read what was converted."""
-    def off(what, switch, label):
-        warnings.warn(f"{what} converted although {label} = .false.; the solver will not "
-                      f"read it", stacklevel=3)
+    def off(what, label):
+        warnings.warn(f"{target}: {what} converted although {label} = .false.; the solver "
+                      f"will not read it", stacklevel=3)
     if kind == "veg" and not cfg.ltrees:
-        off("veg.inp", "ltrees", "ltrees")
-    if kind == "udales" and not cfg.libm and any(g.startswith("/ibm/") for g in data):
-        off("/ibm", "libm", "libm")
+        off("veg.inp", "ltrees")
+    ibm = G_IBM.split("/{x}")[0]
+    if kind == "udales" and not cfg.libm and any(g.startswith(ibm + "/") for g in data):
+        off(ibm, "libm")
     if kind == "timedep":
         for g in data:
             if not getattr(cfg, _TIMEDEP_SWITCH[g]):
-                off(g, g, _TIMEDEP_SWITCH[g])
+                off(g, _TIMEDEP_SWITCH[g])
             elif g == G_SW and V_NETSW not in data[g]:
                 warnings.warn(f"{target}: {G_SW} has no {V_NETSW} (only the vegetation "
                               f"shortwave, which the solver never reads) but namoptions "
@@ -154,12 +156,14 @@ def _build_udales(case_dir, cfg, files):
         if not (solid.is_file() or fb.is_file() or fs.is_file()):
             continue
         if not solid.is_file():
-            raise ValueError(f"{solid}: not found, but {(fb if fb.is_file() else fs).name} "
-                             f"exists{_hint(cfg.libm, 'libm')}")
+            lone = fb if fb.is_file() else fs
+            raise ValueError(f"{lone.name} exists but {solid.name} is missing"
+                             f"{_hint(cfg.libm, 'libm', lone.name)}")
         if fb.is_file() != fs.is_file():
-            raise ValueError(f"{fs if fb.is_file() else fb}: not found; fluid_boundary_{x}.txt and "
-                             f"facet_sections_{x}.txt are converted together"
-                             f"{_hint(cfg.libm, 'libm')}")
+            have, lack = (fb, fs) if fb.is_file() else (fs, fb)
+            raise ValueError(f"{have.name} exists but {lack.name} is missing; "
+                             f"fluid_boundary_{x}.txt and facet_sections_{x}.txt are converted "
+                             f"together{_hint(cfg.libm, 'libm', have.name)}")
         c = cfg.counts
         g = {V_SOLID: legacy.read_ijk(solid, c.get(f"nsolpts_{x}"))}
         used.append(solid)
@@ -176,10 +180,10 @@ def _build_udales(case_dir, cfg, files):
 def _build_veg(case_dir, cfg, files):
     ex = cfg.expnr
     veg, par, sv = (case_dir / f"{n}.inp.{ex}" for n in ("veg", "veg_params", "sveg"))
-    for need in (veg, par):
+    for need, other in ((veg, par), (par, veg)):
         if not need.is_file():
-            raise ValueError(f"{need}: not found; the vegetation file needs veg.inp and "
-                             f"veg_params.inp{_hint(cfg.ltrees, 'ltrees')}")
+            raise ValueError(f"{other.name} exists but {need.name} is missing"
+                             f"{_hint(cfg.ltrees, 'ltrees', other.name)}")
     pts = legacy.read_veg(veg)
     n = pts.shape[0]
     g = {c: np.ascontiguousarray(pts[:, m]) for m, c in enumerate(V_VEG_IJK)}
@@ -331,11 +335,13 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
             except (ValueError, OSError):
                 edata = {}  # unreadable: it is replaced without comment
             dropped = [g for g in edata if g not in data]
+            dropped += [g.rstrip("/") + "/" + v for g in edata if g in data
+                        for v in edata[g] if v not in data[g]]
             if dropped and remove_text:
-                refusals.append(f"{target}: --force would drop group(s) {', '.join(dropped)} "
+                refusals.append(f"{target}: --force would drop group(s)/variable(s) {', '.join(dropped)} "
                                 f"that have no text source; rerun without --remove-text")
             elif dropped:
-                warnings.warn(f"{target}: --force rewrites the whole file; dropping group(s) "
+                warnings.warn(f"{target}: --force rewrites the whole file; dropping group(s)/variable(s) "
                               f"{', '.join(dropped)} that have no text source", stacklevel=2)
         elif target.exists():
             ekind, edata, eattrs = read_input_file(target)
@@ -399,7 +405,12 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
         written = []
         while pending:
             tmp, target = pending[0]
-            commit_input_file(tmp, target)
+            try:
+                commit_input_file(tmp, target)
+            except BaseException as e:
+                done = ", ".join(str(t) for t in written) or "none"
+                raise type(e)(f"{e}; failed replacing {target}; already replaced: {done}; "
+                              f"the text files were kept") from e
             pending.pop(0)
             written.append(target)
     finally:
