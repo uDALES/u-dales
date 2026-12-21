@@ -50,9 +50,11 @@ module modibm
    logical :: lnorec = .false.
 
    ! read from namoptions
-   integer :: nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
-              nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
-              nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
+   ! Deprecated namelist keys (issue #437): -1 = not given.  The values the solver uses are set
+   ! by read_input_counts (in_readinputcounts.f90) from the /ibm/<grid> NetCDF dimensions.
+   integer :: nsolpts_u = -1, nsolpts_v = -1, nsolpts_w = -1, nsolpts_c = -1, &
+              nbndpts_u = -1, nbndpts_v = -1, nbndpts_w = -1, nbndpts_c = -1, &
+              nfctsecs_u = -1, nfctsecs_v = -1, nfctsecs_w = -1, nfctsecs_c = -1
 
    real, allocatable, target, dimension(:,:,:) :: mask_u, mask_v, mask_w, mask_c
 

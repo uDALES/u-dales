@@ -1,0 +1,346 @@
+!> \file in_readinputcounts.f90
+!!  Counts from the dimensions of the NetCDF input files, and the stale-input checks (issue #437)
+
+!>
+!! uDALES: Urbanized Dutch Atmospheric Large-Eddy Simulation
+!>
+!! read_input_counts opens the NetCDF input files the case needs, checks that they belong to
+!! the namoptions (input signature), checks that every group the solver reads is present, and
+!! sets the derived counts from the file dimensions:
+!!
+!!   nsolpts_{u,v,w,c}, nbndpts_{u,v,w,c}, nfctsecs_{u,v,w,c}   (modibm)   /ibm/<grid> dimensions
+!!   ntrees                                                     (modglobal) veg.nc.inp nvegpts
+!!   ntimedep{surf,nudge,lw,sw}                                 (modtimedep) time_<series> dimensions
+!!
+!! The namelist keys of the same names are still accepted but ignored (one warning line).
+!! It is a separate module from readncinputs because it uses modibm and modtimedep, which in
+!! turn use the helpers of readncinputs.
+!!
+!!  \author uDALES contributors
+!
+!  This file is part of uDALES.
+!
+! uDALES is free software; you can redistribute it and/or modify
+! it under the terms of the GNU General Public License as published by
+! the Free Software Foundation; either version 3 of the License, or
+! (at your option) any later version.
+!
+! uDALES is distributed in the hope that it will be useful,
+! but WITHOUT ANY WARRANTY; without even the implied warranty of
+! MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+! GNU General Public License for more details.
+!
+! You should have received a copy of the GNU General Public License
+! along with this program.  If not, see <http://www.gnu.org/licenses/>.
+!
+module readinputcounts
+  use netcdf
+  use mpi
+  use modmpi,        only : myid, comm3d, mpierr
+  use readncinputs
+  implicit none
+  private
+
+  public :: read_input_counts
+
+  integer, parameter :: INPUT_FORMAT = 1
+  character(len=1), parameter :: GRIDS(4) = (/ 'u', 'v', 'w', 'c' /)
+
+contains
+
+  !> Rank 0 reads the counts from the files; all ranks get them by MPI_BCAST.
+  subroutine read_input_counts
+    use modglobal, only : ntrees, ltrees, libm, nsv, ltempeq, lmoist, lwritefac, iwallmom
+    use modibm,    only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
+                          nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
+                          nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
+    use modtimedep, only : ltimedepsurf, ltimedepnudge, ltimedeplw, ltimedepsw, &
+                           ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
+
+    integer, parameter :: NCNT = 17
+    integer :: cnt(NCNT)   ! 1-4 nsolpts, 5-8 nbndpts, 9-12 nfctsecs (u,v,w,c), 13 nvegpts, 14-17 ntimedep(surf,nudge,lw,sw)
+    integer :: nsol(4), nbnd(4), nsec(4)
+    integer :: ncid, g
+    character(len=256) :: fname
+    logical :: needc
+
+    cnt = 0
+    if (myid == 0) then
+      call warn_deprecated_keys
+
+      ! ---- udales.nc.inp: always
+      call nc_open_input(STEM_UDALES, ncid, fname)
+      call check_signature(ncid, fname, 'udales', .true.)
+      call check_zt(ncid, fname)
+      g = nc_group(ncid, '/init', fname, .true.)   ! required: aborts if absent
+
+      nsol = 0; nbnd = 0; nsec = 0
+      if (libm) then
+        g = nc_group(ncid, '/ibm', fname, .true.)
+        needc = ltempeq .or. lmoist .or. nsv > 0 .or. lwritefac
+        do g = 1, 4
+          if (g < 4) then
+            call ibm_counts(ncid, fname, GRIDS(g), .true., iwallmom > 1, nsol(g), nbnd(g), nsec(g))
+          else
+            call ibm_counts(ncid, fname, GRIDS(g), needc, .true., nsol(g), nbnd(g), nsec(g))
+          end if
+        end do
+      end if
+      call nc_close_input(ncid, fname)
+      cnt(1:4) = nsol; cnt(5:8) = nbnd; cnt(9:12) = nsec
+
+      ! ---- veg.nc.inp: iff ltrees
+      if (ltrees) then
+        call nc_open_input(STEM_VEG, ncid, fname)
+        call check_signature(ncid, fname, 'veg', .false.)
+        cnt(13) = nc_dimlen(ncid, 'nvegpts', fname)
+        call nc_close_input(ncid, fname)
+      end if
+
+      ! ---- timedep.nc.inp: iff any series is on
+      if (ltimedepsurf .or. ltimedepnudge .or. ltimedeplw .or. ltimedepsw) then
+        call nc_open_input(STEM_TIMEDEP, ncid, fname)
+        call check_signature(ncid, fname, 'timedep', .false.)
+        call timedep_counts(ncid, fname, cnt(14:17))
+        call nc_close_input(ncid, fname)
+      end if
+    end if
+
+    call MPI_BCAST(cnt, NCNT, MPI_INTEGER, 0, comm3d, mpierr)
+
+    nsolpts_u = cnt(1);  nsolpts_v = cnt(2);  nsolpts_w = cnt(3);  nsolpts_c = cnt(4)
+    nbndpts_u = cnt(5);  nbndpts_v = cnt(6);  nbndpts_w = cnt(7);  nbndpts_c = cnt(8)
+    nfctsecs_u = cnt(9); nfctsecs_v = cnt(10); nfctsecs_w = cnt(11); nfctsecs_c = cnt(12)
+    ntrees = cnt(13)
+    ntimedepsurf = cnt(14); ntimedepnudge = cnt(15); ntimedeplw = cnt(16); ntimedepsw = cnt(17)
+  end subroutine read_input_counts
+
+  !> One warning line, listing the deprecated count keys given in namoptions.
+  subroutine warn_deprecated_keys
+    use modglobal, only : ntrees
+    use modibm,    only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
+                          nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
+                          nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
+    use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
+    character(len=1024) :: list
+    list = ''
+    call add('nsolpts_u', nsolpts_u);   call add('nsolpts_v', nsolpts_v)
+    call add('nsolpts_w', nsolpts_w);   call add('nsolpts_c', nsolpts_c)
+    call add('nbndpts_u', nbndpts_u);   call add('nbndpts_v', nbndpts_v)
+    call add('nbndpts_w', nbndpts_w);   call add('nbndpts_c', nbndpts_c)
+    call add('nfctsecs_u', nfctsecs_u); call add('nfctsecs_v', nfctsecs_v)
+    call add('nfctsecs_w', nfctsecs_w); call add('nfctsecs_c', nfctsecs_c)
+    call add('ntrees', ntrees)
+    call add('ntimedepsurf', ntimedepsurf);   call add('ntimedepnudge', ntimedepnudge)
+    call add('ntimedeplw', ntimedeplw);       call add('ntimedepsw', ntimedepsw)
+    if (len_trim(list) > 0) &
+      write(*, '(A)') 'WARNING: namoptions key(s) '//trim(list)//': deprecated and ignored; '// &
+                      'the counts are taken from the dimensions of the NetCDF input files.'
+  contains
+    subroutine add(key, val)
+      character(len=*), intent(in) :: key
+      integer, intent(in) :: val
+      if (val == -1) return
+      if (len_trim(list) == 0) then
+        list = key
+      else
+        list = trim(list)//', '//key
+      end if
+    end subroutine add
+  end subroutine warn_deprecated_keys
+
+  ! ---------------------------------------------------------------- signature
+
+  !> Abort, listing every mismatch, if the file was not made for this namoptions.
+  subroutine check_signature(ncid, fname, kind, full)
+    use modglobal, only : itot, jtot, ktot, xlen, ylen, nsv, libm, iexpnr
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: fname, kind
+    logical, intent(in)          :: full   !< also nsv and libm (udales.nc.inp)
+    character(len=4096) :: msg
+    character(len=256)  :: sval
+    character(len=16)   :: nam
+    integer :: status, ival, lval
+
+    ! format version and kind (not namoptions-related: separate messages)
+    status = nf90_get_att(ncid, nf90_global, 'udales_input_format', ival)
+    if (status /= nf90_noerr) call nc_fail(fname, 'global attribute udales_input_format is missing; '// &
+                                           'not a uDALES input file')
+    if (ival /= INPUT_FORMAT) then
+      write(sval, '(A,I0,A,I0,A)') 'udales_input_format is ', ival, ', this solver reads format ', &
+                                   INPUT_FORMAT, '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.'
+      call nc_fail(fname, trim(sval))
+    end if
+    sval = ''
+    status = nf90_get_att(ncid, nf90_global, 'udales_input_kind', sval)
+    if (status /= nf90_noerr .or. trim(sval) /= kind) &
+      call nc_fail(fname, 'udales_input_kind is "'//trim(sval)//'", expected "'//kind//'"')
+
+    write(nam, '(A,I3.3)') 'namoptions.', iexpnr
+    msg = ''
+    call cmp_int('sig_itot', itot)
+    call cmp_int('sig_jtot', jtot)
+    call cmp_int('sig_ktot', ktot)
+    ! Exact compare: the converter stores float(namoptions text) (Python: correctly rounded
+    ! decimal -> IEEE double) and the solver's real is 8 bytes (-r8 / -fdefault-real-8), read
+    ! from the same decimal text by the Fortran namelist read (also correctly rounded).
+    call cmp_dbl('sig_xlen', xlen)
+    call cmp_dbl('sig_ylen', ylen)
+    if (full) then
+      call cmp_int('sig_nsv', nsv)
+      lval = 0
+      if (libm) lval = 1
+      call cmp_int('sig_libm', lval)
+    end if
+    if (len_trim(msg) > 0) &
+      call nc_fail(fname, 'does not match '//trim(nam)//': '//trim(msg)// &
+                   '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+  contains
+    subroutine append(s)
+      character(len=*), intent(in) :: s
+      if (len_trim(msg) + len_trim(s) + 2 >= len(msg)) return
+      if (len_trim(msg) == 0) then
+        msg = s
+      else
+        msg = trim(msg)//'; '//trim(s)
+      end if
+    end subroutine append
+
+    subroutine cmp_int(key, want)
+      character(len=*), intent(in) :: key
+      integer, intent(in) :: want
+      integer :: have, st, t
+      character(len=64) :: a, b
+      write(b, '(I0)') want
+      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t)
+      if (st /= nf90_noerr) then
+        call append(key//' missing in file, namoptions='//trim(b))
+        return
+      end if
+      if (t /= nf90_int) then
+        call append(key//' has the wrong type in file, namoptions='//trim(b))
+        return
+      end if
+      st = nf90_get_att(ncid, nf90_global, key, have)
+      write(a, '(I0)') have
+      if (have /= want) call append(key//' file='//trim(a)//' namoptions='//trim(b))
+    end subroutine cmp_int
+
+    subroutine cmp_dbl(key, want)
+      character(len=*), intent(in) :: key
+      real, intent(in) :: want
+      real(kind=8) :: have
+      integer :: st, t
+      character(len=64) :: a, b
+      write(b, '(G0)') want
+      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t)
+      if (st /= nf90_noerr) then
+        call append(key//' missing in file, namoptions='//trim(b))
+        return
+      end if
+      if (t /= nf90_double) then
+        call append(key//' has the wrong type in file, namoptions='//trim(b))
+        return
+      end if
+      st = nf90_get_att(ncid, nf90_global, key, have)
+      write(a, '(G0)') have
+      if (have /= real(want, 8)) call append(key//' file='//trim(a)//' namoptions='//trim(b))
+    end subroutine cmp_dbl
+  end subroutine check_signature
+
+  !> The vertical dimension must be ktot.
+  subroutine check_zt(ncid, fname)
+    use modglobal, only : ktot
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: fname
+    character(len=64) :: a, b
+    integer :: n
+    n = nc_dimlen(ncid, 'zt', fname)
+    if (n /= ktot) then
+      write(a, '(I0)') n; write(b, '(I0)') ktot
+      call nc_fail(fname, 'dimension zt='//trim(a)//' differs from namoptions ktot='//trim(b)// &
+                   '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+    end if
+  end subroutine check_zt
+
+  ! ---------------------------------------------------------------- IBM
+
+  !> Counts of one staggered grid from the dimensions of group /ibm/<grid>.
+  !! `required`: the solver reads this grid (absent group aborts).  `need_bnd`: it reads
+  !! boundary and sections too (absent variables abort).  This one routine serves all grids.
+  subroutine ibm_counts(ncid, fname, grid, required, need_bnd, nsolpts, nbndpts, nfctsecs)
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: fname
+    character(len=1), intent(in) :: grid
+    logical, intent(in)          :: required, need_bnd
+    integer, intent(out)         :: nsolpts, nbndpts, nfctsecs
+    integer :: grp
+    character(len=16) :: path
+
+    nsolpts = 0; nbndpts = 0; nfctsecs = 0
+    path = '/ibm/'//grid
+    grp = nc_group(ncid, trim(path), fname, required)
+    if (grp < 0) return
+    if (required) then
+      if (.not. nc_has_var(grp, 'solid')) &
+        call nc_fail(fname, 'required variable solid in group '//trim(path)//' is missing')
+    end if
+    if (nc_has_dim(grp, 'nsolpts')) nsolpts = nc_dimlen(grp, 'nsolpts', fname)
+    if (need_bnd .and. required) then
+      if (.not. nc_has_var(grp, 'boundary')) &
+        call nc_fail(fname, 'required variable boundary in group '//trim(path)//' is missing')
+      if (.not. nc_has_var(grp, 'sections')) &
+        call nc_fail(fname, 'required variable sections in group '//trim(path)//' is missing')
+    end if
+    if (nc_has_dim(grp, 'nbndpts'))  nbndpts  = nc_dimlen(grp, 'nbndpts', fname)
+    if (nc_has_dim(grp, 'nfctsecs')) nfctsecs = nc_dimlen(grp, 'nfctsecs', fname)
+  end subroutine ibm_counts
+
+  ! ---------------------------------------------------------------- time dependent inputs
+
+  !> n(1:4) = lengths of time_surf, time_nudge, time_lw, time_sw for the series that are on.
+  subroutine timedep_counts(ncid, fname, n)
+    use modglobal, only : ktot, nfcts
+    use modtimedep, only : ltimedepsurf, ltimedepnudge, ltimedeplw, ltimedepsw
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: fname
+    integer, intent(out)         :: n(4)
+    integer :: grp, nz, nf
+    character(len=64) :: a, b
+
+    n = 0
+    if (ltimedepsurf) then
+      grp = nc_group(ncid, '/surf', fname, .true.)
+      n(1) = nc_dimlen(grp, 'time_surf', fname)
+    end if
+    if (ltimedepnudge) then
+      grp = nc_group(ncid, '/nudge', fname, .true.)
+      n(2) = nc_dimlen(grp, 'time_nudge', fname)
+      nz = nc_dimlen(grp, 'zt', fname)
+      if (nz /= ktot) then
+        write(a, '(I0)') nz; write(b, '(I0)') ktot
+        call nc_fail(fname, 'dimension zt='//trim(a)//' differs from namoptions ktot='//trim(b)// &
+                     '. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+      end if
+    end if
+    if (ltimedeplw) then
+      grp = nc_group(ncid, '/lw', fname, .true.)
+      n(3) = nc_dimlen(grp, 'time_lw', fname)
+    end if
+    if (ltimedepsw) then
+      grp = nc_group(ncid, '/sw', fname, .true.)
+      n(4) = nc_dimlen(grp, 'time_sw', fname)
+      ! the solver reads the facet shortwave series: netsw(nfcts, time_sw); nfcts of the
+      ! namelist sizes the facet text reads, so the two must agree
+      if (.not. nc_has_var(grp, 'netsw')) &
+        call nc_fail(fname, 'required variable netsw in group /sw is missing (ltimedepsw = .true.)')
+      nf = nc_dimlen(grp, 'nfcts', fname)
+      if (nf /= nfcts) then
+        write(a, '(I0)') nf; write(b, '(I0)') nfcts
+        call nc_fail(fname, 'group /sw dimension nfcts='//trim(a)//' differs from namoptions nfcts='// &
+                     trim(b)//'. Rerun preprocessing or bin/ud_inp2nc --force <case dir>.')
+      end if
+    end if
+  end subroutine timedep_counts
+
+end module readinputcounts

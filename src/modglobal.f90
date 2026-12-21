@@ -82,6 +82,7 @@ module modglobal
    integer, parameter :: TEST_MPI_OPERATORS = 1005
    integer, parameter :: TEST_ZGRID_METRICS = 1006
    integer, parameter :: TEST_SGS_STATS = 1007
+   integer, parameter :: TEST_DUMP_INPUTS = 1008
    integer :: runmode = RUN_COLDSTART
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start
@@ -398,7 +399,7 @@ module modglobal
    !trees
    integer, allocatable :: tree(:,:)             !< field with data from tree.inp.xxx
    integer :: ntree_max = 0
-   integer :: ntrees = 0
+   integer :: ntrees = -1   !< deprecated namelist key (-1 = not given); set from veg.nc.inp nvegpts by read_input_counts
    !real, allocatable :: ladz(:)                  !< field with leaf area density data
    real    :: cd = 0., ud = 0., Qstar = 0., dQdt = 0., dec = 0., lad = 0., lsize = 0., r_s = 0.  !< current set of tree parameters
             ! volumetric drag coefficient, deposition velocity, net radiation, dQ*/dt , extinction coefficient, leaf area density, characteristic leaf size, stomatal resistance, respectively

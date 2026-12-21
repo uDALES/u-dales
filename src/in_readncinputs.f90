@@ -1,0 +1,341 @@
+!> \file in_readncinputs.f90
+!!  Helpers to read the NetCDF-4 input files of the solver (issue #437)
+
+!>
+!! uDALES: Urbanized Dutch Atmospheric Large-Eddy Simulation
+!>
+!! The solver reads its non-facet inputs from three NetCDF-4 files, written by udprep or
+!! bin/ud_inp2nc (the format is defined in tools/python/udbase_inputs/schema.py):
+!!
+!!   udales.nc.inp.NNN   /init, /forcing, /ibm/{u,v,w,c}
+!!   veg.nc.inp.NNN      root group, dimension nvegpts
+!!   timedep.nc.inp.NNN  /surf, /nudge, /lw, /sw
+!!
+!! This module holds the low-level routines only; it depends on nothing but modmpi, modglobal
+!! and netcdf, so that any reader (modibm, vegetation, modtimedep, ...) can use it.  The
+!! routines run on rank 0; every error aborts through MPI_ABORT with a message that names the
+!! file.  Rank 0 reads and the caller broadcasts, as the namelist reader does.
+!!
+!! Python dimensions (C order) are reversed in Fortran: a Python variable (n, m) is
+!! a Fortran variable with shape (m, n) in the file.  nc_read_*_cols therefore reads each
+!! Python column straight into one column a(:, c) of an (n, m) target with start/count, so
+!! no transposed temporary exists.
+!!
+!!  \author uDALES contributors
+!
+!  This file is part of uDALES.
+!
+! uDALES is free software; you can redistribute it and/or modify
+! it under the terms of the GNU General Public License as published by
+! the Free Software Foundation; either version 3 of the License, or
+! (at your option) any later version.
+!
+! uDALES is distributed in the hope that it will be useful,
+! but WITHOUT ANY WARRANTY; without even the implied warranty of
+! MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+! GNU General Public License for more details.
+!
+! You should have received a copy of the GNU General Public License
+! along with this program.  If not, see <http://www.gnu.org/licenses/>.
+!
+module readncinputs
+  use netcdf
+  use mpi
+  use modmpi, only : comm3d, mpierr
+  implicit none
+  private
+
+  character(len=*), parameter, public :: STEM_UDALES  = 'udales.nc.inp.'
+  character(len=*), parameter, public :: STEM_VEG     = 'veg.nc.inp.'
+  character(len=*), parameter, public :: STEM_TIMEDEP = 'timedep.nc.inp.'
+
+  public :: nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, nc_has_dim, &
+            nc_has_var, nc_read, nc_read_r2, nc_case_dir, nc_input_name, nc_group_path
+
+  !> Read a variable after checking that it exists, has the type and the shape the caller
+  !! expects.  A zero-length target is checked but not read.
+  interface nc_read
+    module procedure nc_read_r1, nc_read_i1, nc_read_r2_cols, nc_read_i2_cols
+  end interface nc_read
+
+contains
+
+  !> Abort the run with a message naming the file; appends nf90_strerror when status /= 0.
+  subroutine nc_fail(fname, what, status)
+    character(len=*), intent(in)  :: fname, what
+    integer, intent(in), optional :: status
+    integer :: ierr
+
+    if (present(status)) then
+      if (status /= nf90_noerr) then
+        write(0, '(3A)') 'ERROR: ', trim(fname)//' ', trim(what)//' ('//trim(nf90_strerror(status))//')'
+        call MPI_ABORT(comm3d, 1, ierr)
+        stop 1
+      end if
+    end if
+    write(0, '(3A)') 'ERROR: ', trim(fname)//' ', trim(what)
+    call MPI_ABORT(comm3d, 1, ierr)
+    stop 1
+  end subroutine nc_fail
+
+  !> Name of the input file with the given stem for the current experiment number.
+  function nc_input_name(stem) result(fname)
+    use modglobal, only : iexpnr
+    character(len=*), intent(in) :: stem
+    character(len=len(stem)+3)   :: fname
+    write(fname, '(A,I3.3)') stem, iexpnr
+  end function nc_input_name
+
+  !> The directory the solver runs in (as the user would pass it to bin/ud_inp2nc).
+  subroutine nc_case_dir(dir)
+    character(len=*), intent(out) :: dir
+    integer :: st
+    call get_environment_variable('PWD', dir, status=st)
+    if (st /= 0 .or. len_trim(dir) == 0) dir = '.'
+  end subroutine nc_case_dir
+
+  !> Open the input file with the given stem for reading.  If it does not exist and legacy text
+  !! inputs of that kind do, the message says how to convert them.
+  subroutine nc_open_input(stem, ncid, fname)
+    use modglobal, only : iexpnr
+    character(len=*), intent(in)  :: stem
+    integer, intent(out)          :: ncid
+    character(len=*), intent(out) :: fname
+    character(len=4096) :: legacy, dir
+    logical :: ex
+    integer :: status
+
+    fname = nc_input_name(stem)
+    inquire(file=trim(fname), exist=ex)
+    if (.not. ex) then
+      call legacy_names(stem, iexpnr, legacy)
+      if (len_trim(legacy) > 0) then
+        call nc_case_dir(dir)
+        call nc_fail(fname, 'file not found, but found legacy text inputs ('//trim(legacy)// &
+                     '); convert them with: bin/ud_inp2nc '//trim(dir))
+      end if
+      call nc_fail(fname, 'file not found (create it with udprep or bin/ud_inp2nc <case dir>)')
+    end if
+    status = nf90_open(trim(fname), nf90_nowrite, ncid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot open as NetCDF-4', status)
+  end subroutine nc_open_input
+
+  subroutine nc_close_input(ncid, fname)
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: fname
+    integer :: status
+    status = nf90_close(ncid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot close', status)
+  end subroutine nc_close_input
+
+  !> Comma separated list of the legacy text files, of the kind of file `stem`, that exist
+  !! (the names bin/ud_inp2nc converts into it).
+  subroutine legacy_names(stem, expnr, list)
+    character(len=*), intent(in)  :: stem
+    integer, intent(in)           :: expnr
+    character(len=*), intent(out) :: list
+    character(len=64) :: cand(40)
+    character(len=3)  :: e
+    character(len=1)  :: x
+    integer :: n, i, g
+    logical :: ex
+
+    write(e, '(I3.3)') expnr
+    n = 0
+    select case (stem)
+    case (STEM_UDALES)
+      cand(1) = 'prof.inp.'//e; cand(2) = 'scalar.inp.'//e; cand(3) = 'lscale.inp.'//e
+      n = 3
+      do g = 1, 4
+        x = 'uvwc'(g:g)
+        cand(n+1) = 'solid_'//x//'.txt'
+        cand(n+2) = 'fluid_boundary_'//x//'.txt'
+        cand(n+3) = 'facet_sections_'//x//'.txt'
+        n = n + 3
+      end do
+    case (STEM_VEG)
+      cand(1) = 'veg.inp.'//e; cand(2) = 'veg_params.inp.'//e; cand(3) = 'sveg.inp.'//e
+      n = 3
+    case (STEM_TIMEDEP)
+      cand(1) = 'timedepsurf.inp.'//e; cand(2) = 'timedepnudge.inp.'//e
+      cand(3) = 'timedeplw.inp.'//e;   cand(4) = 'timedepsw.inp.'//e
+      cand(5) = 'timedepsveg.inp.'//e
+      n = 5
+    end select
+    list = ''
+    do i = 1, n
+      inquire(file=trim(cand(i)), exist=ex)
+      if (.not. ex) cycle
+      if (len_trim(list) == 0) then
+        list = trim(cand(i))
+      else if (len_trim(list) + len_trim(cand(i)) + 3 < len(list)) then
+        list = trim(list)//', '//trim(cand(i))
+      end if
+    end do
+  end subroutine legacy_names
+
+  !> Path of a group, e.g. /ibm/u (for messages).
+  function nc_group_path(grpid) result(path)
+    integer, intent(in) :: grpid
+    character(len=256)  :: path
+    integer :: status, n
+    path = '?'
+    status = nf90_inq_grpname_full(grpid, n, path)
+    if (status /= nf90_noerr) path = '?'
+  end function nc_group_path
+
+  !> Id of the group with the given full path ("/ibm/u"; "/" is the root group).
+  !! An absent group aborts if `required`, else returns -1.
+  integer function nc_group(ncid, path, fname, required)
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: path, fname
+    logical, intent(in)          :: required
+    integer :: status, grp
+
+    nc_group = ncid
+    if (trim(path) == '/') return
+    status = nf90_inq_grp_full_ncid(ncid, trim(path), grp)
+    if (status /= nf90_noerr) then
+      if (required) call nc_fail(fname, 'required group '//trim(path)//' is missing')
+      nc_group = -1
+    else
+      nc_group = grp
+    end if
+  end function nc_group
+
+  logical function nc_has_dim(grpid, name)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name
+    integer :: dimid
+    nc_has_dim = nf90_inq_dimid(grpid, trim(name), dimid) == nf90_noerr
+  end function nc_has_dim
+
+  logical function nc_has_var(grpid, name)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name
+    integer :: varid
+    nc_has_var = nf90_inq_varid(grpid, trim(name), varid) == nf90_noerr
+  end function nc_has_var
+
+  !> Length of dimension `name`, searched in the group and then its ancestors.  Aborts if absent.
+  integer function nc_dimlen(grpid, name, fname)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname
+    integer :: dimid, status, n
+
+    status = nf90_inq_dimid(grpid, trim(name), dimid)
+    if (status /= nf90_noerr) &
+      call nc_fail(fname, 'dimension '//trim(name)//' is missing in group '// &
+                   trim(nc_group_path(grpid)), status)
+    status = nf90_inquire_dimension(grpid, dimid, len=n)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire dimension '//trim(name), status)
+    nc_dimlen = n
+  end function nc_dimlen
+
+  ! ---------------------------------------------------------------- readers
+
+  !> Variable id after checking type and the file (Fortran) shape against `shp`.
+  integer function checked_varid(grpid, name, fname, xtype, shp)
+    integer, intent(in)          :: grpid, xtype, shp(:)
+    character(len=*), intent(in) :: name, fname
+    integer :: status, varid, xt, nd, i, dimids(NF90_MAX_VAR_DIMS), n
+    character(len=512) :: what, a, b
+
+    what = 'variable '//trim(name)//' in group '//trim(nc_group_path(grpid))
+    status = nf90_inq_varid(grpid, trim(name), varid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'required '//trim(what)//' is missing')
+    status = nf90_inquire_variable(grpid, varid, xtype=xt, ndims=nd, dimids=dimids)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire '//trim(what), status)
+    if (xt /= xtype) then
+      write(a, '(I0)') xt; write(b, '(I0)') xtype
+      call nc_fail(fname, trim(what)//' has NetCDF type '//trim(a)//', expected '//trim(b))
+    end if
+    if (nd /= size(shp)) then
+      write(a, '(I0)') nd; write(b, '(I0)') size(shp)
+      call nc_fail(fname, trim(what)//' has '//trim(a)//' dimensions, expected '//trim(b))
+    end if
+    do i = 1, nd
+      status = nf90_inquire_dimension(grpid, dimids(i), len=n)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot inquire dimension of '//trim(what), status)
+      if (n /= shp(i)) then
+        write(a, '(I0)') n; write(b, '(I0)') shp(i)
+        call nc_fail(fname, trim(what)//': dimension '//trim(adjustl(dimname(grpid, dimids(i))))// &
+                     ' has length '//trim(a)//', expected '//trim(b))
+      end if
+    end do
+    checked_varid = varid
+  end function checked_varid
+
+  function dimname(grpid, dimid) result(s)
+    integer, intent(in) :: grpid, dimid
+    character(len=NF90_MAX_NAME) :: s
+    if (nf90_inquire_dimension(grpid, dimid, name=s) /= nf90_noerr) s = '?'
+  end function dimname
+
+  !> Fortran shape of a 1-d variable of length size(a).
+  subroutine nc_read_r1(grpid, name, fname, a)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname
+    real, intent(out)            :: a(:)
+    integer :: varid, status
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ size(a) /))
+    if (size(a) == 0) return
+    status = nf90_get_var(grpid, varid, a)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
+  end subroutine nc_read_r1
+
+  subroutine nc_read_i1(grpid, name, fname, a)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname
+    integer, intent(out)         :: a(:)
+    integer :: varid, status
+    varid = checked_varid(grpid, name, fname, nf90_int, (/ size(a) /))
+    if (size(a) == 0) return
+    status = nf90_get_var(grpid, varid, a)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
+  end subroutine nc_read_i1
+
+  !> Whole 2-d variable whose Fortran file shape equals shape(a), e.g. a Python (time, zt)
+  !! variable into a(zt, time).
+  subroutine nc_read_r2(grpid, name, fname, a)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname
+    real, intent(out)            :: a(:,:)
+    integer :: varid, status
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ size(a,1), size(a,2) /))
+    if (size(a) == 0) return
+    status = nf90_get_var(grpid, varid, a)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
+  end subroutine nc_read_r2
+
+  !> Python (n, m) variable into a(n, m): the file holds Fortran shape (m, n), and each Python
+  !! column c is read with start/count straight into a(:, c).
+  subroutine nc_read_r2_cols(grpid, name, fname, a)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname
+    real, intent(out)            :: a(:,:)
+    integer :: varid, status, c, n, m
+    n = size(a, 1); m = size(a, 2)
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ m, n /))
+    if (n == 0 .or. m == 0) return
+    do c = 1, m
+      status = nf90_get_var(grpid, varid, a(:, c), start=(/ c, 1 /), count=(/ 1, n /))
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
+    end do
+  end subroutine nc_read_r2_cols
+
+  subroutine nc_read_i2_cols(grpid, name, fname, a)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname
+    integer, intent(out)         :: a(:,:)
+    integer :: varid, status, c, n, m
+    n = size(a, 1); m = size(a, 2)
+    varid = checked_varid(grpid, name, fname, nf90_int, (/ m, n /))
+    if (n == 0 .or. m == 0) return
+    do c = 1, m
+      status = nf90_get_var(grpid, varid, a(:, c), start=(/ c, 1 /), count=(/ 1, n /))
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
+    end do
+  end subroutine nc_read_i2_cols
+
+end module readncinputs

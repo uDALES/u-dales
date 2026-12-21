@@ -46,10 +46,12 @@ save
   logical       :: ltimedeplw   = .false.  !< Switch for longwave radiative fluxes
   logical       :: ltimedepsw   = .false.  !< Switch for shortwave radiative fluxes
 
-  integer    :: ntimedepsurf
-  integer    :: ntimedepnudge
-  integer    :: ntimedeplw
-  integer    :: ntimedepsw
+  ! Deprecated namelist keys (issue #437): -1 = not given.  The values the solver uses are set
+  ! by read_input_counts (in_readinputcounts.f90) from the timedep.nc.inp time dimensions.
+  integer    :: ntimedepsurf  = -1
+  integer    :: ntimedepnudge = -1
+  integer    :: ntimedeplw    = -1
+  integer    :: ntimedepsw    = -1
 
   real, allocatable     :: timeflux (:)
   real, allocatable     :: bctfxmt (:)

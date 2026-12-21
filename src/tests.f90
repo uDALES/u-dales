@@ -21,6 +21,7 @@ module tests
   save
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
   public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics
+  public :: tests_dump_inputs
 
 contains
 
@@ -880,5 +881,68 @@ contains
            'got', got(imax(1),imax(2),imax(3)), 'exp', exp(imax(1),imax(2),imax(3)), 'tol', tol
     end if
   end function compare_real_3d
+
+  !> TEST_DUMP_INPUTS: rank 0 writes inputdump.<expnr>.nc with what the solver took from the
+  !! NetCDF input files, then the run exits cleanly.  Used by the bit-for-bit input checks:
+  !! the dump of a case read from text must equal the dump of the same case read from NetCDF.
+  !! Skeleton (issue #437): the counts (global attributes) and /init zt; the arrays of the
+  !! IBM, vegetation and time-dependent inputs are added where those reads move to NetCDF.
+  logical function tests_dump_inputs()
+    use netcdf
+    use modglobal,  only : iexpnr, ktot, ntrees
+    use modmpi,     only : myid
+    use modibm,     only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
+                           nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
+                           nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
+    use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
+    use readncinputs, only : STEM_UDALES, nc_open_input, nc_close_input, nc_group, nc_read, nc_fail
+
+    character(len=256) :: fname, fin
+    integer :: ncid, ncin, grp, status, dimid, varid
+    real, allocatable :: zt(:)
+
+    tests_dump_inputs = .true.
+    if (myid /= 0) return
+
+    write(fname, '(A,I3.3,A)') 'inputdump.', iexpnr, '.nc'
+    status = nf90_create(trim(fname), ior(nf90_netcdf4, nf90_classic_model), ncid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot create', status)
+
+    call put('nsolpts_u', nsolpts_u);   call put('nsolpts_v', nsolpts_v)
+    call put('nsolpts_w', nsolpts_w);   call put('nsolpts_c', nsolpts_c)
+    call put('nbndpts_u', nbndpts_u);   call put('nbndpts_v', nbndpts_v)
+    call put('nbndpts_w', nbndpts_w);   call put('nbndpts_c', nbndpts_c)
+    call put('nfctsecs_u', nfctsecs_u); call put('nfctsecs_v', nfctsecs_v)
+    call put('nfctsecs_w', nfctsecs_w); call put('nfctsecs_c', nfctsecs_c)
+    call put('nvegpts', ntrees)
+    call put('ntimedepsurf', ntimedepsurf);   call put('ntimedepnudge', ntimedepnudge)
+    call put('ntimedeplw', ntimedeplw);       call put('ntimedepsw', ntimedepsw)
+
+    ! /init zt: exercises the readers (the solver still takes zf from prof.inp until the profiles move)
+    call nc_open_input(STEM_UDALES, ncin, fin)
+    grp = nc_group(ncin, '/init', fin, .true.)
+    allocate(zt(ktot))
+    call nc_read(grp, 'zt', fin, zt)
+    call nc_close_input(ncin, fin)
+
+    status = nf90_def_dim(ncid, 'zt', ktot, dimid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot define zt', status)
+    status = nf90_def_var(ncid, 'zt', nf90_double, (/ dimid /), varid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot define zt', status)
+    status = nf90_enddef(ncid)
+    status = nf90_put_var(ncid, varid, zt)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot write zt', status)
+    status = nf90_close(ncid)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot close', status)
+    write(*, '(2A)') 'tests_dump_inputs: wrote ', trim(fname)
+
+  contains
+    subroutine put(name, val)
+      character(len=*), intent(in) :: name
+      integer, intent(in) :: val
+      status = nf90_put_att(ncid, nf90_global, name, val)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot write attribute '//name, status)
+    end subroutine put
+  end function tests_dump_inputs
 
 end module tests
