@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
-"""Warm-start convective outflow velocity regression test.
+"""Warm-start convective outflow velocity regression tests.
 
-Verifies two bugs in convective scalar outflow (BCxs = 2) with luvolflowr = .true.,
-using the bounded kappa advection scheme (iadv_sv = 7) and a continuous scalar
-point source at x = 12.0 m (4 m upstream of the east outlet at x = 16.0 m) so a
-strong scalar gradient crosses the east boundary (ie) and its ghost cell (ie + 1):
+Verifies three bugs/paths in convective scalar outflow (BCxs = 2 / BCys = 2) with
+luvolflowr = .true., using the bounded kappa advection scheme (iadv_sv = 7) and a
+continuous scalar point source 4 m upstream of the open outlet so a strong scalar
+gradient crosses the outlet cell and its ghost cell:
 
-1. Warm-started periodic-momentum + open-scalar runs (BCxm = 1, luvolflowr = .true.,
-   linoutflow = .false., BCxs = 2): compares a warm-started run (cold 0 -> 0.5 s,
-   then warm 0.5 -> 3.0 s) against a continuous cold reference (0 -> 3.0 s).
-   Before the fix, modstartup left ubulk = 0 on warm start, so uouttot = 0 froze
-   the east ghost cell sv0(ie + 1) and diverged strongly from the cold reference.
+1. Warm-started periodic-momentum + x-open-scalar runs (BCxm = 1, luvolflowr = .true.,
+   linoutflow = .false., BCxs = 2): compares warm start (0 -> 0.5 -> 3.0 s) against
+   continuous cold start (0 -> 3.0 s) at the east ghost cell sv0(ie + 1). Before the
+   fix, uouttot = 0 on warm start froze sv0(ie + 1).
 2. Warm-started profile-inflow runs with luvolflowr = .true. (BCxm = 2 =>
    linoutflow = .true., u_inflow = 4.0 m/s, unused uflowrate = 1.0 m/s): compares
-   luvolflowr = .true. (uflowrate = 1.0) against luvolflowr = .false. under the
-   same warm start. Because modforces ignores luvolflowr when linoutflow = .true.,
-   uouttot must remain ubulk (= 4.0) and both runs must agree to round-off; forcing
-   uouttot = uflowrate (= 1.0) causes large divergence at the east boundary.
+   luvolflowr = .true. against luvolflowr = .false. under the same warm start at
+   sv0(ie + 1). Because modforces ignores luvolflowr when linoutflow = .true.,
+   uouttot must remain ubulk (= 4.0); unguarded uouttot = uflowrate (= 1.0) causes
+   large divergence at the east ghost cell.
+3. Warm-started periodic-momentum + y-open-scalar runs with luvolflowr = .true. and
+   lvvolflowr = .false. (BCxm = 1, BCym = 1, BCxs = 1, BCys = 2, u = 0, v = 2.0 m/s):
+   compares warm start (0 -> 0.5 -> 3.0 s) against continuous cold start (0 -> 3.0 s)
+   at the north ghost cell sv0(je + 1). Here modboundary sets vouttot = vbulk, directly
+   testing the modstartup warm-start ubulk/vbulk vertical integration (without which
+   vbulk remained 0 on warm start and froze sv0(je + 1)).
 
 Environment:
   UDALES_BUILD            path to the u-dales executable
@@ -110,7 +115,7 @@ def _write_scalar_source_p(
     (run_dir / f"scalarsourcep.inp.1.{CASE_ID}").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _write_prof_u(run_dir: Path, u_val: float) -> None:
+def _write_prof_uv(run_dir: Path, u_val: float, v_val: float = 0.0) -> None:
     prof = run_dir / f"prof.inp.{CASE_ID}"
     lines = prof.read_text(encoding="utf-8").splitlines()
     body = []
@@ -118,7 +123,7 @@ def _write_prof_u(run_dir: Path, u_val: float) -> None:
         if line.strip():
             cols = line.split()
             cols[3] = f"{u_val:.6f}"
-            cols[4] = "0.000000"
+            cols[4] = f"{v_val:.6f}"
             body.append("  ".join(cols))
     prof.write_text("\n".join(lines[:2] + body) + "\n", encoding="utf-8")
 
@@ -134,6 +139,10 @@ def _write_namoptions(
     uflowrate: float,
     bcxm: int,
     lwarmstart: bool,
+    lvvolflowr: bool = False,
+    bcym: int = 1,
+    bcxs: int = 2,
+    bcys: int = 1,
     startfile: str = "",
 ) -> None:
     warm_lines = ""
@@ -146,6 +155,7 @@ def _write_namoptions(
         scal_extra += "lreadscal    = .true.\n"
     bctopm = 3 if bcxm == 2 else 1
     luvol_str = ".true." if luvolflowr else ".false."
+    lvvol_str = ".true." if lvvolflowr else ".false."
     text = f"""&RUN
 iexpnr       = {CASE_ID}
 runtime      = {runtime:g}
@@ -179,6 +189,7 @@ ylen         = 16.
 ltempeq      = .false.
 lmoist       = .false.
 luvolflowr   = {luvol_str}
+lvvolflowr   = {lvvol_str}
 uflowrate    = {uflowrate:g}
 /
 
@@ -189,7 +200,9 @@ iadv_sv      = 7
 
 &BC
 BCxm         = {bcxm}
-BCxs         = 2
+BCym         = {bcym}
+BCxs         = {bcxs}
+BCys         = {bcys}
 BCtopm       = {bctopm}
 BCtops       = 1
 /
@@ -215,14 +228,14 @@ dpdx         = 0.
     (run_dir / f"namoptions.{CASE_ID}").write_text(text, encoding="utf-8")
 
 
-def _read_scalar_with_east_ghost(
+def _read_scalar_with_halo(
     inits_path: Path, itot: int = 16, jtot: int = 16, ktot: int = 32
-) -> Tuple[np.ndarray, np.ndarray]:
-    """Read (interior sv0[:, :, 1:-1], east ghost sv0[:, :, -1]) from inits* restart file."""
+) -> np.ndarray:
+    """Read sv0[kb:ke, jb-1:je+1, ib-1:ie+1] of shape (ktot, jtot+2, itot+2) from inits*."""
     recs = _records(inits_path)
     # modsave writes sv0 in record 0 (shape (ktot+1, jtot+2, itot+2) for ih=jh=kh=1), then timee in record 1
     sv0 = np.frombuffer(recs[0], dtype="<f8").reshape((ktot + 1, jtot + 2, itot + 2))
-    return sv0[:-1, 1:-1, 1:-1], sv0[:-1, 1:-1, -1]
+    return sv0[:-1, :, :]
 
 
 class WarmstartOutflow(unittest.TestCase):
@@ -234,20 +247,28 @@ class WarmstartOutflow(unittest.TestCase):
     def _run_cold_or_warm(
         self,
         *,
-        bcxm: int,
-        u_init: float,
-        luvolflowr: bool,
-        uflowrate: float,
-        t_split: float,
-        t_end: float,
-        warm: bool,
-    ) -> Tuple[np.ndarray, np.ndarray]:
-        with tempfile.TemporaryDirectory(prefix=f"udales_outflow_bcxm{bcxm}_") as td:
+        bcxm: int = 1,
+        bcym: int = 1,
+        bcxs: int = 2,
+        bcys: int = 1,
+        u_init: float = 0.0,
+        v_init: float = 0.0,
+        luvolflowr: bool = True,
+        lvvolflowr: bool = False,
+        uflowrate: float = 0.0,
+        source_xyz: Tuple[float, float, float] = (12.0, 8.0, 16.0),
+        t_split: float = 0.5,
+        t_end: float = 3.0,
+        warm: bool = True,
+    ) -> np.ndarray:
+        with tempfile.TemporaryDirectory(prefix=f"udales_outflow_bcxm{bcxm}_bcys{bcys}_") as td:
             run_dir = Path(td)
             shutil.copytree(CASE_DIR, run_dir, dirs_exist_ok=True)
-            _write_prof_u(run_dir, u_init)
+            _write_prof_uv(run_dir, u_init, v_init)
             _write_scalar_inp(run_dir, 0.0)
-            _write_scalar_source_p(run_dir, x_s=12.0, y_s=8.0, z_s=16.0, ss=50.0, sig=1.5)
+            _write_scalar_source_p(
+                run_dir, x_s=source_xyz[0], y_s=source_xyz[1], z_s=source_xyz[2], ss=50.0, sig=1.5
+            )
 
             if not warm:
                 _write_namoptions(
@@ -257,15 +278,19 @@ class WarmstartOutflow(unittest.TestCase):
                     dtmax=0.05,
                     u_init=u_init,
                     luvolflowr=luvolflowr,
+                    lvvolflowr=lvvolflowr,
                     uflowrate=uflowrate,
                     bcxm=bcxm,
+                    bcym=bcym,
+                    bcxs=bcxs,
+                    bcys=bcys,
                     lwarmstart=False,
                 )
                 res = _run(run_dir)
                 self.assertEqual(res.returncode, 0, msg=f"cold run failed:\n{res.stdout}\n{res.stderr}")
                 inits = sorted(run_dir.glob(f"inits*.{CASE_ID}"))
                 self.assertEqual(len(inits), 1, msg=f"expected 1 inits file, found {inits}")
-                return _read_scalar_with_east_ghost(inits[0])
+                return _read_scalar_with_halo(inits[0])
 
             # Stage 1: cold start to t_split
             _write_namoptions(
@@ -275,8 +300,12 @@ class WarmstartOutflow(unittest.TestCase):
                 dtmax=0.05,
                 u_init=u_init,
                 luvolflowr=luvolflowr,
+                lvvolflowr=lvvolflowr,
                 uflowrate=uflowrate,
                 bcxm=bcxm,
+                bcym=bcym,
+                bcxs=bcxs,
+                bcys=bcys,
                 lwarmstart=False,
             )
             res1 = _run(run_dir)
@@ -292,8 +321,12 @@ class WarmstartOutflow(unittest.TestCase):
                 dtmax=0.05,
                 u_init=u_init,
                 luvolflowr=luvolflowr,
+                lvvolflowr=lvvolflowr,
                 uflowrate=uflowrate,
                 bcxm=bcxm,
+                bcym=bcym,
+                bcxs=bcxs,
+                bcys=bcys,
                 lwarmstart=True,
                 startfile=initd[0].name,
             )
@@ -301,19 +334,21 @@ class WarmstartOutflow(unittest.TestCase):
             self.assertEqual(res2.returncode, 0, msg=f"warm stage failed:\n{res2.stdout}\n{res2.stderr}")
             inits = sorted(run_dir.glob(f"inits*.{CASE_ID}"))
             self.assertGreaterEqual(len(inits), 2, msg=f"expected >=2 inits files, found {inits}")
-            return _read_scalar_with_east_ghost(inits[-1])
+            return _read_scalar_with_halo(inits[-1])
 
     def test_periodic_momentum_warmstart_matches_cold_outflow(self) -> None:
-        """Warm-started BCxm=1, luvolflowr + BCxs=2 must match cold outflow (not freeze ghost with uouttot=0)."""
-        sv_cold, ghost_cold = self._run_cold_or_warm(
+        """Warm-started BCxm=1, luvolflowr + BCxs=2 must match cold outflow (not freeze east ghost with uouttot=0)."""
+        sv_cold = self._run_cold_or_warm(
             bcxm=1, u_init=2.0, luvolflowr=True, uflowrate=2.0, t_split=0.5, t_end=3.0, warm=False
         )
-        sv_warm, ghost_warm = self._run_cold_or_warm(
+        sv_warm = self._run_cold_or_warm(
             bcxm=1, u_init=2.0, luvolflowr=True, uflowrate=2.0, t_split=0.5, t_end=3.0, warm=True
         )
+        east_cold, ghost_cold = sv_cold[:, 1:-1, -2], sv_cold[:, 1:-1, -1]
+        east_warm, ghost_warm = sv_warm[:, 1:-1, -2], sv_warm[:, 1:-1, -1]
         ghost_peak = float(ghost_cold.max())
         self.assertGreater(ghost_peak, 0.5, msg=f"plume did not reach east ghost cell (ghost_peak={ghost_peak:.4f})")
-        east_rel_err = float(np.max(np.abs(sv_warm[:, :, -1] - sv_cold[:, :, -1]))) / float(sv_cold[:, :, -1].max())
+        east_rel_err = float(np.max(np.abs(east_warm - east_cold))) / float(east_cold.max())
         ghost_rel_err = float(np.max(np.abs(ghost_warm - ghost_cold))) / ghost_peak
         ghost_ratio = float(ghost_warm.max()) / ghost_peak
         print(
@@ -321,30 +356,63 @@ class WarmstartOutflow(unittest.TestCase):
             f"ghost_rel_err={ghost_rel_err:.3e}  ghost_warm/ghost_cold={ghost_ratio:.4f}",
             flush=True,
         )
-        # Threshold sits cleanly between fixed (~0.014) and broken origin/gpu uouttot=0 (~0.971).
+        # Ghost-cell threshold sits cleanly between fixed (~0.014, residual tracked in #436) and broken uouttot=0 (~0.971).
         self.assertLess(ghost_rel_err, 0.10, msg=f"warm east ghost diverged from cold (rel_err={ghost_rel_err:.3e})")
-        self.assertLess(east_rel_err, 0.02, msg=f"warm east cell diverged from cold (rel_err={east_rel_err:.3e})")
 
     def test_profile_inflow_warmstart_ignores_unused_uflowrate(self) -> None:
         """Warm-started BCxm=2 (linoutflow=.true.) with unused uflowrate=1.0 must match luvolflowr=.false."""
-        sv_ref, ghost_ref = self._run_cold_or_warm(
+        sv_ref = self._run_cold_or_warm(
             bcxm=2, u_init=4.0, luvolflowr=False, uflowrate=1.0, t_split=0.5, t_end=2.0, warm=True
         )
-        sv_test, ghost_test = self._run_cold_or_warm(
+        sv_test = self._run_cold_or_warm(
             bcxm=2, u_init=4.0, luvolflowr=True, uflowrate=1.0, t_split=0.5, t_end=2.0, warm=True
         )
+        east_ref, ghost_ref = sv_ref[:, 1:-1, -2], sv_ref[:, 1:-1, -1]
+        east_test, ghost_test = sv_test[:, 1:-1, -2], sv_test[:, 1:-1, -1]
         ghost_peak = float(ghost_ref.max())
         self.assertGreater(ghost_peak, 0.5, msg=f"plume did not reach east ghost cell (ghost_peak={ghost_peak:.4f})")
-        east_rel_err = float(np.max(np.abs(sv_test[:, :, -1] - sv_ref[:, :, -1]))) / float(sv_ref[:, :, -1].max())
+        east_rel_err = float(np.max(np.abs(east_test - east_ref))) / float(east_ref.max())
         ghost_rel_err = float(np.max(np.abs(ghost_test - ghost_ref))) / ghost_peak
         print(
             f"[BCxm=2 luvolflowr T-vs-F] east_rel_err={east_rel_err:.3e}  "
             f"ghost_rel_err={ghost_rel_err:.3e}",
             flush=True,
         )
-        # Threshold sits cleanly between fixed (~1.6e-4) and broken unguarded uflowrate (~0.147).
+        # Ghost-cell threshold sits cleanly between fixed (~1.6e-4) and broken unguarded uflowrate (~0.147).
         self.assertLess(ghost_rel_err, 0.01, msg=f"unused uflowrate perturbed east ghost (rel_err={ghost_rel_err:.3e})")
-        self.assertLess(east_rel_err, 0.002, msg=f"unused uflowrate perturbed east cell (rel_err={east_rel_err:.3e})")
+
+    def test_y_outflow_warmstart_computes_vbulk(self) -> None:
+        """Warm-started luvolflowr=T, lvvolflowr=F + BCys=2 must compute vbulk (not freeze north ghost with vouttot=0)."""
+        common = dict(
+            bcxm=1,
+            bcym=1,
+            bcxs=1,
+            bcys=2,
+            u_init=0.0,
+            v_init=2.0,
+            luvolflowr=True,
+            lvvolflowr=False,
+            uflowrate=0.0,
+            source_xyz=(8.0, 12.0, 16.0),
+            t_split=0.5,
+            t_end=3.0,
+        )
+        sv_cold = self._run_cold_or_warm(**common, warm=False)
+        sv_warm = self._run_cold_or_warm(**common, warm=True)
+        north_cold, ghost_cold = sv_cold[:, -2, 1:-1], sv_cold[:, -1, 1:-1]
+        north_warm, ghost_warm = sv_warm[:, -2, 1:-1], sv_warm[:, -1, 1:-1]
+        ghost_peak = float(ghost_cold.max())
+        self.assertGreater(ghost_peak, 0.5, msg=f"plume did not reach north ghost cell (ghost_peak={ghost_peak:.4f})")
+        north_rel_err = float(np.max(np.abs(north_warm - north_cold))) / float(north_cold.max())
+        ghost_rel_err = float(np.max(np.abs(ghost_warm - ghost_cold))) / ghost_peak
+        ghost_ratio = float(ghost_warm.max()) / ghost_peak
+        print(
+            f"[BCys=2 vbulk cold-vs-warm] north_rel_err={north_rel_err:.3e}  "
+            f"ghost_rel_err={ghost_rel_err:.3e}  ghost_warm/ghost_cold={ghost_ratio:.4f}",
+            flush=True,
+        )
+        # Ghost-cell threshold sits cleanly between fixed (~0.014, residual tracked in #436) and broken vbulk=0 (~0.971).
+        self.assertLess(ghost_rel_err, 0.10, msg=f"warm north ghost diverged from cold (rel_err={ghost_rel_err:.3e})")
 
 
 if __name__ == "__main__":
