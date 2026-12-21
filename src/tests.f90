@@ -889,7 +889,7 @@ contains
   !! Issue #437: the counts (global attributes), zf, the initial profiles (thlprof, qtprof,
   !! uprof, vprof, e12prof, svprof) and the nine large-scale forcing arrays (ug, vg, pgx, pgy,
   !! wfls, dqtdxls, dqtdyls, dqtdtls, thlpcar), each named after its Fortran array and written
-  !! over kb:ke; Task 8 adds the IBM inputs (solid_X, boundary_X, sections_X per grid X); Tasks 9-10 add the vegetation and time-dependent inputs.
+  !! over kb:ke; Task 8 adds the IBM inputs (solid_X, boundary_X, sections_X per grid X); Task 9 the vegetation inputs as read on rank 0 (pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all and, when read, sveg_all); Task 10 adds the time-dependent inputs.
   !! The arrays are as the solver holds them after start-up: e12prof of a cold start with
   !! loneeqn is clipped to e12min on read (the dump of the other cases is exactly as read).
   logical function tests_dump_inputs()
@@ -902,12 +902,15 @@ contains
                            nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
                            nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
     use modibm,     only : dump_ibm
+    use vegetation, only : dump_veg
     use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
     use readncinputs, only : nc_fail
 
     character(len=256) :: fname
     integer :: ncid, status, dimid, nsvdim, i, g
-    integer :: ijkdim, secdim, nd, vid
+    integer :: ijkdim, secdim, nd, vid, vegdim
+    integer, parameter :: NVEG = 7
+    character(len=9), parameter :: VEG_R(NVEG) = (/ 'lad_all  ', 'cd_all   ', 'ud_all   ', 'dec_all  ', 'lsize_all', 'rs_all   ', 'sveg_all ' /)
     character(len=1) :: gl
     integer :: v_zf, v_thl, v_qt, v_u, v_v, v_e12, v_sv, v_f(9)
     character(len=8), parameter :: FNAME_F(9) = (/ 'ug      ', 'vg      ', 'pgx     ', 'pgy     ', &
@@ -964,8 +967,39 @@ contains
         if (size(dump_ibm(g)%sections, 1) > 0) call defibm('sections_'//gl, 'nfctsecs_'//gl, secdim, size(dump_ibm(g)%sections, 1))
       end if
     end do
+    ! vegetation (Task 9): the global arrays as read; Fortran file shape (ijk, nvegpts)
+    if (allocated(dump_veg%pts)) then
+      if (size(dump_veg%pts, 1) > 0) then
+        status = nf90_def_dim(ncid, 'nvegpts', size(dump_veg%pts, 1), vegdim)
+        if (status /= nf90_noerr) call nc_fail(fname, 'cannot define nvegpts', status)
+        status = nf90_def_var(ncid, 'pts_glob', nf90_int, (/ ijkdim, vegdim /), vid)
+        if (status /= nf90_noerr) call nc_fail(fname, 'cannot define pts_glob', status)
+        status = nf90_def_var(ncid, 'id_all', nf90_int, (/ vegdim /), vid)
+        if (status /= nf90_noerr) call nc_fail(fname, 'cannot define id_all', status)
+        do i = 1, NVEG - 1
+          status = nf90_def_var(ncid, trim(VEG_R(i)), nf90_double, (/ vegdim /), vid)
+          if (status /= nf90_noerr) call nc_fail(fname, 'cannot define '//trim(VEG_R(i)), status)
+        end do
+        if (allocated(dump_veg%sveg)) then
+          status = nf90_def_var(ncid, 'sveg_all', nf90_double, (/ vegdim /), vid)
+          if (status /= nf90_noerr) call nc_fail(fname, 'cannot define sveg_all', status)
+        end if
+      end if
+    end if
     status = nf90_enddef(ncid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot end define mode', status)
+    if (allocated(dump_veg%pts)) then
+      if (size(dump_veg%pts, 1) > 0) then
+        call putibm_i('pts_glob', transpose(dump_veg%pts))
+        status = nf90_inq_varid(ncid, 'id_all', vid)
+        if (status == nf90_noerr) status = nf90_put_var(ncid, vid, dump_veg%id)
+        if (status /= nf90_noerr) call nc_fail(fname, 'cannot write id_all', status)
+        call putibm_v('lad_all', dump_veg%lad);     call putibm_v('cd_all', dump_veg%cd)
+        call putibm_v('ud_all', dump_veg%ud);       call putibm_v('dec_all', dump_veg%dec)
+        call putibm_v('lsize_all', dump_veg%lsize); call putibm_v('rs_all', dump_veg%rs)
+        if (allocated(dump_veg%sveg)) call putibm_v('sveg_all', dump_veg%sveg)
+      end if
+    end if
     do g = 1, 4
       gl = 'uvwc'(g:g)
       if (allocated(dump_ibm(g)%solid)) then
@@ -1017,6 +1051,13 @@ contains
       if (status == nf90_noerr) status = nf90_put_var(ncid, vid, a)
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot write '//name, status)
     end subroutine putibm_r
+    subroutine putibm_v(name, a)
+      character(len=*), intent(in) :: name
+      real, intent(in) :: a(:)
+      status = nf90_inq_varid(ncid, name, vid)
+      if (status == nf90_noerr) status = nf90_put_var(ncid, vid, a)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot write '//name, status)
+    end subroutine putibm_v
     subroutine defvar(name, vid)
       character(len=*), intent(in) :: name
       integer, intent(out) :: vid

@@ -108,7 +108,7 @@ module modibm
 
    type(bound_info_type) :: bound_info_u, bound_info_v, bound_info_w, bound_info_c
 
-   !> Global IBM inputs as read, kept on rank 0 only for the input dump test (runmode 1008;
+   !> Global IBM inputs as read, kept for the input dump test (the solid points are held on every rank, the rest on rank 0; only rank 0 is dumped) (runmode TEST_DUMP_INPUTS;
    !! tests_dump_inputs); never allocated in a production run.  Index 1-4 = grid u, v, w, c.
    type dump_ibm_type
      integer, allocatable :: solid(:,:), boundary(:,:)
@@ -261,7 +261,7 @@ module modibm
 
    !> Solid points of grid `grid` (u, v, w or c) from /ibm/<grid>/solid of udales.nc.inp
    subroutine initibmnorm(grid, solid_info)
-     use modglobal, only : runmode
+     use modglobal, only : runmode, TEST_DUMP_INPUTS
      use readsparsefiles, only : read_nc_sparse_ijk
 
      character(len=1), intent(in) :: grid
@@ -271,8 +271,8 @@ module modibm
      integer, allocatable :: ids_loc(:), pts_loc(:,:)
 
      ! Read and distribute the solid points; the global array is kept only for the input dump
-     ! test (runmode 1008), see tests_dump_inputs
-     if (runmode == 1008) then
+     ! test (runmode TEST_DUMP_INPUTS), see tests_dump_inputs
+     if (runmode == TEST_DUMP_INPUTS) then
        call read_nc_sparse_ijk('/ibm/'//grid, 'solid', 'nsolpts', solid_info%nsolpts, solid_info%nsolptsrank, &
                                ids_loc, pts_loc, dump_ibm(gridnum(grid))%solid)
      else
@@ -292,7 +292,7 @@ module modibm
    !> Fluid boundary points and facet sections of grid `grid` (u, v, w or c) from
    !! /ibm/<grid>/boundary and /ibm/<grid>/sections of udales.nc.inp
    subroutine initibmwallfun(grid, dir, bound_info)
-     use modglobal, only : runmode, ib, itot, ih, jb, jtot, jh, kb, ke, ktot, kh, &
+     use modglobal, only : runmode, TEST_DUMP_INPUTS, ib, itot, ih, jb, jtot, jh, kb, ke, ktot, kh, &
                            xf, yf, zf, xh, yh, zh, dx, dy, xhat, yhat, zhat, eps1
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
      use initfac,   only : facnorm, facz0
@@ -330,7 +330,7 @@ module modibm
      ! Read boundary points; request both local and global arrays since sections need global indices
      call read_nc_sparse_ijk('/ibm/'//grid, 'boundary', 'nbndpts', bound_info%nbndpts, bound_info%nbndptsrank, &
                              ids_loc, pts_loc, bound_info%bndpts)
-     if (runmode == 1008 .and. myid == 0) dump_ibm(gridnum(grid))%boundary = bound_info%bndpts
+     if (runmode == TEST_DUMP_INPUTS .and. myid == 0) dump_ibm(gridnum(grid))%boundary = bound_info%bndpts
     
      ! Transfer ownership of local arrays (no copying, no conversion needed)
      call move_alloc(ids_loc, bound_info%bndptsrank)
@@ -397,7 +397,7 @@ module modibm
        call nc_read_r2_col(grp, 'sections', fname_sec, 4, 4, bound_info%bnddst, 'nfctsecs,nsec')
        deallocate(col)
        call nc_close_input(ncid, fname_sec)
-       if (runmode == 1008) then   ! input dump test: keep the global sections (rank 0)
+       if (runmode == TEST_DUMP_INPUTS) then   ! input dump test: keep the global sections (rank 0)
          allocate(dump_ibm(gridnum(grid))%sections(bound_info%nfctsecs, 4))
          dump_ibm(gridnum(grid))%sections(:,1) = real(bound_info%secfacids)
          dump_ibm(gridnum(grid))%sections(:,2) = bound_info%secareas
@@ -731,6 +731,11 @@ module modibm
        integer, intent(out) :: ia(:)
        integer :: q
        do q = 1, size(c)
+         if (.not. (abs(c(q)) <= real(huge(1)))) then   ! also true for NaN
+           write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections column ', what, ' row ', q, &
+             ' is not an integer: ', c(q)
+           call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
+         end if
          if (c(q) /= real(nint(c(q)))) then
            write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections column ', what, ' row ', q, &
              ' is not an integer: ', c(q)

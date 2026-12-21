@@ -13,7 +13,7 @@ Environment (the test is skipped when no solver is given):
     UDALES_ENV_SCRIPT  optional shell script sourced before the run (modules)
 
     UDALES_EXE=$PWD/build/gnu-debug/u-dales env -u PYTHONPATH tools/python/.venv/bin/python \
-        -m unittest tests/integration/netcdf_inputs/test_input_dump.py
+        -m unittest discover -s tests/integration/netcdf_inputs -p 'test_input_dump*.py'
 
 Adding an input (Tasks 9-10): append rows to ``MAPPINGS`` below, ``(dump variable, function
 (case text dir, config) -> expected array)``, and add the new variables to the solver's
@@ -111,6 +111,28 @@ def _ibm_expected(kind, grid):
 IBM_MAPPINGS = [(f"{kind}_{g}", kind, g, _ibm_expected(kind, g))
                 for g in GRIDS for kind in ("solid", "boundary", "sections")]
 
+# ---- vegetation (Task 9): the solver dumps pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all,
+# dec_all, lsize_all, rs_all and, when the file has it, sveg_all, as read on rank 0.  The expected
+# values are the legacy parses of the REF text: the point count is the rows of veg.inp, and a
+# longer sveg.inp (tests/cases/526 has 26325 rows for 1872 points) is cut to that count, as the
+# solver and the converter do.
+def _veg(case, cfg):
+    return legacy.read_veg(case / f"veg.inp.{cfg.expnr}")
+
+
+def _veg_params(case, cfg):
+    return legacy.read_veg_params(case / f"veg_params.inp.{cfg.expnr}", len(_veg(case, cfg)))
+
+
+def _sveg(case, cfg):
+    return legacy.read_sveg(case / f"sveg.inp.{cfg.expnr}", len(_veg(case, cfg)))
+
+
+VEG_MAPPINGS = [("pts_glob", lambda c, g: _veg(c, g).reshape(-1, 3))] + \
+    [(f"{p}_all" if p != "r_s" else "rs_all", (lambda p: lambda c, g: _veg_params(c, g)[p])(p))
+     for p in ("id", "lad", "cd", "ud", "dec", "lsize", "r_s")] + \
+    [("sveg_all", _sveg)]
+
 # case ids: (case_rel, expnr)
 CASES = [("tests/cases/300", "300"), ("examples/101", "101")]
 
@@ -175,6 +197,19 @@ class InputDumpTest(unittest.TestCase):
                                     f"{case_rel}: {name} differs (max |d| = "
                                     f"{np.abs(got - want).max():.3e})")
                 self.check_ibm(ds, ref_case, cfg, case_rel)
+                self.check_veg(ds, ref_case, cfg, case_rel)
+
+    def check_veg(self, ds, ref_case, cfg, case_rel):
+        has_veg = cfg.ltrees and (ref_case / f"veg.inp.{cfg.expnr}").is_file()
+        for name, fn in VEG_MAPPINGS:
+            if not has_veg or (name == "sveg_all" and not (ref_case / f"sveg.inp.{cfg.expnr}").is_file()):
+                self.assertNotIn(name, ds.variables, f"{case_rel}: {name} must not be dumped")
+                continue
+            self.assertIn(name, ds.variables, f"{case_rel}: {name} missing from the dump")
+            got = np.asarray(ds.variables[name][:])
+            want = np.asarray(fn(ref_case, cfg))
+            self.assertEqual(got.shape, want.shape, f"{case_rel}: {name} shape")
+            self.assertTrue(np.array_equal(got, want), f"{case_rel}: {name} differs")
 
     def check_ibm(self, ds, ref_case, cfg, case_rel):
         for name, kind, grid, fn in IBM_MAPPINGS:
@@ -201,6 +236,17 @@ class InputDumpTest(unittest.TestCase):
     def test_examples_001(self):
         # nsolpts_c = 0: zero-length dimensions of /ibm/c
         self.check_case("examples/001", "001")
+
+    def test_cases_526_vegetation(self):
+        # ltrees, 1872 points, stale longer sveg.inp
+        self.check_case("tests/cases/526", "526")
+
+    def test_cases_525_vegetation(self):
+        # 525 has BCxm = 3 (driver inflow, which forces idriver = 2) but no driver files: periodic x
+        # instead (it does not touch the vegetation)
+        def no_driver(case, expnr, ktot):
+            patch_namoptions(case / f"namoptions.{expnr}", {"BC": {"BCxm": 1}, "DRIVER": {"idriver": 0}})
+        self.check_case("tests/cases/525", "525", prepare=no_driver)
 
     def test_cases_300_distinct_forcing(self):
         self.check_case(*CASES[0], prepare=distinct_forcing)

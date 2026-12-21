@@ -5,12 +5,12 @@ module readsparsefiles
   use modglobal, only : ifinput
   use modmpi,    only : myid, comm3d, mpierr, MY_REAL
   use decomp_2d, only : zstart, zend
-  use readncinputs, only : STEM_UDALES, nc_open_input, nc_close_input, nc_group, nc_read_i2_cols
+  use readncinputs, only : STEM_UDALES, nc_open_input, nc_close_input, nc_group, nc_read_i2_cols, nc_read
   implicit none
 
   private
 
-  public :: read_nc_sparse_ijk, distribute_sparse_ijk, read_sparse_real
+  public :: read_nc_sparse_ijk, read_nc_sparse_ijk_vars, distribute_sparse_ijk, distribute_sparse_real, read_sparse_real
 
 contains
 
@@ -132,28 +132,87 @@ contains
 
   end subroutine distribute_sparse_ijk
 
-  !> Read one real value per sparse-point row and return only the values
-  !> corresponding to the local sparse-point ids from a companion coordinate file.
-  !>
-  !> This is intended for files aligned with a sparse coordinate list such as
-  !> veg.inp / sveg.inp, where ordering provides the mapping.
-  subroutine read_sparse_real(filename, npts, ids_loc, values_loc, nskip)
+  !> Variant of read_nc_sparse_ijk for a point list stored as three 1-D variables (veg.nc.inp:
+  !! i, j, k over one dimension): rank 0 reads each variable straight into its column of the
+  !! global array, then distributes it (distribute_sparse_ijk).
+  !!
+  !! @param stem          file stem, e.g. STEM_VEG
+  !! @param vi, vj, vk    names of the variables holding i, j and k
+  !! @param dimname       their common dimension, e.g. 'nvegpts'
+  !! @param npts          number of points (the dimension length, from read_input_counts)
+  !! @param npts_loc      Output: number of points on this rank
+  !! @param ids_loc       Output: indices of local points in global array (npts_loc)
+  !! @param pts_loc       Output: local point coordinates remapped to local indices (npts_loc, 3)
+  !! @param pts_glob_out  Optional output: the global array (all ranks)
+  subroutine read_nc_sparse_ijk_vars(stem, vi, vj, vk, dimname, npts, npts_loc, ids_loc, pts_loc, pts_glob_out)
+    character(len=*), intent(in)              :: stem, vi, vj, vk, dimname
+    integer, intent(in)                       :: npts
+    integer, intent(out)                      :: npts_loc
+    integer, allocatable, intent(out)         :: ids_loc(:)
+    integer, allocatable, intent(out)         :: pts_loc(:,:)
+    integer, allocatable, intent(out), optional :: pts_glob_out(:,:)
+
+    integer, allocatable :: pts_glob(:,:)
+    integer :: ncid
+    character(len=256) :: fname
+
+    allocate(pts_glob(npts, 3))
+    if (myid == 0) then
+      call nc_open_input(stem, ncid, fname)
+      call nc_read(ncid, vi, fname, pts_glob(:,1), dimname)
+      call nc_read(ncid, vj, fname, pts_glob(:,2), dimname)
+      call nc_read(ncid, vk, fname, pts_glob(:,3), dimname)
+      call nc_close_input(ncid, fname)
+    end if
+
+    if (present(pts_glob_out)) then
+      call distribute_sparse_ijk(pts_glob, npts, npts_loc, ids_loc, pts_loc, &
+                                 trim(stem)//' '//trim(vi)//','//trim(vj)//','//trim(vk), pts_glob_out)
+    else
+      call distribute_sparse_ijk(pts_glob, npts, npts_loc, ids_loc, pts_loc, &
+                                 trim(stem)//' '//trim(vi)//','//trim(vj)//','//trim(vk))
+    end if
+  end subroutine read_nc_sparse_ijk_vars
+
+  !> Broadcast one real value per sparse point (read on rank 0 into values_glob, allocated
+  !! (npts) on every rank) and return the values of the local points ids_loc.  values_glob is
+  !! left as it is (the broadcast fills it on the other ranks).
+  subroutine distribute_sparse_real(values_glob, npts, ids_loc, values_loc)
+    implicit none
+
+    real, intent(inout)               :: values_glob(:)
+    integer, intent(in)               :: npts
+    integer, intent(in)               :: ids_loc(:)
+    real, allocatable, intent(out)    :: values_loc(:)
+
+    integer :: n
+
+    call MPI_BCAST(values_glob, npts, MY_REAL, 0, comm3d, mpierr)
+
+    allocate(values_loc(size(ids_loc)))
+    do n = 1, size(ids_loc)
+      values_loc(n) = values_glob(ids_loc(n))
+    end do
+  end subroutine distribute_sparse_real
+
+  !> TEMPORARY until veg_forcing.nc.inp (issue 437 rev. 4): read one real value per row of a text
+  !! file aligned with a sparse point list (sveg.inp) on rank 0 into values_glob (allocated (npts)
+  !! on every rank), then distribute_sparse_real.  Header lines are skipped (nskip, default 1).
+  subroutine read_sparse_real(filename, npts, ids_loc, values_loc, values_glob, nskip)
     implicit none
 
     character(len=*), intent(in)      :: filename
     integer, intent(in)               :: npts
     integer, intent(in)               :: ids_loc(:)
     real, allocatable, intent(out)    :: values_loc(:)
+    real, intent(inout)               :: values_glob(:)
     integer, intent(in), optional     :: nskip
 
-    real, allocatable :: values_glob(:)
     integer :: n, nh, ierr
     character(80) :: chmess
 
     nh = 1
     if (present(nskip)) nh = nskip
-
-    allocate(values_glob(npts))
     values_glob = 0.
 
     if (myid == 0) then
@@ -184,14 +243,7 @@ contains
       close(ifinput)
     end if
 
-    call MPI_BCAST(values_glob, npts, MY_REAL, 0, comm3d, mpierr)
-
-    allocate(values_loc(size(ids_loc)))
-    do n = 1, size(ids_loc)
-      values_loc(n) = values_glob(ids_loc(n))
-    end do
-
-    deallocate(values_glob)
+    call distribute_sparse_real(values_glob, npts, ids_loc, values_loc)
   end subroutine read_sparse_real
 
 end module readsparsefiles

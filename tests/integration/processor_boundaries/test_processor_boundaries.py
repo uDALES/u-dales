@@ -81,6 +81,20 @@ def _copy_namelist(run_dir: Path, case_id: int, label: str, nprocx: int, nprocy:
     target.write_text(text, encoding="utf-8")
 
 
+def _convert_inputs(run_dir: Path) -> None:
+    """The solver reads the non-facet inputs from NetCDF (issue #437): convert the STAGED copy of
+    the case with bin/ud_inp2nc (the committed text stays untouched).  --force rewrites a NetCDF
+    file the case may already carry."""
+    python = os.environ.get("UD_PYTHON", str(REPO_ROOT / "tools" / "python" / ".venv" / "bin" / "python"))
+    if not Path(python).is_file():
+        python = sys.executable
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    result = subprocess.run([python, str(REPO_ROOT / "bin" / "ud_inp2nc"), "--force", str(run_dir)],
+                            env=env, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(f"bin/ud_inp2nc failed on {run_dir}:\n{result.stdout}{result.stderr}")
+
+
 def _load_veg_mask(case_dir: Path, case_id: int) -> np.ndarray:
     namelist = case_dir / f"namoptions.{case_id}"
     itot = _read_int_setting(namelist, "itot")
@@ -310,6 +324,7 @@ class _BaseProcessorBoundaryParity(unittest.TestCase):
             run_dir = Path(cls.workdir.name) / label
             shutil.copytree(cls.case_source, run_dir)
             _copy_namelist(run_dir, cls.CASE_ID, label, nprocx, nprocy)
+            _convert_inputs(run_dir)
             _run_case(UDALES_BUILD, run_dir, cls.CASE_ID, nprocx * nprocy)
             cls.run_dirs[label] = run_dir
             cls.outputs[label] = _load_global_fields(run_dir, cls.CASE_ID, cls.PREFIX, cls.FIELDS)

@@ -104,8 +104,12 @@ def make_case(name: str, args) -> CaseRun:
     else:
         rel = f"tests/cases/{name}"
     extra = {g: dict(kv) for g, kv in CASE_DEFAULTS.get(name, ({}, {}))[1].items()}
-    if name == "525":      # idriver=2 without driver files: not runnable as is
-        extra.setdefault("INLET", {})["idriver"] = 0
+    if name == "525":      # BCxm = 3 (driver inflow, forces idriver = 2) without driver files: not runnable as is
+        extra.setdefault("DRIVER", {})["idriver"] = 0
+        extra.setdefault("BC", {})["BCxm"] = 1
+        extra.setdefault("RUN", {})["runmode"] = 1     # RUN_COLDSTART; the case's own runmode = 1005 is the MPI-operator self test
+        extra.setdefault("OUTPUT", {}).update({"lxytdump": False, "ltdump": False})   # run shorter than tstatsdump
+        extra.setdefault("TREES", {})["ltreedump"] = False                           # idem (tree statistics)
     return CaseRun(case=rel.rsplit("/", 1)[1], source="ref", case_rel=rel, extra=extra,
                    stage_dir=str(REPO_ROOT / STAGE[rel]) if rel in STAGE else "", **common)
 
