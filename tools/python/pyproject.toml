@@ -32,7 +32,7 @@ py-modules = [
     "udnetcdf",
     "convert_trees_to_sparse",
 ]
-packages = ["udgeom", "udprep", "udvis", "udcomf", "udcomf.thermalcomfort", "udblend"]
+packages = ["udgeom", "udinput", "udprep", "udvis", "udcomf", "udcomf.thermalcomfort", "udblend"]
 
 [tool.setuptools.package-data]
 udprep = ["defaults.json"]
