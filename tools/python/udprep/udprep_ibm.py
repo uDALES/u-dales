@@ -476,6 +476,9 @@ class IBMSection(Section):
                 groups[f"/ibm/{x}"] = ibm_group(solid, bnd, (
                     fsec["secfacids"], fsec["secareas"], fsec["secbndptids"], fsec["bnddst"]))
             else:
+                logger.info("%s has no facet_sections_%s.txt: copying only solid_%s.txt; "
+                            "fluid_boundary_%s.txt is dropped (the NetCDF /ibm/%s holds the "
+                            "boundary points only together with the sections)", geom_path, x, x, x, x)
                 groups[f"/ibm/{x}"] = ibm_group(solid)
         return groups
 
@@ -508,9 +511,21 @@ class IBMSection(Section):
                 raise FileNotFoundError(f"No files matching '{base}.*' found in {geom_path}")
             shutil.copy2(sources[0], Path(sim.path) / f"{base}.{sim.expnr}")
         self._update_counts_from_existing_outputs()
+        self._reload_ibm_outputs()   # later stages (radiation) read sim.S* / sim.facsec
+
+    def _refuse_stale_file(self) -> None:
+        """Raise before the (long) Fortran run when udales.nc.inp does not match the case."""
+        sim = self._require_sim()
+        path = Path(sim.path) / file_name("udales", sim.expnr)
+        if path.is_file():
+            groups, why = _netcdf_io.existing(sim, "udales")
+            if groups is None:
+                raise ValueError(f"{path.name}: {why}; delete {path.name} or rerun the "
+                                 f"preprocessing (UDPrep.run_all) to rebuild it")
 
     def run_ibm(self, backend: str = "f2py") -> None:
         sim = self._require_sim()
+        self._refuse_stale_file()
         backend_key = backend.strip().lower()
         if backend_key == "f2py":
             counts = self._run_ibm_via_f2py()

@@ -69,6 +69,10 @@ CASE_SPECS = [
 ]
 
 
+# outputs the NetCDF inputs replaced; they must come from udales.nc.inp, never from text
+MOVED_TO_NETCDF = ("solid_", "fluid_boundary_", "facet_sections_", "prof.inp.", "lscale.inp.")
+
+
 def _regenerated_table(case_dir: Path, relpath: str):
     """prof.inp / lscale.inp / the IBM point lists now live in the NetCDF inputs: rebuild the text table.
 
@@ -200,6 +204,10 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                             mismatches.append(f"{relpath}: missing committed reference output")
                             continue
                         gen_data = _regenerated_table(temp_case, relpath)
+                        if gen_data is None and relpath.startswith(MOVED_TO_NETCDF):
+                            # moved to NetCDF: text (or nothing) is not an acceptable regeneration
+                            mismatches.append(f"{relpath}: not in udales.nc.inp")
+                            continue
                         if gen_data is None:
                             if not regenerated.exists():
                                 mismatches.append(f"{relpath}: missing regenerated output")

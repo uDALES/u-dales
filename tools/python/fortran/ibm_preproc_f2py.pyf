@@ -28,6 +28,7 @@ python module ibm_preproc_f2py
             logical, intent(in)                      :: stl_ground, diag_neighbs, periodic_x, periodic_y
             integer, intent(in)                      :: n_threads
             real(kind=8), intent(in)                      :: tol
+            ! optional arguments are reordered after the positional ones: pass write_text BY KEYWORD
             logical, optional, intent(in)            :: write_text = 0
 
             integer, intent(out), dimension(13)      :: counts

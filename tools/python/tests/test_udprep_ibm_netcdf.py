@@ -7,6 +7,7 @@ text the same Fortran run writes with ``write_text=True``.
 import shutil
 import unittest
 import warnings
+from unittest import mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -22,11 +23,14 @@ from udbase_inputs.ncio import read_input_file
 from udbase_inputs.schema import file_name
 from udprep.udprep import UDPrep
 
+BUILD = ("module load CMake/3.24.3-GCCcore-11.3.0 && env -u PYTHONPATH bash "
+         "tools/build_preprocessing.sh common preprocessing_tools")
 try:
-    from udprep import ibm_preproc_f2py  # noqa: F401
-    HAVE_F2PY = hasattr(ibm_preproc_f2py, "ibm_preproc_mod")
+    from udprep import ibm_preproc_f2py
+    HAVE_F2PY = True
 except ImportError:
     HAVE_F2PY = False
+STALE_BUILD = HAVE_F2PY and not hasattr(ibm_preproc_f2py, "ibm_preproc_mod")
 
 DEPRECATED = [f"{k}_{x}" for k in ("nsolpts", "nbndpts", "nfctsecs") for x in "uvwc"]
 NAMOPTIONS = """&RUN
@@ -89,9 +93,12 @@ def assert_same_groups(tc, a, b):
             tc.assertEqual(x.tobytes(), y.tobytes(), f"{g}/{name}")
 
 
-@unittest.skipUnless(HAVE_F2PY, "ibm_preproc_f2py (with the result arrays) is not built")
+@unittest.skipUnless(HAVE_F2PY, "ibm_preproc_f2py is not built")
 class TestIbmNetcdf(unittest.TestCase):
     def setUp(self):
+        if STALE_BUILD:
+            self.fail(f"the ibm_preproc_f2py module is stale (no ibm_preproc_mod result arrays): "
+                      f"rebuild the preprocessing tools: {BUILD}")
         self._tmp = TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
@@ -192,6 +199,31 @@ class TestIbmNetcdf(unittest.TestCase):
             udbase.convert_legacy_inputs(src, kinds=["udales"])
         assert_same_groups(self, ibm_groups(src), ibm_groups(d))
         self.assertFalse((d / "solid_u.txt").exists())
+
+    def test_copy_geom_outputs_reloads_sim(self):
+        src = self.case("src_reload")
+        open_prep(src).ibm.run_ibm()
+        self._write_geom_files(src)
+        d, prep = self._copy_case("copy_reload", src)
+        prep.ibm.calculate_facet_sections_uvw = prep.ibm.calculate_facet_sections_c = True
+        self.assertIsNone(prep.sim.Sc)
+        prep.ibm.copy_geom_outputs()
+        self.assertTrue(prep.sim.Sc.any())
+        self.assertIn("c", prep.sim.facsec)
+
+    def test_run_ibm_refuses_stale_file_before_running(self):
+        d = self.case("stale")
+        prep = open_prep(d)
+        prep.ibm.run_ibm()
+        prep2 = open_prep(d)
+        prep2.sim.itot = 16
+        for backend in ("f2py", "legacy"):
+            with mock.patch.object(prep2.ibm, "_run_ibm_via_f2py") as f2, \
+                    mock.patch.object(prep2.ibm, "_run_ibm_via_legacy") as lg, \
+                    mock.patch.object(prep2.ibm, "_write_ibm_input_files") as wr:
+                with self.assertRaisesRegex(ValueError, "sig_itot"):
+                    prep2.ibm.run_ibm(backend=backend)
+                f2.assert_not_called(); lg.assert_not_called(); wr.assert_not_called()
 
     def test_copy_geom_outputs_refuses_other_grid(self):
         src = self.case("src_other")

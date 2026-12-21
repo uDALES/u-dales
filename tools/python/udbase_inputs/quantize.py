@@ -30,15 +30,16 @@ def quantize(values, fmt, fixed_width=True):
     """
     width = _width(fmt)
     a = np.asarray(values, dtype=np.float64)
-    out = np.empty(a.shape, np.float64)
-    flat_in, flat_out = a.reshape(-1), out.reshape(-1)
-    for n, v in enumerate(flat_in):
-        v = float(v)
-        if not np.isfinite(v):
-            raise ValueError(f"cannot write non-finite value {v!r} with format {fmt!r}")
-        text = fmt % v
-        if fixed_width and len(text) > width:
-            raise ValueError(f"value {v!r} overflows the field width {width} of format "
-                             f"{fmt!r} ({text!r})")
-        flat_out[n] = float(text)
-    return out
+    flat = a.reshape(-1)
+    bad = ~np.isfinite(flat)
+    if bad.any():
+        raise ValueError(f"cannot write non-finite value {float(flat[bad][0])!r} with format {fmt!r}")
+    # np.char.mod applies ``fmt % v`` per element (the same strings as a Python loop)
+    text = np.char.mod(fmt, flat)
+    if fixed_width:
+        over = np.char.str_len(text) > width
+        if over.any():
+            i = int(np.argmax(over))
+            raise ValueError(f"value {float(flat[i])!r} overflows the field width {width} of format "
+                             f"{fmt!r} ({str(text[i])!r})")
+    return text.astype(np.float64).reshape(a.shape)
