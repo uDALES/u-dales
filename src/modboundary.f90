@@ -114,7 +114,8 @@ contains
    ! Will result in velocity field being not divergence-free
    subroutine boundary
       use modglobal,      only : kb, ke, khc, dzf, zh, nsv, &
-                                 ltempeq, lmoist, luvolflowr, luoutflowr, &
+                                 ltempeq, lmoist, luvolflowr, lvvolflowr, luoutflowr, linoutflow, &
+                                 uflowrate, vflowrate, &
                                  BCxm, BCym, BCxT, BCyT, BCxq, BCyq, BCxs, BCys, BCtopm, BCtopT, BCtopq, BCtops, &
                                  BCtopm_freeslip, BCtopm_noslip, BCtopm_pressure, &
                                  BCtopT_flux, BCtopT_value, BCtopq_flux, BCtopq_value, BCtops_flux, BCtops_value, &
@@ -156,8 +157,16 @@ contains
         uouttot = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
         vouttot = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
      else
-        uouttot = ubulk
-        vouttot = vbulk
+        if (.not. linoutflow) then
+           uouttot = uflowrate
+        else
+           uouttot = ubulk
+        end if
+        if (lvvolflowr .and. .not. linoutflow) then
+           vouttot = vflowrate
+        else
+           vouttot = vbulk
+        end if
      end if
 
      ! Bottom BC - many ways of enforcing this but this is simplest
