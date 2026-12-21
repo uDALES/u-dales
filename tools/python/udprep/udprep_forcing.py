@@ -8,6 +8,7 @@ Coriolis forcing, subsidence, and radiation-cooling).
 """
 from __future__ import annotations
 
+import logging
 import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -18,6 +19,8 @@ from udbase_inputs.quantize import quantize
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 from ._user_arrays import as_array
+
+logger = logging.getLogger(__name__)
 
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("forcing", {})
 FIELDS: List[str] = list(DEFAULTS.keys())
@@ -41,6 +44,15 @@ class ForcingSection(Section):
                 ("generate_lscale", self.generate_lscale),
                 ("write_lscale", self.write_lscale),
             ]
+        elif self.ltimedepnudge and self._nudge_supplied():
+            logger.info("/nudge of udales_forcing.nc.inp.%s exists (set_nudging): the initial "
+                        "profiles are not updated from profsourcefile", self.expnr)
+            steps = [
+                ("generate_prof", self.generate_prof),
+                ("write_prof", self.write_prof),
+                ("generate_lscale", self.generate_lscale),
+                ("write_lscale", self.write_lscale),
+            ]
         elif self.ltimedepnudge:
             steps = [
                 ("generate_prof", self.generate_prof),
@@ -57,6 +69,11 @@ class ForcingSection(Section):
                 ("write_lscale", self.write_lscale),
             ]
         self.run_steps("forcing", steps)
+
+    def _nudge_supplied(self) -> bool:
+        """True when a matching udales_forcing.nc.inp already holds ``/nudge`` (set_nudging)."""
+        existing, _ = _nc.existing(self.sim, "udales_forcing")
+        return existing is not None and "/nudge" in existing
 
     def generate_prof(self) -> None:
         """Generate initial vertical profiles (generate_prof in MATLAB)."""
@@ -263,6 +280,9 @@ class ForcingSection(Section):
 
         existing, why = _nc.existing(self.sim, "udales")
         old_init = None if existing is None else existing.get("/init")
+        if not force:
+            pr0 = quantize(np.asarray(self.pr, dtype=float)[:, 0], "%20.15f", fixed_width=False)
+            old_init = _nc.keep_init(self.sim, old_init, "write_prof", zt=pr0)
         if old_init is not None and not force:
             warnings.warn(
                 f"/init of udales.nc.inp.{self.expnr} in {self.path} already exists; "
@@ -273,12 +293,15 @@ class ForcingSection(Section):
             warnings.warn(
                 f"{text.name} exists but is ignored: the solver reads /init of udales.nc.inp; "
                 "convert the text (ud_inp2nc / udbase.convert_legacy_inputs) or set the "
-                "profiles through the udprep setter (Task 12c).", stacklevel=1)
+                "profiles with prep.forcing.set_profiles.", stacklevel=1)
         pr = np.asarray(self.pr, dtype=float)
         init = {"zt": quantize(pr[:, 0], "%20.15f", fixed_width=False)}
+        same_grid = old_init is not None and np.array_equal(old_init["zt"], init["zt"])
+        if force and old_init is not None and not same_grid:
+            _nc.drop_nudge(self.sim, "the vertical grid changed")
         for col, name in enumerate(("thl", "qt", "u", "v", "tke"), start=1):
             init[name] = quantize(pr[:, col], "%12.6f", fixed_width=False)
-        if old_init is not None and "sv" in old_init:
+        if old_init is not None and "sv" in old_init and same_grid:
             init["sv"] = old_init["sv"]
         _nc.write(self.sim, "udales", {"/init": init})
 
@@ -287,14 +310,16 @@ class ForcingSection(Section):
 
         ``thl``, ``qt``, ``u``, ``v``, ``tke`` are 1-D arrays of shape ``(ktot,)`` on the case's
         full levels ``zt``; ``sv`` has shape ``(nsv, ktot)`` and is required when ``nsv > 0``.
-        Values are stored as given (float64, no rounding).  A later ``write_prof`` (or a full
-        ``run_all`` with an unchanged signature) keeps these profiles; ``write_prof(force=True)``
-        replaces them.  The file's other groups (e.g. ``/ibm``) stay.
+        Values are stored as given (float64, no rounding); ``zt`` is ``sim.zt`` rounded as
+        ``write_prof`` rounds it.  If the vertical grid changed, an existing ``/nudge`` is
+        removed.  A later ``write_prof`` (or a full ``run_all`` with an unchanged signature and
+        vertical grid) keeps these profiles; ``write_prof(force=True)`` replaces them.  The file's other groups (e.g. ``/ibm``) stay.
         """
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
         ktot, nsv = int(self.sim.ktot), int(self.sim.nsv or 0)
-        init = {"zt": as_array("zt (sim.zt)", self.sim.zt, (ktot,))}
+        as_array("zt (sim.zt)", self.sim.zt, (ktot,))
+        init = {"zt": _nc.init_zt(self.sim)}
         for name, val in (("thl", thl), ("qt", qt), ("u", u), ("v", v), ("tke", tke)):
             init[name] = as_array(name, val, (ktot,))
         if nsv > 0:
@@ -302,7 +327,11 @@ class ForcingSection(Section):
                 raise ValueError(f"sv: required when nsv > 0; expected shape {(nsv, ktot)}")
             init["sv"] = as_array("sv", sv, (nsv, ktot))
         elif sv is not None:
-            as_array("sv", sv, (0, ktot))   # nsv = 0: only an empty array is acceptable
+            raise ValueError("sv given but nsv = 0: leave sv out (or set nsv in namoptions)")
+        existing, _ = _nc.existing(self.sim, "udales")
+        old = None if existing is None else existing.get("/init")
+        if old is not None and not np.array_equal(old["zt"], init["zt"]):
+            _nc.drop_nudge(self.sim, "set_profiles changes the vertical grid of /init")
         return _nc.write(self.sim, "udales", {"/init": init})
 
     def generate_lscale(self) -> None:

@@ -29,6 +29,41 @@ _SIM_VALUES = (("itot", int), ("jtot", int), ("ktot", int), ("xlen", float), ("y
                ("nsv", int), ("libm", bool), ("stl_file", str), ("treesfile", str))
 
 
+_GROUP_TEXT = {("udales_forcing", "/largescale"): ("lscale.inp",),
+               ("udales_forcing", "/surf"): ("timedepsurf.inp",),
+               ("udales_forcing", "/nudge"): ("timedepnudge.inp",),
+               ("veg_forcing", "/sw"): ("sveg.inp",)}
+
+
+def _text_names(kind, group, var):
+    """Names (prefixes) of the legacy text files that ``group``/``var`` is converted from."""
+    if kind == "udales" and group == "/init":
+        return ("scalar.inp",) if var == "sv" else ("prof.inp",)
+    if kind == "udales" and group.startswith("/ibm/"):
+        x = group.rsplit("/", 1)[1]
+        return (f"solid_{x}", f"fluid_boundary_{x}", f"facet_sections_{x}")
+    if kind == "veg" and group == "/":
+        return ("veg.inp",) if var in ("i", "j", "k") else ("veg_params.inp",)
+    return _GROUP_TEXT.get((kind, group), ())
+
+
+def _remaining_sources(source_files, kind, old, new) -> str:
+    """``source_files`` without the text files whose data a write replaces with other values."""
+    import json
+    try:
+        entries = json.loads(source_files)
+    except ValueError:
+        return source_files
+    gone = []
+    for group, vars_ in new.items():
+        for var, b in vars_.items():
+            a = old.get(group, {}).get(var)
+            if a is None or a.shape != b.shape or a.tobytes() != b.tobytes():
+                gone += _text_names(kind, group, var)
+    kept = [e for e in entries if not any(str(e.get("name", "")).startswith(n) for n in gone)]
+    return json.dumps(kept) if kept != entries else source_files
+
+
 def config_from_sim(sim, case_dir=None, expnr=None):
     """The case's namoptions config with the values ``sim`` holds in memory laid over it."""
     base = load_case_config(Path(sim.path if case_dir is None else case_dir),
@@ -77,7 +112,7 @@ def write_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
     attrs["created_by"] = CREATED_BY_UDPREP
     existing = _read(target)
     if existing is not None:
-        ekind, _, eattrs = existing
+        ekind, edata, eattrs = existing
         if ekind == kind:
             bad = compare_signature(eattrs, sig)
             if bad:
@@ -88,7 +123,8 @@ def write_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
             # is not a difference), so its signature_id and the forcing files' ids stay valid
             for k in spec.sig_items:
                 attrs[k] = eattrs[k]
-            attrs["source_files"] = eattrs.get("source_files", "[]")
+            attrs["source_files"] = _remaining_sources(eattrs.get("source_files", "[]"),
+                                                       kind, edata, groups)
     if kind == "veg":
         attrs.update(_grid_attrs(dataclasses.replace(
             cfg, itot=attrs["sig_itot"], jtot=attrs["sig_jtot"], ktot=attrs["sig_ktot"],
@@ -121,7 +157,14 @@ def purge_stale(case_dir, cfg) -> list[Path]:
     removed = []
 
     def drop(path, why):
-        log.warning("deleting stale %s: %s; the preprocessing rebuilds it", path, why)
+        try:
+            groups = sorted(g for g in read_input_file(path)[1] if g != "/") or ["/"]
+        except ValueError:
+            groups = []
+        log.warning("deleting stale %s: %s; groups lost: %s. The preprocessing rebuilds only "
+                    "the groups it generates; user-supplied ones (prep.forcing.set_profiles, "
+                    "prep.timedep.set_surface_fluxes / set_nudging, converted text) must be "
+                    "supplied again", path, why, ", ".join(groups) or "(unreadable)")
         path.unlink()
         removed.append(path)
 

@@ -177,11 +177,14 @@ prep.timedep.set_surface_fluxes(time, bctfxm, bctfxp, bctfym, bctfyp, bctfz)
 prep.timedep.set_nudging(time, thl, qt, u, v)
 ```
 
-- A `time` of length 1 is valid and means a constant.
-- Run the setters after the grid is known and before or after a full `prep.run_all()`: with an unchanged case signature `run_all` keeps `/init` set by `set_profiles` and the `/surf` and `/nudge` groups. If the case changed (grid, domain, `nsv`, ...) the stale files are deleted and logged, and the setters must be called again.
+- A `time` of length 1 is valid and means a constant. Let longer series start at `t = 0` and span the run: the solver reads out of range before the first time (a pre-existing behaviour), so the setters warn when `time[0] > 0` and the series has more than one entry.
+- `set_profiles` stores `sv` too (required when `nsv > 0`). A later `prep.run_all()` with an unchanged case signature keeps your `/init` (including `sv`; `write_prof` and `write_scalar` only warn "NOT overwriting"), `/surf` and `/nudge`. `write_prof(force=True)` / `write_scalar(force=True)` replace them.
+- The vertical grid (`zsize`, stretching) is not part of the file signature, so `/init/zt` is also compared with the case's `zt`. If it differs, a full `run_all` replaces `/init` (custom profiles included) and removes `/nudge` (logged); a single stage refuses, and `set_profiles` / `set_nudging` must be called again on the new grid.
+- If the case changes (grid size, domain, `nsv`, ...) `run_all` deletes the stale NetCDF files and logs the groups lost; call the setters again afterwards.
+- With `ltimedepnudge = .true.`, `run_all` skips the update of the initial profiles from `profsourcefile` when `/nudge` already exists (it logs that it does so), so custom `/init` data are not replaced.
 - `set_surface_fluxes` and `set_nudging` need `udales.nc.inp.###`: run the forcing stage or `set_profiles` first.
 - The setters do not change `namoptions`. Set `ltimedepsurf = .true.` and/or `ltimedepnudge = .true.` yourself; the setters warn when the switch is off.
-- Old text files (`prof.inp`, `timedepsurf.inp`, `timedepnudge.inp`) are converted with `ud_inp2nc` / `udbase.convert_legacy_inputs` instead.
+- Converting old text files (`prof.inp`, `timedepsurf.inp`, `timedepnudge.inp`) is done with `ud_inp2nc` / `udbase.convert_legacy_inputs`. It refuses to write over a group that the setters (or an earlier conversion) already wrote and names the groups; `--force` (`force=True`) rewrites the whole file from the text and so drops the setter groups.
 
 ## Facet-size uniformisation
 

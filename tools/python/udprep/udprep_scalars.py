@@ -51,8 +51,12 @@ class ScalarsSection(Section):
                     sc[:, idx] = float(getattr(self, name))
             self.sim.sc = sc
 
-    def write_scalar(self) -> None:
+    def write_scalar(self, force: bool = False) -> None:
         """Write the scalar profiles to ``/init/sv`` of udales.nc.inp.
+
+        An existing ``sv`` (custom ones from ``prep.forcing.set_profiles`` or a converted
+        scalar.inp) is kept with a warning unless ``force``; ``/init`` must also sit on the
+        case's vertical grid (a single stage refuses when it does not).
 
         ``sv(nsv, zt)``, rounded as scalar.inp was written (``%14.10f``).  The other variables
         of ``/init`` (the profiles written by the forcing stage) are kept, so that stage must
@@ -74,6 +78,12 @@ class ScalarsSection(Section):
                     f"cannot write the scalar profiles into /init of udales.nc.inp.{self.expnr} "
                     f"in {self.path}: {why}; write the initial profiles first (forcing stage "
                     "write_prof), or delete a stale file / rerun the preprocessing")
+            if "sv" in init and not force:
+                if _nc.keep_init(self.sim, init, "write_scalar") is not None:
+                    warnings.warn(f"/init/sv of udales.nc.inp.{self.expnr} in {self.path} "
+                                  "already exists; NOT overwriting (write_scalar(force=True) "
+                                  "replaces it).", stacklevel=1)
+                    return
             sc = np.asarray(self.sc, dtype=float)
             sv = quantize(sc[:, 1:].T, "%14.10f", fixed_width=False)
             _nc.write(self.sim, "udales", {"/init": {**init, "sv": np.ascontiguousarray(sv)}})

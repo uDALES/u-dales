@@ -18,6 +18,7 @@ import numpy as np
 from udbase_inputs import writer
 from udbase_inputs.convert import COMPONENT
 from udbase_inputs.ncio import read_input_file
+from udbase_inputs.quantize import quantize
 from udbase_inputs.schema import FILES, file_name
 
 logger = logging.getLogger(__name__)
@@ -119,3 +120,68 @@ def write_veg(sim, groups) -> Path:
         forcing.unlink()
         _invalidate(sim, "veg_forcing")
     return path
+
+
+def init_zt(sim) -> np.ndarray:
+    """The ``/init/zt`` the stages write for ``sim``: ``sim.zt`` rounded as prof.inp was (``%20.15f``)."""
+    return quantize(np.asarray(sim.zt, dtype=float), "%20.15f", fixed_width=False)
+
+
+def drop_nudge(sim, why: str) -> bool:
+    """Remove ``/nudge`` from udales_forcing.nc.inp (it sits on levels that no longer exist).
+
+    Returns whether a group was removed; the file's other groups and attributes stay.
+    """
+    path = _path(sim, "udales_forcing")
+    if not path.is_file():
+        return False
+    kind, data, attrs = read_input_file(path)
+    if "/nudge" not in data:
+        return False
+    logger.warning("removing /nudge from %s: %s; set_nudging supplies it again", path.name, why)
+    rest = {g: v for g, v in data.items() if g != "/nudge" and (g != "/" or v)}
+    if not [g for g in rest if g != "/"]:        # no group left (a file needs one): the next forcing write recreates it
+        path.unlink()
+        _invalidate(sim, "udales_forcing")
+        return True
+    from udbase_inputs.ncio import commit_input_file, write_input_file
+    import os
+    attrs = {k: v for k, v in attrs.items() if k != "signature_id"}
+    tmp = write_input_file(path, kind, rest, attrs, partial=True, commit=False,
+                           allow_missing_sv=True)
+    try:
+        os.chmod(tmp, os.stat(path).st_mode & 0o7777)
+        commit_input_file(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+    _invalidate(sim, "udales_forcing")
+    return True
+
+
+def keep_init(sim, old_init, what: str, zt=None):
+    """``old_init`` if it still sits on the case's vertical grid, else ``None`` (or a refusal).
+
+    The vertical grid (``zsize``, stretching) is not part of the file signature, so the kept
+    ``/init`` is also checked: its ``zt`` must equal the ``zt`` the stage would write (``zt``, default ``init_zt(sim)``).  When it
+    does not, a full run treats ``/init`` as stale (returns ``None``, logs that the profiles,
+    custom ones included, were replaced, and removes a ``/nudge`` on the old levels); a single
+    stage raises ``ValueError``.
+    """
+    if old_init is None:
+        return None
+    zt = init_zt(sim) if zt is None else zt
+    old = np.asarray(old_init["zt"])
+    if old.shape == zt.shape and old.tobytes() == zt.tobytes():
+        return old_init
+    msg = (f"/init/zt of udales.nc.inp.{sim.expnr} differs from the case's vertical grid "
+           f"(sim.zt: zsize or stretching changed)")
+    if not in_full_run(sim):
+        raise ValueError(f"{what}: {msg}; the profiles in the file belong to the old levels. "
+                         f"Rerun the preprocessing (UDPrep.run_all), or supply new profiles with "
+                         f"prep.forcing.set_profiles, or delete the file")
+    logger.warning("%s; replacing /init (custom profiles from set_profiles or a converted "
+                   "prof.inp included) because the vertical grid changed", msg)
+    drop_nudge(sim, "the vertical grid changed")
+    return None

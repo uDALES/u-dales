@@ -14,7 +14,7 @@ import numpy as np
 
 from _common import PYTHON_DIR  # noqa: E402,F401
 
-from test_udprep_netcdf_inputs import KTOT, LS, PR, make_case, nc, same  # noqa: E402
+from test_udprep_netcdf_inputs import KTOT, LS, PR, SC, make_case, nc, same  # noqa: E402
 from udbase_inputs.schema import file_name  # noqa: E402
 
 NSV = 2
@@ -32,7 +32,9 @@ class Base(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.case, self.prep = make_case(self.tmp.name)
         self.sim = self.prep.sim
-        self.sim.pr, self.sim.ls = PR.copy(), LS.copy()
+        pr = PR.copy()
+        pr[:, 0] = self.sim.zt
+        self.sim.pr, self.sim.ls = pr, LS.copy()
         self.td = self.prep.timedep
         handler = logging.NullHandler()   # the "set the switch" warnings are not test output
         logging.getLogger("udprep.udprep_timedep").addHandler(handler)
@@ -235,7 +237,7 @@ class TestAfterConverter(Base):
         """A converted case (source_files and created_by from ud_inp2nc) accepts the setters."""
         import udbase
         from test_udprep_netcdf_inputs import SC, old_lscale, old_prof, old_scalar
-        old_prof(self.case / "prof.inp.001", PR)
+        old_prof(self.case / "prof.inp.001", self.sim.pr)
         old_scalar(self.case / "scalar.inp.001", SC)
         old_lscale(self.case / "lscale.inp.001", LS)
         udbase.convert_legacy_inputs(self.case, kinds=["udales", "udales_forcing"])
@@ -246,6 +248,221 @@ class TestAfterConverter(Base):
         self.assertEqual(set(data) - {"/"}, {"/largescale", "/surf", "/nudge"})
         self.profiles()
         self.assertEqual(nc(self.case, "udales")[1]["/init"]["u"].tobytes(), PROF["u"].tobytes())
+
+
+class TestKeepSv(Base):
+    def test_write_scalar_keeps_custom_sv_with_a_warning(self):
+        self.profiles()
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            self.prep.scalars.write_scalar()
+        self.assertTrue(any("NOT overwriting" in str(x.message) for x in w))
+        self.assertEqual(nc(self.case, "udales")[1]["/init"]["sv"].tobytes(), SV.tobytes())
+
+    def test_write_scalar_force_replaces(self):
+        self.profiles()
+        self.prep.scalars.write_scalar(force=True)
+        sv = nc(self.case, "udales")[1]["/init"]["sv"]
+        self.assertNotEqual(sv.tobytes(), SV.tobytes())
+        self.assertEqual(sv.shape, (NSV, KTOT))
+
+    def test_write_scalar_writes_when_absent(self):
+        self.prep.forcing.write_prof()
+        self.prep.scalars.write_scalar()
+        self.assertEqual(nc(self.case, "udales")[1]["/init"]["sv"].shape, (NSV, KTOT))
+
+
+class TestGridPinning(Base):
+    """zsize / stretching are not in the signature: /init also has to sit on the case's zt."""
+
+    def move_grid(self):
+        self.sim.zt = np.asarray(self.sim.zt, float) * 1.5
+        pr = self.sim.pr.copy()
+        pr[:, 0] = self.sim.zt
+        self.sim.pr = pr
+        self.sim.sc = np.column_stack([self.sim.zt, SC[:, 1:]])
+
+    def test_single_stage_write_prof_refuses(self):
+        self.profiles()
+        self.move_grid()
+        with self.assertRaisesRegex(ValueError, "write_prof.*vertical grid"):
+            self.prep.forcing.write_prof()
+        with self.assertRaisesRegex(ValueError, "write_scalar.*vertical grid"):
+            self.prep.scalars.write_scalar()
+        self.assertEqual(nc(self.case, "udales")[1]["/init"]["thl"].tobytes(),
+                         PROF["thl"].tobytes())
+
+    def test_full_run_replaces_init_and_drops_nudge(self):
+        self.profiles()
+        self.surf()
+        self.nudge()
+        self.move_grid()
+        self.sim._udprep_full_run = True
+        with self.assertLogs("udprep._netcdf_io", logging.WARNING) as cm:
+            self.prep.forcing.write_prof()
+        self.assertTrue(any("vertical grid changed" in m for m in cm.output))
+        init = nc(self.case, "udales")[1]["/init"]
+        self.assertNotEqual(init["thl"].tobytes(), PROF["thl"].tobytes())
+        self.assertNotIn("sv", init)
+        fo = nc(self.case, "udales_forcing")[1]
+        self.assertNotIn("/nudge", fo)
+        self.assertIn("/surf", fo)
+        self.prep.scalars.write_scalar()     # now sits on the new grid: written, not refused
+        self.assertEqual(nc(self.case, "udales")[1]["/init"]["sv"].shape, (NSV, KTOT))
+
+    def test_set_profiles_on_a_new_grid_drops_nudge(self):
+        self.profiles()
+        self.nudge()
+        self.move_grid()
+        self.profiles()     # /nudge was the file's only group: the file goes, the next stage recreates it
+        self.assertFalse((self.case / file_name("udales_forcing", "001")).exists())
+        self.surf()
+        self.profiles()
+        self.assertIn("/surf", nc(self.case, "udales_forcing")[1])
+
+    def test_set_nudging_refuses_when_init_is_on_another_grid(self):
+        self.profiles()
+        self.move_grid()
+        with self.assertRaisesRegex(ValueError, "nudge.*vertical grid"):
+            self.nudge()
+
+    def test_matching_grid_is_kept(self):
+        self.profiles()
+        self.sim._udprep_full_run = True
+        self.prep.forcing.write_prof()
+        self.assertEqual(nc(self.case, "udales")[1]["/init"]["thl"].tobytes(),
+                         PROF["thl"].tobytes())
+
+
+class TestReviewFixes(Base):
+    def test_set_nudging_without_sim_raises_valueerror(self):
+        from udprep.udprep_timedep import TimedepSection
+        with self.assertRaisesRegex(ValueError, "UDBase"):
+            TimedepSection("timedep", {}, sim=None).set_nudging(TIME, **NUDGE)
+
+    def test_run_all_with_ltimedepnudge_keeps_setter_data_quietly(self):
+        self.sim.ltrees = False
+        self.sim.ltimedepnudge = True
+        self.sim.profsourcefile = ""
+        self.profiles()
+        self.nudge()
+        with warnings.catch_warnings(record=True) as w, \
+                self.assertLogs("udprep.udprep_forcing", logging.INFO) as cm:
+            warnings.simplefilter("always")
+            self.prep.forcing.run_all()
+        self.assertFalse(any("Profile sourcefile" in str(x.message) for x in w))
+        self.assertTrue(any("set_nudging" in m for m in cm.output))
+        self.assertEqual(nc(self.case, "udales")[1]["/init"]["thl"].tobytes(),
+                         PROF["thl"].tobytes())
+        self.assertEqual(nc(self.case, "udales_forcing")[1]["/nudge"]["qt"].tobytes(),
+                         NUDGE["qt"].tobytes())
+
+    def test_nsv_zero_with_sv(self):
+        self.sim.nsv = 0
+        with self.assertRaisesRegex(ValueError, "sv given but nsv = 0"):
+            self.prep.forcing.set_profiles(sv=SV, **PROF)
+
+    def test_list_and_int_input(self):
+        self.profiles()
+        self.td.set_surface_fluxes([0, 10], [1, 2], [3, 4], [5, 6], [7, 8], [9, 10])
+        g = nc(self.case, "udales_forcing")[1]["/surf"]
+        self.assertEqual(g["time_surf"].dtype, np.float64)
+        self.assertEqual(g["bctfz"].tolist(), [9.0, 10.0])
+        self.td.set_nudging([0, 10], *[[[1, 2, 3], [4, 5, 6]]] * 4)
+        self.assertEqual(nc(self.case, "udales_forcing")[1]["/nudge"]["u"].shape, (2, KTOT))
+
+    def test_transposed_nonsquare_nudge_array(self):
+        self.profiles()
+        with self.assertRaisesRegex(ValueError, r"thl.*\(2, 3\).*\(3, 2\)"):
+            self.td.set_nudging([0.0, 10.0], np.zeros((KTOT, 2)), *[np.zeros((2, KTOT))] * 3)
+
+    def test_non_real_dtypes_and_masked_arrays_are_rejected(self):
+        self.profiles()
+        z = np.zeros(3)
+        for bad in (z.astype(complex), np.array(["a", "b", "c"]), np.array([True, False, True]),
+                    np.array([1, None, 2], dtype=object)):
+            with self.assertRaisesRegex(ValueError, "bctfz.*real"):
+                self.surf(bctfz=bad)
+        with self.assertRaisesRegex(ValueError, "time.*real"):
+            self.td.set_surface_fluxes(np.array([True, True]), [0, 0], [0, 0], [0, 0], [0, 0], [0, 0])
+        masked = np.ma.masked_array(z, mask=[False, True, False])
+        with self.assertRaisesRegex(ValueError, "bctfz.*masked"):
+            self.surf(bctfz=masked)
+        self.surf(bctfz=np.ma.masked_array(z))      # nothing masked: fine
+
+    def test_late_start_warns(self):
+        self.profiles()
+        with self.assertLogs("udprep.udprep_timedep", logging.WARNING) as cm:
+            self.td.set_surface_fluxes([5.0, 10.0], *[[0.0, 0.0]] * 5)
+        self.assertTrue(any("starts at t = 5" in m for m in cm.output))
+        with self.assertNoLogs("udprep.udprep_timedep", logging.WARNING) as _:
+            self.sim.ltimedepsurf = True
+            self.td.set_surface_fluxes([5.0], *[[0.0]] * 5)   # constant: nothing to warn about
+
+    def test_purge_log_lists_groups_and_does_not_promise_a_rebuild_of_them(self):
+        from udprep import _netcdf_io
+        self.profiles()
+        self.surf()
+        self.sim.xlen = 41.0
+        with self.assertLogs("udbase_inputs.writer", logging.WARNING) as cm:
+            _netcdf_io.begin_full_run(self.sim)
+        _netcdf_io.end_full_run(self.sim)
+        text = "\n".join(cm.output)
+        self.assertIn("/surf", text)
+        self.assertIn("/init", text)
+        self.assertIn("supplied again", text)
+
+    def test_no_task_number_in_user_facing_text(self):
+        import inspect
+        from udprep import udprep_forcing, udprep_timedep, _user_arrays
+        for mod in (udprep_forcing, udprep_timedep, _user_arrays):
+            self.assertNotIn("Task 12c", inspect.getsource(mod))
+
+
+class TestProvenanceAndConverter(Base):
+    NAMOPTIONS = None
+
+    def convert_case(self):
+        import udbase
+        from test_udprep_netcdf_inputs import NAMOPTIONS, old_lscale, old_prof, old_scalar
+        (self.case / "namoptions.001").write_text(
+            NAMOPTIONS + "&PHYSICS\nltimedepsurf = .true.\nntimedepsurf = 2\n/\n")
+        old_prof(self.case / "prof.inp.001", self.sim.pr)
+        old_scalar(self.case / "scalar.inp.001", SC)
+        old_lscale(self.case / "lscale.inp.001", LS)
+        (self.case / "timedepsurf.inp.001").write_text(
+            "# t\n# t f f f f f\n 0.0 1 1 1 1 1\n 9.0 2 2 2 2 2\n")
+        return udbase
+
+    def sources(self, kind):
+        import json
+        return [e["name"] for e in json.loads(nc(self.case, kind)[2]["source_files"])]
+
+    def test_setter_drops_the_replaced_text_source(self):
+        udbase = self.convert_case()
+        udbase.convert_legacy_inputs(self.case, kinds=["udales", "udales_forcing"])
+        self.assertIn("timedepsurf.inp.001", self.sources("udales_forcing"))
+        self.surf()
+        src = self.sources("udales_forcing")
+        self.assertNotIn("timedepsurf.inp.001", src)
+        self.assertIn("lscale.inp.001", src)
+        self.prep.scalars.write_scalar()       # keeps converted sv: scalar.inp stays listed
+        self.assertIn("scalar.inp.001", self.sources("udales"))
+        self.profiles()
+        self.assertEqual(self.sources("udales"), [])
+
+    def test_converter_refuses_over_a_setter_group_and_force_drops_it(self):
+        udbase = self.convert_case()
+        udbase.convert_legacy_inputs(self.case, kinds=["udales"])
+        self.profiles()
+        self.surf()
+        (self.case / "timedepnudge.inp.001").write_text("x")
+        with self.assertRaises(udbase.ConvertRefused):
+            udbase.convert_legacy_inputs(self.case, kinds=["udales_forcing"])
+        self.assertIn("/surf", nc(self.case, "udales_forcing")[1])
+        udbase.convert_legacy_inputs(self.case, kinds=["udales_forcing"], force=True)
+        self.assertEqual(nc(self.case, "udales_forcing")[1]["/surf"]["time_surf"].tolist(),
+                         [0.0, 9.0])
 
 
 class TestFullRun(Base):
@@ -261,6 +478,7 @@ class TestFullRun(Base):
         self.assertEqual(fo[1]["/nudge"]["u"].tobytes(), NUDGE["u"].tobytes())
         self.assertIn("/largescale", fo[1])
         self.assertEqual(ud[1]["/init"]["thl"].tobytes(), PROF["thl"].tobytes())
+        self.assertEqual(ud[1]["/init"]["sv"].tobytes(), SV.tobytes())
         self.assertEqual(fo[2]["component_signature_id"], ud[2]["signature_id"])
 
     def test_run_all_with_changed_signature_purges_them(self):

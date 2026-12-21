@@ -1,4 +1,4 @@
-"""Time-dependent forcing supplied by the user (issue #437, Task 12c).
+"""Time-dependent forcing supplied by the user (issue #437).
 
 The solver reads surface fluxes and nudging profiles from ``/surf`` and ``/nudge`` of
 ``udales_forcing.nc.inp``.  There is no generator for them: build the arrays in Python and call a
@@ -34,14 +34,26 @@ _NUDGE = ("thl", "qt", "u", "v")
 class TimedepSection(Section):
     def _write_forcing(self, group: str, data: dict, switch: str) -> Path:
         sim = self.sim
-        if sim is None:
-            raise ValueError("UDBase instance must be provided")
         existing, why = _nc.existing(sim, "udales")
         if existing is None:
             raise ValueError(
                 f"cannot write /{group} of udales_forcing.nc.inp.{sim.expnr}: it records the "
                 f"signature of udales.nc.inp, which is not usable ({why}); run the forcing "
                 f"stage (prep.forcing.run_all()) or prep.forcing.set_profiles(...) first")
+        if group == "nudge":
+            zt = _nc.init_zt(sim)
+            old = existing["/init"]["zt"] if "/init" in existing else None
+            if old is None or old.tobytes() != zt.tobytes():
+                raise ValueError(
+                    f"cannot write /nudge: /init/zt of udales.nc.inp.{sim.expnr} does not match "
+                    "the case's vertical grid (sim.zt); rerun the forcing stage or "
+                    "prep.forcing.set_profiles first, so that the profiles and the nudging "
+                    "series sit on the same levels")
+        time = data[f"time_{group}"]
+        if time.size > 1 and time[0] > 0:
+            logger.warning("/%s starts at t = %g > 0 with %d times: the solver reads before the "
+                           "first time out of range; let the series start at 0 and span the run",
+                           group, time[0], time.size)
         path = _nc.write(sim, "udales_forcing", {f"/{group}": data})
         if not getattr(sim, switch, False):
             logger.warning("/%s written to %s, but %s is not set: set %s = .true. in namoptions "
@@ -56,6 +68,8 @@ class TimedepSection(Section):
         constant); each flux is a 1-D array of shape ``(ntime,)`` in K m s-1 (west, east, south,
         north, top).  Stored as given.  Needs ``ltimedepsurf = .true.`` in namoptions.
         """
+        if self.sim is None:
+            raise ValueError("UDBase instance must be provided")
         t = as_time("time", time)
         data = {"time_surf": t}
         for name, val in zip(_SURF, (bctfxm, bctfxp, bctfym, bctfyp, bctfz)):
@@ -69,6 +83,8 @@ class TimedepSection(Section):
         ``(ntime, ktot)`` (rows are times, columns the case's full levels ``zt``).  Stored as
         given.  Needs ``ltimedepnudge = .true.`` in namoptions.
         """
+        if self.sim is None:
+            raise ValueError("UDBase instance must be provided")
         t = as_time("time", time)
         ktot = int(self.sim.ktot)
         data = {"time_nudge": t}
