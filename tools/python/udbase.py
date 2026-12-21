@@ -1996,9 +1996,12 @@ def convert_legacy_inputs(case_dir, expnr=None, kinds=None, force=False,
                           remove_text=False) -> List[Path]:
     """Convert a case's legacy text inputs into the NetCDF input files.
 
-    Writes ``udales.nc.inp.NNN`` / ``veg.nc.inp.NNN`` / ``timedep.nc.inp.NNN`` (``kinds``
-    picks some of ``"udales"``, ``"veg"``, ``"timedep"``), verifies each bit-exactly and
-    returns the files written.  Facet and SEB text is not converted.  A group already in
+    Writes ``udales.nc.inp.NNN`` (prof, scalar, IBM), ``udales_forcing.nc.inp.NNN``
+    (lscale, timedepsurf, timedepnudge), ``veg.nc.inp.NNN`` (veg, veg_params) and
+    ``veg_forcing.nc.inp.NNN`` (sveg) (``kinds`` picks some of ``"udales"``,
+    ``"udales_forcing"``, ``"veg"``, ``"veg_forcing"``), verifies each bit-exactly and
+    returns the files written.  Facet and SEB text (including timedepsw, timedeplw and
+    timedepsveg) is not converted and never removed.  A group already in
     an existing file raises ``FileExistsError`` unless ``force=True`` (rewrite the whole
     file); a stale signature raises ``ValueError``.  ``remove_text=True`` deletes the
     converted text files after the verified write.  namoptions is never edited.

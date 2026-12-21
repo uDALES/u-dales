@@ -5,7 +5,7 @@ import secrets
 import netCDF4
 import numpy as np
 
-from .schema import ATTR_TYPES, FILES, FORMAT_VERSION
+from .schema import ATTR_TYPES, FILES, FORMAT_VERSION, signature_id
 
 # {group path: {variable name: array}}; the root group is "/"
 InputData = dict[str, dict[str, np.ndarray]]
@@ -53,13 +53,30 @@ def _check_attrs(spec, attrs):
     attrs = dict(attrs)
     attrs.setdefault("udales_input_format", FORMAT_VERSION)
     attrs.setdefault("udales_input_kind", spec.kind)
-    allowed = set(_BASE_ATTRS) | set(spec.sig_items)
+    allowed = set(_BASE_ATTRS) | set(spec.sig_items) | set(spec.attrs) | {"signature_id"}
     for k in attrs:
         if k not in allowed:
             raise ValueError(f"unknown global attribute {k!r} for kind {spec.kind!r}")
-    for k in sorted(allowed - set(attrs)):
+    for k in sorted(allowed - set(attrs) - {"signature_id"}):
         raise ValueError(f"missing global attribute {k!r} for kind {spec.kind!r}")
-    attrs = {k: _coerce_attr(k, v) for k, v in attrs.items()}
+    attrs = {k: _coerce_attr(k, v) for k, v in attrs.items() if k != "signature_id"} | {
+        "signature_id": attrs.get("signature_id")}
+    want_id = signature_id({k: attrs[k] for k in spec.sig_items})
+    if attrs["signature_id"] is None:
+        attrs["signature_id"] = want_id
+    attrs["signature_id"] = _coerce_attr("signature_id", attrs["signature_id"])
+    if attrs["signature_id"] != want_id:
+        raise ValueError(f"attribute 'signature_id' is {attrs['signature_id']!r}, but the "
+                         f"sig_* attributes give {want_id!r}")
+    if spec.kind == "veg":
+        for g, s in (("grid_itot", "sig_itot"), ("grid_jtot", "sig_jtot"),
+                     ("grid_ktot", "sig_ktot")):
+            if attrs[g] != attrs[s]:
+                raise ValueError(f"attribute {g!r} = {attrs[g]} differs from {s} = {attrs[s]}")
+        for g, n, l in (("grid_dx", "sig_itot", "sig_xlen"), ("grid_dy", "sig_jtot", "sig_ylen")):
+            if not np.isclose(attrs[g], attrs[l] / attrs[n], rtol=1e-12, atol=0.0):
+                raise ValueError(f"attribute {g!r} = {attrs[g]} differs from {l}/{n} = "
+                                 f"{attrs[l] / attrs[n]}")
     if attrs["udales_input_format"] != FORMAT_VERSION:
         raise ValueError(f"udales_input_format must be {FORMAT_VERSION}")
     if attrs["udales_input_kind"] != spec.kind:
@@ -299,14 +316,14 @@ def read_input_file(path, validate=True):
     return kind, data, attrs
 
 
-def check_nvegpts(timedep_n, timedep_name, veg_n, veg_name):
+def check_nvegpts(forcing_n, forcing_name, veg_n, veg_name):
     """Raise ``ValueError`` naming both files when the vegetation point counts differ.
 
-    ``timedep_n`` is the ``nvegpts`` dimension of ``/sw`` in ``timedep.nc.inp`` (``None``
-    when ``/sw`` holds no ``sveg``: nothing to check), ``veg_n`` that of ``veg.nc.inp``.
+    ``forcing_n`` is ``nvegpts`` of ``veg_forcing.nc.inp``, ``veg_n`` that of ``veg.nc.inp``;
+    ``None`` means the file does not exist or does not hold the dimension: nothing to check.
     """
-    if timedep_n is not None and veg_n is not None and int(timedep_n) != int(veg_n):
-        raise ValueError(f"nvegpts differs: {timedep_name} /sw has nvegpts = {timedep_n}, "
+    if forcing_n is not None and veg_n is not None and int(forcing_n) != int(veg_n):
+        raise ValueError(f"nvegpts differs: {forcing_name} has nvegpts = {forcing_n}, "
                          f"{veg_name} has nvegpts = {veg_n}")
 
 
@@ -321,7 +338,31 @@ def input_dim(path, group, dim):
         return len(grp.dimensions[dim]) if dim in grp.dimensions else None
 
 
-def check_nvegpts_files(timedep_path, veg_path):
-    """:func:`check_nvegpts` on two files on disk (``/sw`` of timedep vs root of veg)."""
-    check_nvegpts(input_dim(timedep_path, "/sw", "nvegpts"), timedep_path,
+def check_nvegpts_files(veg_forcing_path, veg_path):
+    """:func:`check_nvegpts` on ``veg_forcing.nc.inp`` and ``veg.nc.inp`` on disk."""
+    check_nvegpts(input_dim(veg_forcing_path, "/", "nvegpts"), veg_forcing_path,
                   input_dim(veg_path, "/", "nvegpts"), veg_path)
+
+
+def check_zt(forcing_n, forcing_name, component_n, component_name):
+    """Raise ``ValueError`` naming both files when their ``zt`` dimensions differ."""
+    if forcing_n is not None and component_n is not None and int(forcing_n) != int(component_n):
+        raise ValueError(f"zt differs: {forcing_name} has zt = {forcing_n}, "
+                         f"{component_name} has zt = {component_n}")
+
+
+def check_zt_files(forcing_path, component_path):
+    """:func:`check_zt` on a forcing file and the udales file it drives."""
+    check_zt(input_dim(forcing_path, "/", "zt"), forcing_path,
+             input_dim(component_path, "/", "zt"), component_path)
+
+
+def check_component_signature(forcing_path, component_path):
+    """The forcing file's ``component_signature_id`` must be the component's ``signature_id``."""
+    with netCDF4.Dataset(forcing_path, "r") as f, netCDF4.Dataset(component_path, "r") as c:
+        want = f.getncattr("component_signature_id") if "component_signature_id" in f.ncattrs() \
+            else None
+        have = c.getncattr("signature_id") if "signature_id" in c.ncattrs() else None
+    if want != have:
+        raise ValueError(f"{forcing_path}: component_signature_id {want!r} does not match "
+                         f"signature_id {have!r} of {component_path}")

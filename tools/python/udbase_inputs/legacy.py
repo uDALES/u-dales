@@ -52,6 +52,7 @@ class CaseConfig:
     ltimedepsw: bool
     counts: dict[str, int] = field(default_factory=dict)  # deprecated count keys present
     stl_file: str = ""
+    treesfile: str = ""  # &INPS treesfile: the tree source (STL or trees block file); tools only
 
 
 def _bool(key, v):
@@ -146,6 +147,7 @@ def load_case_config(case_dir, expnr=None) -> CaseConfig:
         ltimedeplw=get("ltimedeplw", False, _bool),        # src/modtimedep.f90:46
         ltimedepsw=get("ltimedepsw", False, _bool),        # src/modtimedep.f90:47
         counts={k: _int(k, nml[k]) for k in COUNT_KEYS if k in nml},
+        treesfile=str(nml.get("treesfile", "")),  # src/ never reads it; udprep/defaults.json ""
         stl_file=str(nml.get("stl_file", "")),   # src/ never reads it (tools only); udprep/defaults.json ""
     )
 
@@ -225,7 +227,7 @@ def _warn_extra(r, path, npts, source="the namoptions count"):
 def read_ijk(path, npts=None) -> np.ndarray:
     """solid_*.txt, fluid_boundary_*.txt, veg.inp: 1 header, npts x 3 ints (1-based).
 
-    Mirrors ``read_sparse_ijk`` (src/in_readsparsefiles.f90:31-135).  ``npts`` is the
+    Mirrors ``read_sparse_ijk`` (REF 2a43b168 src/in_readsparsefiles.f90:31-135).  ``npts`` is the
     namelist count; fewer rows raise, more rows warn; ``None`` reads all rows.
     """
     r = LegacyText(path)
@@ -275,7 +277,7 @@ def read_veg_params(path, n) -> dict[str, np.ndarray]:
 
 
 def read_sveg(path, n) -> np.ndarray:
-    """sveg.inp: 1 header; the first n values (``read_sparse_real``, src/in_readsparsefiles.f90:142-197).
+    """sveg.inp: 1 header; the first n values (``read_sparse_real``, REF 2a43b168 src/in_readsparsefiles.f90:142-197).
 
     Rows beyond n are ignored, as the solver ignores them.
     """

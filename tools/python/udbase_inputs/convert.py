@@ -12,6 +12,7 @@ The entry point for users is :func:`udbase.convert_legacy_inputs`, which delegat
 from __future__ import annotations
 
 import json
+import logging
 import os
 import stat
 import warnings
@@ -21,10 +22,13 @@ import numpy as np
 
 from . import legacy
 from .legacy import load_case_config
-from .ncio import (_check_attrs, _spec, check_input, check_nvegpts, commit_input_file,
-                   input_dim, pack_sections, read_input_file, write_input_file)
-from .schema import FILES, file_name
+from .ncio import (_check_attrs, _spec, check_input, check_nvegpts, check_zt,
+                   commit_input_file, input_dim, pack_sections, read_input_file,
+                   write_input_file)
+from .schema import FILES, file_name, signature_id
 from .signature import _sha256, build_signature, compare_signature
+
+log = logging.getLogger(__name__)
 
 CREATED_BY = "udbase_inputs 1 (ud_inp2nc)"
 _IBM = "uvwc"
@@ -32,30 +36,36 @@ _IBM = "uvwc"
 # kind -> text files it converts; {expnr} is the experiment number, {x} each of u v w c
 # (the IBM files carry no experiment number)
 LEGACY_FILES: dict[str, list[str]] = {
-    "udales": ["prof.inp.{expnr}", "scalar.inp.{expnr}", "lscale.inp.{expnr}",
+    "udales": ["prof.inp.{expnr}", "scalar.inp.{expnr}",
                "solid_{x}.txt", "fluid_boundary_{x}.txt", "facet_sections_{x}.txt"],
-    "veg": ["veg.inp.{expnr}", "veg_params.inp.{expnr}", "sveg.inp.{expnr}"],
-    "timedep": ["timedepsurf.inp.{expnr}", "timedepnudge.inp.{expnr}", "timedeplw.inp.{expnr}",
-                "timedepsw.inp.{expnr}", "timedepsveg.inp.{expnr}"],
+    "udales_forcing": ["lscale.inp.{expnr}", "timedepsurf.inp.{expnr}",
+                       "timedepnudge.inp.{expnr}"],
+    "veg": ["veg.inp.{expnr}", "veg_params.inp.{expnr}"],
+    "veg_forcing": ["sveg.inp.{expnr}"],
 }
+# facet and SEB time series stay text: never converted, never removed (issue #437 rev. 4)
+STAYS_TEXT = ["timedepsw.inp.{expnr}", "timedeplw.inp.{expnr}", "timedepsveg.inp.{expnr}"]
+
+# the component file each forcing file drives
+COMPONENT = {"udales_forcing": "udales", "veg_forcing": "veg"}
 
 
 # Group and variable names the converter places legacy data under.  Every name of the
 # NetCDF layout used in the logic below comes from here (the layout itself is defined in
 # ``schema.py``), so a rename of the format is a change to this table only.
-G_INIT, G_FORCING, G_IBM = "/init", "/forcing", "/ibm/{x}"
-G_SURF, G_NUDGE, G_LW, G_SW = "/surf", "/nudge", "/lw", "/sw"
+G_INIT, G_LARGESCALE, G_IBM = "/init", "/largescale", "/ibm/{x}"
+G_SURF, G_NUDGE, G_SW = "/surf", "/nudge", "/sw"
 G_VEG = "/"
 V_SV, V_SOLID, V_BOUNDARY, V_SECTIONS = "sv", "solid", "boundary", "sections"
 V_VEG_IJK = ("i", "j", "k")
-V_SVEG, V_NETSW = "sveg", "netsw"
+V_SW = "sw"
 V_ZT, V_HEIGHT = "zt", "height"   # prof column 1; the height column of legacy files
-# time axis (dimension and coordinate variable) of each timedep group; the legacy readers
+# time axis (dimension and coordinate variable) of each forcing group; the legacy readers
 # call it "time"
-T_AXIS = {G_SURF: "time_surf", G_NUDGE: "time_nudge", G_LW: "time_lw", G_SW: "time_sw"}
-_TIMEDEP_SWITCH = {G_SURF: "ltimedepsurf", G_NUDGE: "ltimedepnudge", G_LW: "ltimedeplw",
-                   G_SW: "ltimedepsw"}
-_COMPLETE = (G_INIT,)  # groups the solver needs in udales.nc.inp (/forcing is optional)
+T_AXIS = {G_LARGESCALE: "time_largescale", G_SURF: "time_surf", G_NUDGE: "time_nudge",
+          G_SW: "time_sw"}
+_TIMEDEP_SWITCH = {G_SURF: "ltimedepsurf", G_NUDGE: "ltimedepnudge"}
+_COMPLETE = (G_INIT,)  # groups the solver needs in udales.nc.inp
 
 
 class ConvertRefused(FileExistsError):
@@ -80,6 +90,13 @@ def legacy_sources(case_dir, cfg) -> dict[str, list[Path]]:
     return out
 
 
+def _info_text_stays(case_dir, cfg):
+    left = [n for p in STAYS_TEXT for n in _expand(p, cfg.expnr) if (case_dir / n).is_file()]
+    if left:
+        log.info("%s stay text: not converted and not removed (facet and SEB inputs, "
+                 "issue #313)", ", ".join(left))
+
+
 # ---------------------------------------------------------------- builders
 
 def _check_height(path, height, ref, ref_name):
@@ -101,18 +118,15 @@ def _warn_switches(kind, cfg, data, target):
                       f"will not read it", stacklevel=3)
     if kind == "veg" and not cfg.ltrees:
         off("veg.inp", "ltrees")
+    if kind == "veg_forcing" and not cfg.ltrees:
+        off("sveg.inp", "ltrees")
     ibm = G_IBM.split("/{x}")[0]
     if kind == "udales" and not cfg.libm and any(g.startswith(ibm + "/") for g in data):
         off(ibm, "libm")
-    if kind == "timedep":
+    if kind == "udales_forcing":
         for g in data:
-            if not getattr(cfg, _TIMEDEP_SWITCH[g]):
+            if g in _TIMEDEP_SWITCH and not getattr(cfg, _TIMEDEP_SWITCH[g]):
                 off(g, _TIMEDEP_SWITCH[g])
-            elif g == G_SW and V_NETSW not in data[g]:
-                warnings.warn(f"{target}: {G_SW} has no {V_NETSW} (only the vegetation "
-                              f"shortwave, which the solver never reads) but namoptions "
-                              f"ltimedepsw = .true. makes the solver read {V_NETSW}",
-                              stacklevel=3)
 
 
 def _axis(group, d):
@@ -126,7 +140,7 @@ def _build_udales(case_dir, cfg, files):
     ex = cfg.expnr
     p = lambda name: case_dir / name  # noqa: E731
     data, used = {}, []
-    prof_p, scal_p, ls_p = (p(f"{n}.inp.{ex}") for n in ("prof", "scalar", "lscale"))
+    prof_p, scal_p = (p(f"{n}.inp.{ex}") for n in ("prof", "scalar"))
     zt_ref = None
     if prof_p.is_file():
         prof = legacy.read_prof(prof_p, cfg.ktot)
@@ -146,11 +160,6 @@ def _build_udales(case_dir, cfg, files):
     if scal_p.is_file() and cfg.nsv == 0:
         warnings.warn(f"{scal_p}: ignored, namoptions nsv = 0 (the solver does not read it)",
                       stacklevel=2)
-    if ls_p.is_file():
-        ls = legacy.read_lscale(ls_p, cfg.ktot)
-        _check_height(ls_p, ls.pop(V_HEIGHT), zt_ref, prof_p.name)
-        data[G_FORCING] = ls
-        used.append(ls_p)
     for x in _IBM:
         solid, fb, fs = (p(f"{n}_{x}.txt") for n in ("solid", "fluid_boundary", "facet_sections"))
         if not (solid.is_file() or fb.is_file() or fs.is_file()):
@@ -177,68 +186,78 @@ def _build_udales(case_dir, cfg, files):
     return data, used
 
 
+def _prof_zt(case_dir, cfg):
+    prof_p = case_dir / f"prof.inp.{cfg.expnr}"
+    return legacy.read_prof(prof_p, cfg.ktot)[V_ZT] if prof_p.is_file() else None
+
+
 def _build_veg(case_dir, cfg, files):
     ex = cfg.expnr
-    veg, par, sv = (case_dir / f"{n}.inp.{ex}" for n in ("veg", "veg_params", "sveg"))
+    veg, par = (case_dir / f"{n}.inp.{ex}" for n in ("veg", "veg_params"))
     present = [f for f in (veg, par) if f.is_file()]
     if len(present) < 2:
-        have = present or [sv]   # only sveg.inp left: that is what exists
         miss = [f.name for f in (veg, par) if not f.is_file()]
-        raise ValueError(f"{have[0].name} exists but {' and '.join(miss)} "
-                         f"{'is' if len(miss) == 1 else 'are'} missing"
-                         f"{_hint(cfg.ltrees, 'ltrees', have[0].name)}")
+        raise ValueError(f"{present[0].name} exists but {miss[0]} is missing"
+                         f"{_hint(cfg.ltrees, 'ltrees', present[0].name)}")
+    zt = _prof_zt(case_dir, cfg)
+    if zt is None:
+        ud = case_dir / file_name("udales", ex)
+        if ud.is_file():
+            zt = read_input_file(ud)[1].get(G_INIT, {}).get(V_ZT)
+        if zt is None:
+            raise ValueError(f"{case_dir / f'prof.inp.{ex}'}: not found; the vegetation file "
+                             f"stores the heights zt of prof.inp column 1 (or of {ud.name})")
     pts = legacy.read_veg(veg)
     n = pts.shape[0]
     g = {c: np.ascontiguousarray(pts[:, m]) for m, c in enumerate(V_VEG_IJK)}
     g.update(legacy.read_veg_params(par, n))
-    used = [veg, par]
-    if sv.is_file():
-        g[V_SVEG] = legacy.read_sveg(sv, n)
-        used.append(sv)
-    return {G_VEG: g}, used
+    g[V_ZT] = np.array(zt, np.float64)
+    return {G_VEG: g}, [veg, par]
 
 
-def _build_timedep(case_dir, cfg, files):
+def _build_veg_forcing(case_dir, cfg, files):
+    ex = cfg.expnr
+    sv, veg = case_dir / f"sveg.inp.{ex}", case_dir / f"veg.inp.{ex}"
+    vnc = case_dir / file_name("veg", ex)
+    if veg.is_file():
+        n = legacy.read_veg(veg).shape[0]
+    elif vnc.is_file():
+        n = input_dim(vnc, G_VEG, "nvegpts")
+    else:
+        raise ValueError(f"{sv}: the number of vegetation points comes from {veg.name} or "
+                         f"{vnc.name}, and neither exists")
+    sw = legacy.read_sveg(sv, n)
+    return {G_SW: {T_AXIS[G_SW]: np.zeros(1), V_SW: sw.reshape(1, n)}}, [sv]
+
+
+def _build_udales_forcing(case_dir, cfg, files):
     ex, c = cfg.expnr, cfg.counts
     p = lambda n: case_dir / f"{n}.inp.{ex}"  # noqa: E731
     data, used = {}, []
+    zt_ref = _prof_zt(case_dir, cfg)
+    prof_name = p("prof").name
+    if p("lscale").is_file():
+        ls = legacy.read_lscale(p("lscale"), cfg.ktot)
+        _check_height(p("lscale"), ls.pop(V_HEIGHT), zt_ref, prof_name)
+        data[G_LARGESCALE] = {T_AXIS[G_LARGESCALE]: np.zeros(1),
+                              **{k: v.reshape(1, -1) for k, v in ls.items()}}
+        used.append(p("lscale"))
     if p("timedepsurf").is_file():
         data[G_SURF] = _axis(G_SURF, legacy.read_timedepsurf(p("timedepsurf"),
                                                               c.get("ntimedepsurf")))
         used.append(p("timedepsurf"))
     if p("timedepnudge").is_file():
         nd = legacy.read_timedepnudge(p("timedepnudge"), c.get("ntimedepnudge"), cfg.ktot)
-        prof_p = p("prof")
-        if prof_p.is_file():
-            zt = legacy.read_prof(prof_p, cfg.ktot)[V_ZT]
-            _check_height(p("timedepnudge"), nd[V_HEIGHT], zt[np.newaxis, :], prof_p.name)
+        if zt_ref is not None:
+            _check_height(p("timedepnudge"), nd[V_HEIGHT], zt_ref[np.newaxis, :], prof_name)
         del nd[V_HEIGHT]
         data[G_NUDGE] = _axis(G_NUDGE, nd)
         used.append(p("timedepnudge"))
-    if p("timedeplw").is_file():
-        data[G_LW] = _axis(G_LW, legacy.read_timedeplw(p("timedeplw"), c.get("ntimedeplw")))
-        used.append(p("timedeplw"))
-    sw = {}
-    if p("timedepsw").is_file():
-        sw = _axis(G_SW, legacy.read_timedepsw(p("timedepsw"), c.get("ntimedepsw"), cfg.nfcts))
-        used.append(p("timedepsw"))
-    if p("timedepsveg").is_file():
-        # written by udprep, never read by the solver; it shares /sw and its time axis
-        tv = _axis(G_SW, legacy.read_timedepsveg(p("timedepsveg"), c.get("ntimedepsw")))
-        ax = T_AXIS[G_SW]
-        if sw and not np.array_equal(sw[ax], tv[ax]):
-            raise ValueError(
-                f"{p('timedepsw')} and {p('timedepsveg')}: the time rows differ "
-                f"({sw[ax].shape[0]} vs {tv[ax].shape[0]} entries or different values); the "
-                f"facet and vegetation shortwave share one time axis ({ax}) in {G_SW}")
-        sw.update(tv)
-        used.append(p("timedepsveg"))
-    if sw:
-        data[G_SW] = sw
     return data, used
 
 
-_BUILDERS = {"udales": _build_udales, "veg": _build_veg, "timedep": _build_timedep}
+_BUILDERS = {"udales": _build_udales, "udales_forcing": _build_udales_forcing,
+             "veg": _build_veg, "veg_forcing": _build_veg_forcing}
 
 
 # ---------------------------------------------------------------- verify / merge
@@ -280,41 +299,59 @@ def _sources_json(paths, previous=None):
     return json.dumps([{"name": n, "sha256": h} for n, h in sorted(merged.items())])
 
 
-def _check_nfcts(cfg, target, merged):
-    """``netsw`` of ``/sw`` (new or already in the file) must have namoptions ``nfcts`` facets."""
-    netsw = merged.get(G_SW, {}).get(V_NETSW)
-    if netsw is not None and cfg.nfcts is not None and cfg.nfcts >= 0 \
-            and netsw.shape[0] != cfg.nfcts:
-        raise ValueError(f"{target}: {G_SW} has nfcts = {netsw.shape[0]}, but "
-                         f"namoptions.{cfg.expnr} has nfcts = {cfg.nfcts}")
+def _check_pairs(case_dir, cfg, built):
+    """Cross-file checks of every forcing file against its component file.
 
-
-def _check_vegetation_counts(case_dir, cfg, built):
-    """``nvegpts`` of ``/sw/sveg`` in timedep.nc.inp must equal that of veg.nc.inp.
-
-    Each side comes from the data about to be written, else from the file already there.
+    ``zt`` (udales_forcing) and ``nvegpts`` (veg_forcing) must agree with the component;
+    each side comes from the data about to be written, else from the file already there.
     """
-    names = {k: file_name(k, cfg.expnr) for k in ("veg", "timedep")}
-    counts = {}
-    for kind, target, merged, attrs, used in built:
-        if kind == "veg":
-            counts[kind] = merged[G_VEG][V_VEG_IJK[0]].shape[0]
-        elif kind == "timedep" and V_SVEG in merged.get(G_SW, {}):
-            counts[kind] = merged[G_SW][V_SVEG].shape[0]
-    done = {b[0] for b in built}
-    if "veg" not in done and (case_dir / names["veg"]).is_file():
-        counts["veg"] = input_dim(case_dir / names["veg"], G_VEG, "nvegpts")
-    if "timedep" not in done and (case_dir / names["timedep"]).is_file():
-        counts["timedep"] = input_dim(case_dir / names["timedep"], G_SW, "nvegpts")
-    check_nvegpts(counts.get("timedep"), case_dir / names["timedep"],
-                  counts.get("veg"), case_dir / names["veg"])
+    done = {b[0]: b for b in built}
+    for forcing, comp in COMPONENT.items():
+        fpath, cpath = case_dir / file_name(forcing, cfg.expnr), case_dir / file_name(comp, cfg.expnr)
+
+        def dim(kind, path, group, name, shape_of):
+            if kind in done:
+                return shape_of(done[kind][2], done[kind][3])
+            return input_dim(path, group, name) if path.is_file() else None
+
+        if forcing == "udales_forcing":
+            check_zt(dim(forcing, fpath, "/", "zt", lambda d, a: a["sig_ktot"]), fpath,
+                     dim(comp, cpath, "/", "zt", lambda d, a: a["sig_ktot"]), cpath)
+        else:
+            check_nvegpts(
+                dim(forcing, fpath, "/", "nvegpts", lambda d, a: d[G_SW][V_SW].shape[1]), fpath,
+                dim(comp, cpath, G_VEG, "nvegpts", lambda d, a: d[G_VEG][V_VEG_IJK[0]].shape[0]),
+                cpath)
+
+
+def _grid_attrs(cfg):
+    return {"grid_itot": int(cfg.itot), "grid_jtot": int(cfg.jtot), "grid_ktot": int(cfg.ktot),
+            "grid_dx": float(cfg.xlen) / int(cfg.itot), "grid_dy": float(cfg.ylen) / int(cfg.jtot)}
+
+
+def _component_id(case_dir, cfg, comp, target, built_attrs):
+    """``signature_id`` of the component file a forcing file at ``target`` drives."""
+    if comp in built_attrs:
+        return built_attrs[comp]["signature_id"]
+    path = case_dir / file_name(comp, cfg.expnr)
+    sig = build_signature(cfg, case_dir, comp)
+    if not path.is_file():
+        return signature_id(sig)
+    kind, _, attrs = read_input_file(path)
+    bad = compare_signature(attrs, sig)
+    if bad:
+        raise ValueError(f"{target}: drives {path}, which does not match "
+                         f"namoptions.{cfg.expnr} ({'; '.join(bad)}); delete it or rerun the "
+                         f"preprocessing")
+    return attrs["signature_id"]
 
 
 def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                  remove_text=False) -> list[Path]:
     """Convert the legacy text inputs of ``case_dir``; return the NetCDF files written.
 
-    ``kinds`` restricts the conversion to some of ``udales``/``veg``/``timedep``.  An
+    ``kinds`` restricts the conversion to some of ``udales``/``udales_forcing``/``veg``/
+    ``veg_forcing``.  An
     existing file is updated at group level; a group it already holds raises
     :class:`ConvertRefused` (nothing is written then) unless ``force``, which rewrites
     the whole file from text.  A file whose signature does not match namoptions raises
@@ -332,6 +369,7 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
         if k not in FILES:
             raise ValueError(f"unknown kind {k!r}; expected one of {sorted(FILES)}")
     sources = legacy_sources(case_dir, cfg)
+    _info_text_stays(case_dir, cfg)
 
     plans, refusals = [], []
     for kind in (k for k in FILES if k in kinds and k in sources):
@@ -392,12 +430,25 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
             edata, eattrs = existing
             merged = {**edata, **data}
             previous = eattrs.get("source_files")
-            for k in ("sig_geometry_file", "sig_geometry_sha256"):
+            for k in ("sig_geometry_file", "sig_geometry_sha256", "sig_tree_source",
+                      "sig_tree_source_sha256"):
                 if k in eattrs and attrs.get(k) == "":
                     attrs[k] = eattrs[k]
         attrs["source_files"] = _sources_json(used, previous)
         attrs["created_by"] = CREATED_BY
-        _check_nfcts(cfg, target, merged)
+        if kind == "veg":
+            attrs.update(_grid_attrs(cfg))
+        if kind in COMPONENT:
+            attrs["component_signature_id"] = _component_id(
+                case_dir, cfg, COMPONENT[kind], target, {b[0]: b[3] for b in built})
+            if existing is not None:
+                have = existing[1].get("component_signature_id")
+                if have != attrs["component_signature_id"]:
+                    raise ValueError(
+                        f"{target}: drives a different {COMPONENT[kind]} file "
+                        f"(component_signature_id file {have}, now "
+                        f"{attrs['component_signature_id']}); delete it or use --force")
+        attrs["signature_id"] = signature_id({k: attrs[k] for k in _spec(kind).sig_items})
         check_input(kind, merged, attrs, partial=True)
         if kind == "udales":
             for g in _COMPLETE:
@@ -406,7 +457,7 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                                   stacklevel=2)
         built.append((kind, target, merged, attrs, used))
 
-    _check_vegetation_counts(case_dir, cfg, built)
+    _check_pairs(case_dir, cfg, built)
 
     # Phase 1: write every file to a temporary beside its target and verify it; phase 2:
     # move them all into place.  Any failure removes the temporaries; no target is touched.

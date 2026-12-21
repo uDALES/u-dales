@@ -2,10 +2,11 @@
 """
 ud_inp2nc - convert the legacy text inputs of a case to NetCDF-4 input files.
 
-Writes udales.nc.inp.NNN (prof, scalar, lscale, IBM point lists), veg.nc.inp.NNN
-(veg, veg_params, sveg) and timedep.nc.inp.NNN (timedep*) next to namoptions.NNN.
-Facet and SEB text inputs are not converted.  Each file is read back and checked
-bit-exact.  namoptions is never edited.
+Writes four files next to namoptions.NNN: udales.nc.inp.NNN (prof, scalar, IBM point
+lists), udales_forcing.nc.inp.NNN (lscale, timedepsurf, timedepnudge), veg.nc.inp.NNN
+(veg, veg_params) and veg_forcing.nc.inp.NNN (sveg).  Facet and SEB text inputs
+(including timedepsw, timedeplw, timedepsveg) are not converted and never removed.
+Each file is read back and checked bit-exact.  namoptions is never edited.
 
 Usage:
   ud_inp2nc [--expnr NNN] [--force] [--remove-text] CASE_DIR
@@ -17,6 +18,7 @@ changed (an existing NetCDF group was not overwritten: use --force; or --force w
 """
 
 import argparse
+import logging
 import os
 import sys
 import warnings
@@ -39,6 +41,11 @@ def main(argv):
     args = ap.parse_args(argv[1:])
     import udbase
     warnings.showwarning = _warn
+    log = logging.getLogger("udbase_inputs")
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("ud_inp2nc: info: %(message)s"))
+    log.addHandler(handler)
+    log.setLevel(logging.INFO)
     warnings.simplefilter("always")
     try:
         written = udbase.convert_legacy_inputs(args.case_dir, expnr=args.expnr,

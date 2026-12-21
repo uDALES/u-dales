@@ -21,15 +21,19 @@ def build_signature(cfg: CaseConfig, case_dir, kind: str) -> dict:
     """The ``sig_*`` attributes of file ``kind``, in the types the schema requires.
 
     ``sig_geometry_sha256`` is the digest of the ``stl_file`` in ``case_dir``, or ``""``
-    when no geometry is named or the file is absent.
+    when no geometry is named or the file is absent; likewise ``sig_tree_source_sha256`` for
+    namoptions ``treesfile``.
     """
     stl = Path(case_dir) / cfg.stl_file if cfg.stl_file else None
+    trees = Path(case_dir) / cfg.treesfile if cfg.treesfile else None
     values = {
         "sig_itot": int(cfg.itot), "sig_jtot": int(cfg.jtot), "sig_ktot": int(cfg.ktot),
         "sig_xlen": float(cfg.xlen), "sig_ylen": float(cfg.ylen),
         "sig_nsv": int(cfg.nsv), "sig_libm": int(cfg.libm),
         "sig_geometry_file": cfg.stl_file,
         "sig_geometry_sha256": _sha256(stl) if stl is not None and stl.is_file() else "",
+        "sig_tree_source": cfg.treesfile,
+        "sig_tree_source_sha256": _sha256(trees) if trees is not None and trees.is_file() else "",
     }
     return {k: values[k] for k in FILES[kind].sig_items}
 
@@ -37,8 +41,8 @@ def build_signature(cfg: CaseConfig, case_dir, kind: str) -> dict:
 def compare_signature(file_attrs: dict, expected: dict) -> list[str]:
     """Mismatches between a file's attributes and the case, e.g. ``sig_itot: file 64, namoptions 128``.
 
-    Only keys of ``expected`` are checked.  The geometry is compared only when both
-    sides know it (non-empty), as an absent STL cannot disagree.
+    Only keys of ``expected`` are checked.  The geometry and tree-source digests are compared only when both
+    sides know them (non-empty), as an absent STL cannot disagree.
     """
     out = []
     for key, want in expected.items():
@@ -46,7 +50,7 @@ def compare_signature(file_attrs: dict, expected: dict) -> list[str]:
             out.append(f"{key}: missing in file, namoptions {want}")
             continue
         have = file_attrs[key]
-        if key.startswith("sig_geometry") and (have == "" or want == ""):
+        if key.startswith(("sig_geometry", "sig_tree_source")) and (have == "" or want == ""):
             continue
         if isinstance(want, float):
             same = (isinstance(have, (int, float)) and not isinstance(have, bool)

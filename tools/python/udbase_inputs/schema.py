@@ -41,10 +41,11 @@ class FileSpec:
     root_dims: tuple
     groups: tuple
     sig_items: tuple
+    attrs: tuple = ()  # further required global attributes (not part of the signature)
 
 
-_COMMON_SIG = ("sig_itot", "sig_jtot", "sig_ktot", "sig_xlen", "sig_ylen",
-               "sig_geometry_file", "sig_geometry_sha256")
+_GRID_SIG = ("sig_itot", "sig_jtot", "sig_ktot", "sig_xlen", "sig_ylen")
+_GEOM_SIG = ("sig_geometry_file", "sig_geometry_sha256")
 
 
 def _f(name, dims, units, long_name, legacy, optional=False, **kw):
@@ -88,45 +89,29 @@ _UDALES = FileSpec(
             _f("tke", ("zt",), "m2 s-2", "subgrid turbulent kinetic energy", "prof.inp col 6"),
             _f("sv", ("nsv", "zt"), "1", "scalar profiles", "scalar.inp cols 2..nsv+1", True),
         ), False),
-        Group("/forcing", (), (
-            _f("ug", ("zt",), "m s-1", "geostrophic wind x", "lscale.inp col 2", True),
-            _f("vg", ("zt",), "m s-1", "geostrophic wind y", "lscale.inp col 3", True),
-            _f("pgx", ("zt",), "m s-2", "pressure gradient x", "lscale.inp col 4", True),
-            _f("pgy", ("zt",), "m s-2", "pressure gradient y", "lscale.inp col 5", True),
-            _f("wfls", ("zt",), "m s-1", "large-scale vertical velocity", "lscale.inp col 6", True),
-            _f("dqtdxls", ("zt",), "kg kg-1 m-1", "large-scale dqt/dx", "lscale.inp col 7", True),
-            _f("dqtdyls", ("zt",), "kg kg-1 m-1", "large-scale dqt/dy", "lscale.inp col 8", True),
-            _f("dqtdtls", ("zt",), "kg kg-1 s-1", "large-scale dqt/dt", "lscale.inp col 9", True),
-            _f("thlpcar", ("zt",), "K s-1", "large-scale thl tendency", "lscale.inp col 10", True),
-        ), True, "free",
-              "constant large-scale forcing; an absent group or variable means zero"),
         Group("/ibm", (), (), True),
         _ibm_group("u"), _ibm_group("v"), _ibm_group("w"), _ibm_group("c"),
     ),
-    _COMMON_SIG + ("sig_nsv", "sig_libm"))
+    _GRID_SIG + ("sig_nsv", "sig_libm") + _GEOM_SIG)
 
-_VEG = FileSpec(
-    "veg", "veg", ("nvegpts",),
+_UDALES_FORCING = FileSpec(
+    "udales_forcing", "udales_forcing", ("zt",),
     (
-        Group("/", (), (
-            _i("i", ("nvegpts",), "1", "vegetation point index i (1-based)", "veg.inp col 1"),
-            _i("j", ("nvegpts",), "1", "vegetation point index j (1-based)", "veg.inp col 2"),
-            _i("k", ("nvegpts",), "1", "vegetation point index k (1-based)", "veg.inp col 3"),
-            _i("id", ("nvegpts",), "1", "vegetation type id", "veg_params.inp col 1"),
-            _f("lad", ("nvegpts",), "m2 m-3", "leaf area density", "veg_params.inp col 2"),
-            _f("cd", ("nvegpts",), "1", "drag coefficient", "veg_params.inp col 3"),
-            _f("ud", ("nvegpts",), "m s-1", "threshold velocity", "veg_params.inp col 4"),
-            _f("dec", ("nvegpts",), "1", "extinction coefficient", "veg_params.inp col 5"),
-            _f("lsize", ("nvegpts",), "m", "characteristic leaf size", "veg_params.inp col 6"),
-            _f("r_s", ("nvegpts",), "s m-1", "stomatal resistance", "veg_params.inp col 7"),
-            _f("sveg", ("nvegpts",), "W m-3", "absorbed shortwave", "sveg.inp", True),
-        ), False),
-    ),
-    _COMMON_SIG)
-
-_TIMEDEP = FileSpec(
-    "timedep", "timedep", ("zt",),
-    (
+        Group("/largescale", ("time_largescale",), (
+            _f("time_largescale", ("time_largescale",), "s", "time (0: constant)",
+               "lscale.inp (constant: length 1)"),
+            _f("ug", ("time_largescale", "zt"), "m s-1", "geostrophic wind x", "lscale.inp col 2", True),
+            _f("vg", ("time_largescale", "zt"), "m s-1", "geostrophic wind y", "lscale.inp col 3", True),
+            _f("pgx", ("time_largescale", "zt"), "m s-2", "pressure gradient x", "lscale.inp col 4", True),
+            _f("pgy", ("time_largescale", "zt"), "m s-2", "pressure gradient y", "lscale.inp col 5", True),
+            _f("wfls", ("time_largescale", "zt"), "m s-1", "large-scale vertical velocity", "lscale.inp col 6", True),
+            _f("dqtdxls", ("time_largescale", "zt"), "kg kg-1 m-1", "large-scale dqt/dx", "lscale.inp col 7", True),
+            _f("dqtdyls", ("time_largescale", "zt"), "kg kg-1 m-1", "large-scale dqt/dy", "lscale.inp col 8", True),
+            _f("dqtdtls", ("time_largescale", "zt"), "kg kg-1 s-1", "large-scale dqt/dt", "lscale.inp col 9", True),
+            _f("thlpcar", ("time_largescale", "zt"), "K s-1", "large-scale thl tendency", "lscale.inp col 10", True),
+        ), True, "free",
+              "constant large-scale forcing as a length-1 series; an absent group or variable "
+              "means zero; the solver aborts if time_largescale has more than one entry"),
         Group("/surf", ("time_surf",), (
             _f("time_surf", ("time_surf",), "s", "time", "timedepsurf.inp col 1"),
             _f("bctfxm", ("time_surf",), "K m s-1", "heat flux west", "timedepsurf.inp col 2"),
@@ -142,21 +127,41 @@ _TIMEDEP = FileSpec(
             _f("u", ("time_nudge", "zt"), "m s-1", "nudging u", "timedepnudge.inp"),
             _f("v", ("time_nudge", "zt"), "m s-1", "nudging v", "timedepnudge.inp"),
         ), True),
-        Group("/lw", ("time_lw",), (
-            _f("time_lw", ("time_lw",), "s", "time", "timedeplw.inp col 1"),
-            _f("skyLW", ("time_lw",), "W m-2", "incoming sky longwave", "timedeplw.inp col 2"),
-        ), True),
-        Group("/sw", ("time_sw", "nfcts", "nvegpts"), (
-            _f("time_sw", ("time_sw",), "s", "time", "timedepsw.inp / timedepsveg.inp time row"),
-            _f("netsw", ("nfcts", "time_sw"), "W m-2", "net shortwave per facet",
-               "timedepsw.inp", True),
-            _f("sveg", ("nvegpts", "time_sw"), "W m-3", "absorbed shortwave",
-               "timedepsveg.inp (written by udprep, never read by the solver)", True),
-        ), True, "at_least_one",
-              "facet and vegetation shortwave share `time_sw`; at least one of `netsw`, "
-              "`sveg` is present"),
     ),
-    _COMMON_SIG)
+    _GRID_SIG, ("component_signature_id",))
+
+_VEG = FileSpec(
+    "veg", "veg", ("nvegpts", "zt"),
+    (
+        Group("/", (), (
+            _i("i", ("nvegpts",), "1", "vegetation point index i (1-based)", "veg.inp col 1"),
+            _i("j", ("nvegpts",), "1", "vegetation point index j (1-based)", "veg.inp col 2"),
+            _i("k", ("nvegpts",), "1", "vegetation point index k (1-based)", "veg.inp col 3"),
+            _i("id", ("nvegpts",), "1", "vegetation type id", "veg_params.inp col 1"),
+            _f("lad", ("nvegpts",), "m2 m-3", "leaf area density", "veg_params.inp col 2"),
+            _f("cd", ("nvegpts",), "1", "drag coefficient", "veg_params.inp col 3"),
+            _f("ud", ("nvegpts",), "m s-1", "threshold velocity", "veg_params.inp col 4"),
+            _f("dec", ("nvegpts",), "1", "extinction coefficient", "veg_params.inp col 5"),
+            _f("lsize", ("nvegpts",), "m", "characteristic leaf size", "veg_params.inp col 6"),
+            _f("r_s", ("nvegpts",), "s m-1", "stomatal resistance", "veg_params.inp col 7"),
+            _f("zt", ("zt",), "m", "full-level heights the voxel k index refers to",
+               "prof.inp col 1"),
+        ), False),
+    ),
+    _GRID_SIG + ("sig_tree_source", "sig_tree_source_sha256"),
+    ("grid_itot", "grid_jtot", "grid_ktot", "grid_dx", "grid_dy"))
+
+
+_VEG_FORCING = FileSpec(
+    "veg_forcing", "veg_forcing", ("nvegpts",),
+    (
+        Group("/sw", ("time_sw",), (
+            _f("time_sw", ("time_sw",), "s", "time (0: constant)", "sveg.inp (length 1)"),
+            _f("sw", ("time_sw", "nvegpts"), "W m-3", "absorbed shortwave",
+               "sveg.inp (first nvegpts values)"),
+        ), False, note="the solver aborts if time_sw has more than one entry"),
+    ),
+    _GRID_SIG, ("component_signature_id",))
 
 # Global attribute types: "int" (NC_INT), "double" (NC_DOUBLE), "str" (ASCII NC_CHAR).
 ATTR_TYPES = {
@@ -165,10 +170,37 @@ ATTR_TYPES = {
     "sig_xlen": "double", "sig_ylen": "double",
     "sig_nsv": "int", "sig_libm": "int",
     "sig_geometry_file": "str", "sig_geometry_sha256": "str",
+    "sig_tree_source": "str", "sig_tree_source_sha256": "str",
+    "signature_id": "str", "component_signature_id": "str",
+    "grid_itot": "int", "grid_jtot": "int", "grid_ktot": "int",
+    "grid_dx": "double", "grid_dy": "double",
     "source_files": "str", "created_by": "str",
 }
 
-FILES = {"udales": _UDALES, "veg": _VEG, "timedep": _TIMEDEP}
+FILES = {"udales": _UDALES, "udales_forcing": _UDALES_FORCING, "veg": _VEG,
+         "veg_forcing": _VEG_FORCING}
+
+
+def signature_id(sig_attrs):
+    """Hex sha256 of the canonical JSON of ``sig_attrs`` (the ``sig_*`` attributes).
+
+    Keys sorted, ints as ints, doubles as ``repr``, strings as given; no whitespace.
+    """
+    import hashlib
+    import json
+
+    def plain(v):
+        if isinstance(v, str):
+            return v
+        if hasattr(v, "item"):
+            v = v.item()
+        if isinstance(v, bool):
+            raise ValueError(f"signature value must not be bool: {v!r}")
+        return v
+
+    blob = json.dumps({k: plain(v) for k, v in sig_attrs.items()}, sort_keys=True,
+                      separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(blob.encode("ascii")).hexdigest()
 
 
 def file_name(kind, expnr):
@@ -184,7 +216,11 @@ def schema_markdown():
         out.append("")
         out.append(f"Root dimensions: {', '.join('`%s`' % d for d in spec.root_dims)}. "
                    f"Global `sig_*` attributes: "
-                   f"{', '.join('`%s`' % s for s in spec.sig_items)}.")
+                   f"{', '.join('`%s`' % s for s in spec.sig_items)}; `signature_id` (sha256 "
+                   f"of their canonical JSON)"
+                   + (f"; further required attributes: "
+                      f"{', '.join('`%s`' % s for s in spec.attrs)}" if spec.attrs else "")
+                   + ".")
         out.append("")
         out.append("| group | optional | dimensions created in the group |")
         out.append("|---|---|---|")

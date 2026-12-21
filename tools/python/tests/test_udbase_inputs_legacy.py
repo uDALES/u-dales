@@ -303,7 +303,7 @@ class TestSignature(_CaseMixin, unittest.TestCase):
 
     def test_missing_geometry_gives_empty_hash(self):
         self.f("geom.101.STL").unlink()
-        sig = build_signature(self.cfg, self.dir, "veg")
+        sig = build_signature(self.cfg, self.dir, "udales")
         self.assertEqual((sig["sig_geometry_file"], sig["sig_geometry_sha256"]), ("geom.101.STL", ""))
 
     def test_compare(self):
