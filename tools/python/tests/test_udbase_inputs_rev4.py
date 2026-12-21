@@ -505,6 +505,24 @@ class TestHardening(unittest.TestCase):
             write_input_file(p, "veg_forcing", d, _attrs("veg_forcing",
                                                          component_signature_id="ab" * 32))
 
+    def test_reader_validates_signature_ids(self):
+        import netCDF4
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "veg_forcing.nc.inp.1")
+            d = {"/sw": {"time_sw": np.zeros(1), "sw": np.ones((1, 2))}}
+            write_input_file(p, "veg_forcing", d, _attrs("veg_forcing",
+                                                         component_signature_id="ab" * 32))
+            read_input_file(p)
+            for name in ("component_signature_id", "signature_id"):
+                with netCDF4.Dataset(p, "a") as ds:
+                    good = ds.getncattr(name)
+                    ds.setncattr(name, "xyz")
+                with self.assertRaisesRegex(ValueError, name):
+                    read_input_file(p)
+                read_input_file(p, validate=False)
+                with netCDF4.Dataset(p, "a") as ds:
+                    ds.setncattr(name, good)
+
     def test_tree_source_falls_back_to_trees_inp_expnr(self):
         d = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(d))

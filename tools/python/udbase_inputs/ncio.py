@@ -292,8 +292,9 @@ def _walk(grp, path, out):
 def read_input_file(path, validate=True):
     """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4 dtype.
 
-    ``validate`` applies the writer's range checks to the ``sig_*`` attributes found
-    on disk (``sig_nsv >= 0``, ``sig_itot/jtot/ktot >= 1``, finite lengths) and raises
+    ``validate`` applies the writer's checks to the ``sig_*``, ``signature_id`` and
+    ``component_signature_id`` attributes found on disk (``sig_nsv >= 0``,
+    ``sig_itot/jtot/ktot >= 1``, finite lengths, 64 lowercase hex ids) and raises
     ``ValueError`` naming the file and attribute.
     """
     with open(path, "rb"):  # raises the genuine FileNotFoundError / PermissionError
@@ -314,7 +315,9 @@ def read_input_file(path, validate=True):
             raise ValueError(f"{path}: unsupported udales_input_format "
                              f"{attrs.get('udales_input_format')!r}")
         if validate:
-            for name in sorted(k for k in attrs if k.startswith("sig_") and k in ATTR_TYPES):
+            ids = ("signature_id", "component_signature_id")
+            for name in sorted(k for k in attrs
+                               if (k.startswith("sig_") or k in ids) and k in ATTR_TYPES):
                 try:
                     _coerce_attr(name, attrs[name])
                 except ValueError as e:
