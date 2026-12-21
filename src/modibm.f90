@@ -1085,16 +1085,17 @@ module modibm
        nz = facnorm_d(fac,3)
 
        dist  = secdist(sec)
+       Tair  = 0.
        qtair = 0.
        if (lcomprec(sec) .or. norec) then
          ux = 0.5 * (u0_d(i,j,k) + u0_d(i+1,j,k))
          uy = 0.5 * (v0_d(i,j,k) + v0_d(i,j+1,k))
          uz = 0.5 * (w0_d(i,j,k) + w0_d(i,j,k+1))
-         Tair  = thl0_d(i,j,k)
-         ! Guarded because qt0_d exists only when lmoist is set, while the host
-         ! qt0 is always allocated and so is read unconditionally there. qtair
-         ! is used only inside the moisture branch, so the two still agree.
-         if (lmoi) qtair = qt0_d(i,j,k)
+         ! Guarded because thl0_d and qt0_d exist only when ltempeq / lmoist are
+         ! set, while the host arrays are always allocated. Tair and qtair are
+         ! used only inside the ltemp / lmoi branches, so the two still agree.
+         if (ltemp) Tair  = thl0_d(i,j,k)
+         if (lmoi)  qtair = qt0_d(i,j,k)
        else
          ux = trilinear_device(u0_d, recids_u(sec,1), recids_u(sec,2), recids_u(sec,3), &
                                recw(sec,RECW_U), recw(sec,RECW_U+1), recw(sec,RECW_U+2))
@@ -1102,8 +1103,9 @@ module modibm
                                recw(sec,RECW_V), recw(sec,RECW_V+1), recw(sec,RECW_V+2))
          uz = trilinear_device(w0_d, recids_w(sec,1), recids_w(sec,2), recids_w(sec,3), &
                                recw(sec,RECW_W), recw(sec,RECW_W+1), recw(sec,RECW_W+2))
-         Tair = trilinear_device(thl0_d, recids_c(sec,1), recids_c(sec,2), recids_c(sec,3), &
-                                 recw(sec,RECW_C), recw(sec,RECW_C+1), recw(sec,RECW_C+2))
+         if (ltemp) &
+           Tair = trilinear_device(thl0_d, recids_c(sec,1), recids_c(sec,2), recids_c(sec,3), &
+                                   recw(sec,RECW_C), recw(sec,RECW_C+1), recw(sec,RECW_C+2))
          if (lmoi) &
            qtair = trilinear_device(qt0_d, recids_c(sec,1), recids_c(sec,2), recids_c(sec,3), &
                                     recw(sec,RECW_C), recw(sec,RECW_C+1), recw(sec,RECW_C+2))
@@ -3355,7 +3357,11 @@ module modibm
                deallocate(varsfac)
 
                tfac = timee
-               tnextfac = NINT((timee + dtfac))*1.0
+               if (dtfac > 0.) then
+                  do while (tnextfac <= timee)
+                     tnextfac = tnextfac + dtfac
+                  end do
+               end if
 
                fac_tau_x_av = 0.
                fac_tau_y_av = 0.
