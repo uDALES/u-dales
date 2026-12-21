@@ -1513,8 +1513,9 @@ module modstartup
 
             ! Compute bulk velocities on warm start (matching cold-start vertical
             ! integration) so convective outflow velocities (uouttot/vouttot) do
-            ! not remain at their module default of 0. Preserve ubulk if already
-            ! assigned by an inlet/linoutflow branch above.
+            ! not remain at their module default of 0. Here 0. acts as the
+            ! "not yet set by an inlet/linoutflow branch above" sentinel (and a
+            ! warm-started case whose bulk velocity is genuinely zero stays 0.).
             if (ubulk == 0.) then
                do k = kb, ke
                   uaverage(k) = u0av(k)*dzf(k)
