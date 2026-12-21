@@ -184,7 +184,8 @@ FILES = {"udales": _UDALES, "udales_forcing": _UDALES_FORCING, "veg": _VEG,
 def signature_id(sig_attrs):
     """Hex sha256 of the canonical JSON of ``sig_attrs`` (the ``sig_*`` attributes).
 
-    Keys sorted, ints as ints, doubles as ``repr``, strings as given; no whitespace.
+    Keys sorted, ints as ints, doubles as ``repr``, strings as given; no whitespace.  Values
+    are coerced to the attribute's type first (``ATTR_TYPES``), so 64 and 64.0 agree.
     """
     import hashlib
     import json
@@ -198,7 +199,16 @@ def signature_id(sig_attrs):
             raise ValueError(f"signature value must not be bool: {v!r}")
         return v
 
-    blob = json.dumps({k: plain(v) for k, v in sig_attrs.items()}, sort_keys=True,
+    def typed(k, v):
+        v = plain(v)
+        t = ATTR_TYPES.get(k)
+        if t == "double" and not isinstance(v, str):
+            return float(v)
+        if t == "int" and not isinstance(v, str):
+            return int(v)
+        return v
+
+    blob = json.dumps({k: typed(k, v) for k, v in sig_attrs.items()}, sort_keys=True,
                       separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(blob.encode("ascii")).hexdigest()
 

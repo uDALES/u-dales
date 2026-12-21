@@ -1,5 +1,6 @@
 """Write and read the NetCDF-4 solver input files described in ``schema.py``."""
 import os
+import re
 import secrets
 
 import netCDF4
@@ -20,8 +21,15 @@ def _spec(kind):
     return FILES[kind]
 
 
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
 def _coerce_attr(name, value):
     typ = ATTR_TYPES[name]
+    if name in ("signature_id", "component_signature_id") and not (
+            isinstance(value, str) and _HEX64.fullmatch(value)):
+        raise ValueError(f"attribute {name!r} must be 64 lowercase hex characters, "
+                         f"got {value!r}")
     if typ == "str":
         if not isinstance(value, str) or not value.isascii():
             raise ValueError(f"attribute {name!r} must be an ASCII str, got {value!r}")

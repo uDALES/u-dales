@@ -427,3 +427,146 @@ class TestConvertRev4(unittest.TestCase):
         (d / "prof.inp.526").unlink()
         with self.assertRaisesRegex(ValueError, r"prof\.inp\.526"):
             _convert(d, kinds=["veg"])
+
+
+class TestStaleForcing(unittest.TestCase):
+    def _edit(self, path, pattern, repl):
+        import re
+        t = path.read_text()
+        t2 = re.sub(pattern, repl, t, flags=re.M)
+        self.assertNotEqual(t, t2)
+        path.write_text(t2)
+
+    def _assert_stale(self, fn, forcing, comp, d):
+        before = {n: (d / n).read_bytes() for n in (forcing, comp)}
+        with self.assertRaises(ValueError) as cm:
+            fn()
+        msg = str(cm.exception)
+        self.assertIn(forcing, msg)
+        self.assertIn(comp, msg)
+        self.assertEqual(len(__import__("re").findall(r"[0-9a-f]{64}", msg)), 2, msg)
+        for w in ("delete", "reconvert", "rerun preprocessing"):
+            self.assertIn(w, msg)
+        for n, b in before.items():
+            self.assertEqual((d / n).read_bytes(), b, n)
+        self.assertEqual([n for n in os.listdir(d) if n.startswith(".")], [])
+
+    def test_probe_a_component_rewritten_forcing_not(self):
+        d = _case(self, CASES / "101")
+        _convert(d)
+        self._edit(d / "namoptions.101", r"^(\s*xlen\s*=\s*)\S+", r"\g<1>128")
+        self._assert_stale(lambda: _convert(d, kinds=["udales"], force=True),
+                           "udales_forcing.nc.inp.101", "udales.nc.inp.101", d)
+
+    def test_probe_b_force_all_after_lscale_removed_and_stl_changed(self):
+        d = _case(self, CASES / "101")
+        _convert(d)
+        (d / "lscale.inp.101").unlink()
+        with open(d / "geom.101.STL", "ab") as f:
+            f.write(b"\n")
+        self._assert_stale(lambda: _convert(d, force=True),
+                           "udales_forcing.nc.inp.101", "udales.nc.inp.101", d)
+
+    def test_probe_c_veg_rewritten_veg_forcing_not(self):
+        d = _case(self, CASES / "526")
+        _convert(d)
+        (d / "sveg.inp.526").unlink()
+        with open(d / "trees.inp.526", "a") as f:
+            f.write("\n")
+        self._assert_stale(lambda: _convert(d, force=True),
+                           "veg_forcing.nc.inp.526", "veg.nc.inp.526", d)
+
+    def test_rewriting_both_is_fine_and_ids_agree(self):
+        d = _case(self, CASES / "526")
+        _convert(d)
+        with open(d / "trees.inp.526", "a") as f:
+            f.write("\n")
+        _convert(d, force=True)
+        vid = read_input_file(d / "veg.nc.inp.526")[2]["signature_id"]
+        self.assertEqual(read_input_file(d / "veg_forcing.nc.inp.526")[2]
+                         ["component_signature_id"], vid)
+
+
+class TestHardening(unittest.TestCase):
+    def test_signature_id_is_type_insensitive(self):
+        a = {"sig_itot": 64, "sig_xlen": 64.0, "sig_geometry_file": ""}
+        b = {"sig_itot": 64.0, "sig_xlen": 64, "sig_geometry_file": ""}
+        self.assertEqual(signature_id(a), signature_id(b))
+        self.assertNotEqual(signature_id(a), signature_id({**a, "sig_xlen": 64.5}))
+
+    def test_component_signature_id_must_be_lowercase_hex64(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "veg_forcing.nc.inp.1")
+            d = {"/sw": {"time_sw": np.zeros(1), "sw": np.ones((1, 2))}}
+            for bad in ("", "0" * 63, "G" * 64, "A" * 64, 5):
+                with self.assertRaisesRegex(ValueError, "component_signature_id"):
+                    write_input_file(p, "veg_forcing", d,
+                                     _attrs("veg_forcing", component_signature_id=bad))
+            write_input_file(p, "veg_forcing", d, _attrs("veg_forcing",
+                                                         component_signature_id="ab" * 32))
+
+    def test_tree_source_falls_back_to_trees_inp_expnr(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(d))
+        (d / "namoptions.001").write_text(
+            "&RUN\nitot=8\njtot=4\nktot=4\n/\n&DOMAIN\nxlen=16.\nylen=8.\n/\n")
+        cfg = load_case_config(d)
+        sig = build_signature(cfg, d, "veg")
+        self.assertEqual((sig["sig_tree_source"], sig["sig_tree_source_sha256"]), ("", ""))
+        (d / "trees.inp.001").write_text("x\n")
+        sig = build_signature(cfg, d, "veg")
+        self.assertEqual(sig["sig_tree_source"], "trees.inp.001")
+        self.assertEqual(sig["sig_tree_source_sha256"], hashlib.sha256(b"x\n").hexdigest())
+
+    def test_veg_zt_checked_against_disk_udales(self):
+        d = _case(self, CASES / "526")
+        _convert(d, kinds=["udales"])
+        prof = d / "prof.inp.526"
+        lines = prof.read_text().splitlines(keepends=True)
+        parts = lines[2].split()
+        parts[0] = "0.123"
+        lines[2] = " ".join(parts) + "\n"
+        prof.write_text("".join(lines))
+        with self.assertRaises(ValueError) as cm:
+            _convert(d, kinds=["veg"])
+        for part in ("veg.nc.inp.526", "udales.nc.inp.526", "zt"):
+            self.assertIn(part, str(cm.exception))
+
+    def test_veg_index_ranges(self):
+        d = _case(self, CASES / "300")
+        cfg = load_case_config(d)
+        (d / "veg_params.inp.300").write_text("# h\n1 .1 .2 .3 .4 .5 .6\n1 .1 .2 .3 .4 .5 .6\n")
+        for pts, var, bad in ((f"{cfg.itot + 1} 1 1", "i", cfg.itot + 1),
+                              (f"1 0 1", "j", 0), (f"1 1 {cfg.ktot + 1}", "k", cfg.ktot + 1)):
+            (d / "veg.inp.300").write_text(f"# h\n1 1 1\n{pts}\n")
+            with self.assertRaises(ValueError) as cm:
+                _convert(d, kinds=["veg"])
+            msg = str(cm.exception)
+            self.assertIn(f"'{var}'", msg)
+            self.assertIn(str(bad), msg)
+            self.assertIn("veg.inp.300", msg)
+
+    def test_itree_mode_sveg_without_forcing_warns_once(self):
+        d = _case(self, CASES / "526")
+        self._edit_nm(d)
+        (d / "sveg.inp.526").unlink()
+        _, w = _warns(convert.convert_case, d)
+        hits = [m for m in w if "itree_mode = 2" in m and "veg_forcing.nc.inp" in m]
+        self.assertEqual(len(hits), 1, w)
+        self.assertIn("the solver will stop", hits[0])
+
+    def _edit_nm(self, d):
+        nm = d / "namoptions.526"
+        t = nm.read_text()
+        if "itree_mode" in t:
+            import re
+            t = re.sub(r"(?m)^(\s*itree_mode\s*=\s*)\S+", r"\g<1>2", t)
+        else:
+            t = t.replace("ltrees", "itree_mode = 2\nltrees", 1)
+        nm.write_text(t)
+
+    def test_no_warning_when_sveg_present(self):
+        d = _case(self, CASES / "526")
+        self._edit_nm(d)
+        _, w = _warns(convert.convert_case, d)
+        self.assertFalse([m for m in w if "itree_mode = 2" in m], w)

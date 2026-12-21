@@ -22,17 +22,20 @@ def build_signature(cfg: CaseConfig, case_dir, kind: str) -> dict:
 
     ``sig_geometry_sha256`` is the digest of the ``stl_file`` in ``case_dir``, or ``""``
     when no geometry is named or the file is absent; likewise ``sig_tree_source_sha256`` for
-    namoptions ``treesfile``.
+    namoptions ``treesfile`` (``trees.inp.<expnr>`` when that is empty and the file exists).
     """
     stl = Path(case_dir) / cfg.stl_file if cfg.stl_file else None
-    trees = Path(case_dir) / cfg.treesfile if cfg.treesfile else None
+    tree_source = cfg.treesfile
+    if not tree_source and (Path(case_dir) / f"trees.inp.{cfg.expnr}").is_file():
+        tree_source = f"trees.inp.{cfg.expnr}"   # udprep's fallback (udprep_vegetation.py:105)
+    trees = Path(case_dir) / tree_source if tree_source else None
     values = {
         "sig_itot": int(cfg.itot), "sig_jtot": int(cfg.jtot), "sig_ktot": int(cfg.ktot),
         "sig_xlen": float(cfg.xlen), "sig_ylen": float(cfg.ylen),
         "sig_nsv": int(cfg.nsv), "sig_libm": int(cfg.libm),
         "sig_geometry_file": cfg.stl_file,
         "sig_geometry_sha256": _sha256(stl) if stl is not None and stl.is_file() else "",
-        "sig_tree_source": cfg.treesfile,
+        "sig_tree_source": tree_source,
         "sig_tree_source_sha256": _sha256(trees) if trees is not None and trees.is_file() else "",
     }
     return {k: values[k] for k in FILES[kind].sig_items}

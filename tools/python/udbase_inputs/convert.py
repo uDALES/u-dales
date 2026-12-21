@@ -18,6 +18,7 @@ import stat
 import warnings
 from pathlib import Path
 
+import netCDF4
 import numpy as np
 
 from . import legacy
@@ -210,6 +211,10 @@ def _build_veg(case_dir, cfg, files):
     pts = legacy.read_veg(veg)
     n = pts.shape[0]
     g = {c: np.ascontiguousarray(pts[:, m]) for m, c in enumerate(V_VEG_IJK)}
+    for c, top in zip(V_VEG_IJK, (cfg.itot, cfg.jtot, cfg.ktot)):
+        if n and (g[c].min() < 1 or g[c].max() > top):
+            raise ValueError(f"{veg}: variable {c!r} ranges {g[c].min()}..{g[c].max()}, outside "
+                             f"1..{top} (1-based, namoptions {'ijk'[V_VEG_IJK.index(c)]}tot)")
     g.update(legacy.read_veg_params(par, n))
     g[V_ZT] = np.array(zt, np.float64)
     return {G_VEG: g}, [veg, par]
@@ -322,6 +327,62 @@ def _check_pairs(case_dir, cfg, built):
                 dim(forcing, fpath, "/", "nvegpts", lambda d, a: d[G_SW][V_SW].shape[1]), fpath,
                 dim(comp, cpath, G_VEG, "nvegpts", lambda d, a: d[G_VEG][V_VEG_IJK[0]].shape[0]),
                 cpath)
+
+
+def _id_of(case_dir, cfg, kind, done, key):
+    """Attribute ``key`` of ``kind``'s file: as built in this run, else on disk, else None."""
+    if kind in done:
+        return done[kind][3].get(key)
+    path = case_dir / file_name(kind, cfg.expnr)
+    if not path.is_file():
+        return None
+    with netCDF4.Dataset(path, "r") as ds:
+        return ds.getncattr(key) if key in ds.ncattrs() else None
+
+
+def _check_stale_forcing(case_dir, cfg, built):
+    """A forcing file must drive the component file as it will be after this run."""
+    done = {b[0]: b for b in built}
+    for forcing, comp in COMPONENT.items():
+        if forcing in done:
+            continue   # rewritten now: its component id was derived from the component
+        fpath, cpath = case_dir / file_name(forcing, cfg.expnr), case_dir / file_name(comp, cfg.expnr)
+        if not fpath.is_file():
+            continue
+        want = _id_of(case_dir, cfg, forcing, done, "component_signature_id")
+        have = _id_of(case_dir, cfg, comp, done, "signature_id")
+        if have is not None and want != have:
+            raise ValueError(
+                f"{fpath} is stale: it drives {comp} signature_id {want}, but {cpath} will have "
+                f"signature_id {have}; delete {fpath.name}, or reconvert it with its text, or "
+                f"rerun preprocessing")
+
+
+def _check_veg_zt(case_dir, cfg, built):
+    """veg ``zt`` must equal ``/init/zt`` of the udales file (built now, else on disk)."""
+    done = {b[0]: b for b in built}
+    if "veg" not in done:
+        return
+    vzt = done["veg"][2][G_VEG][V_ZT]
+    upath = case_dir / file_name("udales", cfg.expnr)
+    if "udales" in done:
+        uzt = done["udales"][2].get(G_INIT, {}).get(V_ZT)
+    elif upath.is_file():
+        uzt = read_input_file(upath)[1].get(G_INIT, {}).get(V_ZT)
+    else:
+        uzt = None
+    if uzt is not None and not (uzt.shape == vzt.shape and np.allclose(uzt, vzt, rtol=1e-9,
+                                                                       atol=0.0)):
+        raise ValueError(f"zt differs: {case_dir / file_name('veg', cfg.expnr)} (prof.inp) vs "
+                         f"{upath} /init/zt")
+
+
+def _warn_missing_sveg(case_dir, cfg, built):
+    if cfg.ltrees and cfg.itree_mode == 2 and "veg_forcing" not in {b[0] for b in built} \
+            and not (case_dir / file_name("veg_forcing", cfg.expnr)).is_file():
+        warnings.warn(f"{case_dir}: the solver will stop: itree_mode = 2 needs "
+                      f"{file_name('veg_forcing', cfg.expnr)} /sw (from sveg.inp), and neither "
+                      f"exists", stacklevel=3)
 
 
 def _grid_attrs(cfg):
@@ -458,6 +519,9 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
         built.append((kind, target, merged, attrs, used))
 
     _check_pairs(case_dir, cfg, built)
+    _check_stale_forcing(case_dir, cfg, built)
+    _check_veg_zt(case_dir, cfg, built)
+    _warn_missing_sveg(case_dir, cfg, built)
 
     # Phase 1: write every file to a temporary beside its target and verify it; phase 2:
     # move them all into place.  Any failure removes the temporaries; no target is touched.
