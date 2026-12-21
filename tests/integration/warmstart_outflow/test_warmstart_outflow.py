@@ -51,11 +51,10 @@ def _shell_prefix() -> str:
     prefix = ""
     if Path("/etc/profile.d/modules.sh").is_file():
         prefix = "source /etc/profile.d/modules.sh >/dev/null 2>&1 || true; "
-    return (
-        f"{prefix}"
-        f"if command -v module >/dev/null 2>&1; then module load {RUNTIME_MODULES}; fi && "
-        f"export HDF5_USE_FILE_LOCKING=FALSE && "
-    )
+    mod_cmd = ""
+    if RUNTIME_MODULES.strip():
+        mod_cmd = f"if command -v module >/dev/null 2>&1; then module load {RUNTIME_MODULES}; fi && "
+    return f"{prefix}{mod_cmd}export HDF5_USE_FILE_LOCKING=FALSE && "
 
 
 def _run(run_dir: Path) -> subprocess.CompletedProcess:
@@ -66,7 +65,7 @@ def _run(run_dir: Path) -> subprocess.CompletedProcess:
         f"'{mpiexec}' {extra_args} -n 1 '{UDALES_BUILD}' namoptions.{CASE_ID}"
     )
     return subprocess.run(
-        ["bash", "-lc", command], cwd=REPO_ROOT, check=False, capture_output=True, text=True
+        ["bash", "-c", command], cwd=REPO_ROOT, check=False, capture_output=True, text=True
     )
 
 
@@ -119,12 +118,14 @@ def _write_namoptions(
     startfile: str = "",
 ) -> None:
     warm_lines = ""
+    scal_warm_lines = ""
     if lwarmstart:
         warm_lines = (
             f"lwarmstart   = .true.\n"
-            f"lreadscal    = .true.\n"
             f"startfile    = '{startfile}'\n"
         )
+        scal_warm_lines = "lreadscal    = .true.\n"
+    bctopm = 3 if bcxm == 2 else 1
     text = f"""&RUN
 iexpnr       = {CASE_ID}
 runtime      = {runtime:g}
@@ -169,13 +170,13 @@ iadv_sv      = 2
 &BC
 BCxm         = {bcxm}
 BCxs         = 2
-BCtopm       = 1
+BCtopm       = {bctopm}
 BCtops       = 1
 /
 
 &SCALARS
 nsv          = 1
-/
+{scal_warm_lines}/
 
 &NAMSUBGRID
 lvreman      = .true.
@@ -266,14 +267,14 @@ class WarmstartOutflow(unittest.TestCase):
         self.assertLess(east_mean, 1.15, msg=f"scalar piled up at east outflow (east_mean={east_mean:.3f})")
 
     def test_profile_inflow_warmstart_uses_ubulk_not_unused_uflowrate(self) -> None:
-        """Profile inflow (BCxm=3, linoutflow=.true.) must not switch uouttot to unused uflowrate."""
+        """Profile inflow (BCxm=2, linoutflow=.true.) must not switch uouttot to unused uflowrate."""
         # u = 4.0 m/s across 16 m domain for 2.0 s (~8 m = 0.5 domain pass),
         # while unused uflowrate = 1.0. If uouttot wrongly used uflowrate = 1.0,
         # 4x incoming vs 1x outgoing flux causes large pile-up at the east boundary.
-        sv = self._run_two_stage(bcxm=3, u_init=4.0, uflowrate=1.0, warm_runtime=2.0)
+        sv = self._run_two_stage(bcxm=2, u_init=4.0, uflowrate=1.0, warm_runtime=2.0)
         east_mean = float(sv[:, :, -1].mean())
         domain_mean = float(sv.mean())
-        print(f"[BCxm=3 warmstart] mean(sv)={domain_mean:.3f}  east_mean={east_mean:.3f}")
+        print(f"[BCxm=2 warmstart] mean(sv)={domain_mean:.3f}  east_mean={east_mean:.3f}")
         self.assertLess(domain_mean, 0.65, msg=f"scalar did not exit cleanly (mean={domain_mean:.3f})")
         self.assertLess(east_mean, 1.15, msg=f"scalar piled up at east outflow (east_mean={east_mean:.3f})")
 
