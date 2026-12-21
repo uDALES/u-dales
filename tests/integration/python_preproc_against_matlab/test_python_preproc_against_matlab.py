@@ -70,12 +70,18 @@ CASE_SPECS = [
 
 
 def _regenerated_table(case_dir: Path, relpath: str):
-    """prof.inp / lscale.inp now live in the NetCDF inputs: rebuild the text table from them.
+    """prof.inp / lscale.inp / the IBM point lists now live in the NetCDF inputs: rebuild the text table.
 
-    Returns the ``(ktot, 6)`` prof table or ``(ktot, 10)`` lscale table (same columns as the
-    committed text), or ``None`` for an output that is still a text file.
+    Returns the ``(ktot, 6)`` prof table, the ``(ktot, 10)`` lscale table, or the solid /
+    fluid_boundary ``(n, 3)`` and facet_sections ``(n, 4)`` tables of /ibm (same columns and
+    row order as the committed text), or ``None`` for an output that is still a text file.
     """
     inputs = CaseInputs(case_dir, case_dir.name)
+    for prefix, var in (("solid_", "solid"), ("fluid_boundary_", "boundary"),
+                        ("facet_sections_", "sections")):
+        if relpath.startswith(prefix):
+            group = inputs.ibm(relpath[len(prefix):-len(".txt")])
+            return None if group is None or var not in group else np.asarray(group[var], float)
     if relpath.startswith("prof.inp."):
         return inputs.prof()
     if relpath.startswith("lscale.inp."):

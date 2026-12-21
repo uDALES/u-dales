@@ -137,6 +137,59 @@ def _axis(group, d):
     return d
 
 
+def ibm_group(solid, boundary=None, sections=None):
+    """The ``/ibm/<x>`` group of udales.nc.inp: the one builder of the converter and of udprep.
+
+    ``solid`` and ``boundary`` are ``(n, 3)`` 1-based (i, j, k); ``sections`` is the tuple
+    ``(facet ids, areas, boundary point ids, distances)`` of ``facet_sections_<x>.txt``.
+    ``boundary`` and ``sections`` go together.
+    """
+    if (boundary is None) != (sections is None):
+        raise ValueError("boundary and sections of an /ibm group are given together")
+    g = {V_SOLID: np.ascontiguousarray(solid, dtype=np.int32).reshape(-1, 3)}
+    if boundary is not None:
+        g[V_BOUNDARY] = np.ascontiguousarray(boundary, dtype=np.int32).reshape(-1, 3)
+        g[V_SECTIONS] = pack_sections(*sections)
+    return g
+
+
+def _build_ibm(case_dir, cfg, use_counts=True):
+    """``({'/ibm/<x>': group}, files read)`` from the solid/fluid_boundary/facet_sections text.
+
+    ``use_counts=False`` reads every row instead of the namoptions counts (text just written
+    by the IBM preprocessor, whose namoptions counts may be stale).
+    """
+    case_dir = Path(case_dir)
+    p = lambda name: case_dir / name  # noqa: E731
+    data, used = {}, []
+    c = cfg.counts if use_counts else {}
+    for x in _IBM:
+        solid, fb, fs = (p(f"{n}_{x}.txt") for n in ("solid", "fluid_boundary", "facet_sections"))
+        if not (solid.is_file() or fb.is_file() or fs.is_file()):
+            continue
+        if not solid.is_file():
+            lone = fb if fb.is_file() else fs
+            raise ValueError(f"{lone.name} exists but {solid.name} is missing"
+                             f"{_hint(cfg.libm, 'libm', lone.name)}")
+        if fb.is_file() != fs.is_file():
+            have, lack = (fb, fs) if fb.is_file() else (fs, fb)
+            raise ValueError(f"{have.name} exists but {lack.name} is missing; "
+                             f"fluid_boundary_{x}.txt and facet_sections_{x}.txt are converted "
+                             f"together{_hint(cfg.libm, 'libm', have.name)}")
+        solid_pts = legacy.read_ijk(solid, c.get(f"nsolpts_{x}"))
+        used.append(solid)
+        if fb.is_file():
+            fsec = legacy.read_facet_sections(fs, c.get(f"nfctsecs_{x}"))
+            g = ibm_group(solid_pts, legacy.read_ijk(fb, c.get(f"nbndpts_{x}")),
+                          (fsec["secfacids"], fsec["secareas"], fsec["secbndptids"],
+                           fsec["bnddst"]))
+            used += [fb, fs]
+        else:
+            g = ibm_group(solid_pts)
+        data[G_IBM.format(x=x)] = g
+    return data, used
+
+
 def _build_udales(case_dir, cfg, files):
     ex = cfg.expnr
     p = lambda name: case_dir / name  # noqa: E731
@@ -161,29 +214,9 @@ def _build_udales(case_dir, cfg, files):
     if scal_p.is_file() and cfg.nsv == 0:
         warnings.warn(f"{scal_p}: ignored, namoptions nsv = 0 (the solver does not read it)",
                       stacklevel=2)
-    for x in _IBM:
-        solid, fb, fs = (p(f"{n}_{x}.txt") for n in ("solid", "fluid_boundary", "facet_sections"))
-        if not (solid.is_file() or fb.is_file() or fs.is_file()):
-            continue
-        if not solid.is_file():
-            lone = fb if fb.is_file() else fs
-            raise ValueError(f"{lone.name} exists but {solid.name} is missing"
-                             f"{_hint(cfg.libm, 'libm', lone.name)}")
-        if fb.is_file() != fs.is_file():
-            have, lack = (fb, fs) if fb.is_file() else (fs, fb)
-            raise ValueError(f"{have.name} exists but {lack.name} is missing; "
-                             f"fluid_boundary_{x}.txt and facet_sections_{x}.txt are converted "
-                             f"together{_hint(cfg.libm, 'libm', have.name)}")
-        c = cfg.counts
-        g = {V_SOLID: legacy.read_ijk(solid, c.get(f"nsolpts_{x}"))}
-        used.append(solid)
-        if fb.is_file():
-            g[V_BOUNDARY] = legacy.read_ijk(fb, c.get(f"nbndpts_{x}"))
-            fsec = legacy.read_facet_sections(fs, c.get(f"nfctsecs_{x}"))
-            g[V_SECTIONS] = pack_sections(fsec["secfacids"], fsec["secareas"],
-                                          fsec["secbndptids"], fsec["bnddst"])
-            used += [fb, fs]
-        data[G_IBM.format(x=x)] = g
+    ibm, ibm_used = _build_ibm(case_dir, cfg)
+    data.update(ibm)
+    used += ibm_used
     return data, used
 
 

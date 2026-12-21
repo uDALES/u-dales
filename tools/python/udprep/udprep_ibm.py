@@ -19,6 +19,14 @@ import warnings
 
 import numpy as np
 
+from udbase_inputs import legacy, writer
+from udbase_inputs.convert import _build_ibm, ibm_group
+from udbase_inputs.ncio import read_input_file
+from udbase_inputs.quantize import quantize
+from udbase_inputs.schema import file_name
+from udbase_inputs.signature import build_signature, compare_signature
+
+from . import _netcdf_io
 from ._section import Section, SectionSpec
 
 IBM_FORTRAN_DIR = Path(__file__).resolve().parents[1] / "fortran" / "ibm_preproc"
@@ -375,17 +383,16 @@ class IBMSection(Section):
         if not self.calculate_facet_sections_c:
             return
 
-        facet_sections_path = Path(sim.path) / "facet_sections_c.txt"
-        if not facet_sections_path.is_file():
-            raise FileNotFoundError(f"Missing {facet_sections_path}")
-
         if self.nfcts < 1:
             raise ValueError("Cannot write facets_unused without a positive facet count")
 
+        # udales.nc.inp /ibm/c when it holds the sections, else facet_sections_c.txt
         try:
-            facet_sections = np.loadtxt(facet_sections_path, comments="#")
-        except ValueError:
-            facet_sections = np.empty((0, 4), dtype=float)
+            facet_sections = np.asarray(sim._facsec_arrays("c")[0], dtype=float)
+        except (FileNotFoundError, OSError) as exc:
+            raise FileNotFoundError(
+                f"Missing facet sections of the c grid: neither {file_name('udales', sim.expnr)} "
+                f"/ibm/c nor facet_sections_c.txt in {sim.path}") from exc
 
         if facet_sections.size == 0:
             facets_used = np.array([], dtype=int)
@@ -425,6 +432,53 @@ class IBMSection(Section):
     # def compute_fluid_boundary(self) -> None:
     #     """Compute fluid boundary locations for IBM grids."""
 
+    def _source_ibm_groups(self, geom_path: Path):
+        """The ``/ibm/<x>`` groups of the source case: its NetCDF file, else its legacy text."""
+        sim = self._require_sim()
+        candidates = sorted(geom_path.glob("udales.nc.inp.*"))
+        own = geom_path / file_name("udales", sim.expnr)
+        if own in candidates:
+            candidates = [own]
+        for path in candidates:
+            _, data, attrs = read_input_file(path)
+            groups = {g: v for g, v in data.items() if g.startswith("/ibm/")}
+            if not groups:
+                continue
+            # the grid must be the target's; a geometry file renamed in the copy or an unknown
+            # digest is not a difference (compare_signature is lenient about the digests)
+            cfg = writer.config_from_sim(sim)
+            want = build_signature(cfg, sim.path, "udales")
+            grid = {k: v for k, v in want.items()
+                    if k in ("sig_itot", "sig_jtot", "sig_ktot", "sig_xlen", "sig_ylen")}
+            bad = compare_signature(attrs, grid)
+            if bad:
+                raise ValueError(f"{path}: its grid does not match the case ({'; '.join(bad)}); "
+                                 f"geom_path must hold the IBM outputs of the same grid")
+            return groups
+        # legacy text
+        dims = (int(sim.itot), int(sim.jtot), int(sim.ktot))
+        found = [x for x in "uvwc" if (geom_path / f"solid_{x}.txt").is_file()]
+        if not found:
+            raise FileNotFoundError(f"No files matching 'solid_*' or udales.nc.inp.* with /ibm "
+                                    f"found in {geom_path}")
+        groups = {}
+        for x in found:
+            fb, fs = geom_path / f"fluid_boundary_{x}.txt", geom_path / f"facet_sections_{x}.txt"
+            if not fb.is_file():
+                raise FileNotFoundError(f"No files matching 'fluid_boundary_{x}.txt' found in {geom_path}")
+            solid, bnd = legacy.read_ijk(geom_path / f"solid_{x}.txt"), legacy.read_ijk(fb)
+            for name, pts in (("solid", solid), ("fluid_boundary", bnd)):
+                if pts.size and (pts.min() < 1 or any(pts[:, m].max() > dims[m] for m in range(3))):
+                    raise ValueError(f"{geom_path}/{name}_{x}.txt: indices outside the grid "
+                                     f"{dims} of the case")
+            if fs.is_file():
+                fsec = legacy.read_facet_sections(fs)
+                groups[f"/ibm/{x}"] = ibm_group(solid, bnd, (
+                    fsec["secfacids"], fsec["secareas"], fsec["secbndptids"], fsec["bnddst"]))
+            else:
+                groups[f"/ibm/{x}"] = ibm_group(solid)
+        return groups
+
     def copy_geom_outputs(self) -> None:
         sim = self._require_sim()
         if not self.geom_path:
@@ -432,25 +486,17 @@ class IBMSection(Section):
         geom_path = Path(self.geom_path)
         if not geom_path.is_absolute():
             geom_path = Path(sim.path) / geom_path
-        for pattern in ("solid_*", "fluid_boundary_*"):
-            sources = list(geom_path.glob(pattern))
-            if not sources:
-                raise FileNotFoundError(f"No files matching '{pattern}' found in {geom_path}")
-            for source in sources:
-                shutil.copy2(source, Path(sim.path) / source.name)
+        groups = self._source_ibm_groups(geom_path)
+        needed = []
         if self.calculate_facet_sections_uvw:
-            for pattern in ("facet_sections_u*", "facet_sections_v*", "facet_sections_w*"):
-                sources = list(geom_path.glob(pattern))
-                if not sources:
-                    raise FileNotFoundError(f"No files matching '{pattern}' found in {geom_path}")
-                for source in sources:
-                    shutil.copy2(source, Path(sim.path) / source.name)
+            needed += ["u", "v", "w"]
         if self.calculate_facet_sections_c:
-            sources = list(geom_path.glob("facet_sections_c*"))
-            if not sources:
-                raise FileNotFoundError(f"No files matching 'facet_sections_c*' found in {geom_path}")
-            for source in sources:
-                shutil.copy2(source, Path(sim.path) / source.name)
+            needed.append("c")
+        for x in needed:
+            if "sections" not in groups.get(f"/ibm/{x}", {}):
+                raise FileNotFoundError(f"No facet sections of the {x} grid found in {geom_path}")
+        _netcdf_io.write(sim, "udales", groups)
+        if self.calculate_facet_sections_c:
             unused_sources = sorted(geom_path.glob("facets_unused.*"))
             if unused_sources:
                 shutil.copy2(unused_sources[0], Path(sim.path) / f"facets_unused.{sim.expnr}")
@@ -473,6 +519,7 @@ class IBMSection(Section):
             self._write_ibm_input_files()
             self._run_ibm_via_legacy()
             self._update_counts_from_info_fort()
+            self._write_ibm_from_text()
             # These generically-named intermediates are produced only by the
             # legacy path (_write_ibm_input_files / the legacy executable), so
             # only clean them up there. Deleting them unconditionally would
@@ -509,7 +556,12 @@ class IBMSection(Section):
         sim._load_solid_masks()
         sim._load_facet_sections()
 
-    def _run_ibm_via_f2py(self) -> np.ndarray:
+    def _run_ibm_via_f2py(self, write_text: bool = False) -> np.ndarray:
+        """Run the f2py IBM module; write ``/ibm/{u,v,w,c}`` of udales.nc.inp; return the counts.
+
+        ``write_text`` also makes the Fortran write the legacy solid_/fluid_boundary_/
+        facet_sections_ text files (for comparison; the stages never need them).
+        """
         try:
             from . import ibm_preproc_f2py as _ibm_mod
         except ImportError as exc:
@@ -553,8 +605,52 @@ class IBMSection(Section):
                 sim.BCym == 1,
                 self.nompthreads,
                 self._as_fortran_real_scalar(self.ibmtol),
+                write_text=bool(write_text),
             )
-        return np.asarray(counts, dtype=int).reshape(-1)
+        counts = np.asarray(counts, dtype=int).reshape(-1)
+        groups = self._collect_f2py_groups(_ibm_mod)
+        _netcdf_io.write(sim, "udales", groups)
+        return counts
+
+    @staticmethod
+    def _collect_f2py_groups(mod) -> Dict[str, Dict[str, np.ndarray]]:
+        """Copy the module's result arrays into ``/ibm/<x>`` groups, then free them.
+
+        The arrays are views of Fortran module memory; an unallocated one arrives as ``None``.
+        Areas and distances are rounded to the text formats (``f10.4``, ``f9.4``) the solver
+        used to read, and raise when a value overflows its fixed-width field.
+        """
+        m = mod.ibm_preproc_mod
+
+        def ints(name, cols):
+            a = getattr(m, name)
+            shape = (0, cols) if cols else (0,)
+            return np.zeros(shape, np.int32) if a is None else np.array(a, dtype=np.int32, order="C")
+
+        def reals(name):
+            a = getattr(m, name)
+            return np.zeros(0) if a is None else np.array(a, dtype=np.float64)
+
+        try:
+            groups = {}
+            for x in "uvwc":
+                areas = quantize(reals(f"out_secareas_{x}"), "%10.4f", fixed_width=True)
+                dist = quantize(reals(f"out_bnddst_{x}"), "%9.4f", fixed_width=True)
+                groups[f"/ibm/{x}"] = ibm_group(
+                    ints(f"out_solid_{x}", 3), ints(f"out_fluid_boundary_{x}", 3),
+                    (ints(f"out_secfacids_{x}", 0), areas, ints(f"out_secbndptids_{x}", 0), dist))
+        finally:
+            m.free_ibm_outputs()
+        return groups
+
+    def _write_ibm_from_text(self) -> None:
+        """Legacy executable backend: read the text it wrote; update only ``/ibm/*`` of the file."""
+        sim = self._require_sim()
+        cfg = writer.config_from_sim(sim)
+        groups, _ = _build_ibm(Path(sim.path), cfg, use_counts=False)
+        if not groups:
+            raise FileNotFoundError(f"The legacy IBM preprocessor wrote no solid_*.txt in {sim.path}")
+        _netcdf_io.write(sim, "udales", groups)
 
     @staticmethod
     def _as_fortran_real_input(values: Any) -> np.ndarray:
@@ -706,21 +802,20 @@ class IBMSection(Section):
         if info.size != len(names):
             raise ValueError(f"Expected {len(names)} IBM counts, got {info.size}")
         for name, value in zip(names, info):
-            self.save_param(name, int(value))
+            if name == "nfcts":
+                self.save_param(name, int(value))   # a live namelist key
+            # the point and section counts are the NetCDF dimensions (deprecated namelist keys)
             setattr(sim, name, int(value))
 
     def _update_counts_from_existing_outputs(self) -> None:
+        """Set ``sim.n{solpts,bndpts,fctsecs}_<x>`` from the dimensions of ``/ibm``; keep ``nfcts``."""
         sim = self._require_sim()
         self.save_param("nfcts", int(len(sim.geom.stl.faces)))
-        for name in ("solid_u", "solid_v", "solid_w", "solid_c", "fluid_boundary_u", "fluid_boundary_v", "fluid_boundary_w", "fluid_boundary_c", "facet_sections_u", "facet_sections_v", "facet_sections_w", "facet_sections_c"):
-            path = Path(sim.path) / f"{name}.txt"
-            count = 0
-            if path.exists():
-                with path.open("r", encoding="ascii", errors="ignore") as f:
-                    count = sum(1 for line in f if line.strip() and not line.lstrip().startswith("#"))
-            target = name.replace("solid_", "nsolpts_").replace("fluid_boundary_", "nbndpts_").replace("facet_sections_", "nfctsecs_")
-            self.save_param(target, int(count))
-            setattr(sim, target, int(count))
+        groups = _netcdf_io.existing(sim, "udales")[0] or {}
+        for x in "uvwc":
+            g = groups.get(f"/ibm/{x}", {})
+            for key, var in (("nsolpts", "solid"), ("nbndpts", "boundary"), ("nfctsecs", "sections")):
+                setattr(sim, f"{key}_{x}", int(len(g[var])) if var in g else 0)
 
     def _require_sim(self):
         if self.sim is None:

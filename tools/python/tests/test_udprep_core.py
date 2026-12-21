@@ -14,6 +14,7 @@ from scipy import sparse
 
 from _common import PYTHON_DIR
 
+from udbase import UDBase  # noqa: E402
 from udprep.udprep import Section, SectionSpec, SKIP, UDPrep  # noqa: E402
 from udprep.udprep_bcs import SPEC as BCS_SPEC  # noqa: E402
 from udprep.udprep_ibm import IBMSection  # noqa: E402
@@ -204,6 +205,19 @@ class TestIBMSection(unittest.TestCase):
         values.update(overrides)
         return IBMSection("ibm", values, sim=sim, defaults={})
 
+    def _udbase_section(self, **overrides):
+        """An IBM section on a real UDBase (the IBM readers go through it); 4x4x4 grid, expnr 321."""
+        (self.workdir / "namoptions.321").write_text(
+            "&RUN\niexpnr = 321\n/\n&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 40.0\n"
+            "ylen = 40.0\nzsize = 40.0\n/\n&WALLS\nlibm = .true.\n/\n", encoding="ascii")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            sim = UDBase("321", self.workdir, load_geometry=False, suppress_load_warnings=True)
+        old = self._make_section(**overrides)
+        section = IBMSection("ibm", {k: getattr(old.sim, k) for k in old._fields}, sim=sim, defaults={})
+        sim.geom = object()
+        return section
+
     def _recording_section(self, **overrides):
         section = self._make_section(**overrides)
         calls = []
@@ -282,7 +296,7 @@ class TestIBMSection(unittest.TestCase):
             self.assertEqual(calls, [])
 
     def test_write_facets_unused_records_facets_without_c_sections(self):
-        section = self._make_section(ltempeq=True)
+        section = self._udbase_section(ltempeq=True)
         section.sim.nfcts = 5
         section.sim.calculate_facet_sections_c = True
         (self.workdir / "facet_sections_c.txt").write_text(
@@ -298,7 +312,7 @@ class TestIBMSection(unittest.TestCase):
         self.assertEqual((self.workdir / "facets_unused.321").read_text(encoding="ascii"), "2\n4\n5\n")
 
     def test_write_facets_unused_writes_empty_file_when_all_facets_are_used(self):
-        section = self._make_section(ltempeq=True)
+        section = self._udbase_section(ltempeq=True)
         section.sim.nfcts = 3
         section.sim.calculate_facet_sections_c = True
         (self.workdir / "facet_sections_c.txt").write_text(
@@ -316,13 +330,14 @@ class TestIBMSection(unittest.TestCase):
     def test_copy_geom_outputs_copies_existing_facets_unused(self):
         geom_path = self.workdir / "geom"
         geom_path.mkdir()
-        for name in ("solid_c.txt", "fluid_boundary_c.txt", "facet_sections_c.txt"):
+        for name in ("solid_c.txt", "fluid_boundary_c.txt"):
             (geom_path / name).write_text("# header\n1 2 3\n", encoding="ascii")
+        (geom_path / "facet_sections_c.txt").write_text("# header\n1 0.5 1 0.1\n", encoding="ascii")
         for name in ("facetarea.inp.999", "facets.inp.999", "factypes.inp.999"):
             (geom_path / name).write_text("# header\n1\n", encoding="ascii")
         (geom_path / "facets_unused.999").write_text("2,4\n", encoding="ascii")
 
-        section = self._make_section(
+        section = self._udbase_section(
             gen_geom=False,
             geom_path=str(geom_path),
             iwallmom=1,
@@ -334,6 +349,10 @@ class TestIBMSection(unittest.TestCase):
         section.save_param = mock.Mock()
 
         section.copy_geom_outputs()
+
+        self.assertEqual(section.sim.nsolpts_c, 1)
+        self.assertTrue((self.workdir / "udales.nc.inp.321").is_file())
+        self.assertFalse((self.workdir / "solid_c.txt").exists())
 
         self.assertEqual((self.workdir / "facets_unused.321").read_text(encoding="ascii"), "2,4\n")
 

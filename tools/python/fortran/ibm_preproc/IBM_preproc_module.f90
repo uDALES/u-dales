@@ -30,13 +30,79 @@ module ibm_preproc_mod
     use IBM_preproc_io
     implicit none
 
+    ! Results of the last run_ibm_preproc_core call, for the f2py caller (the standalone
+    ! executable ignores them).  Rows are in the order the text writers emit them
+    ! (loop order j, k, i for the points; the order of the facet-section files).
+    ! Python copies them and then calls free_ibm_outputs.
+    integer, allocatable, dimension(:,:) :: out_solid_u, out_solid_v, out_solid_w, out_solid_c
+    integer, allocatable, dimension(:,:) :: out_fluid_boundary_u, out_fluid_boundary_v, &
+                                            out_fluid_boundary_w, out_fluid_boundary_c
+    integer, allocatable, dimension(:)   :: out_secfacids_u, out_secfacids_v, out_secfacids_w, out_secfacids_c
+    integer, allocatable, dimension(:)   :: out_secbndptids_u, out_secbndptids_v, &
+                                            out_secbndptids_w, out_secbndptids_c
+    real   , allocatable, dimension(:)   :: out_secareas_u, out_secareas_v, out_secareas_w, out_secareas_c
+    real   , allocatable, dimension(:)   :: out_bnddst_u, out_bnddst_v, out_bnddst_w, out_bnddst_c
+
     contains
+
+    subroutine free_ibm_outputs()
+        implicit none
+        if (allocated(out_solid_u)) deallocate(out_solid_u)
+        if (allocated(out_solid_v)) deallocate(out_solid_v)
+        if (allocated(out_solid_w)) deallocate(out_solid_w)
+        if (allocated(out_solid_c)) deallocate(out_solid_c)
+        if (allocated(out_fluid_boundary_u)) deallocate(out_fluid_boundary_u)
+        if (allocated(out_fluid_boundary_v)) deallocate(out_fluid_boundary_v)
+        if (allocated(out_fluid_boundary_w)) deallocate(out_fluid_boundary_w)
+        if (allocated(out_fluid_boundary_c)) deallocate(out_fluid_boundary_c)
+        if (allocated(out_secfacids_u)) deallocate(out_secfacids_u)
+        if (allocated(out_secfacids_v)) deallocate(out_secfacids_v)
+        if (allocated(out_secfacids_w)) deallocate(out_secfacids_w)
+        if (allocated(out_secfacids_c)) deallocate(out_secfacids_c)
+        if (allocated(out_secbndptids_u)) deallocate(out_secbndptids_u)
+        if (allocated(out_secbndptids_v)) deallocate(out_secbndptids_v)
+        if (allocated(out_secbndptids_w)) deallocate(out_secbndptids_w)
+        if (allocated(out_secbndptids_c)) deallocate(out_secbndptids_c)
+        if (allocated(out_secareas_u)) deallocate(out_secareas_u)
+        if (allocated(out_secareas_v)) deallocate(out_secareas_v)
+        if (allocated(out_secareas_w)) deallocate(out_secareas_w)
+        if (allocated(out_secareas_c)) deallocate(out_secareas_c)
+        if (allocated(out_bnddst_u)) deallocate(out_bnddst_u)
+        if (allocated(out_bnddst_v)) deallocate(out_bnddst_v)
+        if (allocated(out_bnddst_w)) deallocate(out_bnddst_w)
+        if (allocated(out_bnddst_c)) deallocate(out_bnddst_c)
+    end subroutine free_ibm_outputs
+
+    !> (i,j,k) of the .true. points of field, in the order write_position_index emits them
+    subroutine collect_position_index(itot, jtot, ktot, field, out)
+        implicit none
+        integer, intent(in) :: itot, jtot, ktot
+        logical, intent(in), dimension(itot,jtot,ktot) :: field
+        integer, allocatable, intent(inout), dimension(:,:) :: out
+        integer :: ix, iy, iz, n
+
+        if (allocated(out)) deallocate(out)
+        allocate(out(count(field), 3))
+        n = 0
+        do iy = 1, jtot
+            do iz = 1, ktot
+                do ix = 1, itot
+                    if (field(ix,iy,iz)) then
+                        n = n + 1
+                        out(n,1) = ix
+                        out(n,2) = iy
+                        out(n,3) = iz
+                    end if
+                end do
+            end do
+        end do
+    end subroutine collect_position_index
 
     subroutine run_ibm_preproc_core(n_vert, n_fcts, vertices, facets, incenters, faceNormals, &
                                     dx, dy, itot, jtot, ktot, zt, zm, &
                                     Ray_dir_u, Ray_dir_v, Ray_dir_w, Ray_dir_c, &
                                     stl_ground, diag_neighbs, periodic_x, periodic_y, &
-                                    n_threads, tol, counts)
+                                    n_threads, tol, write_text, counts)
         implicit none
 
         integer, intent(in)                      :: n_vert, n_fcts
@@ -50,6 +116,7 @@ module ibm_preproc_mod
         logical, intent(in)                      :: stl_ground, diag_neighbs, periodic_x, periodic_y
         integer, intent(in)                      :: n_threads
         real   , intent(in)                      :: tol
+        logical, intent(in)                      :: write_text   !< write the solid_/fluid_boundary_/facet_sections_ text files
 
         integer, intent(out), dimension(13)      :: counts
     
@@ -80,6 +147,7 @@ module ibm_preproc_mod
 
         start_time = OMP_GET_WTIME()
         counts = 0
+        call free_ibm_outputs()
 
 
         !!!!!!! Memory acclocation !!!!!!
@@ -172,10 +240,16 @@ module ibm_preproc_mod
                                         itot,xt,jtot,yt,ktot,zt,Ray_dir_c,L_char,max_height,tol,n_threads)
         write(*,*) 'Determined solid points for c-grid.'
 
-        !! Write solid_ files
-        call print_solid_points_index(itot, jtot, ktot, solid_u, solid_v, solid_w, solid_c, &
-                                    'solid_u.txt', 'solid_v.txt', 'solid_w.txt', 'solid_c.txt')
-        write(*,*) 'Written solid_*.txt files.'
+        !! Solid points for the caller, and the solid_ files
+        call collect_position_index(itot, jtot, ktot, solid_u, out_solid_u)
+        call collect_position_index(itot, jtot, ktot, solid_v, out_solid_v)
+        call collect_position_index(itot, jtot, ktot, solid_w, out_solid_w)
+        call collect_position_index(itot, jtot, ktot, solid_c, out_solid_c)
+        if (write_text) then
+            call print_solid_points_index(itot, jtot, ktot, solid_u, solid_v, solid_w, solid_c, &
+                                        'solid_u.txt', 'solid_v.txt', 'solid_w.txt', 'solid_c.txt')
+            write(*,*) 'Written solid_*.txt files.'
+        end if
 
 
         !!!!!!! Boundary masking !!!!!!
@@ -200,11 +274,17 @@ module ibm_preproc_mod
                         'c', itot, jtot, ktot, xt, yt, zt, &
                         solid_c, diag_neighbs, stl_ground, n_threads)
 
-        !! Write fluid_boundary_ files
-        call print_IB_index(itot, jtot, ktot, fluid_IB_u, fluid_IB_v, fluid_IB_w, fluid_IB_c, &
-                            'fluid_boundary_u.txt', 'fluid_boundary_v.txt', &
-                            'fluid_boundary_w.txt', 'fluid_boundary_c.txt')
-        write(*,*) 'Written fluid_boundary_*.txt files.'
+        !! Fluid boundary points for the caller, and the fluid_boundary_ files
+        call collect_position_index(itot, jtot, ktot, fluid_IB_u, out_fluid_boundary_u)
+        call collect_position_index(itot, jtot, ktot, fluid_IB_v, out_fluid_boundary_v)
+        call collect_position_index(itot, jtot, ktot, fluid_IB_w, out_fluid_boundary_w)
+        call collect_position_index(itot, jtot, ktot, fluid_IB_c, out_fluid_boundary_c)
+        if (write_text) then
+            call print_IB_index(itot, jtot, ktot, fluid_IB_u, fluid_IB_v, fluid_IB_w, fluid_IB_c, &
+                                'fluid_boundary_u.txt', 'fluid_boundary_v.txt', &
+                                'fluid_boundary_w.txt', 'fluid_boundary_c.txt')
+            write(*,*) 'Written fluid_boundary_*.txt files.'
+        end if
 
 
         !!!!!!! MF2C: Matching Facets to Cells and Writing Facet Sections Files !!!!!!!
@@ -246,15 +326,25 @@ module ibm_preproc_mod
             secfacids_c, secbndptids_c, secareas_c, bnddst_c, nfacsecs_c)
         write(*,*) 'Computation of facet_sections_c done.'
 
-        !! Writing facet section files
-        call print_facet_sections(nfacsecs_u, nfacsecs_v, nfacsecs_w, nfacsecs_c, &
-                                secfacids_u, secareas_u, secbndptids_u, bnddst_u, &
-                                secfacids_v, secareas_v, secbndptids_v, bnddst_v, &
-                                secfacids_w, secareas_w, secbndptids_w, bnddst_w, &
-                                secfacids_c, secareas_c, secbndptids_c, bnddst_c, &
-                                'facet_sections_u.txt', 'facet_sections_v.txt', &
-                                'facet_sections_w.txt', 'facet_sections_c.txt')
-        write(*,*) 'Written facet_sections_*.txt files'
+        !! Facet sections for the caller, and the facet section files
+        out_secfacids_u = secfacids_u(1:nfacsecs_u); out_secareas_u = secareas_u(1:nfacsecs_u)
+        out_secbndptids_u = secbndptids_u(1:nfacsecs_u); out_bnddst_u = bnddst_u(1:nfacsecs_u)
+        out_secfacids_v = secfacids_v(1:nfacsecs_v); out_secareas_v = secareas_v(1:nfacsecs_v)
+        out_secbndptids_v = secbndptids_v(1:nfacsecs_v); out_bnddst_v = bnddst_v(1:nfacsecs_v)
+        out_secfacids_w = secfacids_w(1:nfacsecs_w); out_secareas_w = secareas_w(1:nfacsecs_w)
+        out_secbndptids_w = secbndptids_w(1:nfacsecs_w); out_bnddst_w = bnddst_w(1:nfacsecs_w)
+        out_secfacids_c = secfacids_c(1:nfacsecs_c); out_secareas_c = secareas_c(1:nfacsecs_c)
+        out_secbndptids_c = secbndptids_c(1:nfacsecs_c); out_bnddst_c = bnddst_c(1:nfacsecs_c)
+        if (write_text) then
+            call print_facet_sections(nfacsecs_u, nfacsecs_v, nfacsecs_w, nfacsecs_c, &
+                                    secfacids_u, secareas_u, secbndptids_u, bnddst_u, &
+                                    secfacids_v, secareas_v, secbndptids_v, bnddst_v, &
+                                    secfacids_w, secareas_w, secbndptids_w, bnddst_w, &
+                                    secfacids_c, secareas_c, secbndptids_c, bnddst_c, &
+                                    'facet_sections_u.txt', 'facet_sections_v.txt', &
+                                    'facet_sections_w.txt', 'facet_sections_c.txt')
+            write(*,*) 'Written facet_sections_*.txt files'
+        end if
 
 
         !!!!!!! Number of line counts !!!!!!

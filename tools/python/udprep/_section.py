@@ -26,9 +26,11 @@ SKIP = object()
 logger = logging.getLogger(__name__)
 
 # Counts the solver now takes from the NetCDF input dimensions (issue #437, rev. 4): accepted in
-# namoptions but ignored, so the stages writing those inputs never add them.  The IBM counts
-# (nsolpts_*, nbndpts_*, nfctsecs_*) join this set when the IBM stage moves to NetCDF (12b).
-DEPRECATED_COUNT_KEYS = frozenset({"ntrees", "ntimedepsurf", "ntimedepnudge"})
+# namoptions but ignored, so the stages writing those inputs never add them.
+DEPRECATED_COUNT_KEYS = frozenset({
+    "ntrees", "ntimedepsurf", "ntimedepnudge",
+    *(f"{k}_{x}" for k in ("nsolpts", "nbndpts", "nfctsecs") for x in "uvwc"),
+})
 
 
 class Section:
