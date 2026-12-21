@@ -122,10 +122,12 @@ def unpack_sections(sections):
             sections[:, 2].astype(np.int32), sections[:, 3].copy())
 
 
-def _validate(spec, data, attrs, partial=False):
+def _validate(spec, data, attrs, partial=False, allow_missing_sv=False):
     """Return ({root dim: length}, {group path: {dim: length}}) after checking.
 
-    ``partial`` allows required groups to be absent (a file built group by group).
+    ``partial`` allows required groups to be absent (a file built group by group);
+    ``allow_missing_sv`` lets ``/init`` lack ``sv`` although ``sig_nsv > 0`` (the scalar
+    profiles are written by their own stage).
     """
     by_path = {g.path: g for g in spec.groups}
     for path in data:
@@ -200,7 +202,7 @@ def _validate(spec, data, attrs, partial=False):
                 _check_int_cols(path, v, a)
         if path == "/init":
             nsv = int(attrs["sig_nsv"])
-            if nsv > 0 and "sv" not in vs and not partial:
+            if nsv > 0 and "sv" not in vs and not allow_missing_sv:
                 raise ValueError(f"variable 'sv' in '/init' is required when "
                                  f"sig_nsv={nsv} > 0")
             if nsv == 0 and "sv" in vs:
@@ -226,7 +228,8 @@ def check_input(kind, data, attrs, partial=False):
     _validate(spec, data, _check_attrs(spec, attrs), partial)
 
 
-def write_input_file(path, kind, data, attrs, partial=False, commit=True):
+def write_input_file(path, kind, data, attrs, partial=False, commit=True,
+                     allow_missing_sv=False):
     """Validate ``data``/``attrs`` against ``FILES[kind]`` and write ``path`` atomically.
 
     The file gets the mode a plainly created file would (0666 & ~umask).  With
@@ -237,7 +240,7 @@ def write_input_file(path, kind, data, attrs, partial=False, commit=True):
     """
     spec = _spec(kind)
     attrs = _check_attrs(spec, attrs)
-    root_len, group_len = _validate(spec, data, attrs, partial)
+    root_len, group_len = _validate(spec, data, attrs, partial, allow_missing_sv)
     by_path = {g.path: g for g in spec.groups}
 
     d = os.path.dirname(os.path.abspath(path))
@@ -273,28 +276,19 @@ def write_input_file(path, kind, data, attrs, partial=False, commit=True):
         raise
 
 
+def _py(v):
+    """A plain Python value for messages (not ``np.float64(...)``)."""
+    return v.item() if hasattr(v, "item") else v
+
+
 def _sig_differences(spec, file_attrs, attrs):
     """Names (with both values) of the ``sig_*`` / component attributes that differ."""
     out = []
     for k in tuple(spec.sig_items) + tuple(a for a in spec.attrs if a == "component_signature_id"):
         have = file_attrs.get(k)
         if have is None or have != attrs[k]:
-            out.append(f"{k}: file {have!r}, new {attrs[k]!r}")
+            out.append(f"{k}: file {_py(have)!r}, new {_py(attrs[k])!r}")
     return out
-
-
-def _same_content(want, got):
-    """First difference between two ``{group: {variable: array}}`` dicts, else ``None``."""
-    if set(want) != set(got):
-        return f"groups {sorted(got)} differ from {sorted(want)}"
-    for g, vs in want.items():
-        if set(vs) != set(got[g]):
-            return f"variables of {g}: {sorted(got[g])} differ from {sorted(vs)}"
-        for name, a in vs.items():
-            b = got[g][name]
-            if a.dtype != b.dtype or a.shape != b.shape or not np.array_equal(a, b):
-                return f"{g}/{name} differs from what was to be written"
-    return None
 
 
 def update_input_file(path, kind, groups, attrs):
@@ -306,10 +300,12 @@ def update_input_file(path, kind, groups, attrs):
     forcing file, the same ``component_signature_id``); otherwise ``ValueError`` names the
     differing items and says to delete the file or rerun the preprocessing, as the groups
     it keeps would no longer belong to the new signature.  Required groups may be absent
-    (files are filled group by group; the solver checks completeness).  The whole file is
-    validated, written to a temporary in the same directory, read back and compared, then
-    moved into place with ``os.replace``; the existing file is never appended to.
+    and ``/init`` may lack ``sv`` (files are filled group by group; the solver checks
+    completeness).  The whole file is validated, written to a temporary in the same
+    directory, read back and compared (``convert._verify``), then moved into place with
+    ``os.replace``; the existing file is never appended to.
     """
+    from .convert import _verify   # convert imports this module
     spec = _spec(kind)
     attrs = _check_attrs(spec, attrs)
     merged = dict(groups)
@@ -325,11 +321,12 @@ def update_input_file(path, kind, groups, attrs):
                              f"the preprocessing (UDPrep.run_all) to rebuild it")
         merged = {**edata, **groups}
         mode = os.stat(path).st_mode & 0o7777
-    tmp = write_input_file(path, kind, merged, attrs, partial=True, commit=False)
+    tmp = write_input_file(path, kind, merged, attrs, partial=True, commit=False,
+                           allow_missing_sv=True)
     try:
         if mode is not None:
             os.chmod(tmp, mode)
-        bad = _same_content(merged, read_input_file(tmp)[1])
+        bad = _verify(tmp, kind, merged, attrs)
         if bad:
             raise ValueError(f"{path}: verification of the new file failed: {bad}; "
                              f"nothing was written")

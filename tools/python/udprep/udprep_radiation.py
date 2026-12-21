@@ -783,6 +783,7 @@ class RadiationSection(Section):
             and sdir_path.exists()
             and netsw_path.exists()
             and (stored_sig is None or stored_sig == sw_sig)
+            and self._veg_forcing_ok()
         ):
             if not forcing_path.exists():
                 start = datetime(self.year, self.month, self.day, self.hour, self.minute, self.second)
@@ -900,6 +901,15 @@ class RadiationSection(Section):
 
         return start, nsun_all, zenith_all, azimuth_all, irradiance_all, dsky_all
 
+    def _veg_forcing_ok(self) -> bool:
+        """A cached shortwave result is only reusable if veg_forcing.nc.inp still drives veg.nc.inp.
+
+        The vegetation stage (or the stale-file purge of a full run) may have deleted it; the
+        cached text outputs know nothing about that, so with trees on the shortwave is recomputed.
+        """
+        sim = self._require_sim()
+        return not getattr(sim, "ltrees", False) or _nc.veg_forcing_current(sim)
+
     def run_short_wave_timedep(self, force: bool = False) -> None:
         """
         Compute and write time-dependent shortwave (timedepsw + Sdir.nc).
@@ -924,6 +934,7 @@ class RadiationSection(Section):
             and sdir_nc_path.exists()
             and timedepsw_path.exists()
             and (stored_sig is None or stored_sig == sw_sig)
+            and self._veg_forcing_ok()
         ):
             if timedepsveg_path.exists() or not sim.ltrees:
                 if not forcing_path.exists():

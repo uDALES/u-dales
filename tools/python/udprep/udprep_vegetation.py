@@ -78,7 +78,7 @@ class VegetationSection(Section):
             group[name] = np.full(n, quantize(value, "%12.6f", fixed_width=False))
         # the full-level heights the voxel k index refers to: /init/zt of udales.nc.inp, else
         # zt rounded as prof.inp wrote it
-        init = (_nc.current_groups(self.sim, "udales") or {}).get("/init")
+        init = (_nc.existing(self.sim, "udales")[0] or {}).get("/init")
         group["zt"] = (init["zt"].copy() if init is not None and "zt" in init
                        else quantize(np.asarray(self.sim.zt, dtype=float), "%20.15f",
                                      fixed_width=False))

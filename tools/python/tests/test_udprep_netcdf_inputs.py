@@ -2,7 +2,7 @@
 
 Each writer is checked against the legacy text parse: the test reimplements the old text
 format, writes it, parses it with ``udbase_inputs.legacy`` and compares with the group the
-stage wrote (``np.array_equal``).
+stage wrote (bit for bit: dtype, shape and ``tobytes``).
 """
 import logging
 import sys
@@ -50,7 +50,7 @@ KTOT = 3
 RNG = np.random.default_rng(7)
 PR = np.column_stack([np.array([0.5000000001234, 2.0000000004321, 4.4999999997777]),
                       290 + RNG.random(KTOT) * 1e3 / 7, RNG.random(KTOT) / 77,
-                      RNG.random(KTOT) * 3 - 1, RNG.random(KTOT) * 3 - 1, RNG.random(KTOT)])
+                      RNG.random(KTOT) * 3 - 1, np.array([-1e-9, 1e-9, -0.4e-6]), RNG.random(KTOT)])
 LS = np.column_stack([PR[:, 0], RNG.random((KTOT, 9)) / 13])
 SC = np.column_stack([PR[:, 0], RNG.random((KTOT, 2)) / 3])
 
@@ -106,6 +106,11 @@ def old_sveg(path, s):
         np.savetxt(f, s, fmt="%6.4f")
 
 
+def same(a, b):
+    """Bit-identical arrays (dtype, shape and bytes: tells -0.0 from 0.0)."""
+    return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
+
+
 def nc(case, kind):
     return read_input_file(case / file_name(kind, "001"))
 
@@ -133,7 +138,7 @@ class TestQuantize(unittest.TestCase):
         v = np.array([[0.1234565, -3.0000005], [1e-9, 2.5]])
         out = quantize(v, "%12.6f")
         self.assertEqual(out.dtype, np.float64)
-        self.assertTrue(np.array_equal(out, np.array([[float(f"{x:12.6f}") for x in r] for r in v])))
+        self.assertTrue(same(out, np.array([[float(f"{x:12.6f}") for x in r] for r in v])))
 
     def test_overflow_raises_unless_free_format(self):
         with self.assertRaises(ValueError):
@@ -150,7 +155,7 @@ class TestWritersMatchLegacyParse(Base):
         want = legacy.read_prof(self.case / "p.txt", KTOT)
         init = nc(self.case, "udales")[1]["/init"]
         for k, v in want.items():
-            self.assertTrue(np.array_equal(init[k], v), k)
+            self.assertTrue(same(init[k], v), k)
 
     def test_lscale(self):
         self.prep.forcing.write_prof()
@@ -162,7 +167,7 @@ class TestWritersMatchLegacyParse(Base):
         for k, v in want.items():
             if k != "height":
                 self.assertEqual(g[k].shape, (1, KTOT))
-                self.assertTrue(np.array_equal(g[k][0], v), k)
+                self.assertTrue(same(g[k][0], v), k)
 
     def test_scalar(self):
         self.prep.forcing.write_prof()
@@ -170,8 +175,8 @@ class TestWritersMatchLegacyParse(Base):
         old_scalar(self.case / "s.txt", SC)
         _, sv = legacy.read_scalar_with_height(self.case / "s.txt", KTOT, 2)
         init = nc(self.case, "udales")[1]["/init"]
-        self.assertTrue(np.array_equal(init["sv"], sv))
-        self.assertTrue(np.array_equal(init["zt"], quantize(PR[:, 0], "%20.15f")))
+        self.assertTrue(same(init["sv"], sv))
+        self.assertTrue(same(init["zt"], quantize(PR[:, 0], "%20.15f")))
 
     def test_veg(self):
         self.prep.forcing.write_prof()
@@ -184,10 +189,10 @@ class TestWritersMatchLegacyParse(Base):
         _, data, attrs = nc(self.case, "veg")
         g = data["/"]
         for m, c in enumerate("ijk"):
-            self.assertTrue(np.array_equal(g[c], i3[:, m]))
+            self.assertTrue(same(g[c], i3[:, m]))
         for k, v in want.items():
-            self.assertTrue(np.array_equal(g[k], v), k)
-        self.assertTrue(np.array_equal(g["zt"], nc(self.case, "udales")[1]["/init"]["zt"]))
+            self.assertTrue(same(g[k], v), k)
+        self.assertTrue(same(g["zt"], nc(self.case, "udales")[1]["/init"]["zt"]))
         self.assertEqual(attrs["grid_itot"], 4)
 
     def test_sveg(self):
@@ -199,7 +204,7 @@ class TestWritersMatchLegacyParse(Base):
         old_sveg(self.case / "sv.txt", s)
         want = legacy.read_sveg(self.case / "sv.txt", 3)
         _, data, attrs = nc(self.case, "veg_forcing")
-        self.assertTrue(np.array_equal(data["/sw"]["sw"][0], want))
+        self.assertTrue(same(data["/sw"]["sw"][0], want))
         self.assertEqual(data["/sw"]["time_sw"].tolist(), [0.0])
         self.assertEqual(attrs["component_signature_id"], nc(self.case, "veg")[2]["signature_id"])
 
@@ -235,9 +240,35 @@ class TestGroupsSurvive(Base):
         with self.assertWarns(UserWarning):
             self.prep.forcing.write_prof()
         # a file of another grid: not kept, and the write is refused naming the signature
-        (self.case / "namoptions.001").write_text(NAMOPTIONS.replace("itot = 4", "itot = 8"))
-        with self.assertRaisesRegex(ValueError, "sig_itot"):
+        self.sim.itot = 8
+        with self.assertRaisesRegex(ValueError, r"sig_itot: file 4, namoptions 8"):
             self.prep.forcing.write_prof()
+
+    def test_text_prof_without_init_warns(self):
+        old_prof(self.case / "prof.inp.001", PR)
+        with self.assertWarnsRegex(UserWarning, "prof.inp.001 exists but is ignored"):
+            self.prep.forcing.write_prof()
+
+    def test_scalar_messages_separate_missing_from_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            self.prep.scalars.write_scalar()
+        self.prep.forcing.write_prof()
+        self.sim.xlen = 50.0
+        with self.assertRaisesRegex(ValueError, "signature of udales.nc.inp.001 does not match.*sig_xlen"):
+            self.prep.scalars.write_scalar()
+
+    def test_converter_still_requires_sv(self):
+        """Only ``update_input_file`` may leave ``/init/sv`` out."""
+        from udbase_inputs.ncio import write_input_file
+        from udbase_inputs.legacy import load_case_config
+        from udbase_inputs.signature import build_signature
+        cfg = load_case_config(self.case, "001")
+        attrs = {**build_signature(cfg, self.case, "udales"), "source_files": "[]",
+                 "created_by": "t"}
+        init = {k: np.zeros(KTOT) for k in ("zt", "thl", "qt", "u", "v", "tke")}
+        with self.assertRaisesRegex(ValueError, "sv"):
+            write_input_file(self.case / "x.nc.inp", "udales", {"/init": init}, attrs, partial=True)
+        self.assertFalse((self.case / "x.nc.inp").exists())
 
 
 class TestComponentSignature(Base):
@@ -256,47 +287,54 @@ class TestComponentSignature(Base):
 
 
 class TestStale(Base):
-    def _full(self):
-        for name in ("grid", "forcing", "scalars", "vegetation", "ibm", "radiation"):
-            pass
-        from udprep import _netcdf_io as n
-        return n
-
     def test_full_run_deletes_stale_and_logs(self):
+        from udprep import _netcdf_io as n
         self.prep.forcing.write_prof()
         self.prep.forcing.write_lscale()
-        (self.case / "namoptions.001").write_text(NAMOPTIONS.replace("itot = 4", "itot = 8"))
-        n = self._full()
+        self.sim.itot = 8        # the run now describes another grid
         with self.assertLogs("udbase_inputs.writer", logging.WARNING) as cm:
             removed = n.begin_full_run(self.sim)
         n.end_full_run(self.sim)
         self.assertEqual(len(removed), 2)
         self.assertIn("stale", cm.output[0])
+        self.assertIn("sig_itot", cm.output[0])
         self.assertFalse((self.case / file_name("udales", "001")).exists())
         self.assertFalse((self.case / file_name("udales_forcing", "001")).exists())
 
     def test_single_stage_refuses_changed_component_signature(self):
         self.prep.forcing.write_prof()
-        (self.case / "namoptions.001").write_text(NAMOPTIONS.replace("xlen = 40.0", "xlen = 50.0"))
-        with self.assertRaisesRegex(ValueError, "sig_xlen.*delete|delete.*rerun"):
+        self.sim.xlen = 50.0
+        with self.assertRaises(ValueError) as cm:
             self.prep.forcing.write_prof(force=True)
+        msg = str(cm.exception)
+        self.assertIn("sig_xlen", msg)
+        self.assertIn("40.0", msg)
+        self.assertNotIn("np.float64", msg)
+        self.assertRegex(msg, "delete .*rerun")
 
-    def test_changed_voxels_single_stage_refuses_full_run_deletes(self):
+    def test_changed_voxels_or_lad_single_stage_refuses_full_run_deletes(self):
         self.prep.forcing.write_prof()
         self.veg()
         self.prep.vegetation.save()
         self.prep.radiation.write_netsw(np.zeros(2), s_veg=np.ones(3))
         fpath = self.case / file_name("veg_forcing", "001")
         self.assertTrue(fpath.is_file())
-        self.veg(shift=1)
-        with self.assertRaisesRegex(ValueError, "voxels.*delete"):
-            self.prep.vegetation.save()
-        self.assertTrue(fpath.is_file())
-        from udprep import _netcdf_io as n
-        self.sim._udprep_full_run = True
-        with self.assertLogs("udprep._netcdf_io", logging.WARNING):
-            self.prep.vegetation.save()
-        self.assertFalse(fpath.exists())
+        for change in ("voxels", "lad"):
+            with self.subTest(change):
+                if change == "voxels":
+                    self.veg(shift=1)
+                else:
+                    self.veg()
+                    self.sim.veg["params"]["lad"] = self.sim.veg["params"]["lad"] * 2
+                with self.assertRaisesRegex(ValueError, "voxels.*lad.*delete"):
+                    self.prep.vegetation.save()
+                self.assertTrue(fpath.is_file())
+                self.sim._udprep_full_run = True
+                with self.assertLogs("udprep._netcdf_io", logging.WARNING):
+                    self.prep.vegetation.save()
+                self.sim._udprep_full_run = False
+                self.assertFalse(fpath.exists())
+                self.prep.radiation.write_netsw(np.zeros(2), s_veg=np.ones(3))
 
     def test_unchanged_voxels_keep_forcing(self):
         self.prep.forcing.write_prof()
@@ -307,27 +345,85 @@ class TestStale(Base):
         self.prep.vegetation.save()
         self.assertTrue((self.case / file_name("veg_forcing", "001")).is_file())
 
+    def test_writing_udales_warns_when_forcing_drives_another_signature(self):
+        self.prep.forcing.write_prof()
+        self.prep.forcing.write_lscale()
+        (self.case / file_name("udales", "001")).unlink()
+        self.sim.xlen = 50.0     # the new udales has another signature_id
+        with self.assertWarnsRegex(UserWarning, "udales_forcing.nc.inp.001 drives a different udales"):
+            self.prep.forcing.write_prof()
+
+
+class TestUnknownDigestIsNotStale(Base):
+    """An absent STL / trees file gives digest "": unknown, not different (as in the converter)."""
+
+    def test_removed_inputs_delete_nothing_and_keep_the_stored_digest(self):
+        from udprep import _netcdf_io as n
+        namoptions = NAMOPTIONS.replace("ltrees = .true.", "ltrees = .true.\ntreesfile = 'trees.inp.001'\n"
+                                        "stl_file = 'geom.001.stl'")
+        (self.case / "namoptions.001").write_text(namoptions)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            self.sim = UDBase("1", self.case, load_geometry=False, suppress_load_warnings=True)
+            self.prep = UDPrep(self.sim)
+        self.sim.pr, self.sim.ls, self.sim.sc = PR.copy(), LS.copy(), SC.copy()
+        (self.case / "geom.001.stl").write_text("solid x\nendsolid x\n")
+        (self.case / "trees.inp.001").write_text("1 2 1 1 1 1\n")
+        self.prep.forcing.write_prof()
+        self.prep.forcing.write_lscale()
+        self.prep.vegetation.run_all()
+        self.prep.radiation.write_netsw(np.zeros(2), s_veg=np.ones(2))
+        before = {k: nc(self.case, k)[2]["signature_id"] for k in
+                  ("udales", "udales_forcing", "veg", "veg_forcing")}
+        self.assertNotEqual(nc(self.case, "udales")[2]["sig_geometry_sha256"], "")
+        (self.case / "geom.001.stl").unlink()
+        (self.case / "trees.inp.001").unlink()
+        self.assertEqual(n.begin_full_run(self.sim), [])
+        n.end_full_run(self.sim)
+        self.prep.forcing.write_prof(force=True)     # single stages still accept the files
+        self.prep.forcing.write_lscale()
+        after = {k: nc(self.case, k)[2]["signature_id"] for k in before}
+        self.assertEqual(before, after)
+        self.assertNotEqual(nc(self.case, "udales")[2]["sig_geometry_sha256"], "")
+
 
 class TestRunAll(Base):
-    def test_run_all_writes_every_nc_input_and_cleans_stale_ones(self):
-        (self.case / "trees.inp.001").write_text("1 2 1 1 1 1\n", encoding="ascii")
-        # a stale file from another grid is deleted (and logged) at the start of run_all
+    def test_tutorial_workflow_python_override_run_all_then_write_changed_params(self):
+        """Parameters set in Python, run_all, then write_changed_params (udprep_tutorial.py)."""
+        (self.case / "trees.inp.001").write_text("1 2 1 1 1 1\n")
+        # a file from an earlier run of another grid is replaced (deleted and logged) ...
         self.prep.forcing.write_prof()
-        (self.case / "namoptions.001").write_text(NAMOPTIONS.replace("xlen = 40.0", "xlen = 41.0"))
-        sim = self.sim
-        sim.xlen = 41.0
+        # ... for parameters that exist only in the Python session, namoptions still the old
+        self.sim.xlen = 41.0
+        self.sim.nsv = 2
         with warnings.catch_warnings(), self.assertLogs("udbase_inputs.writer", logging.WARNING):
             warnings.simplefilter("ignore")
             self.prep.run_all()
+            self.prep.write_changed_params()
         ud, fo, veg = (nc(self.case, k) for k in ("udales", "udales_forcing", "veg"))
-        self.assertEqual(fo[2]["component_signature_id"], ud[2]["signature_id"])
         self.assertEqual(ud[2]["sig_xlen"], 41.0)
+        self.assertEqual(veg[2]["sig_xlen"], 41.0)
+        self.assertEqual(fo[2]["component_signature_id"], ud[2]["signature_id"])
         self.assertIn("sv", ud[1]["/init"])
         self.assertIn("/largescale", fo[1])
         self.assertEqual(len(veg[1]["/"]["i"]), 2)
-        self.assertFalse(getattr(sim, "_udprep_full_run"))
+        self.assertFalse(getattr(self.sim, "_udprep_full_run"))
         self.assertFalse((self.case / "prof.inp.001").exists())
         self.assertFalse((self.case / "lscale.inp.001").exists())
+        # write_changed_params brought namoptions in line: the next single stage is accepted
+        self.assertIn("41", (self.case / "namoptions.001").read_text())
+        prep2 = UDPrep(UDBase("1", self.case, load_geometry=False, suppress_load_warnings=True))
+        prep2.sim.ls = LS.copy()
+        prep2.forcing.write_lscale()
+
+    def test_python_ktot_override_is_stamped_in_the_signature(self):
+        self.sim.ktot = 3
+        self.sim.nsv = 3
+        self.sim.sc = np.column_stack([SC, SC[:, 1]])
+        self.prep.forcing.write_prof()
+        self.prep.scalars.write_scalar()
+        self.assertEqual(nc(self.case, "udales")[2]["sig_nsv"], 3)
+        self.assertEqual(nc(self.case, "udales")[1]["/init"]["sv"].shape, (3, 3))
 
 
 class TestNoDeprecatedKeys(Base):

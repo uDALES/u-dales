@@ -2055,7 +2055,7 @@ def convert_legacy_inputs(case_dir, expnr=None, kinds=None, force=False,
                         remove_text=remove_text)
 
 
-def write_input_groups(case_dir, kind, groups, expnr=None) -> Path:
+def write_input_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
     """Merge ``groups`` into the ``kind`` NetCDF input file of the case; return its path.
 
     Only the given groups (``{group path: {variable: array}}``, validated against
@@ -2064,10 +2064,11 @@ def write_input_groups(case_dir, kind, groups, expnr=None) -> Path:
     forcing kind (``udales_forcing``, ``veg_forcing``) also records the ``signature_id`` of
     the component file it drives and raises ``ValueError`` when that file is missing.  An
     existing file whose signature differs raises ``ValueError``: delete it or rerun the
-    preprocessing.
+    preprocessing.  ``cfg`` (a ``udbase_inputs.legacy.CaseConfig``) replaces the values read
+    from namoptions, for a run whose parameters were set in Python.
     """
     from udbase_inputs.writer import write_groups
-    return write_groups(case_dir, kind, groups, expnr=expnr)
+    return write_groups(case_dir, kind, groups, expnr=expnr, cfg=cfg)
 
 
 if __name__ == "__main__":

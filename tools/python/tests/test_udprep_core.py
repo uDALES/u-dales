@@ -999,6 +999,51 @@ class TestRadiationSection(unittest.TestCase):
                 "STALE-DOES-NOT-MATCH",
             )
 
+    def test_run_short_wave_cache_hit_requires_veg_forcing_when_trees_on(self):
+        # a deleted veg_forcing.nc.inp (stale voxels) must not be hidden by cached text outputs
+        with TemporaryDirectory() as temp_dir:
+            case_dir = Path(temp_dir)
+            _make_veg_case(case_dir, "321", 3)
+            sim = DummySim(expnr="321", path=case_dir)
+            sim.ltrees = True
+            sim.assign_prop_to_fac = lambda _prop: np.ones(3)
+            sim.geom = types.SimpleNamespace(
+                stl=types.SimpleNamespace(face_normals=np.tile([0.0, 0.0, 1.0], (3, 1)))
+            )
+            sim.lvfsparse = True
+            section = RadiationSection("radiation", {"view3d_out": 0}, sim=sim, defaults={})
+            section.lEB = False
+            section.isolar = 1
+            section.ishortwave = 4
+            section.psc_res = None
+            section.solarzenith = 45.0
+            section.solarazimuth = 180.0
+            section.xazimuth = 0.0
+            section.I = 800.0
+            section.Dsky = 100.0
+            section.maxD = 1000.0
+            section.year, section.month, section.day = 2020, 6, 21
+            section.hour, section.minute, section.second = 12, 0, 0
+            (case_dir / "Sdir.txt").write_text("1.0\n", encoding="ascii")
+            (case_dir / "netsw.inp.321").write_text("1.0\n", encoding="ascii")
+            calls = []
+
+            def fake_compute_knet(*_a, **_k):
+                calls.append(1)
+                return np.zeros(3), np.zeros(3), np.array([1.0, 2.0, 3.0])
+
+            section._compute_knet = fake_compute_knet
+            fpath = case_dir / "veg_forcing.nc.inp.321"
+            section.run_short_wave()
+            self.assertEqual(len(calls), 1, "no veg_forcing: must recompute, not reuse the cache")
+            self.assertTrue(fpath.is_file())
+            section.run_short_wave()
+            self.assertEqual(len(calls), 1, "veg_forcing current: the cache is reused")
+            fpath.unlink()
+            section.run_short_wave()
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(fpath.is_file())
+
     def test_write_netsw_only_writes_sveg_when_nonempty(self):
         with TemporaryDirectory() as temp_dir:
             case_dir = Path(temp_dir)
@@ -1183,6 +1228,25 @@ class TestRadiationSection(unittest.TestCase):
         _tSP, sveg = section.write_timedepsveg.call_args.args
         self.assertEqual(sveg.shape, (nveg, 3))
         np.testing.assert_allclose(sveg[:, 0], np.arange(nveg))
+
+    def test_timedep_cache_hit_requires_veg_forcing_when_trees_on(self):
+        nveg = 5
+        with TemporaryDirectory() as tmp:
+            _make_veg_case(tmp, "001", nveg)
+            first = self._run_timedep(tmp, nfcts=4, ltrees=True, s_veg_value=np.arange(nveg, dtype=float))
+            first._compute_knet.assert_called()
+            case = Path(tmp)
+            fpath = case / "veg_forcing.nc.inp.001"
+            # what a real run leaves for the cache test (the helper mocks these writers)
+            (case / "Sdir.nc").write_bytes(b"x")
+            (case / "timedepsw.inp.001").write_text("# h\n0 10 20\n1 1 1\n1 1 1\n1 1 1\n1 1 1\n")
+            (case / "timedepsveg.inp.001").write_text("# h\n0 10 20\n" + "1 1 1\n" * nveg)
+            hit = self._run_timedep(tmp, nfcts=4, ltrees=True, s_veg_value=np.arange(nveg, dtype=float))
+            hit._compute_knet.assert_not_called()
+            fpath.unlink()
+            redo = self._run_timedep(tmp, nfcts=4, ltrees=True, s_veg_value=np.arange(nveg, dtype=float))
+            redo._compute_knet.assert_called()
+            self.assertTrue(fpath.is_file())
 
     def test_timedep_writes_static_netsw_from_first_column(self):
         with TemporaryDirectory() as tmp:

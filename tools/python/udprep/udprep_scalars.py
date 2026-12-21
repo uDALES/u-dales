@@ -65,13 +65,15 @@ class ScalarsSection(Section):
             if not hasattr(self.sim, "sc"):
                 self.generate_scalar()
 
-            existing = _nc.current_groups(self.sim, "udales")
+            existing, why = _nc.existing(self.sim, "udales")
             init = None if existing is None else existing.get("/init")
             if init is None:
+                if existing is not None:
+                    why = f"udales.nc.inp.{self.expnr} has no /init group"
                 raise ValueError(
-                    f"cannot write the scalar profiles: /init of udales.nc.inp.{self.expnr} in "
-                    f"{self.path} does not exist (or its signature does not match namoptions); "
-                    "write the initial profiles first (forcing stage write_prof)")
+                    f"cannot write the scalar profiles into /init of udales.nc.inp.{self.expnr} "
+                    f"in {self.path}: {why}; write the initial profiles first (forcing stage "
+                    "write_prof), or delete a stale file / rerun the preprocessing")
             sc = np.asarray(self.sc, dtype=float)
             sv = quantize(sc[:, 1:].T, "%14.10f", fixed_width=False)
             _nc.write(self.sim, "udales", {"/init": {**init, "sv": np.ascontiguousarray(sv)}})

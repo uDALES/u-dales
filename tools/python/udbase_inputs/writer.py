@@ -1,120 +1,147 @@
 """Write groups into a case's NetCDF input files (the entry point is ``udbase.write_input_groups``).
 
 Every preprocessing stage writes only the groups it produces; the other groups of the file stay.
-The signature attributes come from the case's namoptions; a forcing file also records the
-``signature_id`` of the component file it drives.
+The signature attributes come from a :class:`~udbase_inputs.legacy.CaseConfig`: the case's
+namoptions by default, or the values a preprocessing run holds in memory (``config_from_sim``;
+the tutorial workflow overrides parameters in Python and only then writes namoptions).  A forcing
+file also records the ``signature_id`` of the component file it drives.
+
+Staleness follows the converter: ``compare_signature`` decides, an empty geometry / tree-source
+digest means "unknown" and never makes a file stale, and a file keeps the digests it stores.
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 from pathlib import Path
 
-from .convert import COMPONENT, _grid_attrs
+from .convert import COMPONENT, _component_id, _grid_attrs
 from .legacy import load_case_config
 from .ncio import check_nvegpts, read_input_file, update_input_file
 from .schema import FILES, file_name, signature_id
-from .signature import build_signature
+from .signature import build_signature, compare_signature
 
 log = logging.getLogger(__name__)
 
 CREATED_BY_UDPREP = "udbase_inputs 1 (udprep)"
 
-
-def _need_component(target, comp, cpath):
-    if not cpath.is_file():
-        raise ValueError(f"{target}: it drives {cpath.name}, which does not exist in "
-                         f"{cpath.parent}; write the {comp} file first (run the preprocessing "
-                         f"stage that produces it)")
+_SIM_VALUES = (("itot", int), ("jtot", int), ("ktot", int), ("xlen", float), ("ylen", float),
+               ("nsv", int), ("libm", bool), ("stl_file", str), ("treesfile", str))
 
 
-def write_groups(case_dir, kind, groups, expnr=None) -> Path:
+def config_from_sim(sim, case_dir=None, expnr=None):
+    """The case's namoptions config with the values ``sim`` holds in memory laid over it."""
+    base = load_case_config(Path(sim.path if case_dir is None else case_dir),
+                            sim.expnr if expnr is None else expnr)
+    over = {k: conv(getattr(sim, k)) for k, conv in _SIM_VALUES if getattr(sim, k, None) is not None}
+    return dataclasses.replace(base, **over)
+
+
+def _read(path):
+    """``(kind, data, attrs)`` of an existing file, or ``None`` if absent."""
+    return read_input_file(path) if path.is_file() else None
+
+
+def current_groups(case_dir, kind, cfg):
+    """``(groups, None)`` when the ``kind`` file exists and matches the case, else ``(None, why)``."""
+    path = Path(case_dir) / file_name(kind, cfg.expnr)
+    if not path.is_file():
+        return None, f"{path.name} does not exist"
+    try:
+        _, data, attrs = read_input_file(path)
+    except ValueError as e:
+        return None, f"{path.name} is unreadable ({e})"
+    bad = compare_signature(attrs, build_signature(cfg, case_dir, kind))
+    if bad:
+        return None, f"the signature of {path.name} does not match the case ({'; '.join(bad)})"
+    return data, None
+
+
+def write_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
     """Merge ``groups`` into the ``kind`` file of the case and return its path.
 
     See ``udbase.write_input_groups``.  Raises ``ValueError`` when the existing file's
     signature differs from the case (delete it or rerun the preprocessing), or, for a forcing
-    kind, when the component file it drives is missing or does not match namoptions.
+    kind, when the component file it drives is missing or does not match the case.
     """
     if kind not in FILES:
         raise ValueError(f"unknown kind {kind!r}; expected one of {sorted(FILES)}")
     case_dir = Path(case_dir)
-    cfg = load_case_config(case_dir, expnr)
+    if cfg is None:
+        cfg = load_case_config(case_dir, expnr)
+    spec = FILES[kind]
     target = case_dir / file_name(kind, cfg.expnr)
     attrs = build_signature(cfg, case_dir, kind)
     attrs["source_files"] = "[]"
     attrs["created_by"] = CREATED_BY_UDPREP
-    if target.is_file():
-        try:
-            attrs["source_files"] = read_input_file(target)[2].get("source_files", "[]")
-        except ValueError:
-            pass   # unreadable: update_input_file reports it
+    existing = _read(target)
+    if existing is not None:
+        ekind, _, eattrs = existing
+        if ekind == kind:
+            bad = compare_signature(eattrs, attrs)
+            if bad:
+                raise ValueError(f"{target}: does not match the case ({'; '.join(bad)}); delete "
+                                 f"{target.name} or rerun the preprocessing (UDPrep.run_all) to "
+                                 f"rebuild it")
+            # the file keeps the signature it was built with (a digest unknown on either side
+            # is not a difference), so its signature_id and the forcing files' ids stay valid
+            for k in spec.sig_items:
+                attrs[k] = eattrs[k]
+            attrs["source_files"] = eattrs.get("source_files", "[]")
     if kind == "veg":
-        attrs.update(_grid_attrs(cfg))
+        attrs.update(_grid_attrs(dataclasses.replace(
+            cfg, itot=attrs["sig_itot"], jtot=attrs["sig_jtot"], ktot=attrs["sig_ktot"],
+            xlen=attrs["sig_xlen"], ylen=attrs["sig_ylen"])))
     if kind in COMPONENT:
         comp = COMPONENT[kind]
         cpath = case_dir / file_name(comp, cfg.expnr)
-        _need_component(target, comp, cpath)
-        _, cdata, cattrs = read_input_file(cpath)
-        want = signature_id(build_signature(cfg, case_dir, comp))
-        if cattrs["signature_id"] != want:
-            raise ValueError(f"{target}: it drives {cpath}, whose signature does not match "
-                             f"namoptions.{cfg.expnr}; delete {cpath.name} or rerun the "
-                             f"preprocessing")
-        attrs["component_signature_id"] = cattrs["signature_id"]
+        if not cpath.is_file():
+            raise ValueError(f"{target}: it drives {cpath.name}, which does not exist in "
+                             f"{cpath.parent}; write the {comp} file first (run the "
+                             f"preprocessing stage that produces it)")
+        attrs["component_signature_id"] = _component_id(case_dir, cfg, comp, target, {})
         if kind == "veg_forcing" and "/sw" in groups:
+            cdata = read_input_file(cpath)[1]
             check_nvegpts(groups["/sw"]["sw"].shape[1], target,
                           len(cdata["/"]["i"]) if "/" in cdata else None, cpath)
     update_input_file(target, kind, groups, attrs)
     return target
 
 
-def current_groups(case_dir, kind, expnr=None):
-    """The groups of the ``kind`` file when it exists and its signature matches the case, else ``None``."""
-    case_dir = Path(case_dir)
-    cfg = load_case_config(case_dir, expnr)
-    path = case_dir / file_name(kind, cfg.expnr)
-    if not path.is_file():
-        return None
-    try:
-        _, data, attrs = read_input_file(path)
-    except ValueError:
-        return None
-    if attrs.get("signature_id") != signature_id(build_signature(cfg, case_dir, kind)):
-        return None
-    return data
+def purge_stale(case_dir, cfg) -> list[Path]:
+    """Delete the NetCDF input files that no longer match the case; return them.
 
-
-def purge_stale(case_dir, expnr=None) -> list[Path]:
-    """Delete the NetCDF input files whose signature no longer matches the case; return them.
-
-    Called at the start of a full ``UDPrep.run_all``: a component file (udales, veg) whose
-    ``signature_id`` differs from the one namoptions gives, an unreadable file, and a forcing
-    file that does not match namoptions or does not drive the component the case now describes.
+    Called at the start of a full ``UDPrep.run_all``: an unreadable file, a file whose signature
+    ``compare_signature`` finds different from the case (a digest that is unknown on one side
+    does not count), and a forcing file that drives another component than the case now has.
     Each deletion is logged.
     """
     case_dir = Path(case_dir)
-    cfg = load_case_config(case_dir, expnr)
     removed = []
 
-    def stale(kind, extra=None):
+    def drop(path, why):
+        log.warning("deleting stale %s: %s; the preprocessing rebuilds it", path, why)
+        path.unlink()
+        removed.append(path)
+
+    for kind in ("udales", "veg") + tuple(COMPONENT):
         path = case_dir / file_name(kind, cfg.expnr)
         if not path.is_file():
-            return
+            continue
         try:
-            attrs = read_input_file(path)[2]
-            why = None
-            if attrs.get("signature_id") != signature_id(build_signature(cfg, case_dir, kind)):
-                why = "its signature no longer matches namoptions"
-            elif extra is not None and attrs.get("component_signature_id") != extra:
-                why = "it drives a different component file than namoptions describes"
+            ekind, _, attrs = read_input_file(path)
         except ValueError as e:
-            why = f"it is unreadable ({e})"
-        if why:
-            log.warning("deleting stale %s: %s; the preprocessing rebuilds it", path, why)
-            path.unlink()
-            removed.append(path)
-
-    for kind in ("udales", "veg"):
-        stale(kind)
-    for forcing, comp in COMPONENT.items():
-        stale(forcing, signature_id(build_signature(cfg, case_dir, comp)))
+            drop(path, f"it is unreadable ({e})")
+            continue
+        bad = compare_signature(attrs, build_signature(cfg, case_dir, kind))
+        if bad:
+            drop(path, f"its signature no longer matches the case ({'; '.join(bad)})")
+        elif kind in COMPONENT:
+            cpath = case_dir / file_name(COMPONENT[kind], cfg.expnr)
+            want = (read_input_file(cpath)[2]["signature_id"] if cpath.is_file() else
+                    signature_id(build_signature(cfg, case_dir, COMPONENT[kind])))
+            if attrs.get("component_signature_id") != want:
+                drop(path, f"it drives another {COMPONENT[kind]} file than the case has "
+                           f"(component_signature_id {attrs.get('component_signature_id')}, "
+                           f"now {want})")
     return removed

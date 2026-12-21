@@ -260,13 +260,19 @@ class ForcingSection(Section):
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
 
-        existing = _nc.current_groups(self.sim, "udales")
+        existing, why = _nc.existing(self.sim, "udales")
         old_init = None if existing is None else existing.get("/init")
         if old_init is not None and not force:
             warnings.warn(
                 f"/init of udales.nc.inp.{self.expnr} in {self.path} already exists; "
                 "NOT overwriting.", stacklevel=1)
             return
+        text = Path(self.path) / f"prof.inp.{self.expnr}"
+        if old_init is None and text.is_file():
+            warnings.warn(
+                f"{text.name} exists but is ignored: the solver reads /init of udales.nc.inp; "
+                "convert the text (ud_inp2nc / udbase.convert_legacy_inputs) or set the "
+                "profiles through the udprep setter (Task 12c).", stacklevel=1)
         pr = np.asarray(self.pr, dtype=float)
         init = {"zt": quantize(pr[:, 0], "%20.15f", fixed_width=False)}
         for col, name in enumerate(("thl", "qt", "u", "v", "tke"), start=1):
