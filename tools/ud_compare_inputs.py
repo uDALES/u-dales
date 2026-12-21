@@ -161,8 +161,8 @@ def compare_numeric_file(
         print(f"[FAIL] {filename}: shape mismatch {a.shape} vs {b.shape}")
         return
 
-    max_error = np.max(np.abs(a - b))
-    if max_error <= tolerance:
+    max_error, nan_ok = _max_abs_err(a, b)
+    if nan_ok and max_error <= tolerance:
         print(f"[PASS] {filename}: max error = {max_error:.2e}")
         counters['pass'] += 1
     else:
@@ -224,9 +224,9 @@ def compare_netcdf_file(filename: str, paths: list, tolerance: float, counters: 
             print(f"[FAIL] {filename} [{var}]: shape mismatch {a.shape} vs {b.shape}")
             overall_pass = False
             continue
-        err = np.max(np.abs(a - b))
+        err, nan_ok = _max_abs_err(a, b)
         max_overall = max(max_overall, err)
-        if err > tolerance:
+        if not nan_ok or not (err <= tolerance):
             overall_pass = False
 
     counters['test'] += 1
@@ -263,22 +263,99 @@ def _read_nc_input(path):
     return flat
 
 
+IGNORED_ATTRS = {"created_by", "source_files"}
+INFO_ATTRS = {"signature_id", "component_signature_id"}
+
+
+def _max_abs_err(a, b):
+    """Max |a-b| over the entries where both are finite; NaN positions must agree.
+
+    Returns (error, ok): ok is False when the NaN masks differ, and error is inf then."""
+    a = np.asarray(a, dtype=float)
+    b = np.asarray(b, dtype=float)
+    na, nb = np.isnan(a), np.isnan(b)
+    if not np.array_equal(na, nb):
+        return float("inf"), False
+    keep = ~na
+    if not keep.any():
+        return 0.0, True
+    with np.errstate(invalid="ignore"):
+        err = float(np.max(np.abs(a[keep] - b[keep])))
+    return err, True
+
+
+def _attr_value(v):
+    return v.tolist() if hasattr(v, "tolist") else v
+
+
+def _read_nc_attrs(path):
+    """Return ({global attr: value}, {group/var: {attr: value}}) of a NetCDF file."""
+    gattrs, vattrs = {}, {}
+
+    def walk(grp, gpath):
+        for name in grp.ncattrs():
+            if grp is root:
+                gattrs[name] = _attr_value(grp.getncattr(name))
+        for vname, var in grp.variables.items():
+            vattrs[f"{gpath.rstrip('/')}/{vname}"] = {
+                k: _attr_value(var.getncattr(k)) for k in var.ncattrs()}
+        for gname, sub in grp.groups.items():
+            walk(sub, gpath.rstrip("/") + "/" + gname)
+
+    with nc.Dataset(path, "r") as root:
+        walk(root, "/")
+    return gattrs, vattrs
+
+
+def _compare_attrs(filename, paths):
+    """Compare global and variable attributes; returns True when all agree.
+
+    created_by and source_files are ignored; signature ids are reported only."""
+    ok = True
+    g1, va1 = _read_nc_attrs(paths[0])
+    g2, va2 = _read_nc_attrs(paths[1])
+    for name in sorted(set(g1) | set(g2)):
+        if name in IGNORED_ATTRS:
+            continue
+        if name in INFO_ATTRS:
+            if g1.get(name) != g2.get(name):
+                print(f"[INFO] {filename}: attribute {name} differs (informational)")
+            continue
+        if name not in g1 or name not in g2:
+            print(f"[FAIL] {filename}: attribute {name} present in one file only")
+            ok = False
+        elif g1[name] != g2[name]:
+            print(f"[FAIL] {filename}: attribute {name} differs: {g1[name]!r} vs {g2[name]!r}")
+            ok = False
+    for var in sorted(set(va1) | set(va2)):
+        if var not in va1 or var not in va2:
+            continue  # reported by the data comparison
+        for name in sorted(set(va1[var]) | set(va2[var])):
+            x, y = va1[var].get(name), va2[var].get(name)
+            if x != y:
+                print(f"[FAIL] {filename} [{var}]: attribute {name} differs: {x!r} vs {y!r}")
+                ok = False
+    return ok
+
+
 def compare_input_nc_file(filename: str, paths: list, tolerance: float, counters: dict) -> None:
-    """Compare two uDALES NetCDF input files variable by variable (numeric variables
-    within tolerance, string variables exactly)."""
+    """Compare two uDALES NetCDF input files: global and variable attributes (exact),
+    then every variable (numeric within tolerance, others exactly)."""
     if not all(os.path.exists(p) for p in paths):
         counters['test'] += 1
         for p in paths:
             if not os.path.exists(p):
                 print(f"[FAIL] {filename}: missing in one directory: {p}")
+        print(f"       hint: convert the other case with bin/ud_inp2nc <case dir>")
         return
     counters['test'] += 1
     try:
         v1, v2 = (_read_nc_input(p) for p in paths)
+        ok = _compare_attrs(filename, paths)
     except Exception as e:
         print(f"[ERROR] {filename}: {e}")
         return
-    ok, max_err = True, 0.0
+    max_err = 0.0
     for name in sorted(set(v1) | set(v2)):
         if name not in v1 or name not in v2:
             print(f"[FAIL] {filename} [{name}]: present in one file only")
@@ -290,9 +367,12 @@ def compare_input_nc_file(filename: str, paths: list, tolerance: float, counters
             ok = False
         elif np.issubdtype(a.dtype, np.number) and np.issubdtype(b.dtype, np.number):
             if a.size:
-                err = float(np.max(np.abs(a.astype(float) - b.astype(float))))
+                err, nan_ok = _max_abs_err(a, b)
                 max_err = max(max_err, err)
-                if err > tolerance:
+                if not nan_ok:
+                    print(f"[FAIL] {filename} [{name}]: NaN positions differ")
+                    ok = False
+                elif not (err <= tolerance):
                     print(f"[FAIL] {filename} [{name}]: max error = {err:.2e}")
                     ok = False
         elif not np.array_equal(a, b):

@@ -29,8 +29,10 @@ TRESTART=$(awk -v n=$NSTEPS 'BEGIN{printf "%.2f", (n-1)*0.05}')
 
 rundir=$EPHEMERAL/900/verify_${TAG}
 rm -rf $rundir && mkdir -p $rundir
+REPO="$(cd "$(dirname "$0")/../../../.." && pwd)"
+source "$REPO/tools/check_nc_inputs.sh"; check_nc_inputs "$EXPDIR" 900 || exit 1
 cp $EXPDIR/namoptions.900 $EXPDIR/*.inp.900 $rundir/
-# udales.nc.inp.900 (solid, boundary, sections, profiles) is copied by *.inp.900 above
+# udales.nc.inp.900 (solid, boundary, sections, profiles) is copied by *.inp.900 above; leftover in-scope text in that glob is harmless
 cp $BIN $rundir/u-dales.verify
 sed -i "s/^runtime .*/runtime      = $RUNTIME/;s/^trestart .*/trestart     = $TRESTART/" $rundir/namoptions.900
 

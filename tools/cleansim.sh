@@ -84,14 +84,11 @@ fi
 
 preprocess_patterns=(
   "udales.nc.inp.${expnr}"
-  "udales_forcing.nc.inp.${expnr}"
   "veg.nc.inp.${expnr}"
   "veg_forcing.nc.inp.${expnr}"
   "xgrid.inp.${expnr}"
   "zgrid.inp.${expnr}"
   "lscale.inp.${expnr}"
-  "timedepsurf.inp.${expnr}"
-  "timedepnudge.inp.${expnr}"
   "prof.inp.${expnr}"
   "scalar.inp.*.${expnr}"
   "scalarsourcep.inp.*.${expnr}"
@@ -99,7 +96,6 @@ preprocess_patterns=(
   "vegetation.inp.${expnr}"
   "veg.inp.${expnr}"
   "veg_params.inp.${expnr}"
-  "sveg.inp.${expnr}"
   "factypes.inp.${expnr}"
   "facets.inp.${expnr}"
   "facetarea.inp.${expnr}"
@@ -149,9 +145,25 @@ runtime_patterns=(
   "treedump*"
 )
 
+# udales_forcing.nc.inp.NNN is preprocessing output unless the case uses
+# ltimedepsurf / ltimedepnudge: then it may hold user-supplied /surf, /nudge data
+# that nothing regenerates, so it is kept.
+keep_forcing=0
+if [[ -n "$expnr" && -f "$case_dir/namoptions.${expnr}" ]] && \
+   grep -Eiq '^[[:space:]]*ltimedep(surf|nudge)[[:space:]]*=[[:space:]]*(\.?true\.?|\.?t\.?)([[:space:],!]|$)' "$case_dir/namoptions.${expnr}"; then
+  keep_forcing=1
+fi
+
 patterns=()
 if [[ $runtime_only -eq 0 ]]; then
   patterns+=( "${preprocess_patterns[@]}" )
+  if [[ $keep_forcing -eq 1 ]]; then
+    if [[ -e "$case_dir/udales_forcing.nc.inp.${expnr}" ]]; then
+      echo "kept udales_forcing.nc.inp.${expnr}: may hold user /surf, /nudge"
+    fi
+  else
+    patterns+=( "udales_forcing.nc.inp.${expnr}" )
+  fi
 fi
 if [[ $preprocess_only -eq 0 ]]; then
   patterns+=( "${runtime_patterns[@]}" )

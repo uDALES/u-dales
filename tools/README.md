@@ -51,7 +51,10 @@ stay text. The preprocessing writes the NetCDF files. To convert an existing tex
 case run `bin/ud_inp2nc <case dir>`. The `*_execute.sh` scripts refuse to run a case
 that has those text files but not the NetCDF file replacing them (via
 `check_nc_inputs.sh`, which they source from `$DA_TOOLSDIR`). `copy_inputs.sh` copies
-the NetCDF files and `cleansim.sh` removes them as preprocessing output.
+the NetCDF files (and refuses a source case that only has text inputs); `cleansim.sh` removes
+`udales`, `veg` and `veg_forcing` as preprocessing output, and `udales_forcing.nc.inp.NNN` too
+unless namoptions sets `ltimedepsurf`/`ltimedepnudge` (it may then hold user-supplied
+`/surf`, `/nudge` data, so it is kept). The timedep* text files are never removed.
 
 ## Rebuilding during development
 

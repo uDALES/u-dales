@@ -7,7 +7,12 @@
 # udales_forcing.nc.inp.NNN, veg.nc.inp.NNN, veg_forcing.nc.inp.NNN). If a case
 # still has the text files that one of them replaces but not that NetCDF file,
 # print how to convert and return 1. Shell only, no Python needed.
+# Vegetation text (veg.inp, veg_params.inp, sveg.inp) blocks the run even when
+# ltrees is off, because the solver looks for veg.nc.inp.NNN whenever the text
+# exists; converting (bin/ud_inp2nc) resolves it.
 # Keep the lists in step with legacy_names in src/in_readncinputs.f90.
+
+_check_nc_inputs_bin="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/bin/ud_inp2nc"
 
 check_nc_inputs() {
     local dir="$1" exp="$2" bad=0
@@ -40,7 +45,7 @@ check_nc_inputs() {
         if [ ${#names[@]} -gt 0 ] && [ ! -e "$dir/$stem.nc.inp.$exp" ]; then
             local joined
             joined=$(printf '%s, ' "${names[@]}"); joined=${joined%, }
-            echo "ERROR: $exp has text inputs ($joined) but no $stem.nc.inp.$exp. Convert them with: bin/ud_inp2nc $dir" >&2
+            echo "ERROR: case $exp has text inputs ($joined) but no $stem.nc.inp.$exp. Convert them with: \"$_check_nc_inputs_bin\" \"$dir\"" >&2
             bad=1
         fi
     done

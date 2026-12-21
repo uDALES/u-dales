@@ -60,6 +60,10 @@ pushd $1
 
 popd
 
+# the source must hold NetCDF inputs (only those are copied), not just their text sources
+source "$(cd "$(dirname "$0")" && pwd)/check_nc_inputs.sh"
+check_nc_inputs "$DA_EXPDIR/$src" "$src" || { echo "... execution terminated"; exit 1; }
+
 tar=$(printf "%03.0f" $2)    # pad argument 2 (target simulation) with zeros
 start=${3:-c}                # default argument 3 to c (coldstart) if not provided
 case=1                       # default value 1 (target folder does not exist or overwrite, 2=only copy files that don't exist, 3=interactive)
@@ -235,10 +239,9 @@ fi
 cp $DA_EXPDIR/$src/config.sh $DA_EXPDIR/$tar
 
 # copy STL for execution
-stlfile=$(find $DA_EXPDIR/$src -iname "*.stl")
-if [ -f "$stlfile" ] ; then
-  cp "$stlfile" $DA_EXPDIR/$tar
-fi
+while IFS= read -r stlfile ; do
+  [ -f "$stlfile" ] && cp "$stlfile" "$DA_EXPDIR/$tar"
+done < <(find "$DA_EXPDIR/$src" -maxdepth 1 -iname "*.stl")
 
 # copy other *.txt files (solid_*, fluid_boundary_*, facet_sections_* are now in udales.nc.inp)
 function copy_files() {
