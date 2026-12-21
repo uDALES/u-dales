@@ -3,7 +3,7 @@
 
 Examples (from the repository root, with the modules the HEAD build used loaded):
 
-  # GNU, debug: build REF once (cached under --workdir), run two cases
+  # GNU, debug: build REF and HEAD once (cached under --workdir), run two cases
   python tests/integration/netcdf_inputs/run_bitwise.py --compiler gnu --build-type debug \
       --cases 300 timedep_300 --workdir ~/tmp/bitwise
 
@@ -13,8 +13,8 @@ Examples (from the repository root, with the modules the HEAD build used loaded)
   # self-test of the harness: REF against REF
   python tests/integration/netcdf_inputs/run_bitwise.py --self-test ref --cases 300
 
-Exit status 0: every case byte-identical; 1: a difference; 2: a run failed;
-3: a difference on a case where REF does not reproduce itself (noisy: see README).
+Exit status 0: every case byte-identical; 1: a difference (or a dead fixture row);
+2: a build or run failed (a later case's failure never hides an earlier 1: the worst code wins).
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from bitwise import CaseRun, pair_dirs, rel_diff, run_pair  # noqa: E402
-from ref import REF_COMMIT, REPO_ROOT, build_ref_solver  # noqa: E402
+from bitwise import CaseRun, diff_stats, pair_dirs, run_pair  # noqa: E402
+from ref import REF_COMMIT, REPO_ROOT, build_solver, fft_diff  # noqa: E402
 
 FIXTURES = HERE / "fixtures"
 
@@ -43,11 +43,6 @@ CMAKE_ARGS = {
             "-DNETCDF_FORTRAN_DIR=/gpfs/easybuild/prod/software/netCDF-Fortran/4.6.0-gompi-2022a",
             "-DCMAKE_Fortran_COMPILER=mpif90", "-DMPI_Fortran_COMPILER=mpif90"],
 }
-# HEAD build directory of each (compiler, build type) as tools/build_executable.sh and the
-# GNU recipe leave it.
-HEAD_BUILD = {("intel", "debug"): "debug", ("intel", "release"): "release",
-              ("gnu", "debug"): "gnu-debug", ("gnu", "release"): "gnu-release"}
-
 
 def _literal(text: str):
     low = text.lower().strip(".")
@@ -72,10 +67,18 @@ def _parse_patch(items):
     return patch
 
 
+# per-case run parameters and namelist extras for the committed cases that are not runnable as is
+CASE_DEFAULTS = {
+    "064": ({"nprocx": 2, "nprocy": 2, "nsteps": 6, "dt": 0.25},   # 64^3 with lEB: keep it small
+            {"OUTPUT": {"lxytdump": False}}),                       # run shorter than the stats interval
+}
+
+
 def make_case(name: str, args) -> CaseRun:
     """A CaseRun for a registry name, a fixture directory name or ``<tests/cases|examples>/NNN``."""
     # run parameters: defaults, then the fixture's harness.json, then the command line
     params = dict(nprocx=1, nprocy=1, nsteps=8, dt=0.5)
+    params.update(CASE_DEFAULTS.get(name, ({}, {}))[0])
     if (FIXTURES / name / "harness.json").is_file():
         params.update(json.loads((FIXTURES / name / "harness.json").read_text()))
     params.update({k: getattr(args, k) for k in params if getattr(args, k) is not None})
@@ -93,9 +96,9 @@ def make_case(name: str, args) -> CaseRun:
         rel = name
     else:
         rel = f"tests/cases/{name}"
-    extra = {}
+    extra = {g: dict(kv) for g, kv in CASE_DEFAULTS.get(name, ({}, {}))[1].items()}
     if name == "525":      # idriver=2 without driver files: not runnable as is
-        extra = {"INLET": {"idriver": 0}}
+        extra.setdefault("INLET", {})["idriver"] = 0
     return CaseRun(case=rel.rsplit("/", 1)[1], source="ref", case_rel=rel, extra=extra, **common)
 
 
@@ -105,10 +108,19 @@ def main(argv=None) -> int:
                     help="300, 064, ..., a fixture name (timedep_300) or tests/cases/NNN|examples/NNN")
     ap.add_argument("--compiler", choices=["gnu", "intel"], default="gnu")
     ap.add_argument("--build-type", choices=["debug", "release"], default="debug")
-    ap.add_argument("--head-exe", help="HEAD solver (default: build/<dir>/u-dales of the repository)")
+    ap.add_argument("--fft-plan", choices=["estimate", "measure"], default="estimate",
+                    help="FFTW planner of both builds. estimate (default for comparisons) is "
+                         "deterministic; measure picks plans by timing, which makes 64-point "
+                         "cases irreproducible even REF vs REF")
+    ap.add_argument("--allow-fft-diff", action="store_true",
+                    help="do not fail when src/modpois.f90 or 2decomp-fft differ from REF")
+    ap.add_argument("--env-script", help="file sourced before cmake, make and mpiexec only "
+                    "(e.g. tests/integration/netcdf_inputs/hx1_intel.sh)")
+    ap.add_argument("--head-exe", help="use this solver as HEAD instead of building the worktree "
+                    "(only meaningful with --fft-plan measure)")
     ap.add_argument("--ref-exe", help="use this REF solver instead of building one")
     ap.add_argument("--cmake-arg", action="append", default=None,
-                    help="extra cmake argument(s) replacing the compiler preset (repeatable)")
+                    help="cmake argument(s) replacing the compiler preset (repeatable)")
     ap.add_argument("--workdir", help="scratch directory outside the repository (default: $TMPDIR/udales-bitwise)")
     ap.add_argument("--mpiexec", default=os.environ.get("MPIEXEC", "mpiexec"))
     ap.add_argument("--nprocx", type=int, default=None)
@@ -124,52 +136,87 @@ def main(argv=None) -> int:
     ap.add_argument("--perturb-new", action="append", default=[], metavar="GROUP.key=value",
                     help="patch the HEAD side's namelist only (harness self-test: must report differences)")
     ap.add_argument("--self-test", choices=["ref"], help="run the REF solver on both sides")
+    ap.add_argument("--diagnose-noise", action="store_true",
+                    help="after a difference, also run REF against REF (a difference there means "
+                         "the build is not reproducible)")
+    ap.add_argument("--row-check", action="store_true",
+                    help="perturb each time row of each series of the timedep fixtures in turn; "
+                         "every perturbation must change the restart files")
     args = ap.parse_args(argv)
 
     workdir = Path(args.workdir or Path(os.environ.get("TMPDIR", tempfile.gettempdir())) / "udales-bitwise")
     workdir.mkdir(parents=True, exist_ok=True)
+    env_script = Path(args.env_script).resolve() if args.env_script else None
     cmake = args.cmake_arg if args.cmake_arg is not None else CMAKE_ARGS[args.compiler]
-    ref_exe = Path(args.ref_exe) if args.ref_exe else build_ref_solver(args.build_type, workdir, cmake)
-    head_dir = HEAD_BUILD[(args.compiler, args.build_type)]
-    head_exe = Path(args.head_exe or REPO_ROOT / "build" / head_dir / "u-dales")
-    new_exe = ref_exe if args.self_test == "ref" else head_exe
-    print(f"REF {REF_COMMIT}: {ref_exe}\nNEW: {new_exe}\nkeep_text={args.keep_text}")
+
+    try:
+        diff_text = fft_diff()
+        (workdir / "fft_diff.txt").write_text(diff_text)
+        if diff_text.strip() and not args.allow_fft_diff:
+            print(f"FAIL: src/modpois.f90 or 2decomp-fft differ from REF {REF_COMMIT} (diff in "
+                  f"{workdir / 'fft_diff.txt'}); the FFT-plan patch and the comparison assume they "
+                  "do not. Pass --allow-fft-diff to proceed anyway.")
+            return 2
+        if args.ref_exe:
+            ref_exe, ref_info = Path(args.ref_exe), {}
+        else:
+            b = build_solver("ref", args.build_type, workdir, cmake, args.fft_plan, env_script)
+            ref_exe, ref_info = b["exe"], b["info"]
+        if args.self_test == "ref":
+            new_exe, new_info = ref_exe, {"note": "REF on both sides"}
+        elif args.head_exe:
+            new_exe, new_info = Path(args.head_exe), {"note": "user-supplied executable"}
+        else:
+            b = build_solver("head", args.build_type, workdir, cmake, args.fft_plan, env_script)
+            new_exe, new_info = b["exe"], b["info"]
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERROR building: {exc}")
+        return 2
+    log = (f"REF {REF_COMMIT}: {ref_exe} {ref_info}\nNEW: {new_exe} {new_info}\n"
+           f"fft_plan={args.fft_plan} keep_text={args.keep_text} env_script={env_script}")
+    print(log)
+    (workdir / "bitwise.log").write_text(log + "\n")
 
     perturb = _parse_patch(args.perturb_new)
     extra = _parse_patch(args.extra)
     rc = 0
     for name in args.cases:
-        run = make_case(name, args)
-        for g, kv in extra.items():
-            run.extra.setdefault(g, {}).update(kv)
         t0 = time.time()
         try:
-            diff = run_pair(run, ref_exe, new_exe, workdir / args.compiler / args.build_type / name.replace("/", "_"),
-                            args.mpiexec, args.keep_text, perturb or None)
+            run = make_case(name, args)
+            for g, kv in extra.items():
+                run.extra.setdefault(g, {}).update(kv)
+            wd = workdir / args.compiler / args.build_type / name.replace("/", "_")
+            if args.row_check:
+                from rowcheck import mutations, run_row_check
+                if not mutations(name):
+                    print(f"{name}: no row check defined")
+                    continue
+                res = run_row_check(run, name, ref_exe, new_exe, wd, args.mpiexec, env_script)
+                for label, changed in res.items():
+                    print(f"  {label:14s} {'DIFFERENT (ok)' if changed else 'IDENTICAL  <-- dead row'}")
+                if not all(res.values()):
+                    rc = max(rc, 1)
+                print(f"{name}: row check {'ok' if all(res.values()) else 'FAILED'} ({time.time() - t0:.1f} s)")
+                continue
+            diff = run_pair(run, ref_exe, new_exe, wd, args.mpiexec, args.keep_text,
+                            perturb or None, env_script)
+            status = "IDENTICAL" if not diff else "DIFFERENT: " + ", ".join(diff)
+            print(f"{name}: {status} ({time.time() - t0:.1f} s)")
+            if diff:
+                rc = max(rc, 1)
+                st = diff_stats(*pair_dirs(run, wd))
+                if st:
+                    print(f"  relative L-inf per file: max {max(v[0] for v in st.values()):.3e}, "
+                          f"absolute max {max(v[1] for v in st.values()):.3e} ({len(st)} files)")
+                if args.diagnose_noise and args.self_test != "ref":
+                    nd = run_pair(run, ref_exe, ref_exe, wd.with_name(wd.name + "-noise"),
+                                  args.mpiexec, True, None, env_script)
+                    print(f"  noise diagnostic, REF vs REF: "
+                          f"{'IDENTICAL' if not nd else 'DIFFERENT: ' + ', '.join(nd)}")
         except Exception as exc:  # noqa: BLE001 - report and continue with the next case
             print(f"ERROR {name}: {exc}")
             rc = max(rc, 2)
-            continue
-        status = "IDENTICAL" if not diff else "DIFFERENT: " + ", ".join(diff)
-        print(f"{name}: {status} ({time.time() - t0:.1f} s)")
-        if diff:
-            rc = max(rc, 1)
-            wd = workdir / args.compiler / args.build_type / name.replace("/", "_")
-            rd = rel_diff(*pair_dirs(run, wd))
-            if rd:
-                print(f"  relative L-inf per file: max {max(rd.values()):.3e} "
-                      f"(min {min(rd.values()):.3e}, {len(rd)} files)")
-            if args.self_test != "ref":
-                # noise floor: does the REF solver reproduce itself on this case?
-                nd = run_pair(run, ref_exe, ref_exe, wd.with_name(wd.name + "-noise"),
-                              args.mpiexec, args.keep_text)
-                if nd:
-                    nrd = rel_diff(*pair_dirs(run, wd.with_name(wd.name + "-noise")))
-                    print(f"  NOISY CASE: REF vs REF also differs ({len(nd)} files, max rel "
-                          f"{max(nrd.values()):.3e}): the byte gate does not apply here "
-                          "(FFTW_MEASURE plans are timing dependent); use the relative "
-                          "difference against this noise floor")
-                    rc = max(rc, 3)
     return rc
 
 

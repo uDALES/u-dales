@@ -14,13 +14,13 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 
 import f90nml
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ref import REPO_ROOT, export_ref_case  # noqa: E402
+from ref import REPO_ROOT, env_cmd, export_ref_case  # noqa: E402
 
 RESTART_GLOBS = ("init*", "prof_restart.*")
 
@@ -83,19 +83,41 @@ def stage_case(run: CaseRun, dest: Path) -> Path:
     return dest
 
 
-def convert_case(case_dir: Path, keep_text: bool) -> None:
-    """The B side: ``bin/ud_inp2nc`` (deleting the converted in-scope text unless keep_text)."""
+# In-scope text inputs (converted by ud_inp2nc): after a conversion that removes text none may remain.
+IN_SCOPE_TEXT = ("prof.inp.*", "lscale.inp.*", "scalar.inp.*", "timedep*.inp.*", "veg*.inp.*",
+                 "sveg.inp.*", "solid_?.txt", "fluid_boundary_?.txt", "facet_sections_?.txt")
+
+
+def remaining_text(case_dir: Path) -> List[str]:
+    return sorted({p.name for g in IN_SCOPE_TEXT for p in Path(case_dir).glob(g)})
+
+
+def convert_case(case_dir: Path, keep_text: bool, case: Optional[str] = None) -> None:
+    """The B side: ``bin/ud_inp2nc`` (deleting the converted in-scope text unless keep_text).
+
+    The converter's stderr is printed. With ``keep_text=False`` it is asserted that
+    ``udales.nc.inp.<case>`` exists and no in-scope text is left.
+    """
     cmd = [sys.executable, str(REPO_ROOT / "bin" / "ud_inp2nc"), "--force"]
     if not keep_text:
         cmd.append("--remove-text")
     cmd.append(str(case_dir))
     r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.stderr.strip():
+        print(f"  ud_inp2nc stderr ({Path(case_dir).name}):\n    " + r.stderr.strip().replace("\n", "\n    "))
     if r.returncode != 0:
         raise RuntimeError(f"ud_inp2nc failed ({r.returncode}) on {case_dir}:\n{r.stdout}{r.stderr}")
+    if not keep_text:
+        nc = Path(case_dir) / f"udales.nc.inp.{case}" if case else None
+        if nc is not None and not nc.is_file():
+            raise RuntimeError(f"keep_text=False but {nc.name} was not written in {case_dir}")
+        left = remaining_text(case_dir)
+        if left:
+            raise RuntimeError(f"keep_text=False but in-scope text remains in {case_dir}: {left}")
 
 
 def run_solver(exe: Path, case_dir: Path, case: str, nprocs: int, mpiexec: str,
-               timeout: int = 1800) -> List[Path]:
+               timeout: int = 1800, env_script: Optional[Path] = None) -> List[Path]:
     """Run ``mpiexec -n N exe namoptions.<case>`` in ``case_dir``; return the restart files.
 
     Raises with the log tail when the run fails or writes no restart file.
@@ -103,7 +125,7 @@ def run_solver(exe: Path, case_dir: Path, case: str, nprocs: int, mpiexec: str,
     cmd = [*mpiexec.split(), "-n", str(nprocs), str(exe), f"namoptions.{case}"]
     log = case_dir / "run.log"
     with open(log, "w") as lg:
-        r = subprocess.run(cmd, cwd=str(case_dir), stdout=lg, stderr=subprocess.STDOUT,
+        r = subprocess.run(env_cmd(cmd, env_script), cwd=str(case_dir), stdout=lg, stderr=subprocess.STDOUT,
                            timeout=timeout)
     tail = "\n".join(log.read_text(errors="replace").splitlines()[-25:])
     if r.returncode != 0:
@@ -147,19 +169,25 @@ def _records(path: Path) -> List[bytes]:
 def rel_diff(dir_a: Path, dir_b: Path) -> Dict[str, float]:
     """Relative L-inf difference of every restart file present on both sides (diagnostic
     only: the gate is byte equality). Records that are not float64 arrays are skipped."""
-    out: Dict[str, float] = {}
+    return {k: v[0] for k, v in diff_stats(dir_a, dir_b).items()}
+
+
+def diff_stats(dir_a: Path, dir_b: Path) -> Dict[str, tuple]:
+    """``{file: (max relative L-inf, max absolute)}`` for files present on both sides."""
+    out: Dict[str, tuple] = {}
     for fa in restart_files(dir_a):
         fb = Path(dir_b) / fa.name
         if not fb.is_file():
             continue
-        worst = 0.0
+        rel = ab = 0.0
         for ra, rb in zip(_records(fa), _records(fb)):
             if len(ra) != len(rb) or len(ra) % 8 or len(ra) < 16:
                 continue
             xa, xb = np.frombuffer(ra, "<f8"), np.frombuffer(rb, "<f8")
-            scale = max(float(np.max(np.abs(xa))), 1e-300)
-            worst = max(worst, float(np.max(np.abs(xa - xb))) / scale)
-        out[fa.name] = worst
+            d = float(np.max(np.abs(xa - xb)))
+            ab = max(ab, d)
+            rel = max(rel, d / max(float(np.max(np.abs(xa))), 1e-300))
+        out[fa.name] = (rel, ab)
     return out
 
 
@@ -169,24 +197,34 @@ def pair_dirs(run: CaseRun, workdir: Path):
 
 
 def run_pair(run: CaseRun, ref_exe: Path, new_exe: Path, workdir: Path, mpiexec: str,
-             keep_text: bool, perturb_new: Optional[Dict[str, Dict[str, object]]] = None
-             ) -> List[str]:
+             keep_text: bool, perturb_new: Optional[Dict[str, Dict[str, object]]] = None,
+             env_script: Optional[Path] = None,
+             mutate_new: Optional[Callable[[Path], None]] = None,
+             ref_dir: Optional[Path] = None) -> List[str]:
     """Run REF on text and HEAD on the converted case; return the differing restart files.
 
     ``keep_text=False`` deletes the converted in-scope text on the B side (the solver must
-    then read NetCDF); the default of callers becomes False once the solver reads NetCDF.
-    ``perturb_new`` patches the namelist of the B side only (self-test).
+    then read NetCDF); callers' default becomes False once the solver reads NetCDF. When the
+    B-side executable *is* the REF solver, ``keep_text`` is forced to True (REF reads text).
+    ``perturb_new`` patches the namelist, ``mutate_new(case_dir)`` the input text, of the B side
+    only (self-tests); the mutation happens before conversion.
     """
     workdir = Path(workdir)
-    tag = f"{run.case}"
-    a = stage_case(run, workdir / f"{tag}-ref")
-    b = stage_case(run, workdir / f"{tag}-new")
+    if Path(new_exe).resolve() == Path(ref_exe).resolve():
+        keep_text = True
+    a, b = pair_dirs(run, workdir)
     patch = overrides(run)
-    patch_namoptions(a / f"namoptions.{run.case}", patch)
+    if ref_dir is None:        # else: a finished REF run to compare against (row check)
+        a = stage_case(run, a)
+        patch_namoptions(a / f"namoptions.{run.case}", patch)
+    b = stage_case(run, b)
     patch_namoptions(b / f"namoptions.{run.case}", patch)
     if perturb_new:
         patch_namoptions(b / f"namoptions.{run.case}", perturb_new)
-    convert_case(b, keep_text)
-    run_solver(ref_exe, a, run.case, run.nprocs, mpiexec)
-    run_solver(new_exe, b, run.case, run.nprocs, mpiexec)
-    return compare(a, b)
+    if mutate_new:
+        mutate_new(b)
+    convert_case(b, keep_text, run.case)
+    if ref_dir is None:
+        run_solver(ref_exe, a, run.case, run.nprocs, mpiexec, env_script=env_script)
+    run_solver(new_exe, b, run.case, run.nprocs, mpiexec, env_script=env_script)
+    return compare(ref_dir if ref_dir is not None else a, b)
