@@ -46,8 +46,11 @@ save
   logical       :: ltimedeplw   = .false.  !< Switch for longwave radiative fluxes
   logical       :: ltimedepsw   = .false.  !< Switch for shortwave radiative fluxes
 
-  ! Deprecated namelist keys (issue #437): -1 = not given.  The values the solver uses are set
-  ! by read_input_counts (in_readinputcounts.f90) from the timedep.nc.inp time dimensions.
+  ! Deprecated namelist keys (issue #437): -1 = not given.  For the switches that are on,
+  ! read_input_counts (in_readinputcounts.f90) sets ntimedepsurf / ntimedepnudge from the
+  ! time_surf / time_nudge dimensions of udales_forcing.nc.inp (the data are still read from
+  ! timedepsurf.inp / timedepnudge.inp until their reads move to NetCDF).  ntimedeplw and
+  ! ntimedepsw (SEB inputs, text) remain live namelist keys.
   integer    :: ntimedepsurf  = -1
   integer    :: ntimedepnudge = -1
   integer    :: ntimedeplw    = -1

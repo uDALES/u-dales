@@ -182,6 +182,7 @@ class InputDumpTest(unittest.TestCase):
                                   capture_output=True, text=True)
             self.assertEqual(conv.returncode, 0, conv.stdout + conv.stderr)
             self.assertTrue((work / f"udales.nc.inp.{expnr}").is_file())
+            self.assertTrue((work / f"udales_forcing.nc.inp.{expnr}").is_file())
             self.assertTrue((work / f"prof.inp.{expnr}").is_file(), "the text must be kept")
             dump = run_dump(work, expnr, exe)
             cfg = legacy.load_case_config(ref_case, expnr)

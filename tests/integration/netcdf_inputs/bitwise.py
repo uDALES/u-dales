@@ -120,8 +120,12 @@ def make_stratstart(run: CaseRun, ref_exe: Path, workdir: Path, mpiexec: str,
 
 
 # In-scope text inputs (converted by ud_inp2nc): after a conversion that removes text none may remain.
-IN_SCOPE_TEXT = ("prof.inp.*", "lscale.inp.*", "scalar.inp.*", "timedep*.inp.*", "veg*.inp.*",
-                 "sveg.inp.*", "solid_?.txt", "fluid_boundary_?.txt", "facet_sections_?.txt")
+# (rev. 4: timedepsw/timedeplw/timedepsveg stay text, they belong to the SEB, #313)
+IN_SCOPE_TEXT = ("prof.inp.*", "lscale.inp.*", "scalar.inp.*", "timedepsurf.inp.*", "timedepnudge.inp.*",
+                 "veg.inp.*", "veg_params.inp.*", "sveg.inp.*", "solid_?.txt", "fluid_boundary_?.txt",
+                 "facet_sections_?.txt")
+# text that the converter never converts or removes and that the solver still reads
+OUT_OF_SCOPE_TEXT = ("timedepsw.inp.*", "timedeplw.inp.*", "timedepsveg.inp.*")
 
 
 def remaining_text(case_dir: Path) -> List[str]:
@@ -131,9 +135,15 @@ def remaining_text(case_dir: Path) -> List[str]:
 def convert_case(case_dir: Path, keep_text: bool, case: Optional[str] = None) -> None:
     """The B side: ``bin/ud_inp2nc`` (deleting the converted in-scope text unless keep_text).
 
-    The converter's stderr is printed. With ``keep_text=False`` it is asserted that
-    ``udales.nc.inp.<case>`` exists and no in-scope text is left.
+    The converter's stderr is printed. With ``keep_text=False`` it is asserted that the rev.-4 file
+    set exists (``udales`` and ``udales_forcing`` always; ``veg`` and ``veg_forcing`` when the
+    vegetation text existed), no in-scope text is left, and the out-of-scope text (timedepsw,
+    timedeplw, timedepsveg) is still there.
     """
+    cd = Path(case_dir)
+    before_veg = bool(list(cd.glob("veg.inp.*")))
+    before_sveg = bool(list(cd.glob("sveg.inp.*")))
+    before_keep = sorted({p.name for g in OUT_OF_SCOPE_TEXT for p in cd.glob(g)})
     cmd = [sys.executable, str(REPO_ROOT / "bin" / "ud_inp2nc"), "--force"]
     if not keep_text:
         cmd.append("--remove-text")
@@ -144,9 +154,14 @@ def convert_case(case_dir: Path, keep_text: bool, case: Optional[str] = None) ->
     if r.returncode != 0:
         raise RuntimeError(f"ud_inp2nc failed ({r.returncode}) on {case_dir}:\n{r.stdout}{r.stderr}")
     if not keep_text:
-        nc = Path(case_dir) / f"udales.nc.inp.{case}" if case else None
-        if nc is not None and not nc.is_file():
-            raise RuntimeError(f"keep_text=False but {nc.name} was not written in {case_dir}")
+        want = ["udales", "udales_forcing"] + (["veg"] if before_veg else []) + (["veg_forcing"] if before_sveg else [])
+        for stem in (want if case else []):
+            nc = cd / f"{stem}.nc.inp.{case}"
+            if not nc.is_file():
+                raise RuntimeError(f"keep_text=False but {nc.name} was not written in {case_dir}")
+        gone = [n for n in before_keep if not (cd / n).is_file()]
+        if gone:
+            raise RuntimeError(f"the converter removed out-of-scope text in {case_dir}: {gone}")
         left = remaining_text(case_dir)
         if left:
             raise RuntimeError(f"keep_text=False but in-scope text remains in {case_dir}: {left}")

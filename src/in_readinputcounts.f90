@@ -10,7 +10,15 @@
 !!
 !!   nsolpts_{u,v,w,c}, nbndpts_{u,v,w,c}, nfctsecs_{u,v,w,c}   (modibm)   /ibm/<grid> dimensions
 !!   ntrees                                                     (modglobal) veg.nc.inp nvegpts
-!!   ntimedep{surf,nudge,lw,sw}                                 (modtimedep) time_<series> dimensions
+!!   ntimedep{surf,nudge}                                       (modtimedep) udales_forcing time_surf, time_nudge
+!!
+!! Files (rev. 4 layout): udales.nc.inp and udales_forcing.nc.inp always; veg.nc.inp iff ltrees;
+!! veg_forcing.nc.inp iff ltrees and (itree_mode == TREE_MODE_SVEG or the file exists).  Each
+!! forcing file records the signature_id of the component file it drives
+!! (component_signature_id); a mismatch aborts naming both files.  zt (udales, udales_forcing)
+!! and nvegpts (veg, veg_forcing) are checked across the pair.  time_largescale and time_sw must
+!! be 1 (constant): time-dependent large-scale forcing / vegetation shortwave are not supported.
+!! ntimedeplw and ntimedepsw (facet/SEB inputs, still text) remain namelist keys.
 !!
 !! The namelist keys of the same names are still accepted but ignored (one warning line).
 !! It is a separate module from readncinputs because it uses modibm and modtimedep, which in
@@ -50,18 +58,19 @@ contains
 
   !> Rank 0 reads the counts from the files; all ranks get them by MPI_BCAST.
   subroutine read_input_counts
-    use modglobal, only : ntrees, ltrees, libm, nsv, ltempeq, lmoist, lwritefac, iwallmom, iexpnr
+    use modglobal, only : ntrees, ltrees, libm, nsv, ltempeq, lmoist, lwritefac, iwallmom, iexpnr, &
+                          itree_mode, TREE_MODE_SVEG
     use modibm,    only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
                           nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
                           nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
-    use modtimedep, only : ltimedepsurf, ltimedepnudge, ltimedeplw, ltimedepsw, &
-                           ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
+    use modtimedep, only : ltimedepsurf, ltimedepnudge, ntimedepsurf, ntimedepnudge
 
-    integer, parameter :: NCNT = 17
-    integer :: cnt(NCNT)   ! 1-4 nsolpts, 5-8 nbndpts, 9-12 nfctsecs (u,v,w,c), 13 nvegpts, 14-17 ntimedep(surf,nudge,lw,sw)
+    integer, parameter :: NCNT = 15
+    integer :: cnt(NCNT)   ! 1-4 nsolpts, 5-8 nbndpts, 9-12 nfctsecs (u,v,w,c), 13 nvegpts, 14-15 ntimedep(surf,nudge)
     integer :: nsol(4), nbnd(4), nsec(4)
-    integer :: ncid, g, grp
-    character(len=256) :: fname
+    integer :: ncid, ncidf, g, grp, nz, nzf, nv, nvf, nt
+    character(len=256) :: fname, fnamef, sig, csig
+    character(len=64)  :: a, b
     logical :: needc
 
     cnt = 0
@@ -73,6 +82,8 @@ contains
       call nc_open_input(STEM_UDALES, ncid, fname)
       call check_signature(ncid, fname, 'udales', .true.)
       call check_zt(ncid, fname)
+      sig = nc_get_str_att(ncid, 'signature_id', fname)
+      nz = nc_dimlen(ncid, 'zt', fname)
       grp = nc_group(ncid, '/init', fname, .true.)   ! required: aborts if absent
 
       nsol = 0; nbnd = 0; nsec = 0
@@ -90,20 +101,66 @@ contains
       call nc_close_input(ncid, fname)
       cnt(1:4) = nsol; cnt(5:8) = nbnd; cnt(9:12) = nsec
 
-      ! ---- veg.nc.inp: iff ltrees
+      ! ---- udales_forcing.nc.inp: always
+      call nc_open_input(STEM_UDALES_FORCING, ncidf, fnamef)
+      call check_signature(ncidf, fnamef, 'udales_forcing', .false.)
+      csig = nc_get_str_att(ncidf, 'component_signature_id', fnamef)
+      call check_component(fnamef, csig, fname, sig)
+      nzf = nc_dimlen(ncidf, 'zt', fnamef)
+      call check_same_dim('zt', fname, nz, fnamef, nzf)
+      call check_zt(ncidf, fnamef)
+      grp = nc_group(ncidf, '/largescale', fnamef, .false.)
+      if (grp >= 0) then
+        nt = nc_dimlen(grp, 'time_largescale', fnamef)
+        if (nt > 1) then
+          write(a, '(I0)') nt
+          call nc_fail(fnamef, 'time_largescale = '//trim(a)//': time-dependent large-scale forcing is not supported yet '// &
+                       '(a constant forcing has time_largescale = 1)')
+        end if
+      end if
+      ! /surf and /nudge: the series lengths, until their data reads move to NetCDF the solver
+      ! reads timedepsurf.inp / timedepnudge.inp with these counts
+      if (ltimedepsurf) then
+        grp = nc_group(ncidf, '/surf', fnamef, .true.)
+        cnt(14) = nc_dimlen(grp, 'time_surf', fnamef)
+      end if
+      if (ltimedepnudge) then
+        grp = nc_group(ncidf, '/nudge', fnamef, .true.)
+        cnt(15) = nc_dimlen(grp, 'time_nudge', fnamef)
+        nzf = nc_dimlen(grp, 'zt', fnamef)
+        if (nzf /= nz) then
+          write(a, '(I0)') nzf; write(b, '(I0)') nz
+          call nc_fail(fnamef, 'group /nudge dimension zt='//trim(a)//' differs from zt='//trim(b)//' of '// &
+                       trim(fname)//'. '//rerun_hint())
+        end if
+      end if
+      call nc_close_input(ncidf, fnamef)
+
+      ! ---- veg.nc.inp: iff ltrees; veg_forcing.nc.inp iff ltrees and (itree_mode == SVEG or it exists)
       if (ltrees) then
         call nc_open_input(STEM_VEG, ncid, fname)
         call check_signature(ncid, fname, 'veg', .false.)
-        cnt(13) = nc_dimlen(ncid, 'nvegpts', fname)
+        sig = nc_get_str_att(ncid, 'signature_id', fname)
+        nv = nc_dimlen(ncid, 'nvegpts', fname)
+        cnt(13) = nv
         call nc_close_input(ncid, fname)
-      end if
 
-      ! ---- timedep.nc.inp: iff any series is on
-      if (ltimedepsurf .or. ltimedepnudge .or. ltimedeplw .or. ltimedepsw) then
-        call nc_open_input(STEM_TIMEDEP, ncid, fname)
-        call check_signature(ncid, fname, 'timedep', .false.)
-        call timedep_counts(ncid, fname, cnt(14:17))
-        call nc_close_input(ncid, fname)
+        if (itree_mode == TREE_MODE_SVEG .or. nc_input_exists(STEM_VEG_FORCING)) then
+          call nc_open_input(STEM_VEG_FORCING, ncidf, fnamef)
+          call check_signature(ncidf, fnamef, 'veg_forcing', .false.)
+          csig = nc_get_str_att(ncidf, 'component_signature_id', fnamef)
+          call check_component(fnamef, csig, fname, sig)
+          nvf = nc_dimlen(ncidf, 'nvegpts', fnamef)
+          call check_same_dim('nvegpts', fname, nv, fnamef, nvf)
+          grp = nc_group(ncidf, '/sw', fnamef, .true.)
+          nt = nc_dimlen(grp, 'time_sw', fnamef)
+          if (nt > 1) then
+            write(a, '(I0)') nt
+            call nc_fail(fnamef, 'time_sw = '//trim(a)//': time-dependent vegetation shortwave is not supported yet '// &
+                         '(a constant shortwave has time_sw = 1)')
+          end if
+          call nc_close_input(ncidf, fnamef)
+        end if
       end if
     end if
 
@@ -113,8 +170,31 @@ contains
     nbndpts_u = cnt(5);  nbndpts_v = cnt(6);  nbndpts_w = cnt(7);  nbndpts_c = cnt(8)
     nfctsecs_u = cnt(9); nfctsecs_v = cnt(10); nfctsecs_w = cnt(11); nfctsecs_c = cnt(12)
     ntrees = cnt(13)
-    ntimedepsurf = cnt(14); ntimedepnudge = cnt(15); ntimedeplw = cnt(16); ntimedepsw = cnt(17)
+    ! only the series that are on were counted; the others keep their namelist value
+    if (ltimedepsurf) ntimedepsurf = cnt(14)
+    if (ltimedepnudge) ntimedepnudge = cnt(15)
   end subroutine read_input_counts
+
+  !> The forcing file must drive the component file it sits next to.
+  subroutine check_component(fforcing, csig, fcomp, sig)
+    character(len=*), intent(in) :: fforcing, csig, fcomp, sig
+    if (trim(csig) /= trim(sig)) &
+      call nc_fail(fforcing, 'component_signature_id '//trim(csig)//' does not match signature_id '// &
+                   trim(sig)//' of '//trim(fcomp)//': the forcing file was built for another '// &
+                   'version of '//trim(fcomp)//'. '//rerun_hint())
+  end subroutine check_component
+
+  !> A dimension shared by a component file and its forcing file must have one length.
+  subroutine check_same_dim(dname, fcomp, ncomp, fforcing, nforcing)
+    character(len=*), intent(in) :: dname, fcomp, fforcing
+    integer, intent(in)          :: ncomp, nforcing
+    character(len=64) :: a, b
+    if (ncomp /= nforcing) then
+      write(a, '(I0)') ncomp; write(b, '(I0)') nforcing
+      call nc_fail(fforcing, 'dimension '//trim(dname)//'='//trim(b)//' differs from '//trim(dname)//'='// &
+                   trim(a)//' of '//trim(fcomp)//'. '//rerun_hint())
+    end if
+  end subroutine check_same_dim
 
   !> One warning line, listing the deprecated count keys given in namoptions.
   subroutine warn_deprecated_keys
@@ -122,7 +202,7 @@ contains
     use modibm,    only : nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
                           nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
                           nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
-    use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
+    use modtimedep, only : ntimedepsurf, ntimedepnudge
     character(len=1024) :: list
     list = ''
     call add('nsolpts_u', nsolpts_u);   call add('nsolpts_v', nsolpts_v)
@@ -133,7 +213,6 @@ contains
     call add('nfctsecs_w', nfctsecs_w); call add('nfctsecs_c', nfctsecs_c)
     call add('ntrees', ntrees)
     call add('ntimedepsurf', ntimedepsurf);   call add('ntimedepnudge', ntimedepnudge)
-    call add('ntimedeplw', ntimedeplw);       call add('ntimedepsw', ntimedepsw)
     if (len_trim(list) > 0) &
       write(*, '(A)') 'WARNING: namoptions key(s) '//trim(list)//': deprecated and ignored; '// &
                       'the counts are taken from the dimensions of the NetCDF input files.'
@@ -312,52 +391,5 @@ contains
     if (nc_has_var(grp, 'boundary')) nbndpts  = nc_var_dimlen(grp, 'boundary', fname, 'nbndpts')
     if (nc_has_var(grp, 'sections')) nfctsecs = nc_var_dimlen(grp, 'sections', fname, 'nfctsecs')
   end subroutine ibm_counts
-
-  ! ---------------------------------------------------------------- time dependent inputs
-
-  !> n(1:4) = lengths of time_surf, time_nudge, time_lw, time_sw for the series that are on.
-  subroutine timedep_counts(ncid, fname, n)
-    use modglobal, only : ktot, nfcts
-    use modtimedep, only : ltimedepsurf, ltimedepnudge, ltimedeplw, ltimedepsw
-    integer, intent(in)          :: ncid
-    character(len=*), intent(in) :: fname
-    integer, intent(out)         :: n(4)
-    integer :: grp, nz, nf
-    character(len=64) :: a, b
-
-    n = 0
-    if (ltimedepsurf) then
-      grp = nc_group(ncid, '/surf', fname, .true.)
-      n(1) = nc_dimlen(grp, 'time_surf', fname)
-    end if
-    if (ltimedepnudge) then
-      grp = nc_group(ncid, '/nudge', fname, .true.)
-      n(2) = nc_dimlen(grp, 'time_nudge', fname)
-      nz = nc_dimlen(grp, 'zt', fname)
-      if (nz /= ktot) then
-        write(a, '(I0)') nz; write(b, '(I0)') ktot
-        call nc_fail(fname, 'dimension zt='//trim(a)//' differs from namoptions ktot='//trim(b)// &
-                     '. '//rerun_hint())
-      end if
-    end if
-    if (ltimedeplw) then
-      grp = nc_group(ncid, '/lw', fname, .true.)
-      n(3) = nc_dimlen(grp, 'time_lw', fname)
-    end if
-    if (ltimedepsw) then
-      grp = nc_group(ncid, '/sw', fname, .true.)
-      n(4) = nc_dimlen(grp, 'time_sw', fname)
-      ! the solver reads the facet shortwave series: netsw(nfcts, time_sw); nfcts of the
-      ! namelist sizes the facet text reads, so the two must agree
-      if (.not. nc_has_var(grp, 'netsw')) &
-        call nc_fail(fname, 'required variable netsw in group /sw is missing (ltimedepsw = .true.)')
-      nf = nc_dimlen(grp, 'nfcts', fname)
-      if (nf /= nfcts) then
-        write(a, '(I0)') nf; write(b, '(I0)') nfcts
-        call nc_fail(fname, 'group /sw dimension nfcts='//trim(a)//' differs from namoptions nfcts='// &
-                     trim(b)//'. '//rerun_hint())
-      end if
-    end if
-  end subroutine timedep_counts
 
 end module readinputcounts

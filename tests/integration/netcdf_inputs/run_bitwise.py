@@ -71,6 +71,10 @@ def _parse_patch(items):
 CASE_DEFAULTS = {
     "064": ({"nprocx": 2, "nprocy": 2, "nsteps": 6, "dt": 0.25},   # 64^3 with lEB: keep it small
             {"OUTPUT": {"lxytdump": False}}),                       # run shorter than the stats interval
+    # the committed 101 cases: statistics interval (tstatsdump = 10) longer than the short run; tests/cases/101
+    # also carries runmode = 1004 (the sparse-i,j,k self test, which writes no restart): RUN_COLDSTART = 1
+    "tests/cases/101": ({}, {"RUN": {"runmode": 1}, "OUTPUT": {"lxytdump": False}}),
+    "examples/101": ({}, {"OUTPUT": {"lxytdump": False}}),
     # warm start (committed restart decomposition 2x2, dtmax 1); stats and field dumps off for the short run
     "examples/102": ({"nprocx": 2, "nprocy": 2, "nsteps": 3, "dt": 1.0},
                      {"OUTPUT": {"lxytdump": False, "lfielddump": False, "ltdump": False}}),

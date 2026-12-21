@@ -2,7 +2,6 @@ module readsparsefiles
   !> Generic file input routines for uDALES
   !> Provides standardized reading of commonly-used input file formats
   use mpi
-  use modglobal, only : ifinput
   use modmpi,    only : myid, comm3d, mpierr, MY_REAL
   use decomp_2d, only : zstart, zend
   use readncinputs, only : STEM_UDALES, nc_open_input, nc_close_input, nc_group, nc_read_i2_cols, nc_read
@@ -10,7 +9,7 @@ module readsparsefiles
 
   private
 
-  public :: read_nc_sparse_ijk, read_nc_sparse_ijk_vars, distribute_sparse_ijk, distribute_sparse_real, read_sparse_real
+  public :: read_nc_sparse_ijk, read_nc_sparse_ijk_vars, distribute_sparse_ijk, distribute_sparse_real
 
 contains
 
@@ -194,56 +193,5 @@ contains
       values_loc(n) = values_glob(ids_loc(n))
     end do
   end subroutine distribute_sparse_real
-
-  !> TEMPORARY until veg_forcing.nc.inp (issue 437 rev. 4): read one real value per row of a text
-  !! file aligned with a sparse point list (sveg.inp) on rank 0 into values_glob (allocated (npts)
-  !! on every rank), then distribute_sparse_real.  Header lines are skipped (nskip, default 1).
-  subroutine read_sparse_real(filename, npts, ids_loc, values_loc, values_glob, nskip)
-    implicit none
-
-    character(len=*), intent(in)      :: filename
-    integer, intent(in)               :: npts
-    integer, intent(in)               :: ids_loc(:)
-    real, allocatable, intent(out)    :: values_loc(:)
-    real, intent(inout)               :: values_glob(:)
-    integer, intent(in), optional     :: nskip
-
-    integer :: n, nh, ierr
-    character(80) :: chmess
-
-    nh = 1
-    if (present(nskip)) nh = nskip
-    values_glob = 0.
-
-    if (myid == 0) then
-      open(ifinput, file=filename, status='old', iostat=ierr)
-      if (ierr /= 0) then
-        write(*, '(A,A)') 'ERROR: Cannot open file: ', trim(filename)
-        write(*, '(A,I0)') '  iostat error code: ', ierr
-        stop 1
-      end if
-
-      do n = 1, nh
-        read(ifinput, '(a80)', iostat=ierr) chmess
-        if (ierr /= 0) then
-          write(*, '(A,I0,A,A)') 'ERROR: Cannot read header line ', n, ' from ', trim(filename)
-          stop 1
-        end if
-      end do
-
-      do n = 1, npts
-        read(ifinput, *, iostat=ierr) values_glob(n)
-        if (ierr /= 0) then
-          write(*, '(A,I0,A,A)') 'ERROR: Cannot read data line ', n, ' from ', trim(filename)
-          write(*, '(A,I0)') '  iostat error code: ', ierr
-          stop 1
-        end if
-      end do
-
-      close(ifinput)
-    end if
-
-    call distribute_sparse_real(values_glob, npts, ids_loc, values_loc)
-  end subroutine read_sparse_real
 
 end module readsparsefiles

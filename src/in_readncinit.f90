@@ -7,7 +7,7 @@
 !! Replaces the text reads of prof.inp, scalar.inp and lscale.inp:
 !!
 !!   /init     zt, thl, qt, u, v, tke (zt)   <- prof.inp ; sv(nsv, zt)  <- scalar.inp
-!!   /forcing  ug vg pgx pgy wfls dqtdxls dqtdyls dqtdtls thlpcar (zt)  <- lscale.inp
+!!   udales_forcing.nc.inp /largescale  ug vg pgx pgy wfls dqtdxls dqtdyls dqtdtls thlpcar (time_largescale, zt)  <- lscale.inp
 !!             (optional: an absent group or variable means zero)
 !!
 !! All routines run on rank 0 only; the caller broadcasts.  They take plain arrays of
@@ -76,8 +76,9 @@ contains
     call nc_close_input(ncid, fname)
   end subroutine read_scalar_profiles
 
-  !> lscale.inp: group /forcing, optional.  Every array is set to zero first; an absent
-  !! variable stays zero.
+  !> lscale.inp: group /largescale of udales_forcing.nc.inp, optional; the variables are
+  !! (time_largescale, zt) with time_largescale = 1 (constant), read at time index 1.  Every array
+  !! is set to zero first; an absent variable stays zero.
   subroutine read_forcing(ug, vg, pgx, pgy, wfls, dqtdxls, dqtdyls, dqtdtls, thlpcar)
     real, intent(out) :: ug(:), vg(:), pgx(:), pgy(:), wfls(:), dqtdxls(:), dqtdyls(:), &
                          dqtdtls(:), thlpcar(:)
@@ -87,8 +88,8 @@ contains
     ug = 0.; vg = 0.; pgx = 0.; pgy = 0.; wfls = 0.
     dqtdxls = 0.; dqtdyls = 0.; dqtdtls = 0.; thlpcar = 0.
 
-    call nc_open_input(STEM_UDALES, ncid, fname)
-    grp = nc_group(ncid, '/forcing', fname, .false.)
+    call nc_open_input(STEM_UDALES_FORCING, ncid, fname)
+    grp = nc_group(ncid, '/largescale', fname, .false.)
     if (grp >= 0) then
       call opt_var('ug', ug);           call opt_var('vg', vg)
       call opt_var('pgx', pgx);         call opt_var('pgy', pgy)
@@ -97,22 +98,25 @@ contains
       call opt_var('dqtdtls', dqtdtls); call opt_var('thlpcar', thlpcar)
       call warn_unknown(grp)
     else
-      write(*, '(A)') 'INFO: no /forcing group in '//trim(fname)//': large-scale forcing is zero'
+      write(*, '(A)') 'INFO: no /largescale group in '//trim(fname)//': large-scale forcing is zero'
     end if
     call nc_close_input(ncid, fname)
   contains
     subroutine opt_var(name, a)
       character(len=*), intent(in) :: name
       real, intent(inout)          :: a(:)
-      if (nc_has_var(grp, name)) call nc_read(grp, name, fname, a, 'zt')
+      real :: t1(size(a), 1)    ! Fortran file shape (zt, time_largescale = 1)
+      if (.not. nc_has_var(grp, name)) return
+      call nc_read_r2(grp, name, fname, t1, 'time_largescale,zt')
+      a = t1(:, 1)
     end subroutine opt_var
   end subroutine read_forcing
 
-  !> One warning line for the variables of /forcing that the solver does not know (e.g. a
+  !> One warning line for the variables of /largescale that the solver does not know (e.g. a
   !! misspelt name); they are ignored.
   subroutine warn_unknown(grp)
     integer, intent(in) :: grp
-    character(len=*), parameter :: KNOWN = ' ug vg pgx pgy wfls dqtdxls dqtdyls dqtdtls thlpcar '
+    character(len=*), parameter :: KNOWN = ' time_largescale ug vg pgx pgy wfls dqtdxls dqtdyls dqtdtls thlpcar '
     character(len=NF90_MAX_NAME) :: vn
     character(len=1024) :: list
     integer :: nvar, i, status
@@ -131,7 +135,7 @@ contains
       end if
     end do
     if (len_trim(list) > 0) &
-      write(*, '(A)') 'WARNING: /forcing of '//trim(nc_input_name(STEM_UDALES))// &
+      write(*, '(A)') 'WARNING: /largescale of '//trim(nc_input_name(STEM_UDALES_FORCING))// &
                       ': unknown variable(s) '//trim(list)//' ignored (known: ug, vg, pgx, pgy, wfls, '// &
                       'dqtdxls, dqtdyls, dqtdtls, thlpcar)'
   end subroutine warn_unknown

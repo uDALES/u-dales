@@ -4,12 +4,14 @@
 !>
 !! uDALES: Urbanized Dutch Atmospheric Large-Eddy Simulation
 !>
-!! The solver reads its non-facet inputs from three NetCDF-4 files, written by udprep or
-!! bin/ud_inp2nc (the format is defined in tools/python/udbase_inputs/schema.py):
+!! The solver reads its non-facet inputs from up to four NetCDF-4 files, written by udprep or
+!! bin/ud_inp2nc (the format is defined in tools/python/udbase_inputs/schema.py).  The component
+!! file describes the thing, the forcing file the scenario that drives it:
 !!
-!!   udales.nc.inp.NNN   /init, /forcing, /ibm/{u,v,w,c}
-!!   veg.nc.inp.NNN      root group, dimension nvegpts
-!!   timedep.nc.inp.NNN  /surf, /nudge, /lw, /sw
+!!   udales.nc.inp.NNN          /init, /ibm/{u,v,w,c}
+!!   udales_forcing.nc.inp.NNN  /largescale, /surf, /nudge
+!!   veg.nc.inp.NNN             root group, dimension nvegpts (voxels and their properties)
+!!   veg_forcing.nc.inp.NNN     /sw (absorbed shortwave)
 !!
 !! This module holds the low-level routines only; it depends on nothing but modmpi, modglobal
 !! and netcdf, so that any reader (modibm, vegetation, modtimedep, ...) can use it.  The
@@ -51,12 +53,13 @@ module readncinputs
   integer, save :: nc_expnr = -1
 
   character(len=*), parameter, public :: STEM_UDALES  = 'udales.nc.inp.'
+  character(len=*), parameter, public :: STEM_UDALES_FORCING = 'udales_forcing.nc.inp.'
   character(len=*), parameter, public :: STEM_VEG     = 'veg.nc.inp.'
-  character(len=*), parameter, public :: STEM_TIMEDEP = 'timedep.nc.inp.'
+  character(len=*), parameter, public :: STEM_VEG_FORCING = 'veg_forcing.nc.inp.'
 
   public :: nc_set_expnr, nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, nc_has_dim, &
             nc_has_var, nc_read, nc_read_r2, nc_read_r2_cols, nc_read_i2_cols, nc_read_r2_col, nc_var_dimlen, &
-            nc_case_dir, nc_input_name, nc_group_path
+            nc_case_dir, nc_input_name, nc_group_path, nc_input_exists, nc_get_str_att
 
   !> Generic reader of 1-d variables (2-d readers are explicit, see 'Dimension order' below).
   !! A zero-length target is checked but not read.
@@ -96,6 +99,23 @@ contains
     if (nc_expnr < 0) call nc_fail(stem, 'internal error: experiment number not set (nc_set_expnr)')
     write(fname, '(A,I3.3)') stem, nc_expnr
   end function nc_input_name
+
+  !> Does the input file with the given stem exist for the current experiment number?
+  logical function nc_input_exists(stem)
+    character(len=*), intent(in) :: stem
+    inquire(file=trim(nc_input_name(stem)), exist=nc_input_exists)
+  end function nc_input_exists
+
+  !> Global string attribute `key` of an open file; aborts naming the file if it is missing.
+  function nc_get_str_att(ncid, key, fname) result(val)
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: key, fname
+    character(len=256)           :: val
+    integer :: status
+    val = ''
+    status = nf90_get_att(ncid, nf90_global, key, val)
+    if (status /= nf90_noerr) call nc_fail(fname, 'global attribute '//key//' is missing or not a string', status)
+  end function nc_get_str_att
 
   !> The directory the solver runs in (as the user would pass it to bin/ud_inp2nc).
   subroutine nc_case_dir(dir)
@@ -154,8 +174,8 @@ contains
     n = 0
     select case (stem)
     case (STEM_UDALES)
-      cand(1) = 'prof.inp.'//e; cand(2) = 'scalar.inp.'//e; cand(3) = 'lscale.inp.'//e
-      n = 3
+      cand(1) = 'prof.inp.'//e; cand(2) = 'scalar.inp.'//e
+      n = 2
       do g = 1, 4
         x = 'uvwc'(g:g)
         cand(n+1) = 'solid_'//x//'.txt'
@@ -163,14 +183,15 @@ contains
         cand(n+3) = 'facet_sections_'//x//'.txt'
         n = n + 3
       end do
-    case (STEM_VEG)
-      cand(1) = 'veg.inp.'//e; cand(2) = 'veg_params.inp.'//e; cand(3) = 'sveg.inp.'//e
+    case (STEM_UDALES_FORCING)
+      cand(1) = 'lscale.inp.'//e; cand(2) = 'timedepsurf.inp.'//e; cand(3) = 'timedepnudge.inp.'//e
       n = 3
-    case (STEM_TIMEDEP)
-      cand(1) = 'timedepsurf.inp.'//e; cand(2) = 'timedepnudge.inp.'//e
-      cand(3) = 'timedeplw.inp.'//e;   cand(4) = 'timedepsw.inp.'//e
-      cand(5) = 'timedepsveg.inp.'//e
-      n = 5
+    case (STEM_VEG)
+      cand(1) = 'veg.inp.'//e; cand(2) = 'veg_params.inp.'//e
+      n = 2
+    case (STEM_VEG_FORCING)
+      cand(1) = 'sveg.inp.'//e
+      n = 1
     end select
     list = ''
     do i = 1, n
