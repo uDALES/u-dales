@@ -762,7 +762,7 @@ class TestForceVariableGuard(unittest.TestCase):
     def test_force_warns_when_a_variable_of_a_surviving_group_is_dropped_veg(self):
         d = self._veg_case()
         _, w = _warns(convert.convert_case, d, kinds=["veg"], force=True)
-        self.assertTrue(any("dropping" in m and "/sveg" in m
+        self.assertTrue(any("dropping" in m and "variable sveg" in m
                             and "veg.nc.inp.526" in m for m in w), w)
         self.assertNotIn("sveg", read_input_file(d / "veg.nc.inp.526")[1]["/"])
 
@@ -771,7 +771,7 @@ class TestForceVariableGuard(unittest.TestCase):
         before = (d / "veg.nc.inp.526").read_bytes()
         with self.assertRaises(ConvertRefused) as cm:
             _convert(d, kinds=["veg"], force=True, remove_text=True)
-        self.assertIn("/sveg", str(cm.exception))
+        self.assertIn("variable sveg", str(cm.exception))
         self.assertIn("rerun without --remove-text", str(cm.exception))
         self.assertEqual((d / "veg.nc.inp.526").read_bytes(), before)
         self.assertTrue((d / "veg.inp.526").exists())
@@ -846,3 +846,81 @@ class TestCommitFailure(unittest.TestCase):
             self.assertEqual((d / n).read_bytes(), b, n)
         self.assertTrue((d / calls[0].name).exists())
         self.assertFalse((d / calls[1].name).exists())
+
+
+class TestMinorFixes(unittest.TestCase):
+    def test_only_sveg_names_existing_and_missing_files(self):
+        d = _case(self, CASES / "300")
+        (d / "sveg.inp.300").write_text("# h\n1\n")
+        with self.assertRaises(ValueError) as cm:
+            _convert(d, kinds=["veg"])
+        msg = str(cm.exception)
+        self.assertIn("sveg.inp.300 exists but veg.inp.300 and veg_params.inp.300 are missing",
+                      msg)
+        self.assertIn("delete sveg.inp.300 if unused", msg)
+        self.assertNotIn("delete veg", msg)
+
+    def test_commit_failure_keeps_errno_and_filename(self):
+        import errno
+        d = _case(self, CASES / "525")
+        real, calls = convert.commit_input_file, []
+
+        def flaky(tmp, target):
+            calls.append(target)
+            if len(calls) == 2:
+                raise OSError(errno.ENOSPC, "No space left", str(target))
+            return real(tmp, target)
+
+        with mock.patch.object(convert, "commit_input_file", flaky):
+            with self.assertRaises(OSError) as cm:
+                _convert(d)
+        self.assertEqual(cm.exception.errno, errno.ENOSPC)
+        self.assertEqual(cm.exception.filename, str(calls[1]))
+        self.assertIn(str(calls[0]), str(cm.exception))
+        self.assertEqual(_leftovers(d), [])
+
+    def test_force_remove_text_refuses_unreadable_existing_file(self):
+        d = _case(self, CASES / "526")
+        nc = d / "veg.nc.inp.526"
+        nc.write_bytes(b"garbage")
+        with self.assertRaisesRegex(ConvertRefused, r"veg\.nc\.inp\.526.*(unreadable|cannot).*"
+                                                  r"without --remove-text"):
+            _convert(d, kinds=["veg"], force=True, remove_text=True)
+        self.assertEqual(nc.read_bytes(), b"garbage")
+        self.assertTrue((d / "veg.inp.526").exists())
+        _, w = _warns(convert.convert_case, d, kinds=["veg"], force=True)
+        self.assertTrue(any("veg.nc.inp.526" in m and "unreadable" in m for m in w), w)
+        self.assertIn("/", read_input_file(nc)[1])
+
+    def test_sveg_surplus_wording_names_veg_inp(self):
+        d = _case(self, CASES / "526")
+        _, w = _warns(convert.convert_case, d, kinds=["veg"])
+        m = [x for x in w if "sveg.inp.526" in x and "more data row" in x]
+        self.assertTrue(m, w)
+        self.assertIn("veg.inp", m[0])
+        self.assertNotIn("namoptions", m[0])
+
+
+class TestNfctsCheck(unittest.TestCase):
+    def _fixture(self):
+        d = _case(self, CASES / "101")  # nfcts = 320
+        (d / "timedepsw.inp.101").write_text(_sw_text(320))
+        return d
+
+    def test_matching_nfcts_converts(self):
+        d = self._fixture()
+        _convert(d, kinds=["timedep"])
+
+    def test_mismatch_raises_naming_file_and_count(self):
+        d = self._fixture()
+        _convert(d, kinds=["timedep"])
+        nm = d / "namoptions.101"
+        import re
+        nm.write_text(re.sub(r"nfcts\s*=\s*\d+", "nfcts = 321", nm.read_text()))
+        (d / "timedepsw.inp.101").unlink()
+        (d / "timedeplw.inp.101").write_text(_TD_LW)
+        with self.assertRaises(ValueError) as cm:
+            _convert(d, kinds=["timedep"])
+        msg = str(cm.exception)
+        for part in ("timedep.nc.inp.101", "nfcts", "320", "321", "namoptions.101"):
+            self.assertIn(part, msg)

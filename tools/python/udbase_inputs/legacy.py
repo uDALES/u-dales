@@ -216,10 +216,10 @@ def _resolve_count(path, npts, skip):
     return _nonblank_rows(path, skip) if npts is None else npts
 
 
-def _warn_extra(r, path, npts):
+def _warn_extra(r, path, npts, source="the namoptions count"):
     if npts is not None and r.remaining_lines() > 0:
         warnings.warn(f"{path}: {r.remaining_lines()} more data row(s) after the {npts} "
-                      f"the namoptions count asks for; ignored as the solver does", stacklevel=3)
+                      f"{source} asks for; ignored as the solver does", stacklevel=3)
 
 
 def read_ijk(path, npts=None) -> np.ndarray:
@@ -282,7 +282,7 @@ def read_sveg(path, n) -> np.ndarray:
     r = LegacyText(path)
     r.skip_lines(1)
     vals = r.read_n(n, "r")[0]
-    _warn_extra(r, path, n)
+    _warn_extra(r, path, n, "points of veg.inp (the point count)")
     return vals
 
 

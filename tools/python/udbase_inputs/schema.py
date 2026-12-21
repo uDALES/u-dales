@@ -66,10 +66,10 @@ def _ibm_group(x):
                f"solid_{x}.txt"),
             _i("boundary", ("nbndpts", "ijk"), "1",
                "fluid boundary points (1-based i,j,k)", f"fluid_boundary_{x}.txt", True),
-            _f("sections", ("nfctsecs", "nsec"), "mixed",
+            _f("sections", ("nfctsecs", "nsec"), "1",
                "facet sections: facet id, area [m2], boundary point id, distance [m]",
                f"facet_sections_{x}.txt cols 1-4", True,
-               attrs=(("columns", SECTIONS_COLUMNS),), int_cols=(0, 2)),
+               attrs=(("columns", SECTIONS_COLUMNS), ("column_units", "1 m2 1 m")), int_cols=(0, 2)),
         ),
         True, note="the same variable and dimension names in every grid; `boundary` and "
                    "`sections` are both present or both absent; the id columns of "

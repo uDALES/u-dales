@@ -490,7 +490,9 @@ class TestRev3Names(unittest.TestCase):
             sec = g.vars[2]
             self.assertEqual((sec.dtype, sec.dims), ("f8", ("nfctsecs", "nsec")))
             self.assertEqual(dict(sec.attrs),
-                             {"columns": "facet_id area boundary_point_id distance"})
+                             {"columns": "facet_id area boundary_point_id distance",
+                              "column_units": "1 m2 1 m"})
+            self.assertEqual(sec.units, "1")
         self.assertNotIn("/profiles", ud)
         self.assertNotIn("/lscale", ud)
 
@@ -660,6 +662,7 @@ class TestNvegptsCrossCheck(unittest.TestCase):
 class TestSchemaMarkdownRev3(unittest.TestCase):
     def test_markdown_shows_new_names(self):
         md = schema_markdown()
+        self.assertIn('column_units = "1 m2 1 m"', md)
         for want in ("/init", "/forcing", "boundary", "sections", "nfctsecs", "nsec",
                      "nvegpts", "time_surf", "time_nudge", "time_lw", "time_sw",
                      "facet_id area boundary_point_id distance"):
@@ -667,3 +670,14 @@ class TestSchemaMarkdownRev3(unittest.TestCase):
         for gone in ("/profiles", "/lscale", "| `fluid_boundary`", "secfacids", "| `vegpts`",
                      "/sveg", "(time)", "`time`"):
             self.assertNotIn(gone, md)
+
+
+class TestEmptyGroup(unittest.TestCase):
+    def test_empty_group_dict_rejected_naming_group(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "x.nc.inp.001")
+            d = _udales()
+            d["/forcing"] = {}
+            with self.assertRaisesRegex(ValueError, "/forcing.*(empty|no variables)"):
+                write_input_file(p, "udales", d, _attrs())
+            self.assertEqual(os.listdir(t), [])

@@ -126,6 +126,8 @@ def _validate(spec, data, attrs, partial=False):
         for anc in _ancestors(path)[:-1]:
             if anc in by_path:
                 scope_dims |= set(by_path[anc].dims)
+        if not vs:
+            raise ValueError(f"group {path!r} is empty (no variables); leave it out instead")
         for name in vs:
             if name not in {v.name for v in g.vars}:
                 raise ValueError(f"unknown variable {name!r} in group {path!r}")

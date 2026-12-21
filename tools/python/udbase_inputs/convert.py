@@ -180,10 +180,13 @@ def _build_udales(case_dir, cfg, files):
 def _build_veg(case_dir, cfg, files):
     ex = cfg.expnr
     veg, par, sv = (case_dir / f"{n}.inp.{ex}" for n in ("veg", "veg_params", "sveg"))
-    for need, other in ((veg, par), (par, veg)):
-        if not need.is_file():
-            raise ValueError(f"{other.name} exists but {need.name} is missing"
-                             f"{_hint(cfg.ltrees, 'ltrees', other.name)}")
+    present = [f for f in (veg, par) if f.is_file()]
+    if len(present) < 2:
+        have = present or [sv]   # only sveg.inp left: that is what exists
+        miss = [f.name for f in (veg, par) if not f.is_file()]
+        raise ValueError(f"{have[0].name} exists but {' and '.join(miss)} "
+                         f"{'is' if len(miss) == 1 else 'are'} missing"
+                         f"{_hint(cfg.ltrees, 'ltrees', have[0].name)}")
     pts = legacy.read_veg(veg)
     n = pts.shape[0]
     g = {c: np.ascontiguousarray(pts[:, m]) for m, c in enumerate(V_VEG_IJK)}
@@ -277,6 +280,15 @@ def _sources_json(paths, previous=None):
     return json.dumps([{"name": n, "sha256": h} for n, h in sorted(merged.items())])
 
 
+def _check_nfcts(cfg, target, merged):
+    """``netsw`` of ``/sw`` (new or already in the file) must have namoptions ``nfcts`` facets."""
+    netsw = merged.get(G_SW, {}).get(V_NETSW)
+    if netsw is not None and cfg.nfcts is not None and cfg.nfcts >= 0 \
+            and netsw.shape[0] != cfg.nfcts:
+        raise ValueError(f"{target}: {G_SW} has nfcts = {netsw.shape[0]}, but "
+                         f"namoptions.{cfg.expnr} has nfcts = {cfg.nfcts}")
+
+
 def _check_vegetation_counts(case_dir, cfg, built):
     """``nvegpts`` of ``/sw/sveg`` in timedep.nc.inp must equal that of veg.nc.inp.
 
@@ -330,13 +342,20 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
         sig = build_signature(cfg, case_dir, kind)
         existing = None
         if target.exists() and force:
+            unreadable = False
             try:
                 edata = read_input_file(target)[1]
             except (ValueError, OSError):
-                edata = {}  # unreadable: it is replaced without comment
-            dropped = [g for g in edata if g not in data]
-            dropped += [g.rstrip("/") + "/" + v for g in edata if g in data
-                        for v in edata[g] if v not in data[g]]
+                edata, unreadable = {}, True
+            if unreadable and remove_text:
+                refusals.append(f"{target}: unreadable, so --force cannot prove that nothing "
+                                f"is dropped; rerun without --remove-text")
+            elif unreadable:
+                warnings.warn(f"{target}: unreadable; --force replaces it from text",
+                              stacklevel=2)
+            dropped = [f"group {g}" for g in edata if g not in data]
+            dropped += [f"variable {v}" if g == "/" else f"variable {g}/{v}"
+                        for g in edata if g in data for v in edata[g] if v not in data[g]]
             if dropped and remove_text:
                 refusals.append(f"{target}: --force would drop group(s)/variable(s) {', '.join(dropped)} "
                                 f"that have no text source; rerun without --remove-text")
@@ -378,6 +397,7 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                     attrs[k] = eattrs[k]
         attrs["source_files"] = _sources_json(used, previous)
         attrs["created_by"] = CREATED_BY
+        _check_nfcts(cfg, target, merged)
         check_input(kind, merged, attrs, partial=True)
         if kind == "udales":
             for g in _COMPLETE:
@@ -407,10 +427,13 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
             tmp, target = pending[0]
             try:
                 commit_input_file(tmp, target)
-            except BaseException as e:
+            except OSError as e:
                 done = ", ".join(str(t) for t in written) or "none"
-                raise type(e)(f"{e}; failed replacing {target}; already replaced: {done}; "
-                              f"the text files were kept") from e
+                msg = (f"{e.strerror or e}; failed replacing {target}; already replaced: "
+                       f"{done}; the text files were kept")
+                if e.errno is None:
+                    raise OSError(msg) from e
+                raise type(e)(e.errno, msg, e.filename) from e
             pending.pop(0)
             written.append(target)
     finally:
