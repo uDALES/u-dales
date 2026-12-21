@@ -106,15 +106,42 @@ contains
     inquire(file=trim(nc_input_name(stem)), exist=nc_input_exists)
   end function nc_input_exists
 
-  !> Global string attribute `key` of an open file; aborts naming the file if it is missing.
-  function nc_get_str_att(ncid, key, fname) result(val)
+  !> Global string attribute `key` of an open file.  Aborts naming the file if it is missing, is
+  !! not a character attribute, or is longer than the result (256 characters; nf90_get_att would
+  !! overflow the buffer).  With sigid = .true. it must be an input signature: exactly 64
+  !! characters, lowercase hex (an empty or malformed id is refused).
+  function nc_get_str_att(ncid, key, fname, sigid) result(val)
     integer, intent(in)          :: ncid
     character(len=*), intent(in) :: key, fname
+    logical, intent(in), optional :: sigid
     character(len=256)           :: val
-    integer :: status
+    integer :: status, xt, n, i
+    character(len=32) :: sn
+
     val = ''
+    status = nf90_inquire_attribute(ncid, nf90_global, key, xtype=xt, len=n)
+    if (status /= nf90_noerr) call nc_fail(fname, 'global attribute '//key//' is missing', status)
+    if (xt /= nf90_char) call nc_fail(fname, 'global attribute '//key//' is not a character string')
+    if (n > len(val)) then
+      write(sn, '(I0)') n
+      call nc_fail(fname, 'global attribute '//key//' is '//trim(sn)//' characters long (more than the '// &
+                   'accepted maximum); the file is corrupt')
+    end if
     status = nf90_get_att(ncid, nf90_global, key, val)
-    if (status /= nf90_noerr) call nc_fail(fname, 'global attribute '//key//' is missing or not a string', status)
+    if (status /= nf90_noerr) call nc_fail(fname, 'cannot read global attribute '//key, status)
+    if (present(sigid)) then
+      if (sigid) then
+        if (len_trim(val) /= 64) then
+          write(sn, '(I0)') len_trim(val)
+          call nc_fail(fname, 'global attribute '//key//' must be a 64-character signature id, found '// &
+                       trim(sn)//' characters; the file is corrupt or not made by uDALES')
+        end if
+        do i = 1, 64
+          if (index('0123456789abcdef', val(i:i)) == 0) &
+            call nc_fail(fname, 'global attribute '//key//' is not lowercase hexadecimal (a signature id)')
+        end do
+      end if
+    end if
   end function nc_get_str_att
 
   !> The directory the solver runs in (as the user would pass it to bin/ud_inp2nc).

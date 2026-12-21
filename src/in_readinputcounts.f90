@@ -70,6 +70,7 @@ contains
     integer :: nsol(4), nbnd(4), nsec(4)
     integer :: ncid, ncidf, g, grp, nz, nzf, nv, nvf, nt
     character(len=256) :: fname, fnamef, sig, csig
+    character(len=1024) :: dir
     character(len=64)  :: a, b
     logical :: needc
 
@@ -82,7 +83,7 @@ contains
       call nc_open_input(STEM_UDALES, ncid, fname)
       call check_signature(ncid, fname, 'udales', .true.)
       call check_zt(ncid, fname)
-      sig = nc_get_str_att(ncid, 'signature_id', fname)
+      sig = nc_get_str_att(ncid, 'signature_id', fname, .true.)
       nz = nc_dimlen(ncid, 'zt', fname)
       grp = nc_group(ncid, '/init', fname, .true.)   ! required: aborts if absent
 
@@ -104,7 +105,7 @@ contains
       ! ---- udales_forcing.nc.inp: always
       call nc_open_input(STEM_UDALES_FORCING, ncidf, fnamef)
       call check_signature(ncidf, fnamef, 'udales_forcing', .false.)
-      csig = nc_get_str_att(ncidf, 'component_signature_id', fnamef)
+      csig = nc_get_str_att(ncidf, 'component_signature_id', fnamef, .true.)
       call check_component(fnamef, csig, fname, sig)
       nzf = nc_dimlen(ncidf, 'zt', fnamef)
       call check_same_dim('zt', fname, nz, fnamef, nzf)
@@ -118,8 +119,8 @@ contains
                        '(a constant forcing has time_largescale = 1)')
         end if
       end if
-      ! /surf and /nudge: the series lengths, until their data reads move to NetCDF the solver
-      ! reads timedepsurf.inp / timedepnudge.inp with these counts
+      ! /surf and /nudge: the series lengths; they size the arrays that read_timedep_surf /
+      ! read_timedep_nudge fill
       if (ltimedepsurf) then
         grp = nc_group(ncidf, '/surf', fnamef, .true.)
         cnt(14) = nc_dimlen(grp, 'time_surf', fnamef)
@@ -140,15 +141,21 @@ contains
       if (ltrees) then
         call nc_open_input(STEM_VEG, ncid, fname)
         call check_signature(ncid, fname, 'veg', .false.)
-        sig = nc_get_str_att(ncid, 'signature_id', fname)
+        sig = nc_get_str_att(ncid, 'signature_id', fname, .true.)
         nv = nc_dimlen(ncid, 'nvegpts', fname)
         cnt(13) = nv
         call nc_close_input(ncid, fname)
 
         if (itree_mode == TREE_MODE_SVEG .or. nc_input_exists(STEM_VEG_FORCING)) then
+          if (.not. nc_input_exists(STEM_VEG_FORCING)) then
+            call nc_case_dir(dir)
+            call nc_fail(nc_input_name(STEM_VEG_FORCING), 'itree_mode = 2 needs the absorbed shortwave in '// &
+                         'veg_forcing.nc.inp (group /sw), but the file is missing; convert sveg.inp.'// &
+                         expnr_str(iexpnr)//' with: bin/ud_inp2nc '//trim(dir))
+          end if
           call nc_open_input(STEM_VEG_FORCING, ncidf, fnamef)
           call check_signature(ncidf, fnamef, 'veg_forcing', .false.)
-          csig = nc_get_str_att(ncidf, 'component_signature_id', fnamef)
+          csig = nc_get_str_att(ncidf, 'component_signature_id', fnamef, .true.)
           call check_component(fnamef, csig, fname, sig)
           nvf = nc_dimlen(ncidf, 'nvegpts', fnamef)
           call check_same_dim('nvegpts', fname, nv, fnamef, nvf)
@@ -174,6 +181,12 @@ contains
     if (ltimedepsurf) ntimedepsurf = cnt(14)
     if (ltimedepnudge) ntimedepnudge = cnt(15)
   end subroutine read_input_counts
+
+  function expnr_str(n) result(r)
+    integer, intent(in) :: n
+    character(len=3) :: r
+    write(r, '(I3.3)') n
+  end function expnr_str
 
   !> The forcing file must drive the component file it sits next to.
   subroutine check_component(fforcing, csig, fcomp, sig)
@@ -255,9 +268,8 @@ contains
                                    INPUT_FORMAT, '. '
       call nc_fail(fname, trim(sval)//rerun_hint())
     end if
-    sval = ''
-    status = nf90_get_att(ncid, nf90_global, 'udales_input_kind', sval)
-    if (status /= nf90_noerr .or. trim(sval) /= kind) &
+    sval = nc_get_str_att(ncid, 'udales_input_kind', fname)
+    if (trim(sval) /= kind) &
       call nc_fail(fname, 'udales_input_kind is "'//trim(sval)//'", expected "'//kind//'"')
 
     write(nam, '(A,I3.3)') 'namoptions.', iexpnr

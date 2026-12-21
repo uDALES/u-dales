@@ -301,12 +301,20 @@ class InputDumpTest(unittest.TestCase):
         self.check_case("tests/cases/064", "064", fixture="timedep_064")
 
     def test_timedep_length_one_is_constant(self):
-        """A series of length 1 is a constant (rev.-4 format rule).  REF's interpolation loop never
-        applied a single row (it leaves t = n), so a length-1 case ran on the namelist/prof.inp
-        values; the solver now applies element 1.  The dump holds the fluxes and profiles AFTER the
-        first timedep call: they must be the file's row, which REF would have left at its defaults
-        (bctf* = 0, thlprof etc. = prof.inp)."""
-        surf = [0.5, 0.0125, 0.0250, 0.0375, 0.0500]       # time, bctfxm, bctfxp, bctfym, bctfyp
+        self.check_length_one(0.5)
+
+    def test_timedep_length_one_is_constant_time_zero(self):
+        # time(1) = 0.0: without the special case this fails on the value (bctfxm 0.0 != 0.0125),
+        # not by an out-of-range read
+        self.check_length_one(0.0)
+
+    def check_length_one(self, t0):
+        """A series of length 1 is a constant (rev.-4 format rule).  REF's interpolation loop
+        never applied a single row: it leaves t = n = 1 (or, with time(1) > timee = 0, takes t = 0
+        and indexes element 0, out of range), so a length-1 case did not get the file's row; the
+        solver now applies element 1.  The dump holds the fluxes and profiles AFTER the first
+        timedep call: they must be the file's row."""
+        surf = [t0, 0.0125, 0.0250, 0.0375, 0.0500]       # time, bctfxm, bctfxp, bctfym, bctfyp
         bctfz = 0.0625
 
         def prepare(case, expnr, ktot):
@@ -315,7 +323,7 @@ class InputDumpTest(unittest.TestCase):
             (case / f"timedepsurf.inp.{expnr}").write_text(
                 "# length-1 surface fluxes\n# time bctfxm bctfxp bctfym bctfyp bctfz\n"
                 + " ".join(f"{v:.6f}" for v in surf + [bctfz]) + "\n")
-            rows = ["# length-1 nudging profile", "# 0.5000"]
+            rows = ["# length-1 nudging profile", f"# {t0:.4f}"]
             for k in range(ktot):
                 rows.append(f"{k + 1.0:.1f} {289.0 + 0.01 * k:.6f} {0.001 * (k + 1):.6f} "
                             f"{1.5 + 0.02 * k:.6f} {-0.5 + 0.03 * k:.6f}")

@@ -49,7 +49,7 @@ module vegetation
 
   logical :: vegetation_ready = .false.
 
-  !> Global vegetation inputs as read, kept on rank 0 only for the input dump test (runmode 1008;
+  !> Global vegetation inputs as read, kept on rank 0 only for the input dump test (runmode TEST_DUMP_INPUTS;
   !! tests_dump_inputs); never allocated in a production run.
   type dump_veg_type
     integer, allocatable :: pts(:,:), id(:)
@@ -61,7 +61,7 @@ contains
   !> The voxel grid of veg.nc.inp (attributes grid_itot/jtot/ktot/dx/dy and variable zt) must be
   !! the solver's grid: itot, jtot, ktot exactly; dx, dy and zt to 1e-9 relative.  Rank 0.
   subroutine check_veg_grid(ncid, fname)
-    use modglobal, only : itot, jtot, ktot, dx, dy, zf, kb, ke
+    use modglobal, only : itot, jtot, ktot, dx, dy, zf, kb
     use netcdf
     use readncinputs, only : nc_fail, nc_read
     integer, intent(in)          :: ncid
@@ -77,7 +77,7 @@ contains
     call cmp_dbl('grid_dy', dy)
     call nc_read(ncid, 'zt', fname, zt, 'zt')
     do k = 1, ktot
-      if (abs(zt(k) - zf(kb+k-1)) > 1.e-9*max(abs(zt(k)), abs(zf(kb+k-1)))) then
+      if (.not. (abs(zt(k) - zf(kb+k-1)) <= 1.e-9*max(abs(zt(k)), abs(zf(kb+k-1))))) then
         call append('zt('//trim(itoa(k))//') file='//trim(rtoa(zt(k)))//' solver zf='//trim(rtoa(zf(kb+k-1))))
         exit
       end if
@@ -108,8 +108,15 @@ contains
     subroutine cmp_int(key, want)
       character(len=*), intent(in) :: key
       integer, intent(in) :: want
-      integer :: have, st
-      st = nf90_get_att(ncid, nf90_global, key, have)
+      integer :: have, st, xt, n
+      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=xt, len=n)
+      if (st == nf90_noerr) then
+        if (xt /= nf90_int .or. n /= 1) then
+          call append(key//' is not a single int in file, solver='//trim(itoa(want)))
+          return
+        end if
+      end if
+      if (st == nf90_noerr) st = nf90_get_att(ncid, nf90_global, key, have)
       if (st /= nf90_noerr) then
         call append(key//' missing in file, solver='//trim(itoa(want)))
       else if (have /= want) then
@@ -120,11 +127,18 @@ contains
       character(len=*), intent(in) :: key
       real, intent(in) :: want
       real(kind=8) :: have
-      integer :: st
-      st = nf90_get_att(ncid, nf90_global, key, have)
+      integer :: st, xt, n
+      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=xt, len=n)
+      if (st == nf90_noerr) then
+        if (xt /= nf90_double .or. n /= 1) then
+          call append(key//' is not a single double in file, solver='//trim(rtoa(want)))
+          return
+        end if
+      end if
+      if (st == nf90_noerr) st = nf90_get_att(ncid, nf90_global, key, have)
       if (st /= nf90_noerr) then
         call append(key//' missing in file, solver='//trim(rtoa(want)))
-      else if (abs(have - real(want, 8)) > 1.d-9*max(abs(have), abs(real(want, 8)))) then
+      else if (.not. (abs(have - real(want, 8)) <= 1.d-9*max(abs(have), abs(real(want, 8))))) then
         call append(key//' file='//trim(rtoa(real(have)))//' solver='//trim(rtoa(want)))
       end if
     end subroutine cmp_dbl
@@ -134,7 +148,7 @@ contains
   !! LAD/drag fields with halo exchanges, and precompute staggered face
   !! lists used by vegetation_forcing.
   subroutine init_vegetation
-    use modglobal,  only : ltrees,ltreedump,itree_mode,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB,ib,ie,jb,je,kb,ke,ih,jh,kh,nsv,dzf,dzh,ntrees,runmode
+    use modglobal,  only : ltrees,ltreedump,itree_mode,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB,ib,ie,jb,je,kb,ke,ih,jh,kh,nsv,dzf,dzh,ntrees,runmode,TEST_DUMP_INPUTS
     use modmpi,     only : myid,comm3d,mpierr,MY_REAL
     use readsparsefiles, only : read_nc_sparse_ijk_vars, distribute_sparse_real
     use readncinputs, only : STEM_VEG, STEM_VEG_FORCING, nc_open_input, nc_close_input, nc_read, nc_read_r2, &
@@ -177,7 +191,6 @@ contains
     allocate(lsize_all(npts))
     allocate(rs_all(npts))
     allocate(sveg_all(npts))
-    allocate(sveg_2d(npts, 1))
     sveg_all = 0.
     sveg_exists = .false.
     if (myid == 0) then
@@ -200,17 +213,15 @@ contains
         if (sveg_exists) then
           write(*,'(A,A)') 'NOTE: Found optional vegetation shortwave file: ', trim(nc_input_name(STEM_VEG_FORCING))
         end if
-      else
-        if (.not. sveg_exists) then
-          write(*,'(A,A)') 'ERROR: Missing vegetation shortwave file: ', trim(nc_input_name(STEM_VEG_FORCING))
-          stop 1
-        end if
       end if
+      ! (itree_mode == TREE_MODE_SVEG without the file was refused by read_input_counts)
       if (sveg_exists) then
+        allocate(sveg_2d(npts, 1))
         call nc_open_input(STEM_VEG_FORCING, ncid, filename)
         grp = nc_group(ncid, '/sw', filename, .true.)
         call nc_read_r2(grp, 'sw', filename, sveg_2d, 'time_sw,nvegpts')   ! (nvegpts, time_sw = 1)
         sveg_all = sveg_2d(:,1)
+        deallocate(sveg_2d)
         call nc_close_input(ncid, filename)
       end if
     end if
@@ -228,8 +239,8 @@ contains
     call read_nc_sparse_ijk_vars(STEM_VEG, 'i', 'j', 'k', 'nvegpts', npts, veg%npts, ids_loc, pts_in, pts_glob)
     if (sveg_exists) call distribute_sparse_real(sveg_all, npts, ids_loc, sveg_loc)
 
-    ! input dump test (runmode 1008): keep the global arrays as read, on rank 0 only
-    if (runmode == 1008 .and. myid == 0) then
+    ! input dump test (runmode TEST_DUMP_INPUTS): keep the global arrays as read, on rank 0 only
+    if (runmode == TEST_DUMP_INPUTS .and. myid == 0) then
       dump_veg%pts = pts_glob
       dump_veg%id = id_all;     dump_veg%lad = lad_all;     dump_veg%cd = cd_all
       dump_veg%ud = ud_all;     dump_veg%dec = dec_all;     dump_veg%lsize = lsize_all
@@ -291,7 +302,7 @@ contains
     deallocate(ids_loc)
     deallocate(pts_in)
     if (allocated(sveg_loc)) deallocate(sveg_loc)
-    deallocate(id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all, sveg_all, sveg_2d)
+    deallocate(id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all, sveg_all)
 
     if (allocated(lad_3d)) deallocate(lad_3d)
     if (allocated(dcoef_3d)) deallocate(dcoef_3d)

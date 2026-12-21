@@ -78,8 +78,14 @@ statistics dumps off; `lper2inout` is then `--cases examples/102 --extra RUN.lpe
 resulting `initd*`/`inits*` files on both sides and runs the pair with `RUN.lstratstart=.true.` and
 `RUN.startfile=initdNNNNNNNN_xxx_xxx.<case>`: `--cases 300 --lstratstart`. The generic short-run
 overrides also set `OUTPUT.ltdump=.false.`.
-`tests/cases/525` is run with `idriver=0` automatically (no driver files); 064 with 2x2 ranks, 6 steps,
-`lxytdump=.false.`.
+Automatic overrides of committed cases that are not runnable as is (`CASE_DEFAULTS`, `run_bitwise.py`): `tests/cases/525`
+has `BCxm = 3` (driver inflow, which forces `idriver = 2`) and no driver files, runmode 1005 (the MPI-operator self test)
+and long statistics intervals, so it runs with `DRIVER.idriver=0`, `BC.BCxm=1`, `RUN.runmode=1`,
+`OUTPUT.lxytdump/ltdump=.false.`, `TREES.ltreedump=.false.`; `tests/cases/101` (runmode 1004, `tstatsdump` 10) with
+`RUN.runmode=1`, `OUTPUT.lxytdump=.false.`; `examples/101` with `OUTPUT.lxytdump=.false.`; 064 with 2x2 ranks, 6 steps,
+`lxytdump=.false.`. **`526-mode2`** is case 526 with `TREES.itree_mode=2`: both committed vegetation cases use
+mode 99, where `sveg` is never used, so this is the case that reads and applies the absorbed shortwave from
+`veg_forcing.nc.inp`.
 
 Unit tests: `env -u PYTHONPATH tools/python/.venv/bin/python -m unittest discover -s tests/integration/netcdf_inputs -p 'test_*.py'`.
 
@@ -93,7 +99,7 @@ timedepnudge, veg*, sveg, solid_*, fluid_boundary_*, facet_sections_*) remains, 
 (`timedepsw`, `timedeplw`, `timedepsveg`) is still there, and prints the converter's stderr. `keep_text=True`
 (`--keep-text`) keeps the text. When the HEAD-side executable is the REF solver (self-test) `keep_text` is
 forced to True (REF reads text). Every non-facet input is read from NetCDF since Task 10; a stale text copy is
-ignored. `--row-check` also runs with `keep_text=False`.
+ignored. `--row-check` also runs with `keep_text=False`. `--row-check` on `timedep_300` covers the nudge rows only; the surf rows are proven live by `timedep_064` (sw and lw too).
 
 ## Dump tests
 

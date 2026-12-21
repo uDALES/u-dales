@@ -81,6 +81,13 @@ CASE_DEFAULTS = {
 }
 
 
+# aliases: another name for a repository case with extra namelist overrides.  Both committed vegetation
+# cases (525, 526) use itree_mode = 99, where sveg is never used; 526-mode2 runs 526 with itree_mode = 2, so
+# that the absorbed shortwave (veg_forcing.nc.inp /sw) is read and used.
+ALIASES = {"526-mode2": "526"}
+CASE_DEFAULTS["526-mode2"] = ({}, {"TREES": {"itree_mode": 2}})
+
+
 # restart files staged into the run directory of both sides (warm start: startfile = initd..._xxx_xxx)
 STAGE = {"examples/102": "examples/102/warmstart_files"}
 
@@ -103,12 +110,15 @@ def make_case(name: str, args) -> CaseRun:
             return CaseRun(case=case, source="ref", case_rel=(fixture / "BASE").read_text().strip(),
                            overlay=str(fixture), **common)
         return CaseRun(case=case, source=str(fixture), **common)
-    if "/" in name:
-        rel = name
+    base = ALIASES.get(name, name)
+    if "/" in base:
+        rel = base
     else:
-        rel = f"tests/cases/{name}"
-    extra = {g: dict(kv) for g, kv in CASE_DEFAULTS.get(name, ({}, {}))[1].items()}
-    if name == "525":      # BCxm = 3 (driver inflow, forces idriver = 2) without driver files: not runnable as is
+        rel = f"tests/cases/{base}"
+    extra = {g: dict(kv) for g, kv in CASE_DEFAULTS.get(base, ({}, {}))[1].items()}
+    for g, kv in CASE_DEFAULTS.get(name, ({}, {}))[1].items():
+        extra.setdefault(g, {}).update(kv)
+    if base == "525":      # BCxm = 3 (driver inflow, forces idriver = 2) without driver files: not runnable as is
         extra.setdefault("DRIVER", {})["idriver"] = 0
         extra.setdefault("BC", {})["BCxm"] = 1
         extra.setdefault("RUN", {})["runmode"] = 1     # RUN_COLDSTART; the case's own runmode = 1005 is the MPI-operator self test

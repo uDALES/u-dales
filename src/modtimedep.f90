@@ -95,6 +95,13 @@ contains
 
     if (.not. ltimedep) return
 
+    if (myid == 0) then
+      if (ltimedepsurf .and. ntimedepsurf == 0) &
+        write(*, '(A)') 'WARNING: ltimedepsurf is on but the time_surf series is empty: it will not be applied.'
+      if (ltimedepnudge .and. ntimedepnudge == 0) &
+        write(*, '(A)') 'WARNING: ltimedepnudge is on but the time_nudge series is empty: it will not be applied.'
+    end if
+
     if (ltimedepsurf) then
       allocate(timeflux (1:ntimedepsurf))
       allocate(bctfxmt (1:ntimedepsurf))
