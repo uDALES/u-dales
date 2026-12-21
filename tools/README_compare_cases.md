@@ -144,6 +144,7 @@ ud_compare_inputs.py <exp_num> <exppath> <ref_path> [tolerance]
 | **Exact text** | `namoptions.<case>` |
 | **Numeric** (max absolute error, `#` comments skipped) | `prof.inp`, `lscale.inp`, `probe.inp`, `scalar.inp`, `scalarsourcep.inp.N`, `scalarsourcel.inp.N`, `facetarea.inp`, `facets.inp`, `facets_unused`, `factypes.inp`, `svf.inp`, `netsw.inp`, `Tfacinit.inp`, `heatpump.inp`, `trees.inp`, `Sdir.txt`, `facet_sections_*.txt`, `fluid_boundary_*.txt`, `solid_*.txt` |
 | **NetCDF** (all numeric variables, max absolute error) | `vf.nc.inp.<case>` |
+| **NetCDF inputs** (read through `udbase_inputs`; replace the text files `prof`, `scalar`, `lscale`, `timedepsurf`, `timedepnudge`, `veg`, `veg_params`, `sveg`, `solid_*`, `fluid_boundary_*`, `facet_sections_*`, which are compared as text only when neither case has the NetCDF file) | `udales.nc.inp.<case>`, `udales_forcing.nc.inp.<case>`, `veg.nc.inp.<case>`, `veg_forcing.nc.inp.<case>` |
 
 - If a file is absent from **both** directories it is skipped with `[SKIP]`.
 - If a file is present in one directory but not the other it is reported as `[FAIL]`.

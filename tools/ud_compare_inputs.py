@@ -19,6 +19,13 @@ Numerical comparison (max absolute error, # comments skipped):
   fluid_boundary_c/u/v/w.txt
   solid_c/u/v/w.txt
 
+NetCDF input files (read through udbase_inputs; every variable compared):
+  udales.nc.inp.<exp>     udales_forcing.nc.inp.<exp>
+  veg.nc.inp.<exp>        veg_forcing.nc.inp.<exp>
+  They replace prof/scalar/lscale/timedepsurf/timedepnudge/veg/veg_params/sveg and
+  solid_*/fluid_boundary_*/facet_sections_*; those text files are compared (as listed
+  above) only when neither case has the NetCDF file that replaces them.
+
 NetCDF comparison (all variables, max absolute error, requires netCDF4):
   vf.nc.inp.<exp>         Sdir.nc
 
@@ -230,6 +237,72 @@ def compare_netcdf_file(filename: str, paths: list, tolerance: float, counters: 
         print(f"[FAIL] {filename}: max error = {max_overall:.2e}")
 
 
+# In-scope inputs now stored in NetCDF-4 files (udbase_inputs); the text files they
+# replace are compared only when neither case has the NetCDF file (old cases).
+NC_INPUT_STEMS = {
+    "udales": (["prof.inp.{e}", "scalar.inp.{e}"]
+               + [f"{k}_{x}.txt" for k in ("solid", "fluid_boundary", "facet_sections")
+                  for x in "cuvw"]),
+    "udales_forcing": ["lscale.inp.{e}", "timedepsurf.inp.{e}", "timedepnudge.inp.{e}"],
+    "veg": ["veg.inp.{e}", "veg_params.inp.{e}"],
+    "veg_forcing": ["sveg.inp.{e}"],
+}
+
+
+def _read_nc_input(path):
+    """Read a uDALES NetCDF input file through udbase_inputs; returns {group/var: array}."""
+    tools_python = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'python')
+    if tools_python not in sys.path:
+        sys.path.insert(0, tools_python)
+    from udbase_inputs import ncio
+    _kind, data, _attrs = ncio.read_input_file(path, validate=False)
+    flat = {}
+    for group, variables in data.items():
+        for name, arr in variables.items():
+            flat[f"{group.rstrip('/')}/{name}"] = arr
+    return flat
+
+
+def compare_input_nc_file(filename: str, paths: list, tolerance: float, counters: dict) -> None:
+    """Compare two uDALES NetCDF input files variable by variable (numeric variables
+    within tolerance, string variables exactly)."""
+    if not all(os.path.exists(p) for p in paths):
+        counters['test'] += 1
+        for p in paths:
+            if not os.path.exists(p):
+                print(f"[FAIL] {filename}: missing in one directory: {p}")
+        return
+    counters['test'] += 1
+    try:
+        v1, v2 = (_read_nc_input(p) for p in paths)
+    except Exception as e:
+        print(f"[ERROR] {filename}: {e}")
+        return
+    ok, max_err = True, 0.0
+    for name in sorted(set(v1) | set(v2)):
+        if name not in v1 or name not in v2:
+            print(f"[FAIL] {filename} [{name}]: present in one file only")
+            ok = False
+            continue
+        a, b = v1[name], v2[name]
+        if a.shape != b.shape:
+            print(f"[FAIL] {filename} [{name}]: shape mismatch {a.shape} vs {b.shape}")
+            ok = False
+        elif np.issubdtype(a.dtype, np.number) and np.issubdtype(b.dtype, np.number):
+            if a.size:
+                err = float(np.max(np.abs(a.astype(float) - b.astype(float))))
+                max_err = max(max_err, err)
+                if err > tolerance:
+                    print(f"[FAIL] {filename} [{name}]: max error = {err:.2e}")
+                    ok = False
+        elif not np.array_equal(a, b):
+            print(f"[FAIL] {filename} [{name}]: values differ")
+            ok = False
+    if ok:
+        print(f"[PASS] {filename}: max error = {max_err:.2e}")
+        counters['pass'] += 1
+
+
 def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance: float) -> dict:
     """Run all input file comparisons between two case directories.
 
@@ -255,7 +328,23 @@ def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance
 
     # Vertical profile input files
     print("\n=== Comparing other input files ===")
+    # NetCDF input files (udbase_inputs); text fallback for the files they replace
+    text_in_scope = set()
+    for stem, names in NC_INPUT_STEMS.items():
+        nc1 = f"{stem}.nc.inp.{exp_str1}"
+        nc2 = f"{stem}.nc.inp.{exp_str2}"
+        paths_nc = pp(nc1, nc2)
+        if any(os.path.exists(p) for p in paths_nc):
+            compare_input_nc_file(nc1, paths_nc, tolerance, counters)
+            text_in_scope.update(n.format(e=exp_str1) for n in names)
+            text_in_scope.update(n.format(e=exp_str2) for n in names)
+
+    def in_text_scope(name, exp):
+        return name in text_in_scope
+
     for tag in ("prof.inp", "lscale.inp", "probe.inp", "scalar.inp"):
+        if in_text_scope(f"{tag}.{exp_str1}", exp_str1):
+            continue
         compare_numeric_file(
             f"{tag}.{exp_str1}",
             pp(f"{tag}.{exp_str1}", f"{tag}.{exp_str2}"),
@@ -277,6 +366,8 @@ def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance
         "Tfacinit.inp", "Tfacinit_layers.inp", "heatpump.inp",
         "trees.inp", "veg.inp", "veg_params.inp",
     ):
+        if f"{tag}.{exp_str1}" in text_in_scope:
+            continue
         compare_numeric_file(
             f"{tag}.{exp_str1}",
             pp(f"{tag}.{exp_str1}", f"{tag}.{exp_str2}"),
@@ -316,6 +407,8 @@ def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance
         "fluid_boundary_v.txt", "fluid_boundary_w.txt",
         "solid_c.txt", "solid_u.txt", "solid_v.txt", "solid_w.txt",
     ):
+        if basename in text_in_scope:
+            continue
         compare_numeric_file(basename, pp(basename), tolerance, counters)
 
     return counters

@@ -30,7 +30,7 @@ TRESTART=$(awk -v n=$NSTEPS 'BEGIN{printf "%.2f", (n-1)*0.05}')
 rundir=$EPHEMERAL/900/verify_${TAG}
 rm -rf $rundir && mkdir -p $rundir
 cp $EXPDIR/namoptions.900 $EXPDIR/*.inp.900 $rundir/
-cp $EXPDIR/solid_*.txt $EXPDIR/fluid_boundary_*.txt $EXPDIR/facet_sections_*.txt $rundir/
+# udales.nc.inp.900 (solid, boundary, sections, profiles) is copied by *.inp.900 above
 cp $BIN $rundir/u-dales.verify
 sed -i "s/^runtime .*/runtime      = $RUNTIME/;s/^trestart .*/trestart     = $TRESTART/" $rundir/namoptions.900
 

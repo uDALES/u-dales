@@ -94,7 +94,10 @@ if [ ! -d $DA_EXPDIR/$src ]; then
 fi
 
 # list of files to copy
-declare -a tocopy=("/namoptions." "/facetarea.inp." "/facets.inp." "/facets_unused." "/factypes.inp." "/heatpump.inp." "/lad.inp." "/lscale.inp." "/netsw.inp." "/probe.inp." "/prof.inp." "/purifs.inp." "/scalar.inp." "/scals.inp." "/sveg.inp." "/svf.inp." "/Tfacinit.inp." "/Tfacinit_layers.inp." "/timedeplw.inp." "/timedepnudge.inp." "/timedepsw.inp." "/trees.inp." "/veg.inp." "/veg_params.inp." "/vf.nc.inp." "/vfsparse.inp.")
+# The in-scope inputs (prof, scalar, lscale, timedepsurf/nudge, solid_*, fluid_boundary_*,
+# facet_sections_*, veg, veg_params, sveg) live in the four NetCDF files; the
+# text files they replace are no longer copied.
+declare -a tocopy=("/namoptions." "/udales.nc.inp." "/udales_forcing.nc.inp." "/veg.nc.inp." "/veg_forcing.nc.inp." "/facetarea.inp." "/facets.inp." "/facets_unused." "/factypes.inp." "/heatpump.inp." "/lad.inp." "/netsw.inp." "/probe.inp." "/purifs.inp." "/scals.inp." "/svf.inp." "/Tfacinit.inp." "/Tfacinit_layers.inp." "/timedeplw.inp." "/timedepsw.inp." "/trees.inp." "/vf.nc.inp." "/vfsparse.inp.")
 
 # copy and rename files
 case $case in
@@ -237,7 +240,7 @@ if [ -f "$stlfile" ] ; then
   cp "$stlfile" $DA_EXPDIR/$tar
 fi
 
-# copy *.txt files for IBM implementation
+# copy other *.txt files (solid_*, fluid_boundary_*, facet_sections_* are now in udales.nc.inp)
 function copy_files() {
     local filename=$1
     filepath=$DA_EXPDIR/$src/$filename*".txt"
@@ -247,9 +250,6 @@ function copy_files() {
       fi
     done
 }
-copy_files "solid_"
-copy_files "facet_sections_"
-copy_files "fluid_boundary_"
 copy_files "info"
 copy_files "info_fort"
 

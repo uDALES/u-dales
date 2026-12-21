@@ -81,6 +81,11 @@ if [ -e "$outdir" ]; then
     exit 1
 fi
 
+## The solver reads its non-facet inputs from NetCDF files; stop here, before any
+## copying or job submission, if a case still has only the text files.
+source "$DA_TOOLSDIR/check_nc_inputs.sh"
+check_nc_inputs "$inputdir" "$exp" || exit 1
+
 ## copy files to output directory
 mkdir -p "$outdir"
 cp -r ./* "$outdir"

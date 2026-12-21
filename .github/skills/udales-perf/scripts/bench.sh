@@ -79,7 +79,7 @@ for rep in $(seq $REP_START $(( REP_START + NREPS - 1 ))); do
     # snapshot inputs + binary NOW: later rebuilds/edits cannot affect this job
     mkdir -p $rundir
     cp $EXPDIR/namoptions.900 $EXPDIR/*.inp.900 $rundir/
-    cp $EXPDIR/solid_*.txt $EXPDIR/fluid_boundary_*.txt $EXPDIR/facet_sections_*.txt $rundir/
+    # udales.nc.inp.900 (solid, boundary, sections, profiles) is copied by *.inp.900 above
     cp $BUILD $rundir/u-dales.bench
     if [ -n "$RUNTIME_OVERRIDE" ]; then
         sed -i "s/^runtime .*/runtime      = $RUNTIME_OVERRIDE/" $rundir/namoptions.900

@@ -159,6 +159,11 @@ if [ -e "$outdir" ]; then
     exit 1
 fi
 
+## The solver reads its non-facet inputs from NetCDF files; stop here, before any
+## copying or job submission, if a case still has only the text files.
+source "$DA_TOOLSDIR/check_nc_inputs.sh"
+check_nc_inputs "$inputdir" "$exp" || exit 1
+
 ## create output directory and copy the inputs
 ## The executable is copied in with the inputs and the run uses that copy:
 ## $DA_BUILD usually lives in the repo on $HOME, whose I/O bandwidth is throttled

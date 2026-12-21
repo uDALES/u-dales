@@ -83,9 +83,15 @@ if [[ -z "$expnr" ]]; then
 fi
 
 preprocess_patterns=(
+  "udales.nc.inp.${expnr}"
+  "udales_forcing.nc.inp.${expnr}"
+  "veg.nc.inp.${expnr}"
+  "veg_forcing.nc.inp.${expnr}"
   "xgrid.inp.${expnr}"
   "zgrid.inp.${expnr}"
   "lscale.inp.${expnr}"
+  "timedepsurf.inp.${expnr}"
+  "timedepnudge.inp.${expnr}"
   "prof.inp.${expnr}"
   "scalar.inp.*.${expnr}"
   "scalarsourcep.inp.*.${expnr}"
@@ -93,6 +99,7 @@ preprocess_patterns=(
   "vegetation.inp.${expnr}"
   "veg.inp.${expnr}"
   "veg_params.inp.${expnr}"
+  "sveg.inp.${expnr}"
   "factypes.inp.${expnr}"
   "facets.inp.${expnr}"
   "facetarea.inp.${expnr}"
