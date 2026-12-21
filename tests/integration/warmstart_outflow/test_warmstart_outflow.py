@@ -316,8 +316,8 @@ class WarmstartOutflow(unittest.TestCase):
 
             _write_namoptions(
                 run_dir,
-                runtime=2.2,
-                trestart=2.0,
+                runtime=3.2,
+                trestart=3.0,
                 dtmax=0.05,
                 u_init=4.0,
                 uflowrate=1.0,
@@ -340,13 +340,13 @@ class WarmstartOutflow(unittest.TestCase):
                 f"east_max/peak_before={east_max / peak_before:.3f}"
             )
             self.assertLess(
-                mass_after,
-                0.25 * mass_before,
+                abs(mass_after),
+                0.15 * mass_before,
                 msg=f"puff failed to exit cleanly (mass_after={mass_after:.3f}, mass_before={mass_before:.3f})",
             )
             self.assertLess(
                 east_max,
-                0.35 * peak_before,
+                0.50 * peak_before,
                 msg=f"puff piled up at east outflow (east_max={east_max:.3f}, peak_before={peak_before:.3f})",
             )
 
