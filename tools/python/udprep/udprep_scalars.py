@@ -1,6 +1,6 @@
 """Scalar field preprocessing for uDALES.
 
-Generates scalar.inp initial profiles and optional point/line scalar
+Generates the scalar initial profiles (``/init/sv`` of udales.nc.inp, formerly scalar.inp) and optional point/line scalar
 source files (scalarsources.inp) for passive or reactive tracer
 simulations.
 """
@@ -12,6 +12,8 @@ from typing import Any, Dict, List
 
 import numpy as np
 
+from udbase_inputs.quantize import quantize
+from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("scalars", {})
@@ -50,22 +52,29 @@ class ScalarsSection(Section):
             self.sim.sc = sc
 
     def write_scalar(self) -> None:
-        """Write scalar.inp file."""
+        """Write the scalar profiles to ``/init/sv`` of udales.nc.inp.
+
+        ``sv(nsv, zt)``, rounded as scalar.inp was written (``%14.10f``).  The other variables
+        of ``/init`` (the profiles written by the forcing stage) are kept, so that stage must
+        have run: the file and its ``/init`` group must exist.
+        """
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
-        
+
         if self.nsv > 0:
             if not hasattr(self.sim, "sc"):
                 self.generate_scalar()
 
-            path = Path(self.path) / f"scalar.inp.{self.expnr}"
-            with path.open("w", encoding="ascii", newline="\n") as f:
-                f.write("# SDBL flow\n")
-                f.write("# z scaN,  N=1,2...nsv\n")
-                for row in self.sc:
-                    values = [f"{row[0]:-20.15f}"]
-                    values.extend(f"{val:-14.10f}" for val in row[1:])
-                    f.write(" ".join(values) + "\n")
+            existing = _nc.current_groups(self.sim, "udales")
+            init = None if existing is None else existing.get("/init")
+            if init is None:
+                raise ValueError(
+                    f"cannot write the scalar profiles: /init of udales.nc.inp.{self.expnr} in "
+                    f"{self.path} does not exist (or its signature does not match namoptions); "
+                    "write the initial profiles first (forcing stage write_prof)")
+            sc = np.asarray(self.sc, dtype=float)
+            sv = quantize(sc[:, 1:].T, "%14.10f", fixed_width=False)
+            _nc.write(self.sim, "udales", {"/init": {**init, "sv": np.ascontiguousarray(sv)}})
 
     def generate_scalarsources(self) -> None:
         """Generate scalar sources"""

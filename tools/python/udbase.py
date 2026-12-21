@@ -2038,6 +2038,21 @@ def convert_legacy_inputs(case_dir, expnr=None, kinds=None, force=False,
                         remove_text=remove_text)
 
 
+def write_input_groups(case_dir, kind, groups, expnr=None) -> Path:
+    """Merge ``groups`` into the ``kind`` NetCDF input file of the case; return its path.
+
+    Only the given groups (``{group path: {variable: array}}``, validated against
+    ``udbase_inputs.schema``) are replaced; the file's other groups stay, and the file is
+    replaced atomically.  The signature attributes come from the case's namoptions; a
+    forcing kind (``udales_forcing``, ``veg_forcing``) also records the ``signature_id`` of
+    the component file it drives and raises ``ValueError`` when that file is missing.  An
+    existing file whose signature differs raises ``ValueError``: delete it or rerun the
+    preprocessing.
+    """
+    from udbase_inputs.writer import write_groups
+    return write_groups(case_dir, kind, groups, expnr=expnr)
+
+
 if __name__ == "__main__":
     # Basic test
     print("UDBase module loaded successfully")

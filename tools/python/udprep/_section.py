@@ -25,6 +25,11 @@ SKIP = object()
 
 logger = logging.getLogger(__name__)
 
+# Counts the solver now takes from the NetCDF input dimensions (issue #437, rev. 4): accepted in
+# namoptions but ignored, so the stages writing those inputs never add them.  The IBM counts
+# (nsolpts_*, nbndpts_*, nfctsecs_*) join this set when the IBM stage moves to NetCDF (12b).
+DEPRECATED_COUNT_KEYS = frozenset({"ntrees", "ntimedepsurf", "ntimedepnudge"})
+
 
 class Section:
     # Internal attributes always stored on the instance itself, never proxied to sim.
@@ -278,6 +283,8 @@ class Section:
             return
         changed = self._changed_params()
         for key, value, default in changed:
+            if key in DEPRECATED_COUNT_KEYS:
+                continue   # derived from the NetCDF input files; never written to namoptions
             if isinstance(value, np.ndarray):
                 continue
             if isinstance(value, (list, tuple)) and any(

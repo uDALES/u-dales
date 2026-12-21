@@ -200,12 +200,12 @@ def _validate(spec, data, attrs, partial=False):
                 _check_int_cols(path, v, a)
         if path == "/init":
             nsv = int(attrs["sig_nsv"])
-            if nsv > 0 and "sv" not in vs:
+            if nsv > 0 and "sv" not in vs and not partial:
                 raise ValueError(f"variable 'sv' in '/init' is required when "
                                  f"sig_nsv={nsv} > 0")
             if nsv == 0 and "sv" in vs:
                 raise ValueError("variable 'sv' in '/init' must be absent when sig_nsv=0")
-            if nsv > 0 and local["nsv"] != nsv:
+            if nsv > 0 and "sv" in vs and local["nsv"] != nsv:
                 raise ValueError(f"variable 'sv' in '/init': nsv={local['nsv']} differs "
                                  f"from sig_nsv={nsv}")
         lengths[path] = local
@@ -267,6 +267,73 @@ def write_input_file(path, kind, data, attrs, partial=False, commit=True):
             os.replace(tmp, path)
             return None
         return tmp
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
+def _sig_differences(spec, file_attrs, attrs):
+    """Names (with both values) of the ``sig_*`` / component attributes that differ."""
+    out = []
+    for k in tuple(spec.sig_items) + tuple(a for a in spec.attrs if a == "component_signature_id"):
+        have = file_attrs.get(k)
+        if have is None or have != attrs[k]:
+            out.append(f"{k}: file {have!r}, new {attrs[k]!r}")
+    return out
+
+
+def _same_content(want, got):
+    """First difference between two ``{group: {variable: array}}`` dicts, else ``None``."""
+    if set(want) != set(got):
+        return f"groups {sorted(got)} differ from {sorted(want)}"
+    for g, vs in want.items():
+        if set(vs) != set(got[g]):
+            return f"variables of {g}: {sorted(got[g])} differ from {sorted(vs)}"
+        for name, a in vs.items():
+            b = got[g][name]
+            if a.dtype != b.dtype or a.shape != b.shape or not np.array_equal(a, b):
+                return f"{g}/{name} differs from what was to be written"
+    return None
+
+
+def update_input_file(path, kind, groups, attrs):
+    """Replace the given ``groups`` of the ``kind`` file ``path``, keeping all its other groups.
+
+    ``attrs`` are the complete global attributes of the file as it will be (the ``sig_*``
+    items and the other attributes ``FILES[kind]`` requires; ``signature_id`` is derived).
+    An existing file must be of the same kind and carry the same signature (and, for a
+    forcing file, the same ``component_signature_id``); otherwise ``ValueError`` names the
+    differing items and says to delete the file or rerun the preprocessing, as the groups
+    it keeps would no longer belong to the new signature.  Required groups may be absent
+    (files are filled group by group; the solver checks completeness).  The whole file is
+    validated, written to a temporary in the same directory, read back and compared, then
+    moved into place with ``os.replace``; the existing file is never appended to.
+    """
+    spec = _spec(kind)
+    attrs = _check_attrs(spec, attrs)
+    merged = dict(groups)
+    mode = None
+    if os.path.exists(path):
+        ekind, edata, eattrs = read_input_file(path)
+        if ekind != kind:
+            raise ValueError(f"{path}: holds kind {ekind!r}, expected {kind!r}")
+        diffs = _sig_differences(spec, eattrs, attrs)
+        if diffs:
+            raise ValueError(f"{path}: its signature differs from the new one "
+                             f"({'; '.join(diffs)}); delete {os.path.basename(path)} or rerun "
+                             f"the preprocessing (UDPrep.run_all) to rebuild it")
+        merged = {**edata, **groups}
+        mode = os.stat(path).st_mode & 0o7777
+    tmp = write_input_file(path, kind, merged, attrs, partial=True, commit=False)
+    try:
+        if mode is not None:
+            os.chmod(tmp, mode)
+        bad = _same_content(merged, read_input_file(tmp)[1])
+        if bad:
+            raise ValueError(f"{path}: verification of the new file failed: {bad}; "
+                             f"nothing was written")
+        commit_input_file(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.remove(tmp)

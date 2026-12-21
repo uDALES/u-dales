@@ -25,6 +25,9 @@ class TestScalarsSection(unittest.TestCase):
         self.addCleanup(self.temp_dir.cleanup)
         self.workdir = Path(self.temp_dir.name)
         self.sim = DummySim(self.workdir, expnr="654")
+        (self.workdir / "namoptions.654").write_text(
+            "&DOMAIN\nitot = 4\njtot = 4\nktot = 3\nxlen = 40.0\nylen = 40.0\nzsize = 6.0\n/\n"
+            "&SCALARS\nnsv = 2\n/\n", encoding="ascii")
 
     def test_generate_scalar_uses_requested_number_of_species(self):
         section = ScalarsSection(
@@ -64,11 +67,21 @@ class TestScalarsSection(unittest.TestCase):
             sim=self.sim,
             defaults={},
         )
+        # the scalar profiles join /init of udales.nc.inp, which the forcing stage creates
+        from udbase_inputs.ncio import read_input_file
+        from udbase_inputs.schema import file_name
+        from udprep.udprep_forcing import ForcingSection
+        forcing = ForcingSection(
+            "forcing", {"thl0": 290.0, "qt0": 0.0, "u0": 0.0, "v0": 0.0, "tke": 0.0, "lapse": 0.0},
+            sim=self.sim, defaults={})
+        forcing.generate_prof()
+        forcing.write_prof()
         section.write_scalar()
-        lines = (self.workdir / "scalar.inp.654").read_text(encoding="ascii").splitlines()
-        self.assertEqual(lines[0], "# SDBL flow")
-        self.assertTrue(lines[1].startswith("# z scaN"))
-        self.assertEqual(len(lines), 5)
+        data = read_input_file(self.workdir / file_name("udales", "654"))[1]
+        self.assertEqual(data["/init"]["sv"].shape, (2, 3))   # (nsv, zt)
+        np.testing.assert_array_equal(data["/init"]["sv"][1], 2.0)
+        self.assertIn("thl", data["/init"])
+        self.assertFalse((self.workdir / "scalar.inp.654").exists())
 
     def test_generate_and_write_scalar_sources(self):
         section = ScalarsSection(

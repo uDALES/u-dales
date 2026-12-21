@@ -9,6 +9,9 @@ from pathlib import Path
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
+
+from udbase_inputs.reader import CaseInputs  # noqa: E402
 CLEANSIM = REPO_ROOT / "tools" / "cleansim.sh"
 WRITE_INPUTS = REPO_ROOT / "tools" / "write_inputs.py"
 CASE_SPECS = [
@@ -64,6 +67,20 @@ CASE_SPECS = [
         ],
     },
 ]
+
+
+def _regenerated_table(case_dir: Path, relpath: str):
+    """prof.inp / lscale.inp now live in the NetCDF inputs: rebuild the text table from them.
+
+    Returns the ``(ktot, 6)`` prof table or ``(ktot, 10)`` lscale table (same columns as the
+    committed text), or ``None`` for an output that is still a text file.
+    """
+    inputs = CaseInputs(case_dir, case_dir.name)
+    if relpath.startswith("prof.inp."):
+        return inputs.prof()
+    if relpath.startswith("lscale.inp."):
+        return inputs.lscale()
+    return None
 
 
 def _atol_for_output(relpath: str) -> float:
@@ -176,12 +193,16 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                         if not reference.exists():
                             mismatches.append(f"{relpath}: missing committed reference output")
                             continue
-                        if not regenerated.exists():
-                            mismatches.append(f"{relpath}: missing regenerated output")
+                        gen_data = _regenerated_table(temp_case, relpath)
+                        if gen_data is None:
+                            if not regenerated.exists():
+                                mismatches.append(f"{relpath}: missing regenerated output")
+                                continue
+                            gen_data = self._load_numeric_table(regenerated)
+                        elif regenerated.exists():
+                            mismatches.append(f"{relpath}: regenerated as text, expected NetCDF")
                             continue
-
                         ref_data = self._load_numeric_table(reference)
-                        gen_data = self._load_numeric_table(regenerated)
                         if ref_data.shape != gen_data.shape:
                             mismatches.append(
                                 f"{relpath}: shape mismatch reference {ref_data.shape} vs regenerated {gen_data.shape}"

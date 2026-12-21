@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 
 from exceptions import DependencyError
+from udbase_inputs.quantize import quantize
+from . import _netcdf_io as _nc
 from . import _radiation_compute
 from ._section import Section, SectionSpec
 
@@ -1061,7 +1063,8 @@ class RadiationSection(Section):
             np.savetxt(f, s_veg, fmt="%9.4f")
 
     def write_netsw(self, knet: np.ndarray, s_veg: np.ndarray | None = None) -> None:
-        """Write net shortwave on facets (netsw.inp.<expnr>)."""
+        """Write net shortwave on facets (netsw.inp.<expnr>) and the vegetation absorption
+        (``/sw`` of veg_forcing.nc.inp; it needs veg.nc.inp, written by the vegetation stage)."""
         sim = self._require_sim()
 
         netsw_path = Path(sim.path) / f"netsw.inp.{sim.expnr}"
@@ -1069,10 +1072,11 @@ class RadiationSection(Section):
             f.write("# net shortwave on facets [W/m2] (including reflections and diffusive)\n")
             np.savetxt(f, knet, fmt="%6.4f")
         if s_veg is not None and s_veg.size > 0:
-            path = Path(sim.path) / f"sveg.inp.{sim.expnr}"
-            with path.open("w", encoding="ascii", newline="\n") as f:
-                f.write("# vegetation absorption on vegetation cells [W/m3]\n")
-                np.savetxt(f, s_veg, fmt="%6.4f")
+            # veg_forcing.nc.inp /sw: absorbed shortwave per voxel [W m-3], one constant time
+            # (time_sw = 0), rounded as sveg.inp was written (np.savetxt %6.4f)
+            sw = quantize(np.asarray(s_veg, dtype=float).reshape(-1), "%6.4f", fixed_width=False)
+            _nc.write(sim, "veg_forcing",
+                      {"/sw": {"time_sw": np.zeros(1), "sw": sw.reshape(1, -1)}})
 
     def _write_initial_netsw_from_timedepsw(
         self, timedepsw_path: Path, timedepsveg_path: Path | None = None

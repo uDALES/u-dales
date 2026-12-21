@@ -25,6 +25,7 @@ class DummySim:
         self.jtot = 8
         self.ktot = 6
         self.ntrees = 0
+        self.zt = np.arange(self.ktot) + 0.5
 
 class TestVegetationSection(unittest.TestCase):
     def setUp(self):
@@ -33,7 +34,8 @@ class TestVegetationSection(unittest.TestCase):
         self.workdir = Path(self.temp_dir.name)
         self.sim = DummySim(self.workdir)
         (self.workdir / f"namoptions.{self.sim.expnr}").write_text(
-            "&RUN\niexpnr = 777\n/\n", encoding="ascii"
+            "&RUN\niexpnr = 777\n/\n&DOMAIN\nitot = 8\njtot = 8\nktot = 6\nxlen = 8.0\n"
+            "ylen = 8.0\n/\n", encoding="ascii"
         )
 
     def _make_section(self, **overrides):
@@ -50,6 +52,12 @@ class TestVegetationSection(unittest.TestCase):
         }
         values.update(overrides)
         return VegetationSection("vegetation", values, sim=self.sim, defaults={})
+
+    def _veg_nc(self):
+        from udbase_inputs.ncio import read_input_file
+        kind, data, attrs = read_input_file(self.workdir / "veg.nc.inp.777")
+        self.assertEqual(kind, "veg")
+        return data["/"], attrs
 
     def _make_veg(self, points_0based, **param_overrides):
         """Build a minimal veg dict with uniform params (0-based points)."""
@@ -99,18 +107,14 @@ class TestVegetationSection(unittest.TestCase):
 
         out = section.vegetation_block_to_veg()
 
-        veg_path = self.workdir / "veg.inp.777"
-        params_path = self.workdir / "veg_params.inp.777"
-        self.assertEqual(out["veg"], veg_path)
-        self.assertEqual(out["params"], params_path)
+        veg_path = self.workdir / "veg.nc.inp.777"
+        self.assertEqual(out, {"veg": veg_path})
         self.assertTrue(veg_path.exists())
-        self.assertTrue(params_path.exists())
-        veg_lines = veg_path.read_text(encoding="ascii").splitlines()
-        params_lines = params_path.read_text(encoding="ascii").splitlines()
-        self.assertEqual(veg_lines[0], "# position (i,j,k)")
-        self.assertEqual(params_lines[0], "# id lad cd ud dec lsize r_s")
-        self.assertEqual(len(veg_lines), 3)
-        self.assertEqual(len(params_lines), 3)
+        self.assertFalse((self.workdir / "veg.inp.777").exists())
+        self.assertFalse((self.workdir / "veg_params.inp.777").exists())
+        g, _ = self._veg_nc()
+        self.assertEqual(len(g["i"]), 2)
+        self.assertEqual(g["zt"].shape, (6,))
 
     def test_load_block_rejects_out_of_bounds_block(self):
         (self.workdir / "trees.inp.777").write_text("1 9 1 1 1 1\n", encoding="ascii")
@@ -141,10 +145,8 @@ class TestVegetationSection(unittest.TestCase):
 
         section.save()
 
-        lines = (self.workdir / "veg.inp.777").read_text(encoding="ascii").splitlines()
-        self.assertEqual(lines[0], "# position (i,j,k)")
-        parts = lines[1].split()
-        self.assertEqual(parts, ["5", "7", "17"])
+        g, _ = self._veg_nc()
+        self.assertEqual([int(g[c][0]) for c in "ijk"], [5, 7, 17])
 
     def test_save_writes_correct_params_to_params_file(self):
         """veg_params.inp must contain the correct id, lad, and uniform scalar params."""
@@ -153,12 +155,10 @@ class TestVegetationSection(unittest.TestCase):
 
         section.save()
 
-        lines = (self.workdir / "veg_params.inp.777").read_text(encoding="ascii").splitlines()
-        self.assertEqual(lines[0], "# id lad cd ud dec lsize r_s")
-        parts = lines[1].split()
-        self.assertEqual(int(parts[0]), 1)
-        self.assertAlmostEqual(float(parts[1]), 1.0)   # lad
-        self.assertAlmostEqual(float(parts[2]), 0.3)   # cd
+        g, _ = self._veg_nc()
+        self.assertEqual(int(g["id"][0]), 1)
+        self.assertEqual(g["lad"][0], 1.0)
+        self.assertEqual(g["cd"][0], 0.3)
 
     def test_save_warns_when_param_varies_per_point(self):
         """_coerce_scalar must emit RuntimeWarning when a param differs across points."""
@@ -179,11 +179,8 @@ class TestVegetationSection(unittest.TestCase):
             warnings.simplefilter("ignore", RuntimeWarning)
             section.save()
 
-        lines = (self.workdir / "veg_params.inp.777").read_text(encoding="ascii").splitlines()
-        cd_row1 = float(lines[1].split()[2])
-        cd_row2 = float(lines[2].split()[2])
-        self.assertAlmostEqual(cd_row1, 0.3)   # first value used
-        self.assertAlmostEqual(cd_row2, 0.3)   # same scalar written for both rows
+        g, _ = self._veg_nc()
+        self.assertEqual(g["cd"].tolist(), [0.3, 0.3])   # first value used for every point
 
     def test_load_stl_plot_false_is_side_effect_free(self):
         # P28: load_stl(plot=False) must load vegetation without touching a

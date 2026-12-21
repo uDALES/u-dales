@@ -34,6 +34,25 @@ class DummySection(Section):
     def accept_kwargs(self, **kwargs):
         self.kwargs_seen = kwargs
 
+def _make_veg_case(case_dir, expnr, nveg):
+    """namoptions and veg.nc.inp with ``nveg`` points: veg_forcing.nc.inp /sw drives it."""
+    import udbase
+    case_dir = Path(case_dir)
+    (case_dir / f"namoptions.{expnr}").write_text(
+        "&DOMAIN\nitot = 4\njtot = 4\nktot = 3\nxlen = 40.0\nylen = 40.0\n/\n"
+        "&INPS\nltrees = .true.\n/\n", encoding="ascii")
+    ones = np.ones(nveg, dtype=np.int32)
+    group = {"i": ones, "j": ones, "k": ones, "id": ones, "zt": np.array([0.5, 1.5, 2.5])}
+    for name in ("lad", "cd", "ud", "dec", "lsize", "r_s"):
+        group[name] = np.zeros(nveg)
+    udbase.write_input_groups(case_dir, "veg", {"/": group}, expnr=expnr)
+
+
+def _read_sw(case_dir, expnr):
+    from udbase_inputs.ncio import read_input_file
+    return read_input_file(Path(case_dir) / f"veg_forcing.nc.inp.{expnr}")[1]["/sw"]
+
+
 class DummySim:
     def __init__(self, expnr="999", path=None):
         self.expnr = expnr
@@ -985,30 +1004,32 @@ class TestRadiationSection(unittest.TestCase):
             case_dir = Path(temp_dir)
             sim = DummySim(expnr="321", path=case_dir)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
+            _make_veg_case(case_dir, "321", 1)
 
             section.write_netsw(np.array([1.0]), s_veg=np.array([]))
+            self.assertFalse((case_dir / "veg_forcing.nc.inp.321").exists())
             self.assertFalse((case_dir / "sveg.inp.321").exists())
 
             section.write_netsw(np.array([1.0]), s_veg=np.array([2.0]))
-            self.assertTrue((case_dir / "sveg.inp.321").exists())
+            self.assertTrue((case_dir / "veg_forcing.nc.inp.321").exists())
+            self.assertFalse((case_dir / "sveg.inp.321").exists())
 
     def test_write_netsw_sveg_written_verbatim_under_wm3_header(self):
         # The solver scales s_veg to physical W/m3; the writer must store those
-        # values verbatim under a truthful [W/m3] header (no re-scaling here, so
+        # values verbatim (W m-3, quantised as sveg.inp was) (no re-scaling here, so
         # the solver is the single owner of the irradiance factor).
         with TemporaryDirectory() as temp_dir:
             case_dir = Path(temp_dir)
             sim = DummySim(expnr="321", path=case_dir)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
 
+            _make_veg_case(case_dir, "321", 3)
             s_veg = np.array([314.7755, 12.5, 0.25], dtype=float)
             section.write_netsw(np.array([1.0, 2.0]), s_veg=s_veg)
 
-            sveg_path = case_dir / "sveg.inp.321"
-            header = sveg_path.read_text(encoding="ascii").splitlines()[0]
-            self.assertIn("[W/m3]", header)
-            values = np.loadtxt(sveg_path)
-            np.testing.assert_allclose(values, s_veg, atol=1.0e-4)
+            sw = _read_sw(case_dir, "321")
+            self.assertEqual(sw["sw"].shape, (1, 3))   # (time_sw, nvegpts), W m-3
+            np.testing.assert_allclose(sw["sw"][0], s_veg, atol=1.0e-4)
 
     def test_write_timedepsveg_written_verbatim_under_wm3_header(self):
         # Per-step physical W/m3 values (already scaled by each step's
@@ -1152,9 +1173,12 @@ class TestRadiationSection(unittest.TestCase):
     def test_timedep_veg_stores_nveg_rows(self):
         nfcts, nveg = 4, 7
         with TemporaryDirectory() as tmp:
+            _make_veg_case(tmp, "001", nveg)
             section = self._run_timedep(
                 tmp, nfcts=nfcts, ltrees=True, s_veg_value=np.arange(nveg, dtype=float)
             )
+            # the initial (first-column) sveg goes to veg_forcing.nc.inp /sw
+            np.testing.assert_array_equal(_read_sw(tmp, "001")["sw"][0], np.arange(nveg))
         section.write_timedepsveg.assert_called_once()
         _tSP, sveg = section.write_timedepsveg.call_args.args
         self.assertEqual(sveg.shape, (nveg, 3))
