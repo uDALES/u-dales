@@ -97,6 +97,6 @@ def run_row_check(run: CaseRun, fixture: str, ref_exe: Path, new_exe: Path, work
     res: Dict[str, bool] = {}
     for label, mut in mutations(fixture):
         diff = run_pair(run, ref_exe, new_exe, workdir / label.replace(" ", "_"), mpiexec,
-                        keep_text=True, env_script=env_script, mutate_new=mut, ref_dir=a)
+                        keep_text=False, env_script=env_script, mutate_new=mut, ref_dir=a)
         res[label] = bool(diff)
     return res

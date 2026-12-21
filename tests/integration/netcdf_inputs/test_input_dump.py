@@ -133,6 +133,28 @@ VEG_MAPPINGS = [("pts_glob", lambda c, g: _veg(c, g).reshape(-1, 3))] + \
      for p in ("id", "lad", "cd", "ud", "dec", "lsize", "r_s")] + \
     [("sveg_all", _sveg)]
 
+# ---- time-dependent inputs (Task 10): the solver dumps, when the switch is on, timeflux, bctfxmt,
+# bctfxpt, bctfymt, bctfypt, bctfzt (time_surf) and timenudge (time_nudge), thlproft, qtproft, uproft,
+# vproft (Fortran (zt, time_nudge), shown by netCDF4-python as (time_nudge, zt) like the legacy parse).
+# The expected values are the legacy parses of timedepsurf.inp / timedepnudge.inp.
+SURF_NAMES = ("timeflux", "bctfxmt", "bctfxpt", "bctfymt", "bctfypt", "bctfzt")
+SURF_COLS = ("time", "bctfxm", "bctfxp", "bctfym", "bctfyp", "bctfz")
+
+
+def _surf(case, cfg):
+    return legacy.read_timedepsurf(case / f"timedepsurf.inp.{cfg.expnr}", cfg.counts["ntimedepsurf"])
+
+
+def _nudge(case, cfg):
+    return legacy.read_timedepnudge(case / f"timedepnudge.inp.{cfg.expnr}", cfg.counts["ntimedepnudge"], cfg.ktot)
+
+
+TD_MAPPINGS = [(n, "surf", (lambda c: lambda case, cfg: _surf(case, cfg)[c])(c))
+               for n, c in zip(SURF_NAMES, SURF_COLS)] + \
+    [("timenudge", "nudge", lambda case, cfg: _nudge(case, cfg)["time"])] + \
+    [(f"{k}proft", "nudge", (lambda k: lambda case, cfg: _nudge(case, cfg)[k])(k))
+     for k in ("thl", "qt", "u", "v")]
+
 # case ids: (case_rel, expnr)
 CASES = [("tests/cases/300", "300"), ("examples/101", "101")]
 
@@ -168,12 +190,16 @@ def run_dump(case_dir, expnr, exe):
 
 
 class InputDumpTest(unittest.TestCase):
-    def check_case(self, case_rel, expnr, prepare=None):
+    def check_case(self, case_rel, expnr, prepare=None, fixture=None, extra_check=None, skip=()):
         import netCDF4
         exe = solver_exe()
         with tempfile.TemporaryDirectory(prefix="udales-dump-") as tmp:
             tmp = Path(tmp)
             ref_case = export_ref_case(case_rel, tmp / "ref")      # REF text (SkipTest if no history)
+            if fixture is not None:                                # overlay of the harness fixture
+                for f in (HERE / "fixtures" / fixture).iterdir():
+                    if f.is_file() and f.name not in ("BASE", "harness.json"):
+                        shutil.copy2(f, ref_case / f.name)
             if prepare is not None:
                 prepare(ref_case, expnr, legacy.load_case_config(ref_case, expnr).ktot)
             work = tmp / "work"
@@ -188,6 +214,8 @@ class InputDumpTest(unittest.TestCase):
             cfg = legacy.load_case_config(ref_case, expnr)
             with netCDF4.Dataset(str(dump)) as ds:
                 for name, fn, needs_sv in MAPPINGS:
+                    if name in skip:      # overridden by the test's own check
+                        continue
                     if needs_sv and cfg.nsv == 0:
                         self.assertNotIn(name, ds.variables)
                         continue
@@ -199,6 +227,21 @@ class InputDumpTest(unittest.TestCase):
                                     f"{np.abs(got - want).max():.3e})")
                 self.check_ibm(ds, ref_case, cfg, case_rel)
                 self.check_veg(ds, ref_case, cfg, case_rel)
+                self.check_timedep(ds, ref_case, cfg, case_rel)
+                if extra_check is not None:
+                    extra_check(ds, ref_case, cfg)
+
+    def check_timedep(self, ds, ref_case, cfg, case_rel):
+        for name, group, fn in TD_MAPPINGS:
+            live = cfg.ltimedepsurf if group == "surf" else cfg.ltimedepnudge
+            if not live:
+                self.assertNotIn(name, ds.variables, f"{case_rel}: {name} must not be dumped")
+                continue
+            self.assertIn(name, ds.variables, f"{case_rel}: {name} missing from the dump")
+            got = np.asarray(ds.variables[name][:])
+            want = np.asarray(fn(ref_case, cfg), dtype=np.float64)
+            self.assertEqual(got.shape, want.shape, f"{case_rel}: {name} shape")
+            self.assertTrue(np.array_equal(got, want), f"{case_rel}: {name} differs")
 
     def check_veg(self, ds, ref_case, cfg, case_rel):
         has_veg = cfg.ltrees and (ref_case / f"veg.inp.{cfg.expnr}").is_file()
@@ -248,6 +291,47 @@ class InputDumpTest(unittest.TestCase):
         def no_driver(case, expnr, ktot):
             patch_namoptions(case / f"namoptions.{expnr}", {"BC": {"BCxm": 1}, "DRIVER": {"idriver": 0}})
         self.check_case("tests/cases/525", "525", prepare=no_driver)
+
+    def test_timedep_300(self):
+        # ltimedepsurf + ltimedepnudge (4 rows each), lw (text, not dumped)
+        self.check_case("tests/cases/300", "300", fixture="timedep_300")
+
+    def test_timedep_064(self):
+        # ltimedepsurf (4 rows); timedepsw/lw stay text
+        self.check_case("tests/cases/064", "064", fixture="timedep_064")
+
+    def test_timedep_length_one_is_constant(self):
+        """A series of length 1 is a constant (rev.-4 format rule).  REF's interpolation loop never
+        applied a single row (it leaves t = n), so a length-1 case ran on the namelist/prof.inp
+        values; the solver now applies element 1.  The dump holds the fluxes and profiles AFTER the
+        first timedep call: they must be the file's row, which REF would have left at its defaults
+        (bctf* = 0, thlprof etc. = prof.inp)."""
+        surf = [0.5, 0.0125, 0.0250, 0.0375, 0.0500]       # time, bctfxm, bctfxp, bctfym, bctfyp
+        bctfz = 0.0625
+
+        def prepare(case, expnr, ktot):
+            nml = case / f"namoptions.{expnr}"
+            patch_namoptions(nml, {"PHYSICS": {"ntimedepsurf": 1, "ntimedepnudge": 1}})
+            (case / f"timedepsurf.inp.{expnr}").write_text(
+                "# length-1 surface fluxes\n# time bctfxm bctfxp bctfym bctfyp bctfz\n"
+                + " ".join(f"{v:.6f}" for v in surf + [bctfz]) + "\n")
+            rows = ["# length-1 nudging profile", "# 0.5000"]
+            for k in range(ktot):
+                rows.append(f"{k + 1.0:.1f} {289.0 + 0.01 * k:.6f} {0.001 * (k + 1):.6f} "
+                            f"{1.5 + 0.02 * k:.6f} {-0.5 + 0.03 * k:.6f}")
+            (case / f"timedepnudge.inp.{expnr}").write_text("\n".join(rows) + "\n")
+
+        def check(ds, ref_case, cfg):
+            for name, want in zip(("bctfxm", "bctfxp", "bctfym", "bctfyp"), surf[1:]):
+                self.assertEqual(ds.getncattr(name), float(f"{want:.6f}"), name)
+            self.assertEqual(ds.getncattr("bctfz"), float(f"{bctfz:.6f}"), "bctfz")
+            nud = _nudge(ref_case, cfg)
+            for k in ("thl", "qt", "u", "v"):
+                self.assertTrue(np.array_equal(np.asarray(ds.variables[f"{k}prof"][:]), nud[k][0]), f"{k}prof")
+                self.assertFalse(np.array_equal(nud[k][0], _prof(ref_case, cfg)[k]), "fixture must differ from prof.inp")
+
+        self.check_case("tests/cases/300", "300", prepare=prepare, fixture="timedep_300", extra_check=check,
+                        skip=("thlprof", "qtprof", "uprof", "vprof"))  # the constant nudge profile replaces prof.inp
 
     def test_cases_300_distinct_forcing(self):
         self.check_case(*CASES[0], prepare=distinct_forcing)

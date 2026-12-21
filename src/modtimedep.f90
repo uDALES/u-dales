@@ -32,11 +32,13 @@
 module modtimedep
 
 use mpi
+use readnctimedep, only : read_timedep_surf, read_timedep_nudge
 
 implicit none
 private
 public :: inittimedep, timedep, ltimedep, ltimedepsurf, ltimedepnudge, ltimedeplw, ltimedepsw, &
-          ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw, exittimedep
+          ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw, exittimedep, &
+          timeflux, bctfxmt, bctfxpt, bctfymt, bctfypt, bctfzt, timenudge, thlproft, qtproft, uproft, vproft
 
 save
 ! switches for timedependent surface fluxes and large scale forcings
@@ -48,8 +50,8 @@ save
 
   ! Deprecated namelist keys (issue #437): -1 = not given.  For the switches that are on,
   ! read_input_counts (in_readinputcounts.f90) sets ntimedepsurf / ntimedepnudge from the
-  ! time_surf / time_nudge dimensions of udales_forcing.nc.inp (the data are still read from
-  ! timedepsurf.inp / timedepnudge.inp until their reads move to NetCDF).  ntimedeplw and
+  ! time_surf / time_nudge dimensions of udales_forcing.nc.inp, whose /surf and /nudge groups hold the
+  ! data (replacing timedepsurf.inp / timedepnudge.inp).  ntimedeplw and
   ! ntimedepsw (SEB inputs, text) remain live namelist keys.
   integer    :: ntimedepsurf  = -1
   integer    :: ntimedepnudge = -1
@@ -87,9 +89,7 @@ contains
     implicit none
 
     character (80):: chmess
-    character (1) :: chmess1
-    integer :: k,t,n,ierr
-    real, allocatable, dimension (:) :: height
+    integer :: t,n,ierr
 
     ltimedep = (ltimedepsurf .or. ltimedepnudge) .or. (ltimedeplw .or. ltimedepsw)
 
@@ -112,35 +112,8 @@ contains
       bctfzt = bctfz
       !bctfzft = bctfzf
 
-      if (myid==0) then
-        open(ifinput,file='timedepsurf.inp.'//cexpnr)
-        read(ifinput,'(a80)') chmess
-        !write(6,*) chmess
-        read(ifinput,'(a80)') chmess
-        !write(6,*) chmess
-
-        !--- load fluxes---
-        !t    = 1
-        ierr = 0
-        do t = 1,ntimedepsurf
-          read(ifinput,*, iostat = ierr) timeflux(t), bctfxmt(t), bctfxpt(t), bctfymt(t), bctfypt(t), bctfzt(t)!, bctfzft(t)
-          !write(*,*) t, timeflux(t), bctfxmt(t), bctfxpt(t), bctfymt(t), bctfypt(t), bctfzt(t)!, bctfzft(t)
-          !if (ierr < 0) then
-            !stop 'STOP: No time dependend data for end of run (surface fluxes)'
-          !end if
-        end do
-        !if(timeflux(1)>runtime) then
-         !write(6,*) 'Time dependent surface variables do not change before end of simulation'
-         !ltimedepsurf=.false.
-        !endif
-        ! flush to the end of fluxlist
-        !do while (ierr ==0)
-          !read (ifinput,*,iostat=ierr) dummyr
-        !end do
-        !backspace (ifinput)
-        !close(ifinput)
-
-      end if !myid==0
+      ! rank 0 reads /surf of udales_forcing.nc.inp (exactly ntimedepsurf rows, see read_timedep_surf)
+      if (myid==0) call read_timedep_surf(timeflux, bctfxmt, bctfxpt, bctfymt, bctfypt, bctfzt)
 
       call MPI_BCAST(timeflux, ntimedepsurf, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(bctfxmt , ntimedepsurf, MY_REAL, 0, comm3d, mpierr)
@@ -155,7 +128,6 @@ contains
     if (ltimedepnudge) then
 
       allocate(timenudge (1:ntimedepnudge))
-      allocate(height    (kb:ke+kh))
       allocate(uproft    (kb:ke+kh,ntimedepnudge))
       allocate(vproft    (kb:ke+kh,ntimedepnudge))
       allocate(thlproft  (kb:ke+kh,ntimedepnudge))
@@ -167,46 +139,15 @@ contains
       uproft = 0
       vproft = 0
 
-      if (myid == 0) then
-        !---load nudging profiles----
-        open(ifinput,file='timedepnudge.inp.'//cexpnr)
-        read(ifinput,'(a80)') chmess
-        !write(6,*) chmess
-
-        !t = 0
-        do t = 1,ntimedepnudge
-          !t = t + 1
-          chmess1 = "#"
-          ierr = 1 ! not zero
-          do while (.not.(chmess1 == "#" .and. ierr == 0)) !search for the next line consisting of "# time", from there onwards the profiles will be read
-            read(ifinput,*,iostat=ierr) chmess1, timenudge(t)
-            !if (ierr < 0) then
-              !stop 'STOP: No time dependend data for end of run'
-            !end if
-          end do
-
-          !write (*,*) 'timenudge = ',timenudge(t)
-          !write(*,*) 'Nudging profiles'
-          do k=kb,ke
-            read (ifinput,*) &
-            height   (k)  , &
-            thlproft (k,t), &
-            qtproft  (k,t), &
-            uproft   (k,t), &
-            vproft   (k,t)
-
-            !write(*,*) height(k), thlproft (k,t), qtproft(k,t), uproft(k,t), vproft(k,t)
-          end do
-        end do
-      end if !myid == 0
+      ! rank 0 reads /nudge of udales_forcing.nc.inp: (time_nudge, zt) -> (k, t) for k = kb:ke
+      if (myid == 0) call read_timedep_nudge(timenudge, thlproft(kb:ke,:), qtproft(kb:ke,:), &
+                                             uproft(kb:ke,:), vproft(kb:ke,:))
 
       call MPI_BCAST(timenudge, ntimedepnudge, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(thlproft, (kmax+1)*ntimedepnudge,MY_REAL,0,comm3d,mpierr)
       call MPI_BCAST(qtproft,  (kmax+1)*ntimedepnudge,MY_REAL,0,comm3d,mpierr)
       call MPI_BCAST(uproft,   (kmax+1)*ntimedepnudge,MY_REAL,0,comm3d,mpierr)
       call MPI_BCAST(vproft,   (kmax+1)*ntimedepnudge,MY_REAL,0,comm3d,mpierr)
-
-      deallocate(height)
 
     end if
 
@@ -343,7 +284,16 @@ contains
     !   write(*, *) "myid", myid, "t", t, "timee", timee, "timeflux(t)", timeflux(t)
     ! end if
 
-    if (t .ne. ntimedepsurf) then
+    ! t = 0 (timee < timeflux(1)) indexes out of range; pre-existing, left as it was.
+    if (ntimedepsurf == 1) then
+      ! a series of length 1 is a constant (issue #437): the interpolation loop below never
+      ! applies a single row, so apply it directly
+      bctfxm = bctfxmt(1)
+      bctfxp = bctfxpt(1)
+      bctfym = bctfymt(1)
+      bctfyp = bctfypt(1)
+      bctfz  = bctfzt(1)
+    else if (t .ne. ntimedepsurf) then
       fac = (timee-timeflux(t)) / (timeflux(t+1)-timeflux(t))
       bctfxm = bctfxmt(t) + fac * (bctfxmt(t+1) - bctfxmt(t))
       bctfxp = bctfxpt(t) + fac * (bctfxpt(t+1) - bctfxpt(t))
@@ -377,7 +327,14 @@ contains
       endif
     end do
 
-    if (t .ne. ntimedepnudge) then
+    ! t = 0 (timee < timenudge(1)) indexes out of range; pre-existing, left as it was.
+    if (ntimedepnudge == 1) then
+      ! a series of length 1 is a constant (issue #437), see timedepsurf
+      thlprof = thlproft(:,1)
+      qtprof  = qtproft (:,1)
+      uprof   = uproft  (:,1)
+      vprof   = vproft  (:,1)
+    else if (t .ne. ntimedepnudge) then
       fac = (timee - timenudge(t)) / (timenudge(t+1) - timenudge(t))
       thlprof = thlproft(:,t) + fac * (thlproft(:,t+1) - thlproft(:,t))
       qtprof  = qtproft (:,t) + fac * (qtproft (:,t+1) - qtproft (:,t))

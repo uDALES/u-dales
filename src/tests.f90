@@ -889,7 +889,7 @@ contains
   !! Issue #437: the counts (global attributes), zf, the initial profiles (thlprof, qtprof,
   !! uprof, vprof, e12prof, svprof) and the nine large-scale forcing arrays (ug, vg, pgx, pgy,
   !! wfls, dqtdxls, dqtdyls, dqtdtls, thlpcar), each named after its Fortran array and written
-  !! over kb:ke; Task 8 adds the IBM inputs (solid_X, boundary_X, sections_X per grid X); Task 9 the vegetation inputs as read on rank 0 (pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all and, when read, sveg_all); Task 10 adds the time-dependent inputs.
+  !! over kb:ke; Task 8 adds the IBM inputs (solid_X, boundary_X, sections_X per grid X); Task 9 the vegetation inputs as read on rank 0 (pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all and, when read, sveg_all); Task 10 adds the time-dependent inputs: the series timeflux, bctfxmt, bctfxpt, bctfymt, bctfypt, bctfzt (time_surf), timenudge (time_nudge) and thlproft, qtproft, uproft, vproft (zt, time_nudge) when their switch is on, and the surface fluxes bctfxm .. bctfz as set after start-up (global attributes; they show a length-1 series applied as a constant).
   !! The arrays are as the solver holds them after start-up: e12prof of a cold start with
   !! loneeqn is clipped to e12min on read (the dump of the other cases is exactly as read).
   logical function tests_dump_inputs()
@@ -903,12 +903,17 @@ contains
                            nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c
     use modibm,     only : dump_ibm
     use vegetation, only : dump_veg
-    use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw
+    use modtimedep, only : ntimedepsurf, ntimedepnudge, ntimedeplw, ntimedepsw, ltimedepsurf, ltimedepnudge, &
+                           timeflux, bctfxmt, bctfxpt, bctfymt, bctfypt, bctfzt, timenudge, thlproft, qtproft, &
+                           uproft, vproft
+    use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz
     use readncinputs, only : nc_fail
 
     character(len=256) :: fname
     integer :: ncid, status, dimid, nsvdim, i, g
-    integer :: ijkdim, secdim, nd, vid, vegdim
+    integer :: ijkdim, secdim, nd, vid, vegdim, tsdim, tndim
+    character(len=8), parameter :: TS_NAMES(6) = (/ 'timeflux', 'bctfxmt ', 'bctfxpt ', 'bctfymt ', 'bctfypt ', 'bctfzt  ' /)
+    character(len=8), parameter :: TN_NAMES(4) = (/ 'thlproft', 'qtproft ', 'uproft  ', 'vproft  ' /)
     integer, parameter :: NVEG = 7
     character(len=9), parameter :: VEG_R(NVEG) = (/ 'lad_all  ', 'cd_all   ', 'ud_all   ', 'dec_all  ', 'lsize_all', 'rs_all   ', 'sveg_all ' /)
     character(len=1) :: gl
@@ -986,8 +991,39 @@ contains
         end if
       end if
     end if
+    ! time-dependent inputs (Task 10): the series as the solver holds them (Fortran file shape
+    ! (zt, time_nudge) for the profile histories)
+    if (ltimedepsurf) then
+      status = nf90_def_dim(ncid, 'time_surf', ntimedepsurf, tsdim)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define time_surf', status)
+      do i = 1, 6
+        status = nf90_def_var(ncid, trim(TS_NAMES(i)), nf90_double, (/ tsdim /), vid)
+        if (status /= nf90_noerr) call nc_fail(fname, 'cannot define '//trim(TS_NAMES(i)), status)
+      end do
+    end if
+    if (ltimedepnudge) then
+      status = nf90_def_dim(ncid, 'time_nudge', ntimedepnudge, tndim)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define time_nudge', status)
+      status = nf90_def_var(ncid, 'timenudge', nf90_double, (/ tndim /), vid)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot define timenudge', status)
+      do i = 1, 4
+        status = nf90_def_var(ncid, trim(TN_NAMES(i)), nf90_double, (/ dimid, tndim /), vid)
+        if (status /= nf90_noerr) call nc_fail(fname, 'cannot define '//trim(TN_NAMES(i)), status)
+      end do
+    end if
+    call putr('bctfxm', bctfxm); call putr('bctfxp', bctfxp); call putr('bctfym', bctfym)
+    call putr('bctfyp', bctfyp); call putr('bctfz', bctfz)
     status = nf90_enddef(ncid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot end define mode', status)
+    if (ltimedepsurf) then
+      call putibm_v('timeflux', timeflux); call putibm_v('bctfxmt', bctfxmt); call putibm_v('bctfxpt', bctfxpt)
+      call putibm_v('bctfymt', bctfymt);   call putibm_v('bctfypt', bctfypt); call putibm_v('bctfzt', bctfzt)
+    end if
+    if (ltimedepnudge) then
+      call putibm_v('timenudge', timenudge)
+      call putibm_r('thlproft', thlproft(kb:ke,:)); call putibm_r('qtproft', qtproft(kb:ke,:))
+      call putibm_r('uproft', uproft(kb:ke,:));     call putibm_r('vproft', vproft(kb:ke,:))
+    end if
     if (allocated(dump_veg%pts)) then
       if (size(dump_veg%pts, 1) > 0) then
         call putibm_i('pts_glob', transpose(dump_veg%pts))
@@ -1071,6 +1107,12 @@ contains
       status = nf90_put_var(ncid, vid, a)
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot write '//name, status)
     end subroutine putvar
+    subroutine putr(name, val)
+      character(len=*), intent(in) :: name
+      real, intent(in) :: val
+      status = nf90_put_att(ncid, nf90_global, name, val)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot write attribute '//name, status)
+    end subroutine putr
     subroutine put(name, val)
       character(len=*), intent(in) :: name
       integer, intent(in) :: val

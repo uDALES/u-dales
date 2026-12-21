@@ -248,14 +248,14 @@ def pair_dirs(run: CaseRun, workdir: Path):
 
 
 def run_pair(run: CaseRun, ref_exe: Path, new_exe: Path, workdir: Path, mpiexec: str,
-             keep_text: bool, perturb_new: Optional[Dict[str, Dict[str, object]]] = None,
+             keep_text: bool = False, perturb_new: Optional[Dict[str, Dict[str, object]]] = None,
              env_script: Optional[Path] = None,
              mutate_new: Optional[Callable[[Path], None]] = None,
              ref_dir: Optional[Path] = None) -> List[str]:
     """Run REF on text and HEAD on the converted case; return the differing restart files.
 
-    ``keep_text=False`` deletes the converted in-scope text on the B side (the solver must
-    then read NetCDF); callers' default becomes False once the solver reads NetCDF. When the
+    ``keep_text=False`` (the default: every in-scope input is read from NetCDF now) deletes the
+    converted in-scope text on the B side, so the solver must read NetCDF; ``True`` keeps it. When the
     B-side executable *is* the REF solver, ``keep_text`` is forced to True (REF reads text).
     ``perturb_new`` patches the namelist, ``mutate_new(case_dir)`` the input text, of the B side
     only (self-tests); the mutation happens before conversion.

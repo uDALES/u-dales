@@ -85,15 +85,15 @@ Unit tests: `env -u PYTHONPATH tools/python/.venv/bin/python -m unittest discove
 
 ## `keep_text`
 
-`run_pair(..., keep_text=True)` runs the converter without `--remove-text`; `False` deletes the
-converted in-scope text so the solver must read NetCDF; the harness then asserts that
-`udales.nc.inp.<expnr>` exists and that no in-scope text (prof, lscale, scalar, timedep*, veg*, solid_*,
-fluid_boundary_*, facet_sections_*) remains, and prints the converter's stderr. When the HEAD-side
-executable is the REF solver (self-test) `keep_text` is forced to True. The solver reads NetCDF for every
-input whose read has moved (prof, scalar, lscale since Task 7: a stale text copy is ignored); `--keep-text`
-(the CLI default) only matters for the inputs still read as text, so it stays the default until the last
-of them (timedep, Task 10) has moved. **`keep_text=False` becomes the default then**, and the harness is
-only fully meaningful with it.
+`run_pair(..., keep_text=False)` (the default, and `--no-keep-text` is the CLI default) runs the converter with
+`--remove-text`: the converted in-scope text is deleted so the solver runs on NetCDF only. The harness then
+asserts that the rev.-4 files exist (`udales.nc.inp.<expnr>` and `udales_forcing.nc.inp.<expnr>` always, `veg`
+and `veg_forcing` when the vegetation text existed), that no in-scope text (prof, lscale, scalar, timedepsurf,
+timedepnudge, veg*, sveg, solid_*, fluid_boundary_*, facet_sections_*) remains, that the out-of-scope text
+(`timedepsw`, `timedeplw`, `timedepsveg`) is still there, and prints the converter's stderr. `keep_text=True`
+(`--keep-text`) keeps the text. When the HEAD-side executable is the REF solver (self-test) `keep_text` is
+forced to True (REF reads text). Every non-facet input is read from NetCDF since Task 10; a stale text copy is
+ignored. `--row-check` also runs with `keep_text=False`.
 
 ## Dump tests
 
@@ -107,6 +107,12 @@ the REF text. It is skipped unless a solver is given:
 | `UDALES_EXE` | path of a built solver executable (required, else the tests skip) |
 | `UDALES_MPIEXEC` | launcher, default `mpiexec` |
 | `UDALES_ENV_SCRIPT` | optional script sourced before the run (modules), e.g. `hx1_gnu.sh` |
+
+Task 10 adds the time-dependent inputs (`timeflux`, `bctfxmt`, `bctfxpt`, `bctfymt`, `bctfypt`, `bctfzt`,
+`timenudge`, `thlproft`, `qtproft`, `uproft`, `vproft`, compared with the legacy parse of the fixtures'
+text) and `test_timedep_length_one_is_constant`: a `time_surf`/`time_nudge` series of length 1 must be applied
+as a constant (the dump holds `bctfxm .. bctfz` and `thlprof` etc. after the first `timedep` call; REF's
+interpolation loop never applied a single row, so there they stay at their defaults).
 
 `test_input_dump_profiles.py` reuses it with rewritten text, because the committed data cannot show a
 wrong profile or scalar value (profiles are constant in z, `scalar.inp.101` is all zeros): five profile

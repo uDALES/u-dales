@@ -143,10 +143,11 @@ def main(argv=None) -> int:
     ap.add_argument("--nprocy", type=int, default=None)
     ap.add_argument("--nsteps", type=int, default=None)
     ap.add_argument("--dt", type=float, default=None)
-    ap.add_argument("--keep-text", dest="keep_text", action="store_true", default=True,
-                    help="keep the in-scope text on the HEAD side (default until the solver reads NetCDF, Task 10)")
+    ap.add_argument("--keep-text", dest="keep_text", action="store_true", default=False,
+                    help="keep the converted in-scope text on the HEAD side (default: delete it, "
+                         "the solver runs on NetCDF only; timedepsw/lw stay text)")
     ap.add_argument("--no-keep-text", dest="keep_text", action="store_false",
-                    help="delete the converted text: the solver must read NetCDF")
+                    help="delete the converted text (the default)")
     ap.add_argument("--extra", action="append", default=[], metavar="GROUP.key=value",
                     help="namelist override applied to both sides (repeatable)")
     ap.add_argument("--perturb-new", action="append", default=[], metavar="GROUP.key=value",
