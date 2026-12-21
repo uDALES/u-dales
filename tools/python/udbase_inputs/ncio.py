@@ -161,12 +161,20 @@ def _group(ds, path):
     return grp
 
 
-def write_input_file(path, kind, data, attrs, partial=False):
+def check_input(kind, data, attrs, partial=False):
+    """Run the writer's validation without writing; raises ``ValueError``."""
+    spec = _spec(kind)
+    _validate(spec, data, _check_attrs(spec, attrs), partial)
+
+
+def write_input_file(path, kind, data, attrs, partial=False, commit=True):
     """Validate ``data``/``attrs`` against ``FILES[kind]`` and write ``path`` atomically.
 
     The file gets the mode a plainly created file would (0666 & ~umask).  With
     ``partial=True`` required groups may be absent: files are filled group by group by
-    several writers and only the solver insists on completeness.
+    several writers and only the solver insists on completeness.  With ``commit=False``
+    the finished temporary file (same directory) is returned instead of being moved to
+    ``path``: the caller verifies it and calls :func:`commit_input_file`, or removes it.
     """
     spec = _spec(kind)
     attrs = _check_attrs(spec, attrs)
@@ -194,11 +202,19 @@ def write_input_file(path, kind, data, attrs, partial=False):
                     var.long_name = v.long_name
                     if arr.size:
                         var[...] = arr
-        os.replace(tmp, path)
+        if commit:
+            os.replace(tmp, path)
+            return None
+        return tmp
     except BaseException:
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
+
+
+def commit_input_file(tmp, path):
+    """Atomically move a file made by ``write_input_file(..., commit=False)`` to ``path``."""
+    os.replace(tmp, path)
 
 
 def _walk(grp, path, out):

@@ -12,6 +12,8 @@ The entry point for users is :func:`udbase.convert_legacy_inputs`, which delegat
 from __future__ import annotations
 
 import json
+import os
+import stat
 import warnings
 from pathlib import Path
 
@@ -19,7 +21,8 @@ import numpy as np
 
 from . import legacy
 from .legacy import load_case_config
-from .ncio import _check_attrs, _spec, read_input_file, write_input_file
+from .ncio import (_check_attrs, _spec, check_input, commit_input_file, read_input_file,
+                   write_input_file)
 from .schema import FILES, file_name
 from .signature import _sha256, build_signature, compare_signature
 
@@ -46,6 +49,8 @@ G_VEG = "/"
 V_SV, V_SOLID, V_BOUNDARY = "sv", "solid", "fluid_boundary"
 V_VEGPTS, V_SVEG = "vegpts", "sveg"
 V_ZT, V_HEIGHT = "zt", "height"   # prof column 1; the height column of legacy files
+_TIMEDEP_SWITCH = {G_SURF: "ltimedepsurf", G_NUDGE: "ltimedepnudge", G_LW: "ltimedeplw",
+                   G_SW: "ltimedepsw", G_TSVEG: "ltimedepsw"}
 _COMPLETE = (G_PROFILES, G_LSCALE)  # groups the solver needs in udales.nc.inp
 
 
@@ -80,6 +85,25 @@ def _check_height(path, height, ref, ref_name):
                       stacklevel=3)
 
 
+def _hint(on, switch):
+    return "" if on else f"; delete it if unused (namoptions {switch} = .false.)"
+
+
+def _warn_switches(kind, cfg, data, target):
+    """Existence keys the conversion; say when the solver would not read what was converted."""
+    def off(what, switch, label):
+        warnings.warn(f"{what} converted although {label} = .false.; the solver will not "
+                      f"read it", stacklevel=3)
+    if kind == "veg" and not cfg.ltrees:
+        off("veg.inp", "ltrees", "ltrees")
+    if kind == "udales" and not cfg.libm and any(g.startswith("/ibm/") for g in data):
+        off("/ibm", "libm", "libm")
+    if kind == "timedep":
+        for g in data:
+            if not getattr(cfg, _TIMEDEP_SWITCH[g]):
+                off(g, g, _TIMEDEP_SWITCH[g])
+
+
 def _build_udales(case_dir, cfg, files):
     ex = cfg.expnr
     p = lambda name: case_dir / name  # noqa: E731
@@ -98,11 +122,12 @@ def _build_udales(case_dir, cfg, files):
             _check_height(scal_p, height, zt_ref, prof_p.name)
             data[G_PROFILES][V_SV] = sv
             used.append(scal_p)
-        elif scal_p.is_file():
-            warnings.warn(f"{scal_p}: ignored, namoptions nsv = 0 (the solver does not read it)",
-                          stacklevel=2)
     elif scal_p.is_file() and cfg.nsv > 0:
-        raise ValueError(f"{prof_p}: not found; {scal_p.name} is stored with it in /profiles")
+        raise ValueError(f"{prof_p}: not found; {scal_p.name} is stored with it in "
+                         f"{G_PROFILES}")
+    if scal_p.is_file() and cfg.nsv == 0:
+        warnings.warn(f"{scal_p}: ignored, namoptions nsv = 0 (the solver does not read it)",
+                      stacklevel=2)
     if ls_p.is_file():
         ls = legacy.read_lscale(ls_p, cfg.ktot)
         _check_height(ls_p, ls.pop(V_HEIGHT), zt_ref, prof_p.name)
@@ -113,10 +138,12 @@ def _build_udales(case_dir, cfg, files):
         if not (solid.is_file() or fb.is_file() or fs.is_file()):
             continue
         if not solid.is_file():
-            raise ValueError(f"{solid}: not found, but {(fb if fb.is_file() else fs).name} exists")
+            raise ValueError(f"{solid}: not found, but {(fb if fb.is_file() else fs).name} "
+                             f"exists{_hint(cfg.libm, 'libm')}")
         if fb.is_file() != fs.is_file():
             raise ValueError(f"{fs if fb.is_file() else fb}: not found; fluid_boundary_{x}.txt and "
-                             f"facet_sections_{x}.txt are converted together")
+                             f"facet_sections_{x}.txt are converted together"
+                             f"{_hint(cfg.libm, 'libm')}")
         c = cfg.counts
         g = {V_SOLID: legacy.read_ijk(solid, c.get(f"nsolpts_{x}"))}
         used.append(solid)
@@ -134,7 +161,7 @@ def _build_veg(case_dir, cfg, files):
     for need in (veg, par):
         if not need.is_file():
             raise ValueError(f"{need}: not found; the vegetation file needs veg.inp and "
-                             f"veg_params.inp")
+                             f"veg_params.inp{_hint(cfg.ltrees, 'ltrees')}")
     pts = legacy.read_veg(veg)
     n = pts.shape[0]
     g = {V_VEGPTS: pts, **legacy.read_veg_params(par, n)}
@@ -241,10 +268,24 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
     plans, refusals = [], []
     for kind in (k for k in FILES if k in kinds and k in sources):
         data, used = _BUILDERS[kind](case_dir, cfg, sources[kind])
+        if not data:  # e.g. only an ignored scalar.inp: nothing is converted
+            continue
         target = case_dir / file_name(kind, cfg.expnr)
         sig = build_signature(cfg, case_dir, kind)
         existing = None
-        if target.exists() and not force:
+        if target.exists() and force:
+            try:
+                edata = read_input_file(target)[1]
+            except (ValueError, OSError):
+                edata = {}  # unreadable: it is replaced without comment
+            dropped = [g for g in edata if g not in data]
+            if dropped and remove_text:
+                refusals.append(f"{target}: --force would drop group(s) {', '.join(dropped)} "
+                                f"that have no text source; rerun without --remove-text")
+            elif dropped:
+                warnings.warn(f"{target}: --force rewrites the whole file; dropping group(s) "
+                              f"{', '.join(dropped)} that have no text source", stacklevel=2)
+        elif target.exists():
             ekind, edata, eattrs = read_input_file(target)
             if ekind != kind:
                 raise ValueError(f"{target}: holds kind {ekind!r}, expected {kind!r}")
@@ -259,11 +300,13 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                                 f"not overwritten (use --force to rewrite the whole file "
                                 f"from text)")
             existing = (edata, eattrs)
+        _warn_switches(kind, cfg, data, target)
         plans.append((kind, target, data, used, sig, existing))
     if refusals:
         raise ConvertRefused("; ".join(refusals))
 
-    written, converted = [], []
+    # Phase 0: build and validate every file before anything is written.
+    built = []
     for kind, target, data, used, sig, existing in plans:
         attrs = dict(sig)
         previous = None
@@ -277,24 +320,40 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                     attrs[k] = eattrs[k]
         attrs["source_files"] = _sources_json(used, previous)
         attrs["created_by"] = CREATED_BY
+        check_input(kind, merged, attrs, partial=True)
         if kind == "udales":
             for g in _COMPLETE:
                 if g not in merged:
                     warnings.warn(f"{target}: has no {g} group; the solver needs it",
                                   stacklevel=2)
-        existed = existing is not None
-        write_input_file(target, kind, merged, attrs, partial=True)
-        if verify:
-            bad = _verify(target, kind, merged, attrs)
-            if bad:
-                if existed:
-                    raise ValueError(f"{target}: verification failed: {bad}; the existing file "
-                                     f"was updated and may be partial")
-                target.unlink()
-                raise ValueError(f"{target}: verification failed: {bad}; file removed")
-        written.append(target)
-        converted += used
+        built.append((kind, target, merged, attrs, used))
+
+    # Phase 1: write every file to a temporary beside its target and verify it; phase 2:
+    # move them all into place.  Any failure removes the temporaries; no target is touched.
+    pending = []
+    try:
+        for kind, target, merged, attrs, used in built:
+            tmp = write_input_file(target, kind, merged, attrs, partial=True, commit=False)
+            pending.append((tmp, target))
+            if target.exists():
+                os.chmod(tmp, stat.S_IMODE(target.stat().st_mode))
+            if verify:
+                bad = _verify(tmp, kind, merged, attrs)
+                if bad:
+                    raise ValueError(f"{target}: verification failed: {bad}; nothing was "
+                                     f"written")
+        written = []
+        while pending:
+            tmp, target = pending[0]
+            commit_input_file(tmp, target)
+            pending.pop(0)
+            written.append(target)
+    finally:
+        for tmp, _ in pending:
+            if os.path.exists(tmp):
+                os.remove(tmp)
     if remove_text:
-        for f in converted:
-            f.unlink()
+        for *_, used in built:
+            for f in used:
+                f.unlink()
     return written

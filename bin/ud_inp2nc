@@ -35,13 +35,13 @@ def main(argv):
     ap.add_argument("--remove-text", action="store_true",
                     help="delete the converted text files after the verified write")
     args = ap.parse_args(argv[1:])
+    import udbase
     warnings.showwarning = _warn
     warnings.simplefilter("always")
     try:
-        import udbase
         written = udbase.convert_legacy_inputs(args.case_dir, expnr=args.expnr,
                                                force=args.force, remove_text=args.remove_text)
-    except FileExistsError as e:  # an existing NetCDF file is not overwritten
+    except udbase.ConvertRefused as e:  # an existing NetCDF file is not overwritten
         print(f"ud_inp2nc: {' '.join(str(e).split())}", file=sys.stderr)
         return 1
     except Exception as e:

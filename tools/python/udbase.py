@@ -1989,6 +1989,9 @@ class UDBase:
         return self.__repr__()
 
 
+from udbase_inputs.convert import ConvertRefused  # noqa: F401  (raised by convert_legacy_inputs)
+
+
 def convert_legacy_inputs(case_dir, expnr=None, kinds=None, force=False,
                           remove_text=False) -> List[Path]:
     """Convert a case's legacy text inputs into the NetCDF input files.

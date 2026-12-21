@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,27 @@ def _case(test, source):
     tmp, d = copy_case(source)
     test.addCleanup(tmp.cleanup)
     return d
+
+
+def _leftovers(d):
+    return sorted(n for n in os.listdir(d) if n.endswith(".tmp"))
+
+
+def _write_small_veg(d, expnr="300"):
+    (d / f"veg.inp.{expnr}").write_text("# h\n1 1 1\n2 1 1\n")
+    (d / f"veg_params.inp.{expnr}").write_text("# h\n1 0.1 0.2 0.3 0.4 0.5 0.6\n2 0.1 0.2 0.3 0.4 0.5 0.6\n")
+
+
+def _scalar(d, ktot, expnr="300"):
+    (d / f"scalar.inp.{expnr}").write_text(
+        "# h\n# h\n" + "".join(f"{k + 0.5} 1.0\n" for k in range(ktot)))
+
+
+def _warns(fn, *a, **k):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        out = fn(*a, **k)
+    return out, [str(x.message) for x in w]
 
 
 def _convert(*a, **k):
@@ -351,11 +373,12 @@ class TestVerify(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "created_by"):
                 _convert(d)
 
-    def test_update_mismatch_keeps_file_and_says_partial(self):
+    def test_update_verify_failure_keeps_original_file(self):
         d = _case(self, CASES / "300")
         (d / "lscale.inp.300").rename(d / "lscale.hidden")
         p = _convert(d)[0]
         (d / "lscale.hidden").rename(d / "lscale.inp.300")
+        before = p.read_bytes()
         real = convert.read_input_file
         calls = []
 
@@ -367,9 +390,140 @@ class TestVerify(unittest.TestCase):
             return kind, data, attrs
         (d / "prof.inp.300").unlink()
         with mock.patch.object(convert, "read_input_file", fake):
-            with self.assertRaisesRegex(ValueError, "partial"):
+            with self.assertRaisesRegex(ValueError, "verification failed"):
                 _convert(d)
-        self.assertTrue(p.exists())
+        self.assertEqual(p.read_bytes(), before)
+        self.assertEqual(_leftovers(d), [])
+
+
+class TestLeftoverScalar(unittest.TestCase):
+    """examples/950 style: scalar.inp present although nsv = 0."""
+
+    def setUp(self):
+        self.dir = _case(self, CASES / "300")
+        _scalar(self.dir, load_case_config(self.dir).ktot)
+
+    def test_warns_and_is_not_a_source(self):
+        out, w = _warns(udbase.convert_legacy_inputs, self.dir, remove_text=True)
+        self.assertTrue(any("scalar.inp.300" in m and "nsv = 0" in m for m in w), w)
+        self.assertTrue((self.dir / "scalar.inp.300").exists())
+        self.assertFalse((self.dir / "prof.inp.300").exists())
+        nc = self.dir / "udales.nc.inp.300"
+        before = nc.read_bytes()
+        out, w = _warns(udbase.convert_legacy_inputs, self.dir)
+        self.assertEqual(out, [])
+        self.assertTrue(any("scalar.inp.300" in m for m in w), w)
+        self.assertEqual(nc.read_bytes(), before)
+
+    def test_only_leftover_scalar_is_nothing_to_convert(self):
+        (self.dir / "prof.inp.300").unlink()
+        (self.dir / "lscale.inp.300").unlink()
+        out, w = _warns(udbase.convert_legacy_inputs, self.dir)
+        self.assertEqual(out, [])
+        self.assertTrue(any("scalar.inp.300" in m for m in w), w)
+        self.assertFalse((self.dir / "udales.nc.inp.300").exists())
+
+
+class TestForceGuards(unittest.TestCase):
+    def setUp(self):
+        self.dir = _case(self, CASES / "300")
+        self.nc = _convert(self.dir)[0]
+        (self.dir / "lscale.inp.300").unlink()
+
+    def test_force_warns_about_dropped_groups(self):
+        _, w = _warns(convert.convert_case, self.dir, force=True)
+        self.assertTrue(any("/lscale" in m and "dropp" in m for m in w), w)
+        self.assertEqual(set(read_input_file(self.nc)[1]), {"/profiles"})
+
+    def test_force_remove_text_refuses_when_dropping(self):
+        before = self.nc.read_bytes()
+        with self.assertRaisesRegex(ConvertRefused, r"/lscale.*without --remove-text"):
+            _convert(self.dir, force=True, remove_text=True)
+        self.assertEqual(self.nc.read_bytes(), before)
+        self.assertTrue((self.dir / "prof.inp.300").exists())
+
+    def test_force_remove_text_ok_when_nothing_dropped(self):
+        shutil.copy(CASES / "300" / "lscale.inp.300", self.dir)
+        _convert(self.dir, force=True, remove_text=True)
+        self.assertFalse((self.dir / "prof.inp.300").exists())
+
+    def test_force_over_unreadable_file_is_silent(self):
+        self.nc.write_bytes(b"not netcdf")
+        _, w = _warns(convert.convert_case, self.dir, force=True)
+        self.assertFalse(any("dropp" in m for m in w), w)
+        self.assertEqual(set(read_input_file(self.nc)[1]), {"/profiles"})
+
+    def test_force_keeps_file_mode(self):
+        os.chmod(self.nc, 0o640)
+        _convert(self.dir, force=True)
+        self.assertEqual(self.nc.stat().st_mode & 0o777, 0o640)
+
+
+class TestTwoPhaseCommit(unittest.TestCase):
+    def setUp(self):
+        self.dir = _case(self, CASES / "300")
+        _write_small_veg(self.dir)
+        self.nc = _convert(self.dir, kinds=["udales"])[0]
+        self.before = self.nc.read_bytes()
+        prof = self.dir / "prof.inp.300"
+        prof.write_text(prof.read_text().replace(prof.read_text().split()[-6], "1.25", 1))
+
+    def _assert_untouched(self):
+        self.assertEqual(self.nc.read_bytes(), self.before)
+        self.assertFalse((self.dir / "veg.nc.inp.300").exists())
+        self.assertEqual(_leftovers(self.dir), [])
+
+    def test_later_kind_verify_failure_leaves_earlier_kind_alone(self):
+        real = convert._verify
+        with mock.patch.object(convert, "_verify",
+                               lambda p, kind, *a: "boom" if kind == "veg" else real(p, kind, *a)):
+            with self.assertRaisesRegex(ValueError, "verification failed.*boom"):
+                _convert(self.dir, force=True)
+        self._assert_untouched()
+
+    def test_later_kind_write_failure_leaves_earlier_kind_alone(self):
+        real = convert.write_input_file
+
+        def fake(path, kind, *a, **k):
+            if kind == "veg":
+                raise OSError("disk full")
+            return real(path, kind, *a, **k)
+        with mock.patch.object(convert, "write_input_file", fake):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                _convert(self.dir, force=True)
+        self._assert_untouched()
+
+    def test_invalid_plan_rejected_before_any_write(self):
+        (self.dir / "veg_params.inp.300").write_text("# h\n1 0.1 0.2 0.3 0.4 0.5 0.6\n")
+        with self.assertRaises((ValueError, EOFError)):
+            _convert(self.dir, force=True)
+        self._assert_untouched()
+
+    def test_success_commits_both(self):
+        out = _convert(self.dir, force=True)
+        self.assertEqual(sorted(p.name for p in out), ["udales.nc.inp.300", "veg.nc.inp.300"])
+        self.assertEqual(_leftovers(self.dir), [])
+
+
+class TestSwitchWarnings(unittest.TestCase):
+    def setUp(self):
+        self.dir = _case(self, CASES / "300")  # libm = .false., no ltrees, no ltimedep*
+        _write_small_veg(self.dir)
+        (self.dir / "solid_u.txt").write_text("# h\n1 1 1\n")
+        (self.dir / "timedepsurf.inp.300").write_text(_TD_SURF)
+        (self.dir / "timedeplw.inp.300").write_text(_TD_LW)
+
+    def test_each_switch_off_warns(self):
+        _, w = _warns(convert.convert_case, self.dir)
+        for key, sw in (("veg.inp", "ltrees"), ("/ibm", "libm"), ("/surf", "ltimedepsurf"),
+                        ("/lw", "ltimedeplw")):
+            self.assertTrue(any(key in m and f"{sw} = .false." in m and "will not read" in m
+                                for m in w), (key, w))
+
+    def test_lone_stale_veg_file_names_the_switch(self):
+        (self.dir / "veg_params.inp.300").unlink()
+        with self.assertRaisesRegex(ValueError, r"veg_params.*delete it if unused"):
+            _convert(self.dir, kinds=["veg"])
 
 
 class TestCli(unittest.TestCase):
@@ -411,6 +565,14 @@ class TestCli(unittest.TestCase):
         self.assertIn("prof.inp.300", r.stderr)
         self.assertEqual(len(r.stderr.strip().splitlines()), 1)
         self.assertFalse((d / "udales.nc.inp.300").exists())
+
+    def test_force_remove_text_refusal_exits_one(self):
+        d = _case(self, CASES / "300")
+        self.assertEqual(self.run_cli(d).returncode, 0)
+        (d / "lscale.inp.300").unlink()
+        r = self.run_cli("--force", "--remove-text", d)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertIn("/lscale", r.stderr)
 
     def test_missing_case_dir_exit_two(self):
         self.assertEqual(self.run_cli("/nonexistent/case").returncode, 2)
