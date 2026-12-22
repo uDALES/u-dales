@@ -62,6 +62,11 @@ module tkestats
   integer, parameter :: MAXVAR = 80
   character(len=80) :: vars(MAXVAR, 4)
   character(len=80) :: filename
+  ! plane-averaged (fluid only) profiles: tke_xyt.<expnr>.nc, written by rank 0
+  integer :: ncidxyt = 0, nrecxyt = 0
+  character(len=80) :: varsxy(MAXVAR, 4)
+  character(len=80) :: filenamexyt
+  real, allocatable :: zero3(:,:,:)     !< zero pressure for the MKE advection call
 
 contains
 
@@ -106,6 +111,7 @@ contains
     puu = 0.; pvv = 0.; pww = 0.; puv = 0.; puw = 0.; pvw = 0.
     call alloc_z(us0); call alloc_z(vs0); call alloc_z(ws0)
     us0 = 0.; vs0 = 0.; ws0 = 0.
+    call alloc_z(zero3); zero3 = 0.
     call alloc_z(wu); call alloc_z(wv); call alloc_z(ww); call alloc_z(wc)
     wu = 0.; wv = 0.; ww = 0.; wc = 0.
     allocate(wprev_u(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
@@ -286,12 +292,15 @@ contains
     use modglobal, only : ltkeclosure
     use modglobal, only : kb, ke, kh
     use modsubgrid, only : sgs_div
+    use modadvection, only : advecu_2nd, advecv_2nd, advecw_2nd
     use tkestats_ops, only : face_dot_centre, face_to_centre, pair_u, pair_v, pair_w, sgs_flux, div_centre
     real, allocatable :: fbx(:,:,:), fby(:,:,:), fbz(:,:,:), t_sgs(:,:,:), t_sgstr(:,:,:), t_sgsds(:,:,:)
     real, allocatable :: fu_m(:,:,:), fv_m(:,:,:), fw_m(:,:,:), fu_p(:,:,:), fv_p(:,:,:), fw_p(:,:,:)
     real, allocatable :: wu_s(:,:,:), wv_s(:,:,:), ww_s(:,:,:), t_madv(:,:,:), t_prod(:,:,:), t_ttr(:,:,:)
     real, allocatable :: ub(:,:,:), vb(:,:,:), wb(:,:,:), tk(:,:,:), mk(:,:,:), tsum(:,:,:), msum(:,:,:)
     real, allocatable :: tclos(:,:,:), mclos(:,:,:)
+    real, allocatable :: mk_adv(:,:,:), mk_sgs(:,:,:), m_madv(:,:,:), m_rsw(:,:,:), m_exch(:,:,:), &
+                         m_rstr(:,:,:), m_sgstr(:,:,:), m_sgsds(:,:,:)
     real :: rn
     integer :: n
     rn = 1./real(nsamp)
@@ -304,6 +313,8 @@ contains
     call alloc_z(t_madv); call alloc_z(t_prod); call alloc_z(t_ttr)
     call alloc_z(fbx); call alloc_z(fby); call alloc_z(fbz)
     call alloc_z(t_sgs); call alloc_z(t_sgstr); call alloc_z(t_sgsds)
+    call alloc_z(mk_adv); call alloc_z(mk_sgs); call alloc_z(m_madv); call alloc_z(m_rsw)
+    call alloc_z(m_exch); call alloc_z(m_rstr); call alloc_z(m_sgstr); call alloc_z(m_sgsds)
     ub = su*rn; vb = sv*rn; wb = sw*rn
     ! tke = 1/2 sum_i face-avg(<u_i'^2>), mke = 1/2 sum_i face-avg(ub_i^2)
     wu_s = suu*rn - ub*ub; wv_s = svv*rn - vb*vb; ww_s = sww*rn - wb*wb
@@ -321,6 +332,8 @@ contains
         cycle
       end if
       call put_var('tke_'//trim(tname(n)), tk); call put_var('mke_'//trim(tname(n)), mk)
+      if (n == TKE_ADV) mk_adv = mk
+      if (n == TKE_SGS) mk_sgs = mk
       if (n == TKE_SGS) then
         t_sgs = tk
         ! F-bar from ub and <tau>
@@ -358,15 +371,43 @@ contains
       else
         tsum = tsum + tk
       end if
-      msum = msum + mk
+      if (n /= TKE_ADV .and. n /= TKE_SGS) msum = msum + mk   ! those two enter below, split
     end do
-    ! Task 5 uses fbx/fby/fbz and wt** for the MKE SGS split.
+    ! MKE advection split. mke_madv = sum_i face-avg(ub_i * (-A_i(ub;ub))), pressure excluded
+    ! (zero3). advec?_2nd write the up-shaped tendency: use gu/gv/gw, then copy to alloc_z faces.
+    gu = 0.; gv = 0.; gw = 0.
+    call advecu_2nd(ub, gu, ub, vb, wb, zero3)
+    call advecv_2nd(vb, gv, ub, vb, wb, zero3)
+    call advecw_2nd(wb, gw, ub, vb, wb, zero3)
+    fu_m = 0.; fv_m = 0.; fw_m = 0.
+    fu_m(:,:,kb:ke+kh) = gu; fv_m(:,:,kb:ke+kh) = gv; fw_m(:,:,kb:ke+kh) = gw
+    call halo_xy(fu_m); call halo_xy(fv_m)
+    call face_dot_centre(ub, fu_m, vb, fv_m, wb, fw_m, m_madv)
+    m_rsw  = mk_adv - m_madv           ! mean-flow work of the Reynolds stresses
+    m_exch = -t_prod                   ! exchange with TKE
+    m_rstr = m_rsw - m_exch            ! Reynolds-stress transport (remainder)
+    call put_var('mke_madv', m_madv); call put_var('mke_rsw', m_rsw); call put_var('mke_exch', m_exch)
+    call put_var('mke_rstr', m_rstr)
+    ! MKE SGS: transport = div(ub.F-bar); ub.div<tau> is formed on the faces, then averaged
+    call halo_xy(fbx); call halo_xy(fby)
+    call div_centre(fbx, fby, fbz, m_sgstr)
+    gu = 0.; gv = 0.; gw = 0.
+    call sgs_div(wt11, wt22, wt33, wt12, wt13, wt23, gu, gv, gw)
+    wu = 0.; wv = 0.; ww = 0.
+    wu(:,:,kb:ke+kh) = gu; wv(:,:,kb:ke+kh) = gv; ww(:,:,kb:ke+kh) = gw
+    call halo_xy(wu); call halo_xy(wv)
+    call face_dot_centre(ub, wu, vb, wv, wb, ww, m_sgsds)
+    m_sgsds = m_sgsds - m_sgstr
+    call put_var('mke_sgstr', m_sgstr); call put_var('mke_sgsds', m_sgsds)
+    if (ltkeclosure) call report_check('mke_sgs_split', m_sgstr + m_sgsds, mk_sgs)
+    msum = msum + m_madv + m_exch + m_rstr + m_sgstr + m_sgsds
     call put_var('tke_sum', tsum); call put_var('mke_sum', msum)
     if (ltkeclosure) then
       call report_check('tke_closure', tsum, tclos)
       call report_check('mke_closure', msum, mclos)
     end if
     deallocate(ub, vb, wb, tk, mk, tsum, msum, tclos, mclos)
+    deallocate(mk_adv, mk_sgs, m_madv, m_rsw, m_exch, m_rstr, m_sgstr, m_sgsds)
     deallocate(fbx, fby, fbz, t_sgs, t_sgstr, t_sgsds)
     deallocate(fu_m, fv_m, fw_m, fu_p, fv_p, fw_p, wu_s, wv_s, ww_s, t_madv, t_prod, t_ttr)
   end subroutine tkestats_dump
@@ -450,7 +491,7 @@ contains
 
   subroutine tkestats_define_output
     use modglobal, only : cexpnr, ie, ib, jtot, ke, kb
-    use modmpi,    only : cmyidx, myidy
+    use modmpi,    only : cmyidx, myidy, myid
     use modstat_nc, only : ncinfo, open_nc, define_nc, writestat_dims_nc
     integer :: n
     character(80) :: tvar(1,4)
@@ -472,7 +513,12 @@ contains
     call add_var('tke_ttr',  'TKE budget: turbulent transport (remainder)', 'm^2/s^3')
     call add_var('tke_sgstr', 'TKE budget: SGS flux transport', 'm^2/s^3')
     call add_var('tke_sgsds', 'TKE budget: SGS dissipation', 'm^2/s^3')
-    ! Task 5 adds its variables here, before the sums.
+    call add_var('mke_madv', 'MKE budget: advection of MKE by the mean flow', 'm^2/s^3')
+    call add_var('mke_rsw',  'MKE budget: work of the Reynolds stresses (exchange + transport)', 'm^2/s^3')
+    call add_var('mke_exch', 'MKE budget: exchange with TKE (-production)', 'm^2/s^3')
+    call add_var('mke_rstr', 'MKE budget: Reynolds-stress transport (remainder)', 'm^2/s^3')
+    call add_var('mke_sgstr', 'MKE budget: SGS flux transport', 'm^2/s^3')
+    call add_var('mke_sgsds', 'MKE budget: SGS dissipation (mean-flow part)', 'm^2/s^3')
     call add_var('tke_sum', 'TKE budget: sum of all terms', 'm^2/s^3')
     call add_var('mke_sum', 'MKE budget: sum of all terms', 'm^2/s^3')
     filename = 'tke_t.xxx.xxx.nc'
@@ -488,6 +534,18 @@ contains
       end if
       call define_nc(ncid, nvar, vars(1:nvar,:))
     end if
+    filenamexyt = 'tke_xyt.xxx.nc'
+    filenamexyt(9:11) = cexpnr
+    nrecxyt = 0
+    if (myid == 0) then
+      call open_nc(filenamexyt, ncidxyt, nrecxyt, n3=ke-kb+1)
+      if (nrecxyt == 0) then
+        call ncinfo(tvar(1,:), 'time', 'Time', 's', 'time')
+        call define_nc(ncidxyt, 1, tvar)
+        call writestat_dims_nc(ncidxyt)
+      end if
+      call define_nc(ncidxyt, nvar, varsxy(1:nvar,:))
+    end if
   end subroutine tkestats_define_output
 
   subroutine add_var(name, longname, units)
@@ -496,23 +554,31 @@ contains
     nvar = nvar + 1
     if (nvar > MAXVAR) stop 'tkestats: increase MAXVAR'
     call ncinfo(vars(nvar,:), name, longname, units, 'tttt')
+    call ncinfo(varsxy(nvar,:), name, longname, units, 'tt')
   end subroutine add_var
 
   subroutine begin_record
     use modglobal, only : timee
-    use modmpi,    only : myidy
+    use modmpi,    only : myidy, myid
     use modstat_nc, only : writestat_nc
     if (myidy == 0) call writestat_nc(ncid, 'time', timee, nrec, .true.)
+    if (myid == 0) call writestat_nc(ncidxyt, 'time', timee, nrecxyt, .true.)
   end subroutine begin_record
 
   !> Solid cells (IIc = 0) get the fill value, as in stats_t.
   subroutine put_var(name, f)
     use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
-    use modfields, only : IIc
-    use modstat_nc, only : writeoffset, nc_fillvalue
+    use modfields, only : IIc, IIcs
+    use modmpi,    only : myid, spatial_avg
+    use modstat_nc, only : writeoffset, writestat_nc, nc_fillvalue
     character(*), intent(in) :: name
     real, intent(in) :: f(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh)   ! explicit shape: keeps the alloc_z indices
-    real, allocatable :: g(:,:,:)
+    real, allocatable :: g(:,:,:), prof(:)
+    ! fluid-only plane average, the same call as out_stats (stats_compute_xytavg_vel)
+    allocate(prof(kb:ke+kh))
+    call spatial_avg(prof, f(ib:ie,jb:je,kb:ke+kh), kb, ke, IIc(ib:ie,jb:je,kb:ke+kh), IIcs(kb:ke+kh), .false.)
+    if (myid == 0) call writestat_nc(ncidxyt, name, prof(kb:ke), nrecxyt, ke-kb+1)
+    deallocate(prof)
     allocate(g(ib:ie,jb:je,kb:ke))
     g = f(ib:ie,jb:je,kb:ke)
     where (IIc(ib:ie,jb:je,kb:ke) == 0) g = real(nc_fillvalue)
@@ -522,18 +588,19 @@ contains
 
   subroutine tkestats_exit
     use modglobal, only : ltkedump
-    use modmpi,    only : myidy
+    use modmpi,    only : myidy, myid
     use modstat_nc, only : exitstat_nc
     integer :: n
     if (.not. ltkedump) return
     if (myidy == 0) call exitstat_nc(ncid)
+    if (myid == 0) call exitstat_nc(ncidxyt)
     do n = 1, NTERM
       if (allocated(acc(n)%c)) deallocate(acc(n)%c, acc(n)%tu, acc(n)%tv, acc(n)%tw)
     end do
     deallocate(puu, pvv, pww, puv, puw, pvw, us0, vs0, ws0)
     deallocate(st11, st22, st33, st12, st13, st23, sfx, sfy, sfz)
     deallocate(wt11, wt22, wt33, wt12, wt13, wt23)
-    deallocate(su, sv, sw, suu, svv, sww, wu, wv, ww, wc, wprev_u, wprev_v, wprev_w, gu, gv, gw)
+    deallocate(zero3, su, sv, sw, suu, svv, sww, wu, wv, ww, wc, wprev_u, wprev_v, wprev_w, gu, gv, gw)
   end subroutine tkestats_exit
 
 end module tkestats

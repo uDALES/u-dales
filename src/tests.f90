@@ -985,7 +985,7 @@ contains
     implicit none
     real, allocatable :: u(:,:,:), v(:,:,:), w(:,:,:), nu(:,:,:), d(:,:,:)
     real, allocatable :: t11(:,:,:), t22(:,:,:), t33(:,:,:), t12(:,:,:), t13(:,:,:), t23(:,:,:)
-    real, allocatable :: fx(:,:,:), fy(:,:,:), fz(:,:,:)
+    real, allocatable :: fx(:,:,:), fy(:,:,:), fz(:,:,:), vol_d(:,:,:)
     real :: vol(2), bnd(2), scale
     logical :: ok, ok2
     integer :: k
@@ -993,7 +993,7 @@ contains
     call initfields; call initboundary; call initsubgrid
     call alloc_z(u); call alloc_z(v); call alloc_z(w); call alloc_z(nu); call alloc_z(d)
     call alloc_z(t11); call alloc_z(t22); call alloc_z(t33); call alloc_z(t12); call alloc_z(t13); call alloc_z(t23)
-    call alloc_z(fx); call alloc_z(fy); call alloc_z(fz)
+    call alloc_z(fx); call alloc_z(fy); call alloc_z(fz); call alloc_z(vol_d)
     call random_number(u); call random_number(v); call random_number(w); call random_number(nu)
     u = u-0.5; v = v-0.5; w = w-0.5; nu = 0.1*nu
     w(:,:,kb) = 0.
@@ -1034,9 +1034,80 @@ contains
     ok2 = ok2 .and. maxval(abs(d(ib:ie,jb:je,kb+1:ke-1))) <= 1.e-11
     if (.not. ok2 .and. myid == 0) write(*,*) 'FAIL manufactured SGS flux location'
     ok = ok .and. ok2
+
+    ! (c) the other linear fields. Constant nu, one nonzero component, tau a single uniform
+    ! off-diagonal entry nu*c, so from the stencils: the flux is nu*c^2 times the coordinate of
+    ! the face it lives on, div(F) = nu*c^2 exactly, and D(u) = 0 so u.D(u) = 0:
+    !   u = c*y : fy = nu c^2 yh(j)  (average of u at yf(j-1), yf(j) = c*yh)
+    !   v = c*x : fx = nu c^2 xh(i)
+    !   w = c*x : fx = nu c^2 xh(i)  (t13 = nu c: the dzf-weights of t13 sum to 2*dzh)
+    !   v = c*z : fz = nu c^2 zh(k)  (the dzf-weighted z interpolation is exact for linear fields)
+    ! Checked on cells >= 2 from the global x/y edges (the periodic wrap makes the field jump)
+    ! and on kb+1:ke-1 as in (b).
+    call check_linear(1, ok2); ok = ok .and. ok2
+    call check_linear(2, ok2); ok = ok .and. ok2
+    call check_linear(3, ok2); ok = ok .and. ok2
+    call check_linear(4, ok2); ok = ok .and. ok2
+
     call MPI_ALLREDUCE(MPI_IN_PLACE, ok, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
     tests_tke_sgsflux = ok
     if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_sgsflux'
+
+  contains
+
+    !> icase 1: u = c*y, 2: v = c*x, 3: w = c*x, 4: v = c*z (global coordinates of each staggered point)
+    subroutine check_linear(icase, pass)
+      use modglobal, only : itot, jtot
+      integer, intent(in)  :: icase
+      logical, intent(out) :: pass
+      real, parameter :: c = 0.7, nuc = 0.13
+      real :: e1, e2
+      integer :: i, j, k, gi, gj
+      u = 0.; v = 0.; w = 0.; nu = nuc
+      do k = kb-1, ke+1
+        do j = jb-jh, je+jh
+          do i = ib-ih, ie+ih
+            gi = zstart(1) + i - ib
+            gj = zstart(2) + j - jb
+            select case (icase)
+            case (1); u(i,j,k) = c*(gj - 0.5)*dy
+            case (2); v(i,j,k) = c*(gi - 0.5)*dx
+            case (3); w(i,j,k) = c*(gi - 0.5)*dx
+            case (4)
+              if (k == kb-1) then
+                v(i,j,k) = c*(zf(kb) - dzh(kb))
+              else
+                v(i,j,k) = c*zf(k)
+              end if
+            end select
+          end do
+        end do
+      end do
+      call halo_xy(u); call halo_xy(v); call halo_xy(w)     ! periodic wrap: the field jumps at the global edges
+      call sgs_stress(u, v, w, nu, t11, t22, t33, t12, t13, t23)
+      call sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
+      call halo_xy(fx); call halo_xy(fy)
+      call div_centre(fx, fy, fz, d)
+      fx = 0.; fy = 0.; fz = 0.
+      call sgs_div(t11, t22, t33, t12, t13, t23, fx(:,:,kb:), fy(:,:,kb:), fz(:,:,kb:))
+      call halo_xy(fx); call halo_xy(fy)
+      call face_dot_centre(u, fx, v, fy, w, fz, vol_d)
+      e1 = 0.; e2 = 0.
+      do k = kb+1, ke-1
+        do j = jb, je
+          do i = ib, ie
+            gi = zstart(1) + i - ib
+            gj = zstart(2) + j - jb
+            if (gi < 3 .or. gi > itot-2 .or. gj < 3 .or. gj > jtot-2) cycle
+            e1 = max(e1, abs(d(i,j,k) - nuc*c**2))
+            e2 = max(e2, abs(vol_d(i,j,k)))
+          end do
+        end do
+      end do
+      pass = e1 <= 1.e-11 .and. e2 <= 1.e-11
+      if (.not. pass) write(*,'(A,I0,A,I0,2(A,ES10.3))') 'FAIL linear case ', icase, ' rank ', myid, &
+                                                       ': div(F) err ', e1, ' u.D(u) ', e2
+    end subroutine check_linear
   end function tests_tke_sgsflux
 
   !> Shared comparators. Report the largest absolute deviation and where it is.

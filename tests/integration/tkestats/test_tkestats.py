@@ -176,6 +176,37 @@ class TkestatsTest(unittest.TestCase):
         self.assertGreater(np.nanmax(np.abs(self.f1["tke_prod"])), 0.0)
         self.assertGreater(np.nanmax(np.abs(self.f1["tke_madv"])), 0.0)
 
+    def test_mke_exch_is_minus_production(self) -> None:
+        self._close(self.f1["mke_exch"], -self.f1["tke_prod"], "mke_exch vs -tke_prod")
+
+    # mke_madv+mke_rsw == mke_adv and exch+rstr == rsw hold by construction, so they are
+    # not tested. The MKE SGS split is not a tautology (ub.div<tau> from re-sampled tau vs
+    # the captured ub.<T_SGS>): transport + dissipation is ub.div<tau>; mke_sgs is
+    # ub.<div(tau)> -- identical because div is linear and <tau> is the average of the
+    # sampled tau. Checked in Fortran at double precision.
+    def test_mke_sgs_split(self) -> None:
+        self._check("mke_sgs_split")
+
+    def test_mke_madv_present(self) -> None:
+        self.assertGreater(np.nanmax(np.abs(self.f1["mke_madv"])), 0.0)
+
+    def test_xyt_matches_3d(self) -> None:
+        path = self.serial / "tke_xyt.300.nc"
+        with Dataset(path) as ds:
+            prof = np.asarray(ds.variables["tke_prod"][-1])
+        mean3d = np.nanmean(self.f1["tke_prod"], axis=(1, 2))   # case 300 has no solids
+        scale = np.max(np.abs(mean3d))
+        np.testing.assert_allclose(prof, mean3d, rtol=0, atol=1e-5 * scale)   # single-precision files
+
+    def test_decomposition_independence(self) -> None:
+        run = self.tmp / "xysplit"
+        _write_case(run, nprocx=2, nprocy=2)
+        proc = _run(run, nproc=4)
+        self.assertEqual(proc.returncode, 0, proc.stdout[-4000:] + proc.stderr[-4000:])
+        f4 = _read_tke(run)
+        for name in ("tke", "tke_prod", "tke_ttr", "tke_sgstr", "tke_sgsds", "tke_pres", "mke_rstr"):
+            self._close(f4[name], self.f1[name], f"{name} 1 vs 2x2 ranks", tol=1e-5)
+
 
 class TkestatsIbmTest(unittest.TestCase):
     """Closure with immersed boundaries (case 101, 2x2 ranks): ibmwallfun, ibmnorm, masscorr..."""
