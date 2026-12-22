@@ -243,7 +243,7 @@ def _expected_materials(files):
 
 
 def _expected_facT(files, cfg):
-    """Unpack ``seb.nc.inp /init/facT`` via ``facnode_offset`` + ``waterT`` override."""
+    """Unpack ``seb.nc.inp /init/facT`` via ``facnode_offset``."""
     facets = var(files, "geometry", _G_GEOM_FACETS, var_name("geometry", "facets", "facets"))
     nfcts = len(facets)
     n_layers = int(var(files, "seb", _G_SEB_MAT, var_name("seb", "materials", "nlayers"))[0])
@@ -253,9 +253,6 @@ def _expected_facT(files, cfg):
     facT = np.empty((nfcts, n_layers + 1), dtype=np.float64)
     for n in range(nfcts):
         facT[n, :] = flat[int(off[n]) : int(off[n + 1])]
-    wT = float(cfg.flrT) if cfg.waterT < 0.0 else float(cfg.waterT)
-    facwater = (facets <= -20) & (facets > -30)
-    facT[facwater, :] = wT
     return facT
 
 
@@ -691,6 +688,25 @@ class InputDumpTest(InputDumpMixin, unittest.TestCase):
             self.assertNotEqual(r.returncode, 0, "solver should abort on non-uniform material nlayers")
             combined = r.stdout + r.stderr
             self.assertIn("#313", combined, f"abort message should reference #313:\n{combined[-1500:]}")
+
+    def test_refuses_stale_seb_init_temperatures(self):
+        # Changing bldT, flrT or waterT in namoptions without rebuilding seb.nc.inp /init
+        # must abort naming the mismatched sig_* group attribute.
+        exe = solver_exe()
+        for key, val, expected_att in (
+            ("bldT", 300.0, "sig_bldT"),
+            ("flrT", 300.0, "sig_flrT"),
+            ("waterT", 296.0, "sig_waterT"),
+        ):
+            with self.subTest(key=key):
+                with tempfile.TemporaryDirectory(prefix=f"udales-stale-{key}-") as tmp:
+                    work = Path(tmp) / "work"
+                    shutil.copytree(REPO_ROOT / "tests/cases/064", work)
+                    patch_namoptions(work / "namoptions.064", {"ENERGYBALANCE": {key: val}})
+                    r = _run_solver(work, "064", exe)
+                    self.assertNotEqual(r.returncode, 0, f"solver should abort when {key} changed")
+                    combined = r.stdout + r.stderr
+                    self.assertIn(expected_att, combined, f"missing {expected_att}:\n{combined[-1500:]}")
 
     def test_timedep_length_one_is_constant(self):
         self.check_length_one(0.5)

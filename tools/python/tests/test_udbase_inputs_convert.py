@@ -527,7 +527,7 @@ class TestTwoPhaseCommit(unittest.TestCase):
     def test_later_kind_verify_failure_leaves_earlier_kind_alone(self):
         real = convert._verify
         with mock.patch.object(convert, "_verify",
-                               lambda p, kind, *a: "boom" if kind == "veg" else real(p, kind, *a)):
+                               lambda p, kind, *a, **kw: "boom" if kind == "veg" else real(p, kind, *a, **kw)):
             with self.assertRaisesRegex(ValueError, "verification failed.*boom"):
                 _convert(self.dir, force=True)
         self._assert_untouched()

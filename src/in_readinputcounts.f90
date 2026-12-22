@@ -275,6 +275,7 @@ contains
 
           if (need_facT .and. .not. (lwarmstart .and. lreadfacT)) then
             grp = nc_group(ncid, GRP_SEB_INIT, fname, .true.)
+            call check_seb_init_attrs(grp, fname)
             np1 = nc_dimlen(grp, DIM_NFCTS_P1, fname)
             if (np1 /= nfcts_cnt + 1) then
               write(a, '(I0)') np1; write(b, '(I0)') nfcts_cnt
@@ -387,6 +388,39 @@ contains
                    ATT_SIGNATURE_ID//' '//trim(sig)//' of '//trim(fcomp)//': the forcing file was built '// &
                    'for another version of '//trim(fcomp)//'. '//rerun_hint())
   end subroutine check_component
+
+  !> Check seb.nc.inp /init anchor-temperature signature attributes against namoptions.
+  subroutine check_seb_init_attrs(grp, fname)
+    use modglobal, only : bldT, flrT, waterT
+    integer, intent(in)          :: grp
+    character(len=*), intent(in) :: fname
+    character(len=1024) :: msg
+    character(len=256)  :: d
+
+    msg = ''
+    call nc_cmp_att_dbl(grp, fname, ATT_SIG_BLDT, bldT, 1.0d-9, '(G0)', &
+                        'namoptions', ' is not a double', d)
+    if (len_trim(d) > 0) call add_clause(msg, d)
+    call nc_cmp_att_dbl(grp, fname, ATT_SIG_FLRT, flrT, 1.0d-9, '(G0)', &
+                        'namoptions', ' is not a double', d)
+    if (len_trim(d) > 0) call add_clause(msg, d)
+    call nc_cmp_att_dbl(grp, fname, ATT_SIG_WATERT, waterT, 1.0d-9, '(G0)', &
+                        'namoptions', ' is not a double', d)
+    if (len_trim(d) > 0) call add_clause(msg, d)
+    if (len_trim(msg) > 0) &
+      call nc_fail(fname, 'group '//GRP_SEB_INIT//' does not match namoptions ('//trim(msg)// &
+                   '). '//rerun_hint())
+  contains
+    subroutine add_clause(dst, item)
+      character(len=*), intent(inout) :: dst
+      character(len=*), intent(in)    :: item
+      if (len_trim(dst) == 0) then
+        dst = trim(item)
+      else
+        dst = trim(dst)//'; '//trim(item)
+      end if
+    end subroutine add_clause
+  end subroutine check_seb_init_attrs
 
   !> A dimension shared by a component file and its forcing file must have one length.
   subroutine check_same_dim(dname, fcomp, ncomp, fforcing, nforcing)

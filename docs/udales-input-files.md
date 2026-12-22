@@ -197,7 +197,7 @@ Root dimensions: none. Global `sig_*` attributes: `sig_itot`, `sig_jtot`, `sig_k
 
 `/materials`: one entry per material (row of factypes.inp); layer stacks are ragged by material with 0-based CSR offsets `matlyr_offset` and `matnode_offset`; `facz0` and `facz0h` live here (not in `/facets`); the solver currently requires uniform `nlayers` across materials and aborts otherwise (variable layers need #313 solver work).
 
-`/init`: initial facet node temperatures (outdoor surface to indoor/deep boundary), ragged per facet with 0-based CSR offset `facnode_offset(nfcts+1)`; required on cold start when lEB, iwallmom=2, iwalltemp=2 or iwallmoist=2.
+`/init`: initial facet node temperatures (outdoor surface to indoor/deep boundary), ragged per facet with 0-based CSR offset `facnode_offset(nfcts+1)`, carrying group attributes `sig_bldT`, `sig_flrT`, `sig_waterT` matching namoptions; required on cold start when lEB, iwallmom=2, iwalltemp=2 or iwallmoist=2.
 
 | group | variable | optional | type | dims | units | meaning | legacy source |
 |---|---|---|---|---|---|---|---|

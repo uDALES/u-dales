@@ -576,8 +576,9 @@ _BUILDERS = {
 
 # ---------------------------------------------------------------- verify / merge
 
-def _verify(path, kind, expected, attrs):
+def _verify(path, kind, expected, attrs, group_attrs=None):
     """Read ``path`` back; return a message for the first difference, else None."""
+    from .ncio import _resolve_group_attrs, read_group_attrs
     got_kind, got, got_attrs = read_input_file(path)
     if got_kind != kind:
         return f"kind {got_kind!r}, expected {kind!r}"
@@ -603,6 +604,21 @@ def _verify(path, kind, expected, attrs):
             same = np.asarray(h).dtype == np.asarray(v).dtype and h == v
         if not same:
             return f"attribute {k}: {h!r}, expected {v!r}"
+    want_ga = _resolve_group_attrs(_spec(kind), expected, want, group_attrs)
+    if want_ga:
+        got_gattrs = read_group_attrs(path)
+        for gpath, expected_ga in want_ga.items():
+            have_ga = got_gattrs.get(gpath, {})
+            for k, v in expected_ga.items():
+                if k not in have_ga:
+                    return f"group {gpath} attribute {k}: missing, expected {v!r}"
+                h = have_ga[k]
+                if isinstance(v, str):
+                    same = h == v
+                else:
+                    same = np.asarray(h).dtype == np.asarray(v).dtype and h == v
+                if not same:
+                    return f"group {gpath} attribute {k}: {h!r}, expected {v!r}"
     return None
 
 
@@ -807,6 +823,7 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                 warnings.warn(f"{target}: --force rewrites the whole file; dropping group(s)/variable(s) "
                               f"{', '.join(dropped)} that have no text source", stacklevel=2)
         elif target.exists():
+            from .ncio import read_group_attrs
             ekind, edata, eattrs = read_input_file(target)
             if ekind != kind:
                 raise ValueError(f"{target}: holds kind {ekind!r}, expected {kind!r}")
@@ -820,7 +837,7 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                 refusals.append(f"{target} already has group(s) {', '.join(clash)}; "
                                 f"not overwritten (use --force to rewrite the whole file "
                                 f"from text)")
-            existing = (edata, eattrs)
+            existing = (edata, eattrs, read_group_attrs(target))
         _warn_switches(kind, cfg, data, target)
         plans.append((kind, target, data, used, sig, existing))
     if refusals:
@@ -832,14 +849,24 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
         attrs = dict(sig)
         previous = None
         merged = data
+        group_attrs = {}
         if existing is not None:
-            edata, eattrs = existing
+            edata, eattrs, egattrs = existing
             merged = {**edata, **data}
+            for gpath, ga in egattrs.items():
+                if gpath not in data and gpath in merged:
+                    group_attrs[gpath] = dict(ga)
             previous = eattrs.get("source_files")
             for k in ("sig_geometry_file", "sig_geometry_sha256", "sig_tree_source",
                       "sig_tree_source_sha256"):
                 if k in eattrs and attrs.get(k) == "":
                     attrs[k] = eattrs[k]
+        if kind == "seb" and G_SEB_INIT in data:
+            group_attrs[G_SEB_INIT] = {
+                "sig_bldT": float(cfg.bldT),
+                "sig_flrT": float(cfg.flrT),
+                "sig_waterT": float(cfg.waterT),
+            }
         attrs["source_files"] = _sources_json(used, previous)
         attrs["created_by"] = CREATED_BY
         if kind == "veg":
@@ -860,7 +887,7 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
             if not g.optional and g.path not in merged:
                 warnings.warn(f"{target}: has no {g.path} group; the solver needs it",
                               stacklevel=2)
-        built.append((kind, target, merged, attrs, used))
+        built.append((kind, target, merged, attrs, used, group_attrs))
 
     _check_pairs(case_dir, cfg, built)
     _check_stale_forcing(case_dir, cfg, built)
@@ -871,13 +898,15 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
     # move them all into place.  Any failure removes the temporaries; no target is touched.
     pending = []
     try:
-        for kind, target, merged, attrs, used in built:
-            tmp = write_input_file(target, kind, merged, attrs, partial=True, commit=False)
+        for kind, target, merged, attrs, used, group_attrs in built:
+            tmp = write_input_file(target, kind, merged, attrs, partial=True, commit=False,
+                                   group_attrs=group_attrs)
             pending.append((tmp, target))
             if target.exists():
                 os.chmod(tmp, stat.S_IMODE(target.stat().st_mode))
             if verify:
-                bad = _verify(tmp, kind, merged, attrs)
+                bad = (_verify(tmp, kind, merged, attrs, group_attrs=group_attrs)
+                       if group_attrs else _verify(tmp, kind, merged, attrs))
                 if bad:
                     raise ValueError(f"{target}: verification failed: {bad}; nothing was "
                                      f"written")
@@ -900,7 +929,7 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
             if os.path.exists(tmp):
                 os.remove(tmp)
     if remove_text:
-        for *_, used in built:
+        for *_, used, _ in built:
             for f in used:
                 f.unlink()
     return written

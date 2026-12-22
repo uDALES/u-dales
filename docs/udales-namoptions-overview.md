@@ -232,9 +232,9 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | lwriteEBfiles | .false. | .true., .false. | Switch for writing facet temperatures and energy budget to file. | - |
 | lconstW | .false. | .true. or .false. | Switch whether soil moisture is assumed as constant in time (.true.) or the evaporated water is from the soil (.false.). | - |
 | dtEB | 10. | `REAL` | Time interval between calculations of facet energy balance. | s |
-| bldT | 0. | `REAL` | Internal temperature of the buildings. | [K] |
-| flrT | 0. | `REAL` | Internal temperature of the ground. | [K] |
-| waterT | -1. | `REAL` | Anchor (deep-layer) temperature of water-body facets (walltype in (-30,-20]); negative means: use flrT. | [K] |
+| bldT | 0. | `REAL` | Internal temperature of the buildings. Applied when building `seb.nc.inp /init` (`udprep` / `bin/ud_inp2nc`) and checked by the solver against `/init`'s `sig_bldT` attribute at startup; changing it requires rebuilding `seb.nc.inp /init`. | [K] |
+| flrT | 0. | `REAL` | Internal temperature of the ground. Applied when building `seb.nc.inp /init` (`udprep` / `bin/ud_inp2nc`) and checked by the solver against `/init`'s `sig_flrT` attribute at startup; changing it requires rebuilding `seb.nc.inp /init`. | [K] |
+| waterT | -1. | `REAL` | Anchor (deep-layer) temperature of water-body facets (walltype in (-30,-20]); negative means: use flrT. Applied when building `seb.nc.inp /init` (`udprep` / `bin/ud_inp2nc`) and checked by the solver against `/init`'s `sig_waterT` attribute at startup; changing it requires rebuilding `seb.nc.inp /init`. | [K] |
 | wsoil | 0. | `REAL` | Water content of soil. | [kg/m3] |
 | wgrmax | 450. | `REAL` | Maximum water content. | [kg/m3] |
 | wwilt | 171. | `REAL` | Water content at wilting point. | [kg/m3] |

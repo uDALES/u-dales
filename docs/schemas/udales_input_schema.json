@@ -1637,6 +1637,9 @@
       "sig_geometry_sha256": "str",
       "sig_tree_source": "str",
       "sig_tree_source_sha256": "str",
+      "sig_bldT": "double",
+      "sig_flrT": "double",
+      "sig_waterT": "double",
       "signature_id": "str",
       "component_signature_id": "str",
       "geometry_signature_id": "str",
@@ -2865,7 +2868,12 @@
               "nfcts_p1",
               "ntotal_nodes"
             ],
-            "note": "initial facet node temperatures (outdoor surface to indoor/deep boundary), ragged per facet with 0-based CSR offset `facnode_offset(nfcts+1)`; required on cold start when lEB, iwallmom=2, iwalltemp=2 or iwallmoist=2",
+            "group_attrs": [
+              "sig_bldT",
+              "sig_flrT",
+              "sig_waterT"
+            ],
+            "note": "initial facet node temperatures (outdoor surface to indoor/deep boundary), ragged per facet with 0-based CSR offset `facnode_offset(nfcts+1)`, carrying group attributes `sig_bldT`, `sig_flrT`, `sig_waterT` matching namoptions; required on cold start when lEB, iwallmom=2, iwalltemp=2 or iwallmoist=2",
             "vars": [
               {
                 "id": "facnode_offset",

@@ -23,8 +23,8 @@ _check_nc_flag() {
         echo "$def"
         return
     fi
-    val=$(sed -e 's/!.*//' "$file" | tr 'A-Z' 'a-z' | tr -d ' \t' | tr ',' '\n' \
-          | grep "^${key}=" | tail -n 1 || true)
+    val=$(sed -e 's/!.*//' "$file" | tr 'A-Z' 'a-z' | sed -E 's/&[a-z0-9_]+//g' \
+          | tr -d ' \t' | tr ',' '\n' | grep "^${key}=" | tail -n 1 || true)
     if [ -z "$val" ]; then
         echo "$def"
     elif printf '%s\n' "$val" | grep -Eq "^${key}=\.?t"; then

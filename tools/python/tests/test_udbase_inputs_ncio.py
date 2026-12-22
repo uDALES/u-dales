@@ -424,7 +424,11 @@ class TestNcio(unittest.TestCase):
                 "geometry": _geometry(), "seb": _seb(), "seb_forcing": _seb_forcing()}
         full["udales"]["/ibm/v"] = full["udales"]["/ibm/u"]
         for kind, data in full.items():
-            write_input_file(self.path, kind, data, _attrs(kind))
+            ga = (
+                {group_path("seb", "init"): {"sig_bldT": 293.0, "sig_flrT": 293.0, "sig_waterT": -1.0}}
+                if kind == "seb" else None
+            )
+            write_input_file(self.path, kind, data, _attrs(kind), group_attrs=ga)
             specs = {(g.path, v.name): v for g in FILES[kind].groups for v in g.vars}
             with netCDF4.Dataset(self.path) as ds:
                 for (gp, name), v in specs.items():
@@ -548,8 +552,11 @@ class TestGeometrySebNcio(unittest.TestCase):
         self.dir = self._td.name
         self.path = os.path.join(self.dir, "x.nc.inp.001")
 
-    def assertRoundTrip(self, kind, data):
-        write_input_file(self.path, kind, data, _attrs(kind))
+    def _seb_gattrs(self):
+        return {group_path("seb", "init"): {"sig_bldT": 293.0, "sig_flrT": 293.0, "sig_waterT": -1.0}}
+
+    def assertRoundTrip(self, kind, data, group_attrs=None):
+        write_input_file(self.path, kind, data, _attrs(kind), group_attrs=group_attrs)
         k, got, attrs = read_input_file(self.path)
         self.assertEqual(k, kind)
         self.assertEqual(set(got), set(data))
@@ -562,13 +569,13 @@ class TestGeometrySebNcio(unittest.TestCase):
         return attrs
 
     def test_geometry_seb_seb_forcing_roundtrip(self):
-        for kind, data in (
-            ("geometry", _geometry()),
-            ("seb", _seb()),
-            ("seb_forcing", _seb_forcing()),
+        for kind, data, ga in (
+            ("geometry", _geometry(), None),
+            ("seb", _seb(), self._seb_gattrs()),
+            ("seb_forcing", _seb_forcing(), None),
         ):
             with self.subTest(kind=kind):
-                self.assertRoundTrip(kind, data)
+                self.assertRoundTrip(kind, data, group_attrs=ga)
 
     def test_pack_unpack_names_and_non_ascii_rejection(self):
         names = ["asphalt floors", "GR1", "", "type_42"]
@@ -595,7 +602,7 @@ class TestGeometrySebNcio(unittest.TestCase):
         bad_mat_names[0, 0] = b"\x80"
         seb[g_mat][v_name] = bad_mat_names
         with self.assertRaisesRegex(ValueError, "ASCII"):
-            write_input_file(self.path, "seb", seb, _attrs("seb"))
+            write_input_file(self.path, "seb", seb, _attrs("seb"), group_attrs=self._seb_gattrs())
 
     def test_viewfactors_zlib_and_zero_length_nnz(self):
         import netCDF4
@@ -641,12 +648,32 @@ class TestGeometrySebNcio(unittest.TestCase):
         # Skipping validation still reads it
         read_input_file(self.path, validate=False)
 
+    def test_seb_init_anchor_group_attrs_checked(self):
+        import netCDF4
+
+        g_init = group_path("seb", "init")
+        ga = self._seb_gattrs()
+        with self.assertRaisesRegex(ValueError, "sig_bldT"):
+            write_input_file(self.path, "seb", _seb(), _attrs("seb"))
+
+        write_input_file(self.path, "seb", _seb(), _attrs("seb"), group_attrs=ga)
+        _, _, _, got_ga = read_input_file(self.path, return_group_attrs=True)
+        self.assertEqual(got_ga[g_init]["sig_bldT"], 293.0)
+        self.assertEqual(got_ga[g_init]["sig_flrT"], 293.0)
+        self.assertEqual(got_ga[g_init]["sig_waterT"], -1.0)
+
+        with netCDF4.Dataset(self.path, "a") as ds:
+            ds[g_init].delncattr("sig_flrT")
+        with self.assertRaisesRegex(ValueError, "sig_flrT"):
+            read_input_file(self.path)
+
     def test_csr_offset_validation(self):
         g_mat = group_path("seb", "materials")
         g_init = group_path("seb", "init")
         v_matlyr = var_name("seb", "materials", "matlyr_offset")
         v_matnode = var_name("seb", "materials", "matnode_offset")
         v_facnode = var_name("seb", "init", "facnode_offset")
+        ga = self._seb_gattrs()
 
         # matlyr_offset: bad start, non-monotonic, bad end, mismatch with nlayers
         for bad in (
@@ -658,7 +685,7 @@ class TestGeometrySebNcio(unittest.TestCase):
             d = _seb()
             d[g_mat][v_matlyr] = bad
             with self.assertRaisesRegex(ValueError, v_matlyr):
-                write_input_file(self.path, "seb", d, _attrs("seb"))
+                write_input_file(self.path, "seb", d, _attrs("seb"), group_attrs=ga)
 
         # matnode_offset: bad start, mismatch with nlayers + 1, bad end
         for bad in (
@@ -669,7 +696,7 @@ class TestGeometrySebNcio(unittest.TestCase):
             d = _seb()
             d[g_mat][v_matnode] = bad
             with self.assertRaisesRegex(ValueError, v_matnode):
-                write_input_file(self.path, "seb", d, _attrs("seb"))
+                write_input_file(self.path, "seb", d, _attrs("seb"), group_attrs=ga)
 
         # facnode_offset: bad start, non-monotonic, bad end
         for bad in (
@@ -680,7 +707,7 @@ class TestGeometrySebNcio(unittest.TestCase):
             d = _seb()
             d[g_init][v_facnode] = bad
             with self.assertRaisesRegex(ValueError, v_facnode):
-                write_input_file(self.path, "seb", d, _attrs("seb"))
+                write_input_file(self.path, "seb", d, _attrs("seb"), group_attrs=ga)
 
 
 if __name__ == "__main__":

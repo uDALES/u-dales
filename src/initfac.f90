@@ -26,7 +26,7 @@
 !> Advection redirection function
    module initfac
       use mpi
-      use modglobal, only : nfcts, libm, flrT, waterT, wsoil, wfc, &
+      use modglobal, only : nfcts, libm, wsoil, wfc, &
                             nfaclyrs, lEB, nnz, lwritefac, lwarmstart, lreadfacT
       use modmpi,    only : myid, comm3d, mpierr, MY_REAL
       use ncinputschema
@@ -288,14 +288,6 @@
                 facT(n, 1:nfaclyrs + 1) = facT_flat(facnode_offset(n) + 1 : facnode_offset(n + 1))
               end do
               deallocate(facnode_offset, facT_flat)
-
-              ! water columns start isothermal at the anchor temperature
-              if (waterT < 0.) waterT = flrT
-              do n = 1, nfcts
-                if (facwater(n)) then
-                  facT(n, :) = waterT
-                end if
-              end do
 
               ! initial saturation humidity and (green roofs / water) relative humidity
               do n = 1, nfcts

@@ -306,8 +306,33 @@ def check_input(kind, data, attrs, partial=False):
     _validate(spec, data, _check_attrs(spec, attrs), partial)
 
 
+def _resolve_group_attrs(spec, data, attrs, group_attrs):
+    """Validate and return ``{gpath: {att: coerced_value}}`` for groups in ``data``."""
+    by_path = {g.path: g for g in spec.groups}
+    supplied = group_attrs or {}
+    out = {}
+    for gpath in data:
+        gspec = by_path[gpath]
+        if not gspec.group_attrs:
+            continue
+        g_in = supplied.get(gpath, {})
+        g_out = {}
+        for gatt in gspec.group_attrs:
+            if gatt == "geometry_signature_id" and gatt not in g_in:
+                val = attrs["signature_id"]
+            elif gatt in g_in:
+                val = g_in[gatt]
+            else:
+                raise ValueError(
+                    f"group {gpath!r} is missing required group attribute {gatt!r}"
+                )
+            g_out[gatt] = _coerce_attr(gatt, val)
+        out[gpath] = g_out
+    return out
+
+
 def write_input_file(path, kind, data, attrs, partial=False, commit=True,
-                     allow_missing_sv=False):
+                     allow_missing_sv=False, group_attrs=None):
     """Validate ``data``/``attrs`` against ``FILES[kind]`` and write ``path`` atomically.
 
     The file gets the mode a plainly created file would (0666 & ~umask).  With
@@ -319,6 +344,7 @@ def write_input_file(path, kind, data, attrs, partial=False, commit=True,
     spec = _spec(kind)
     attrs = _check_attrs(spec, attrs)
     root_len, group_len = _validate(spec, data, attrs, partial, allow_missing_sv)
+    resolved_gattrs = _resolve_group_attrs(spec, data, attrs, group_attrs)
     by_path = {g.path: g for g in spec.groups}
 
     d = os.path.dirname(os.path.abspath(path))
@@ -333,9 +359,8 @@ def write_input_file(path, kind, data, attrs, partial=False, commit=True,
             for gpath, vs in data.items():
                 grp = _group(ds, gpath)
                 gspec = by_path[gpath]
-                for gatt in gspec.group_attrs:
-                    if gatt == "geometry_signature_id":
-                        grp.setncattr(gatt, attrs["signature_id"])
+                for gatt, gval in resolved_gattrs.get(gpath, {}).items():
+                    grp.setncattr(gatt, gval)
                 for dim, n in group_len[gpath].items():
                     grp.createDimension(dim, n)
                 known = {v.name: v for v in gspec.vars}
@@ -375,7 +400,7 @@ def _sig_differences(spec, file_attrs, attrs):
     return out
 
 
-def update_input_file(path, kind, groups, attrs):
+def update_input_file(path, kind, groups, attrs, group_attrs=None):
     """Replace the given ``groups`` of the ``kind`` file ``path``, keeping all its other groups.
 
     ``attrs`` are the complete global attributes of the file as it will be (the ``sig_*``
@@ -393,9 +418,10 @@ def update_input_file(path, kind, groups, attrs):
     spec = _spec(kind)
     attrs = _check_attrs(spec, attrs)
     merged = dict(groups)
+    merged_gattrs = {g: dict(v) for g, v in (group_attrs or {}).items()}
     mode = None
     if os.path.exists(path):
-        ekind, edata, eattrs = read_input_file(path)
+        ekind, edata, eattrs, egattrs = read_input_file(path, return_group_attrs=True)
         if ekind != kind:
             raise ValueError(f"{path}: holds kind {ekind!r}, expected {kind!r}")
         diffs = _sig_differences(spec, eattrs, attrs)
@@ -404,13 +430,16 @@ def update_input_file(path, kind, groups, attrs):
                              f"({'; '.join(diffs)}); delete {os.path.basename(path)} or rerun "
                              f"the preprocessing (UDPrep.run_all) to rebuild it")
         merged = {**edata, **groups}
+        for gpath, ga in egattrs.items():
+            if gpath not in groups and gpath in merged:
+                merged_gattrs.setdefault(gpath, dict(ga))
         mode = os.stat(path).st_mode & 0o7777
     tmp = write_input_file(path, kind, merged, attrs, partial=True, commit=False,
-                           allow_missing_sv=True)
+                           allow_missing_sv=True, group_attrs=merged_gattrs)
     try:
         if mode is not None:
             os.chmod(tmp, mode)
-        bad = _verify(tmp, kind, merged, attrs)
+        bad = _verify(tmp, kind, merged, attrs, group_attrs=merged_gattrs)
         if bad:
             raise ValueError(f"{path}: verification of the new file failed: {bad}; "
                              f"nothing was written")
@@ -441,7 +470,20 @@ def _walk(grp, path, out, group_attrs_out=None):
         _walk(sub, path.rstrip("/") + "/" + name, out, group_attrs_out)
 
 
-def read_input_file(path, validate=True):
+def read_group_attrs(path):
+    """Return ``{group_path: {attr_name: value}}`` for every non-root group in ``path``."""
+    out = {}
+    with netCDF4.Dataset(path, "r") as ds:
+        def _visit(grp, gpath):
+            if gpath != "/":
+                out[gpath] = {k: grp.getncattr(k) for k in grp.ncattrs()}
+            for name, sub in grp.groups.items():
+                _visit(sub, gpath.rstrip("/") + "/" + name)
+        _visit(ds, "/")
+    return out
+
+
+def read_input_file(path, validate=True, return_group_attrs=False):
     """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4/S1 dtype.
 
     ``validate`` applies the writer's checks to the ``sig_*``, ``signature_id``,
@@ -504,6 +546,8 @@ def read_input_file(path, validate=True):
                         raise ValueError(
                             f"{path}: group {gpath!r} attribute {gatt!r} = {present[gatt]!r} "
                             f"differs from file signature_id {attrs['signature_id']!r}")
+    if return_group_attrs:
+        return kind, data, attrs, gattrs
     return kind, data, attrs
 
 

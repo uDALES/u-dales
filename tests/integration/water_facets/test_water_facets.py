@@ -117,11 +117,15 @@ class WaterFacetTest(unittest.TestCase):
         fac_group[v_fac] = new_facets
         write_input_groups(case_dir, "geometry", {g_fac: fac_group}, expnr=CASE_STR)
 
-        # Append material -21 (nfaclyrs = 5) to seb.nc.inp /materials
+        # Append material -21 (nfaclyrs = 5) to seb.nc.inp /materials and update /init for water facets
         g_mat = group_path("seb", "materials")
+        g_init = group_path("seb", "init")
         vn = lambda vid: var_name("seb", "materials", vid)  # noqa: E731
+        v_off = var_name("seb", "init", "facnode_offset")
+        v_facT = var_name("seb", "init", "facT")
         seb_path = case_dir / file_name("seb", CASE_STR)
-        mat = dict(read_input_file(seb_path)[1][g_mat])
+        seb_data = read_input_file(seb_path)[1]
+        mat = dict(seb_data[g_mat])
         n_layers = int(mat[vn("nlayers")][0])
         k = WATER_LAMBDA / WATER_C
         mat[vn("material_id")] = np.append(mat[vn("material_id")], np.int32(-21)).astype(np.int32)
@@ -144,7 +148,13 @@ class WaterFacetTest(unittest.TestCase):
         mat[vn("faccp")] = np.concatenate([mat[vn("faccp")], np.full(n_layers, WATER_C, dtype=np.float64)])
         mat[vn("faclam")] = np.concatenate([mat[vn("faclam")], np.full(n_layers, WATER_LAMBDA, dtype=np.float64)])
         mat[vn("fackappa")] = np.concatenate([mat[vn("fackappa")], np.full(n_layers + 1, k, dtype=np.float64)])
-        write_input_groups(case_dir, "seb", {g_mat: mat}, expnr=CASE_STR)
+
+        init = {k_: v_.copy() for k_, v_ in seb_data[g_init].items()}
+        anchor = FLRT if watert is None else float(watert)
+        facT_2d = init[v_facT].reshape(len(self.types), n_layers + 1)
+        facT_2d[self.water, :] = anchor
+        init[v_facT] = np.ascontiguousarray(facT_2d.reshape(-1), dtype=np.float64)
+        write_input_groups(case_dir, "seb", {g_mat: mat, g_init: init}, expnr=CASE_STR)
 
     def _run(self, case_dir: Path) -> None:
         result = subprocess.run(

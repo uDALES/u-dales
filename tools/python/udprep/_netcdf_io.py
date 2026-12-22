@@ -113,7 +113,7 @@ def drop_group(sim, kind: str, gpath: str, why: str) -> bool:
     path = _path(sim, kind)
     if not path.is_file():
         return False
-    ekind, data, attrs = read_input_file(path)
+    ekind, data, attrs, gattrs = read_input_file(path, return_group_attrs=True)
     if gpath not in data:
         return False
     logger.warning("removing %s from %s: %s", gpath, path.name, why)
@@ -124,8 +124,9 @@ def drop_group(sim, kind: str, gpath: str, why: str) -> bool:
         return True
     from udbase_inputs.ncio import commit_input_file, write_input_file
     attrs = {k: v for k, v in attrs.items() if k != "signature_id"}
+    rest_gattrs = {g: v for g, v in gattrs.items() if g in rest}
     tmp = write_input_file(path, ekind, rest, attrs, partial=True, commit=False,
-                           allow_missing_sv=True)
+                           allow_missing_sv=True, group_attrs=rest_gattrs)
     try:
         os.chmod(tmp, os.stat(path).st_mode & 0o7777)
         commit_input_file(tmp, path)

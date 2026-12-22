@@ -211,7 +211,15 @@ def write_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
         attrs.update(_grid_attrs(dataclasses.replace(
             cfg, itot=attrs["sig_itot"], jtot=attrs["sig_jtot"], ktot=attrs["sig_ktot"],
             xlen=attrs["sig_xlen"], ylen=attrs["sig_ylen"])))
+    group_attrs = None
     if kind == "seb" and _G_SEB_INIT in groups:
+        group_attrs = {
+            _G_SEB_INIT: {
+                "sig_bldT": float(cfg.bldT),
+                "sig_flrT": float(cfg.flrT),
+                "sig_waterT": float(cfg.waterT),
+            }
+        }
         gpath = case_dir / file_name("geometry", cfg.expnr)
         if gpath.is_file():
             off = groups[_G_SEB_INIT].get(_V_SEB_FACNODE_OFFSET)
@@ -251,7 +259,7 @@ def write_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
                 nsw = groups[_G_SEB_SW].get(_V_SEB_NETSW)
                 if isinstance(nsw, np.ndarray) and nsw.ndim == 2:
                     check_nfcts(nsw.shape[1], target, input_dim(gpath, "/", _D_GEOM_NFCTS), gpath)
-    update_input_file(target, kind, groups, attrs)
+    update_input_file(target, kind, groups, attrs, group_attrs=group_attrs)
     return target
 
 
