@@ -1080,7 +1080,7 @@ class TestRadiationSection(unittest.TestCase):
 
     def test_write_netsw_sveg_written_verbatim_under_wm3_header(self):
         # The solver scales s_veg to physical W/m3; the writer must store those
-        # values verbatim (W m-3, quantised as sveg.inp was) (no re-scaling here, so
+        # values verbatim (W m-3, not rounded) (no re-scaling here, so
         # the solver is the single owner of the irradiance factor).
         with TemporaryDirectory() as temp_dir:
             case_dir = Path(temp_dir)

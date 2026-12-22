@@ -144,6 +144,10 @@ class TestIbmNetcdf(unittest.TestCase):
         self.assertGreater(len(ga["/ibm/c"]["solid"]), 0)
         self.assertGreater(len(ga["/ibm/c"]["sections"]), 0)
         assert_same_groups(self, ga, gb)
+        # kept at full precision: some area / distance is not a multiple of 1e-4
+        for col in (1, 3):
+            v = np.concatenate([ga[g]["sections"][:, col] for g in ga])
+            self.assertTrue(np.any(np.abs(v * 1e4 - np.round(v * 1e4)) > 1e-6), col)
 
     def test_namoptions_gains_no_deprecated_count(self):
         d = self.case("nml")

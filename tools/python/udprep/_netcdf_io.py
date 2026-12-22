@@ -63,6 +63,13 @@ def write(sim, kind, groups) -> Path:
     Warns when the forcing file of a component drives another component signature.
     """
     import udbase
+    for gpath, group in groups.items():
+        for name, value in group.items():
+            a = np.asarray(value)
+            if a.dtype.kind == "f" and not np.isfinite(a).all():
+                bad = a.reshape(-1)[~np.isfinite(a.reshape(-1))][0]
+                raise ValueError(f"cannot write non-finite value {float(bad)!r} to "
+                                 f"{gpath.rstrip('/')}/{name} of {kind}.nc.inp.{sim.expnr}")
     path = udbase.write_input_groups(sim.path, kind, groups, expnr=sim.expnr,
                                      cfg=writer.config_from_sim(sim))
     _invalidate(sim, kind)
@@ -106,8 +113,13 @@ def write_veg(sim, groups) -> Path:
         except ValueError:
             old = {}
         new = groups["/"]
-        changed = not all(k in old and old[k].shape == new[k].shape and np.array_equal(old[k], new[k])
-                          for k in ("i", "j", "k", "lad"))
+        # i, j, k are exact.  lad is compared to 0.5e-6, half a unit of the %12.6f text a converted
+        # case holds, (plus rtol 1e-9 for float noise): udprep's full-precision lad of the same
+        # leaf area must not count as a change.
+        same = lambda k: k in old and old[k].shape == new[k].shape  # noqa: E731
+        changed = not (all(same(k) and np.array_equal(old[k], new[k]) for k in ("i", "j", "k"))
+                       and same("lad")
+                       and np.allclose(old["lad"], new["lad"], rtol=1e-9, atol=0.5e-6 + 1e-12))
     if changed and not in_full_run(sim):
         raise ValueError(f"{veg_path.name}: the vegetation voxels (i, j, k) or leaf area (lad) "
                          f"change, but {forcing.name} was computed for the old ones; delete "

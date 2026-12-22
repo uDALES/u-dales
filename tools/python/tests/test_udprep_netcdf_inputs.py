@@ -114,8 +114,8 @@ def same(a, b):
 def close(a, b, prec):
     """``a`` (full precision) is ``b`` (the same values printed with ``prec`` decimals)."""
     a, b = np.asarray(a), np.asarray(b)
-    return (a.dtype == b.dtype and a.shape == b.shape
-            and bool(np.all(np.abs(a - b) <= 0.5 * 10.0 ** -prec * (1 + 1e-9))))
+    tol = 0.5 * 10.0 ** -prec * (1 + 1e-9) + 4 * np.finfo(float).eps * np.abs(b)   # + float noise
+    return (a.dtype == b.dtype and a.shape == b.shape and bool(np.all(np.abs(a - b) <= tol)))
 
 
 def nc(case, kind):
@@ -162,8 +162,10 @@ class TestWritersMatchLegacyParse(Base):
         want = legacy.read_lscale(self.case / "l.txt", KTOT)
         g = nc(self.case, "udales_forcing")[1]["/largescale"]
         self.assertEqual(g["time_largescale"].tolist(), [0.0])
-        from udprep.udprep_forcing import _LSCALE_FORMATS
-        prec = {n: int(f.split(".")[1][:-1]) for n, f in _LSCALE_FORMATS}
+        prec = dict(ug=6, vg=6, pgx=9, pgy=9, wfls=9, dqtdxls=6, dqtdyls=6, dqtdtls=6, thlpcar=12)
+        from udprep.udprep_forcing import _LSCALE_NAMES
+        for col, n in enumerate(_LSCALE_NAMES, start=1):    # stored unrounded
+            self.assertTrue(same(g[n][0], LS[:, col]), n)
         for k, v in want.items():
             if k != "height":
                 self.assertEqual(g[k].shape, (1, KTOT))
@@ -176,6 +178,7 @@ class TestWritersMatchLegacyParse(Base):
         _, sv = legacy.read_scalar_with_height(self.case / "s.txt", KTOT, 2)
         init = nc(self.case, "udales")[1]["/init"]
         self.assertTrue(close(init["sv"], sv, 10))
+        self.assertTrue(same(init["sv"], np.ascontiguousarray(SC[:, 1:].T)))    # unrounded
         self.assertTrue(same(init["zt"], PR[:, 0]))
 
     def test_veg(self):
@@ -192,6 +195,8 @@ class TestWritersMatchLegacyParse(Base):
             self.assertTrue(same(g[c], i3[:, m]))
         for k, v in want.items():
             self.assertTrue(close(g[k], v, 6), k)
+        for k in ("lad", "cd", "ud", "dec", "lsize", "r_s"):    # stored unrounded
+            self.assertTrue(same(g[k], np.asarray(p[k], dtype=float)), k)
         self.assertTrue(same(g["zt"], nc(self.case, "udales")[1]["/init"]["zt"]))
         self.assertEqual(attrs["grid_itot"], 4)
 
@@ -443,3 +448,41 @@ class TestNoDeprecatedKeys(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNonFinite(Base):
+    def test_inf_and_nan_are_refused_naming_the_variable(self):
+        for bad in (np.inf, -np.inf, np.nan):
+            with self.subTest(bad):
+                pr = PR.copy()
+                pr[1, 1] = bad
+                self.sim.pr = pr
+                with self.assertRaisesRegex(ValueError, r"cannot write non-finite value .* to /init/thl"):
+                    self.prep.forcing.write_prof()
+                self.assertFalse((self.case / file_name("udales", "001")).exists())
+
+    def test_inf_lad(self):
+        self.prep.forcing.write_prof()
+        self.veg()
+        self.sim.veg["params"]["lad"] = np.array([0.1, np.inf, 1.0])
+        with self.assertRaisesRegex(ValueError, "non-finite value .* to /lad"):
+            self.prep.vegetation.save()
+
+
+class TestVegStaleness(Base):
+    def test_converted_lad_is_not_stale_but_a_different_lad_is(self):
+        self.prep.forcing.write_prof()
+        self.veg()
+        self.prep.vegetation.save()
+        self.prep.radiation.write_netsw(np.zeros(2), s_veg=np.ones(3))
+        fpath = self.case / file_name("veg_forcing", "001")
+        # as a converted case holds it: lad printed with %12.6f
+        lad = self.sim.veg["params"]["lad"]
+        _, data, attrs = nc(self.case, "veg")
+        data["/"]["lad"] = np.array([float(f"{x:12.6f}") for x in lad])
+        update_input_file(self.case / file_name("veg", "001"), "veg", {"/": data["/"]}, attrs)
+        self.prep.vegetation.save()          # full-precision lad of the same leaf area: not stale
+        self.assertTrue(fpath.is_file())
+        self.sim.veg["params"]["lad"] = lad + 1e-4
+        with self.assertRaisesRegex(ValueError, "voxels.*lad.*delete"):
+            self.prep.vegetation.save()

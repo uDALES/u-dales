@@ -18,7 +18,7 @@ These files are not converted and are read as before: `facets.inp`, `facetarea.i
 ## Conventions
 
 - Indices (`solid`, `boundary`, vegetation `i`, `j`, `k`) are **1-based**, as in the text files.
-- Reals are `double`, integers `int`. Conversion from text is bit-exact: each real is the double the Fortran list-directed read of the text gives.
+- Reals are `double`, integers `int`. Conversion from text is bit-exact: each real is the double the Fortran list-directed read of the text gives. `udprep` writes full-precision doubles, so its output differs from a converted case in the last printed digit of the old text.
 - **A time axis of length 1 means constant.** Every forcing group has its own axis `time_<group>`; time-dependent variables are `(time_<group>, ...)`. `/largescale` and veg `/sw` must have length 1 (the solver aborts otherwise); `/surf` and `/nudge` may be longer and are used when `ltimedepsurf` / `ltimedepnudge` are on. With one entry the series is applied as a constant.
 - Dimensions are listed in C (Python) order; Fortran sees them reversed.
 - Zero-length dimensions are valid (`nsolpts_c = 0`).

@@ -25,11 +25,7 @@ DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("forcing", {})
 FIELDS: List[str] = list(DEFAULTS.keys())
 
 # /largescale variables (lscale.inp columns 2-10) and the printf format the text writer gave each
-_LSCALE_FORMATS = (
-    ("ug", "%12.6f"), ("vg", "%12.6f"), ("pgx", "%12.9f"), ("pgy", "%12.9f"),
-    ("wfls", "%15.9f"), ("dqtdxls", "%12.6f"), ("dqtdyls", "%12.6f"), ("dqtdtls", "%12.6f"),
-    ("thlpcar", "%17.12f"),
-)
+_LSCALE_NAMES = ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")
 
 
 class ForcingSection(Section):
@@ -309,9 +305,10 @@ class ForcingSection(Section):
 
         ``thl``, ``qt``, ``u``, ``v``, ``tke`` are 1-D arrays of shape ``(ktot,)`` on the case's
         full levels ``zt``; ``sv`` has shape ``(nsv, ktot)`` and is required when ``nsv > 0``.
-        Values are stored as given (float64, no rounding); ``zt`` is ``sim.zt``.  If the vertical grid changed, an existing ``/nudge`` is
-        removed.  A later ``write_prof`` (or a full ``run_all`` with an unchanged signature and
-        vertical grid) keeps these profiles; ``write_prof(force=True)`` replaces them.  The file's other groups (e.g. ``/ibm``) stay.
+        Values are stored as given (float64, no rounding); ``zt`` is ``sim.zt``.  If the vertical
+        grid changed, an existing ``/nudge`` is removed.  A later ``write_prof`` (or a full ``run_all`` with an unchanged signature and
+        vertical grid) keeps these profiles; ``write_prof(force=True)`` replaces them.  The file's
+        other groups (e.g. ``/ibm``) stay.
         """
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
@@ -391,7 +388,7 @@ class ForcingSection(Section):
 
         ls = np.asarray(self.ls, dtype=float)
         group = {"time_largescale": np.zeros(1)}
-        for col, (name, _fmt) in enumerate(_LSCALE_FORMATS, start=1):
+        for col, name in enumerate(_LSCALE_NAMES, start=1):
             group[name] = ls[:, col].reshape(1, -1).copy()
         _nc.write(self.sim, "udales_forcing", {"/largescale": group})
 
