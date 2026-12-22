@@ -24,7 +24,11 @@ results-changing PR, so it is removed after the NetCDF-input PR merges.
 | `bitwise.py` | `CaseRun`, `run_pair`, `compare`, `rel_diff`/`diff_stats`, conversion checks |
 | `rowcheck.py` | per-row perturbations of the timedep fixtures (`--row-check`) |
 | `run_bitwise.py` | CLI for the HX1 campaign |
-| `hx1_gnu.sh`, `hx1_intel.sh` | `--env-script` files: modules for the GNU / Intel family (Intel: module purge + the `tools/build_executable.sh hx1` set) |
+| `hx1_gnu.sh`, `hx1_gnu_pbs.sh`, `hx1_intel.sh` | `--env-script` files: modules for the GNU / Intel family (Intel: module purge + the `tools/build_executable.sh hx1` set; GNU: the login set + CMake, or, for a PBS job without the login defaults, the same stack loaded explicitly) |
+| `test_roundtrip.py` | permanent: every committed case, REF text -> converter -> NetCDF, equal to the legacy parse and to the committed files (`netcdf_inputs_roundtrip`) |
+| `run_ci.sh` | CI entry of the temporary bit-for-bit suite (`netcdf_inputs_bitwise`) |
+| `run_dump_all.py` | the input-dump test on every runnable case (campaign sweep) |
+| `campaign.sh`, `hx1_campaign.pbs` | one configuration of the HX1 campaign; the PBS job running all three (below) |
 | `test_harness.py` | unit tests of the harness (no solver run) |
 | `test_input_dump.py`, `test_input_dump_profiles.py` | dump tests of the solver's own input arrays (below) |
 | `fixtures/timedep_300/` | overlay on `tests/cases/300` (exported at REF): `namoptions.300` + hand-written `timedepsurf/nudge/lw.inp.300` |
@@ -146,3 +150,23 @@ while the surface fluxes (every step) use all of them. `timedepsw.inp.064` is `n
 
 `--row-check` verifies it: for each series and each row (each column of `timedepsw`) the HEAD side's text
 is perturbed in turn and the restart files must differ from the unperturbed REF run.
+
+## CI suites and the HX1 campaign
+
+`tests/test_suites.yml`: `netcdf_inputs_dump` (permanent; `supported` and `supported-macos`),
+`netcdf_inputs_roundtrip` (permanent; in `python-library`), `netcdf_inputs_bitwise` (temporary; `supported`
+only, because REF is built from master-era CMake files that the macOS runner rejects, see the findFFTW
+note in `.github/workflows/ci.yml`; it runs `run_ci.sh` with the CI compiler: tests/cases/300 and
+timedep_300 on 1x1, tests/cases/101, 064, 526 on 2x2, 5 steps).
+
+Campaign (every runnable case = `--list-cases`, i.e. everything under `examples/` and `tests/cases/`
+except `examples/024` and `tests/cases/100`, plus `timedep_300`, `timedep_064`, `force_300`, `526-mode2`, and
+`tests/cases/300 --lstratstart`; `examples/102` is the warm start): `hx1_campaign.pbs` runs `campaign.sh` for
+GNU debug, Intel debug and Intel release at once on one CPU node and records the hostname and the seconds
+per case. `tests/cases/100` cannot start at REF either (its namoptions has `nfaclyrs` in `&WALLS`) and
+`examples/024` is 1024^3 on 1024 ranks. Run the pieces on the login node at most with 4 ranks.
+
+Intel parse caveat (Task 6 review): ifort 2023 `-r8` can parse a token with more than 17 significant
+digits and an exponent 1 ulp from the correctly rounded value. At REF, no in-scope text file of any
+committed case (192 files incl. the fixtures) has such a token (the longest mantissa among exponent
+tokens has 10 digits), so every case must be byte-identical on Intel as on GNU.

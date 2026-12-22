@@ -21,6 +21,7 @@ import f90nml
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "python"))
 from ref import REPO_ROOT, env_cmd, export_ref_case  # noqa: E402
 
 RESTART_GLOBS = ("init*", "prof_restart.*")
@@ -60,6 +61,9 @@ def overrides(run: CaseRun) -> Dict[str, Dict[str, object]]:
 def patch_namoptions(path: Path, patch: Dict[str, Dict[str, object]]) -> None:
     """Apply ``patch`` to the namelist file. Existing keys are replaced where they stand;
     a key absent from an existing group is appended to it; a missing group is appended."""
+    text = path.read_text()
+    if not text.endswith("\n"):       # f90nml cannot find the end of a last group closed by "/" at EOF
+        path.write_text(text + "\n")
     out = path.with_suffix(path.suffix + ".patched")
     f90nml.patch(str(path), patch, str(out))
     out.replace(path)
@@ -163,6 +167,12 @@ def convert_case(case_dir: Path, keep_text: bool, case: Optional[str] = None) ->
         if gone:
             raise RuntimeError(f"the converter removed out-of-scope text in {case_dir}: {gone}")
         left = remaining_text(case_dir)
+        if case and f"scalar.inp.{case}" in left:
+            # nsv = 0: the solver never reads scalar.inp and the converter ignores it (warning), so it
+            # stays (examples/950 at REF still carries one)
+            from udbase_inputs.legacy import load_case_config
+            if load_case_config(case_dir, case).nsv == 0:
+                left.remove(f"scalar.inp.{case}")
         if left:
             raise RuntimeError(f"keep_text=False but in-scope text remains in {case_dir}: {left}")
 

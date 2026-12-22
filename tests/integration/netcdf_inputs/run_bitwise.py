@@ -112,7 +112,8 @@ CASE_DEFAULTS["526-mode2"] = ({}, {"TREES": {"itree_mode": 2}})
 
 
 # restart files staged into the run directory of both sides (warm start: startfile = initd..._xxx_xxx)
-STAGE = {"examples/102": "examples/102/warmstart_files"}
+# (examples/950: the driver files of its precursor 949, one per y rank: its default run is 2x2)
+STAGE = {"examples/102": "examples/102/warmstart_files", "examples/950": "examples/950/driver_files"}
 
 # Extra campaign entries: fixtures, an alias and the cold-start-then-lstratstart variant of 300 (run with
 # --lstratstart), as (name, extra command-line flags).
