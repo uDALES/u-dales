@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 import numpy as np
+from netCDF4 import Dataset
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CASE_ID = "064"
@@ -187,10 +188,11 @@ def _records(path: Path) -> List[bytes]:
 
 def _fluid_mask(case_dir: Path, nx: int, ny: int, nz: int) -> np.ndarray:
     mask = np.ones((nz, ny, nx), dtype=bool)
-    for line in (case_dir / "solid_c.txt").read_text(encoding="utf-8").splitlines():
-        if line.strip() and not line.lstrip().startswith("#"):
-            i, j, k = (int(tok) for tok in line.split()[:3])
-            mask[k - 1, j - 1, i - 1] = False
+    nc_path = case_dir / f"udales.nc.inp.{CASE_ID}"
+    with Dataset(nc_path) as nc:
+        solid = np.asarray(nc.groups["ibm"].groups["c"].variables["solid"][:], dtype=np.int64)
+    for i, j, k in solid:
+        mask[k - 1, j - 1, i - 1] = False
     return mask
 
 
