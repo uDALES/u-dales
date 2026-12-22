@@ -42,15 +42,35 @@ def _git(*args: str, cwd: Optional[Path] = None, **kw) -> subprocess.CompletedPr
 
 
 def ref_available() -> bool:
-    """True when REF_COMMIT is in the object database (false on a shallow CI clone)."""
+    """True when REF_COMMIT is in the object database."""
     return _git("cat-file", "-e", f"{REF_COMMIT}^{{commit}}").returncode == 0
 
 
+def ref_problem() -> Optional[str]:
+    """Why REF cannot be used and the caller may skip: ``None`` when it is available, a reason when
+    there is no git repository or the clone is shallow. Any other git failure (git missing, a broken
+    repository, REF absent from a full clone) raises ``RuntimeError``."""
+    if _git("rev-parse", "--git-dir").returncode != 0:
+        return "no git repository"
+    shallow = _git("rev-parse", "--is-shallow-repository")
+    if shallow.returncode == 0 and shallow.stdout.decode().strip() == "true":
+        return "shallow clone"
+    if ref_available():
+        return None
+    raise RuntimeError(f"REF commit {REF_COMMIT} is not in this (full) clone, or git failed: "
+                       "fetch it (git fetch origin) or check the repository")
+
+
 def _require_ref() -> None:
-    if not ref_available():
-        raise unittest.SkipTest(
-            f"REF commit {REF_COMMIT} is not available (shallow clone?): "
-            "fetch full history (git fetch --unshallow)")
+    """Skip (``unittest.SkipTest``) without a usable history, except when the ``CI`` or
+    ``UDALES_REQUIRE_REF`` environment variable is set: then a missing REF is a failure."""
+    why = ref_problem()
+    if why is None:
+        return
+    msg = f"REF commit {REF_COMMIT} is not available ({why}): fetch full history (git fetch --unshallow)"
+    if os.environ.get("CI") or os.environ.get("UDALES_REQUIRE_REF"):
+        raise RuntimeError(msg + "; CI / UDALES_REQUIRE_REF is set, so this is a failure, not a skip")
+    raise unittest.SkipTest(msg)
 
 
 def export_ref_case(case_rel: str, dest: Path) -> Path:

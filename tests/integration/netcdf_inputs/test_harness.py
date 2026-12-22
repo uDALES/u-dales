@@ -7,6 +7,7 @@
 import shutil
 import struct
 import sys
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -240,6 +241,37 @@ class HarnessTests(unittest.TestCase):
         self.assertIn("mpif90", stage_name("ref", "debug", gnu, "estimate"))
         self.assertNotEqual(stage_name("ref", "debug", gnu, "estimate"), stage_name("ref", "debug", intel, "estimate"))
         self.assertNotEqual(stage_name("ref", "debug", intel, "estimate"), stage_name("ref", "release", intel, "estimate"))
+
+    def test_ref_unavailable_outcomes(self):
+        import ref
+        from unittest import mock
+
+        def fake(rc_dir, shallow, rc_cat):
+            def git(*args, **kw):
+                out = {("rev-parse", "--git-dir"): (rc_dir, b""),
+                       ("rev-parse", "--is-shallow-repository"): (0, b"true\n" if shallow else b"false\n")}
+                rc, so = out.get(args[:2], (rc_cat, b""))
+                return mock.Mock(returncode=rc, stdout=so)
+            return git
+        env_off = {k: v for k, v in os.environ.items() if k not in ("CI", "UDALES_REQUIRE_REF")}
+        with mock.patch.dict(os.environ, env_off, clear=True):
+            with mock.patch.object(ref, "_git", fake(0, True, 1)):          # shallow clone: skip
+                with self.assertRaises(unittest.SkipTest):
+                    ref._require_ref()
+            with mock.patch.object(ref, "_git", fake(128, False, 1)):       # no repository: skip
+                with self.assertRaises(unittest.SkipTest):
+                    ref._require_ref()
+            with mock.patch.object(ref, "_git", fake(0, False, 1)):         # full clone without REF: raise
+                with self.assertRaises(RuntimeError):
+                    ref._require_ref()
+        with mock.patch.dict(os.environ, {**env_off, "CI": "true"}, clear=True):
+            with mock.patch.object(ref, "_git", fake(0, True, 1)):          # CI: a skip becomes a failure
+                with self.assertRaises(RuntimeError):
+                    ref._require_ref()
+        with mock.patch.dict(os.environ, {**env_off, "UDALES_REQUIRE_REF": "1"}, clear=True):
+            with mock.patch.object(ref, "_git", fake(128, False, 1)):
+                with self.assertRaises(RuntimeError):
+                    ref._require_ref()
 
     def test_env_cmd(self):
         self.assertEqual(env_cmd(["a", "b"], None), ["a", "b"])
