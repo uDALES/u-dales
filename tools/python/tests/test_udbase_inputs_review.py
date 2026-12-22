@@ -187,10 +187,12 @@ class TestToolNits(unittest.TestCase):
             link = Path(t) / "ud_inp2nc"
             link.symlink_to(REPO_ROOT / "bin" / "ud_inp2nc")
             env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-            r = subprocess.run([sys.executable, str(link), "--help"], capture_output=True,
+            empty = Path(t) / "case"
+            empty.mkdir()
+            r = subprocess.run([sys.executable, str(link), str(empty)], capture_output=True,
                                text=True, env=env, cwd=t)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("usage", r.stdout)
+            self.assertNotIn("ModuleNotFoundError", r.stderr)     # tools/python was found
+            self.assertIn("expected exactly one namoptions", r.stderr)
 
     def test_nan_fill_value_attribute_compares_equal(self):
         import importlib.util
