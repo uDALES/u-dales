@@ -1,18 +1,24 @@
-"""Single source of truth for the NetCDF-4 solver input files (format version 1).
+"""Single source of truth loader for the NetCDF-4 solver input files (format version 1).
 
+All file, group, variable, dimension and attribute names come from
+``docs/schemas/udales_input_schema.json`` (top-level ``"x-netcdf-inputs"`` section).
 Dimension names are C order (Python); Fortran sees them reversed.  Dimensions
 in ``FileSpec.root_dims`` live in the root group, those in ``Group.dims`` in
-that group.  Indices stored in the files are 1-based.
+that group.  Indices stored in the files are 1-based; CSR ragged offsets are
+0-based.
 """
-from dataclasses import dataclass
+from __future__ import annotations
 
-FORMAT_VERSION = 1
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
 class Var:
     name: str
-    dtype: str  # "f8" or "i4"
+    dtype: str  # "f8", "i4", or "S1"
     dims: tuple
     units: str
     long_name: str
@@ -20,6 +26,8 @@ class Var:
     optional: bool = False
     attrs: tuple = ()  # ((name, str value), ...) variable attributes
     int_cols: tuple = ()  # f8 variable (n, m): columns that hold integers, exact below 2**53
+    zlib: bool = False
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -32,6 +40,8 @@ class Group:
     # "free" (any subset) or "at_least_one" (any non-empty subset)
     var_rule: str = "all_or_none"
     note: str = ""
+    group_attrs: tuple = ()  # required group-level attributes (e.g. ("geometry_signature_id",))
+    id: str = ""
 
 
 @dataclass(frozen=True)
@@ -42,143 +52,105 @@ class FileSpec:
     groups: tuple
     sig_items: tuple
     attrs: tuple = ()  # further required global attributes (not part of the signature)
+    component: str | None = None
+    fixed_dims: tuple = ()  # ((dim_name, fixed_len), ...)
+
+    def group_by_id(self, gid: str) -> Group:
+        for g in self.groups:
+            if g.id == gid:
+                return g
+        raise KeyError(f"unknown group id {gid!r} in file kind {self.kind!r}")
+
+    def group_path(self, gid: str) -> str:
+        return self.group_by_id(gid).path
+
+    def var_name(self, gid: str, vid: str) -> str:
+        for v in self.group_by_id(gid).vars:
+            if v.id == vid:
+                return v.name
+        raise KeyError(f"unknown var id {vid!r} in {self.kind}:{gid}")
 
 
-_GRID_SIG = ("sig_itot", "sig_jtot", "sig_ktot", "sig_xlen", "sig_ylen")
-_GEOM_SIG = ("sig_geometry_file", "sig_geometry_sha256")
+def _schema_json_path() -> Path:
+    env = os.environ.get("UDALES_INPUT_SCHEMA")
+    if env:
+        return Path(env)
+    # tools/python/udbase_inputs/schema.py -> repo root -> docs/schemas/udales_input_schema.json
+    p = Path(__file__).resolve().parents[3] / "docs" / "schemas" / "udales_input_schema.json"
+    if p.is_file():
+        return p
+    raise FileNotFoundError(
+        f"cannot locate docs/schemas/udales_input_schema.json (looked at {p})"
+    )
 
 
-def _f(name, dims, units, long_name, legacy, optional=False, **kw):
-    return Var(name, "f8", tuple(dims), units, long_name, legacy, optional, **kw)
+def _load_schema():
+    raw = json.loads(_schema_json_path().read_text(encoding="utf-8"))
+    nc = raw["x-netcdf-inputs"]
+    fmt_ver = int(nc["format_version"])
+    attr_types = dict(nc["attr_types"])
+    files: dict[str, FileSpec] = {}
+    components: dict[str, str] = {}
+    for kind, fdef in nc["files"].items():
+        groups = []
+        for gdef in fdef["groups"]:
+            vs = []
+            for vdef in gdef["vars"]:
+                vattrs = tuple(vdef.get("attrs", {}).items())
+                vs.append(Var(
+                    name=vdef["name"],
+                    dtype=vdef["dtype"],
+                    dims=tuple(vdef["dims"]),
+                    units=vdef["units"],
+                    long_name=vdef["long_name"],
+                    legacy=vdef["legacy"],
+                    optional=bool(vdef.get("optional", False)),
+                    attrs=vattrs,
+                    int_cols=tuple(vdef.get("int_cols", ())),
+                    zlib=bool(vdef.get("zlib", False)),
+                    id=vdef.get("id", vdef["name"]),
+                ))
+            groups.append(Group(
+                path=gdef["path"],
+                dims=tuple(gdef.get("dims", ())),
+                vars=tuple(vs),
+                optional=bool(gdef.get("optional", False)),
+                var_rule=gdef.get("var_rule", "all_or_none"),
+                note=gdef.get("note", ""),
+                group_attrs=tuple(gdef.get("group_attrs", ())),
+                id=gdef.get("id", gdef["path"].strip("/") or "root"),
+            ))
+        comp = fdef.get("component")
+        if comp is not None:
+            components[kind] = comp
+        files[kind] = FileSpec(
+            kind=kind,
+            stem=fdef["stem"],
+            root_dims=tuple(fdef.get("root_dims", ())),
+            groups=tuple(groups),
+            sig_items=tuple(fdef.get("sig_items", ())),
+            attrs=tuple(fdef.get("required_attrs", ())),
+            component=comp,
+            fixed_dims=tuple(fdef.get("fixed_dims", {}).items()),
+        )
+    return fmt_ver, attr_types, files, components
 
 
-def _i(name, dims, units, long_name, legacy, optional=False, **kw):
-    return Var(name, "i4", tuple(dims), units, long_name, legacy, optional, **kw)
+FORMAT_VERSION, ATTR_TYPES, FILES, COMPONENT = _load_schema()
+
+SECTIONS_COLUMNS = dict(
+    FILES["udales"].group_by_id("ibm_u").vars[2].attrs
+)["columns"]
 
 
-SECTIONS_COLUMNS = "facet_id area boundary_point_id distance"
+def group_path(kind: str, gid: str) -> str:
+    """On-disk NetCDF group path for semantic ``(kind, gid)`` from the JSON schema."""
+    return FILES[kind].group_path(gid)
 
 
-def _ibm_group(x):
-    return Group(
-        "/ibm/" + x, ("nsolpts", "nbndpts", "nfctsecs"),
-        (
-            _i("solid", ("nsolpts", "ijk"), "1", "solid points (1-based i,j,k)",
-               f"solid_{x}.txt"),
-            _i("boundary", ("nbndpts", "ijk"), "1",
-               "fluid boundary points (1-based i,j,k)", f"fluid_boundary_{x}.txt", True),
-            _f("sections", ("nfctsecs", "nsec"), "1",
-               "facet sections: facet id, area [m2], boundary point id, distance [m]",
-               f"facet_sections_{x}.txt cols 1-4", True,
-               attrs=(("columns", SECTIONS_COLUMNS), ("column_units", "1 m2 1 m")), int_cols=(0, 2)),
-        ),
-        True, note="the same variable and dimension names in every grid; `boundary` and "
-                   "`sections` are both present or both absent; the id columns of "
-                   "`sections` are integers stored exactly as doubles")
-
-
-_UDALES = FileSpec(
-    "udales", "udales", ("zt", "ijk", "nsec"),
-    (
-        Group("/init", ("nsv",), (
-            _f("zt", ("zt",), "m", "full-level height", "prof.inp col 1"),
-            _f("thl", ("zt",), "K", "liquid water potential temperature", "prof.inp col 2"),
-            _f("qt", ("zt",), "kg kg-1", "total specific humidity", "prof.inp col 3"),
-            _f("u", ("zt",), "m s-1", "x velocity", "prof.inp col 4"),
-            _f("v", ("zt",), "m s-1", "y velocity", "prof.inp col 5"),
-            _f("tke", ("zt",), "m2 s-2", "subgrid turbulent kinetic energy", "prof.inp col 6"),
-            _f("sv", ("nsv", "zt"), "1", "scalar profiles", "scalar.inp cols 2..nsv+1", True),
-        ), False),
-        Group("/ibm", (), (), True),
-        _ibm_group("u"), _ibm_group("v"), _ibm_group("w"), _ibm_group("c"),
-    ),
-    _GRID_SIG + ("sig_nsv", "sig_libm") + _GEOM_SIG)
-
-_UDALES_FORCING = FileSpec(
-    "udales_forcing", "udales_forcing", ("zt",),
-    (
-        Group("/largescale", ("time_largescale",), (
-            _f("time_largescale", ("time_largescale",), "s", "time (0: constant)",
-               "lscale.inp (constant: length 1)"),
-            _f("ug", ("time_largescale", "zt"), "m s-1", "geostrophic wind x", "lscale.inp col 2", True),
-            _f("vg", ("time_largescale", "zt"), "m s-1", "geostrophic wind y", "lscale.inp col 3", True),
-            _f("pgx", ("time_largescale", "zt"), "m s-2", "pressure gradient x", "lscale.inp col 4", True),
-            _f("pgy", ("time_largescale", "zt"), "m s-2", "pressure gradient y", "lscale.inp col 5", True),
-            _f("wfls", ("time_largescale", "zt"), "m s-1", "large-scale vertical velocity", "lscale.inp col 6", True),
-            _f("dqtdxls", ("time_largescale", "zt"), "kg kg-1 m-1", "large-scale dqt/dx", "lscale.inp col 7", True),
-            _f("dqtdyls", ("time_largescale", "zt"), "kg kg-1 m-1", "large-scale dqt/dy", "lscale.inp col 8", True),
-            _f("dqtdtls", ("time_largescale", "zt"), "kg kg-1 s-1", "large-scale dqt/dt", "lscale.inp col 9", True),
-            _f("thlpcar", ("time_largescale", "zt"), "K s-1", "large-scale thl tendency", "lscale.inp col 10", True),
-        ), True, "free",
-              "constant large-scale forcing as a length-1 series; an absent group or variable "
-              "means zero; the solver aborts if time_largescale has more than one entry"),
-        Group("/surf", ("time_surf",), (
-            _f("time_surf", ("time_surf",), "s", "time", "timedepsurf.inp col 1"),
-            _f("bctfxm", ("time_surf",), "K m s-1", "heat flux west", "timedepsurf.inp col 2"),
-            _f("bctfxp", ("time_surf",), "K m s-1", "heat flux east", "timedepsurf.inp col 3"),
-            _f("bctfym", ("time_surf",), "K m s-1", "heat flux south", "timedepsurf.inp col 4"),
-            _f("bctfyp", ("time_surf",), "K m s-1", "heat flux north", "timedepsurf.inp col 5"),
-            _f("bctfz", ("time_surf",), "K m s-1", "heat flux top", "timedepsurf.inp col 6"),
-        ), True),
-        Group("/nudge", ("time_nudge",), (
-            _f("time_nudge", ("time_nudge",), "s", "time", "timedepnudge.inp time rows"),
-            _f("thl", ("time_nudge", "zt"), "K", "nudging thl", "timedepnudge.inp"),
-            _f("qt", ("time_nudge", "zt"), "kg kg-1", "nudging qt", "timedepnudge.inp"),
-            _f("u", ("time_nudge", "zt"), "m s-1", "nudging u", "timedepnudge.inp"),
-            _f("v", ("time_nudge", "zt"), "m s-1", "nudging v", "timedepnudge.inp"),
-        ), True),
-    ),
-    _GRID_SIG, ("component_signature_id",))
-
-_VEG = FileSpec(
-    "veg", "veg", ("nvegpts", "zt"),
-    (
-        Group("/", (), (
-            _i("i", ("nvegpts",), "1", "vegetation point index i (1-based)", "veg.inp col 1"),
-            _i("j", ("nvegpts",), "1", "vegetation point index j (1-based)", "veg.inp col 2"),
-            _i("k", ("nvegpts",), "1", "vegetation point index k (1-based)", "veg.inp col 3"),
-            _i("id", ("nvegpts",), "1", "vegetation type id", "veg_params.inp col 1"),
-            _f("lad", ("nvegpts",), "m2 m-3", "leaf area density", "veg_params.inp col 2"),
-            _f("cd", ("nvegpts",), "1", "drag coefficient", "veg_params.inp col 3"),
-            _f("ud", ("nvegpts",), "m s-1", "threshold velocity", "veg_params.inp col 4"),
-            _f("dec", ("nvegpts",), "1", "extinction coefficient", "veg_params.inp col 5"),
-            _f("lsize", ("nvegpts",), "m", "characteristic leaf size", "veg_params.inp col 6"),
-            _f("r_s", ("nvegpts",), "s m-1", "stomatal resistance", "veg_params.inp col 7"),
-            _f("zt", ("zt",), "m", "full-level heights the voxel k index refers to",
-               "prof.inp col 1"),
-        ), False),
-    ),
-    _GRID_SIG + ("sig_tree_source", "sig_tree_source_sha256"),
-    ("grid_itot", "grid_jtot", "grid_ktot", "grid_dx", "grid_dy"))
-
-
-_VEG_FORCING = FileSpec(
-    "veg_forcing", "veg_forcing", ("nvegpts",),
-    (
-        Group("/sw", ("time_sw",), (
-            _f("time_sw", ("time_sw",), "s", "time (0: constant)", "sveg.inp (length 1)"),
-            _f("sw", ("time_sw", "nvegpts"), "W m-3", "absorbed shortwave",
-               "sveg.inp (first nvegpts values)"),
-        ), False, note="the solver aborts if time_sw has more than one entry"),
-    ),
-    _GRID_SIG, ("component_signature_id",))
-
-# Global attribute types: "int" (NC_INT), "double" (NC_DOUBLE), "str" (ASCII NC_CHAR).
-ATTR_TYPES = {
-    "udales_input_format": "int", "udales_input_kind": "str",
-    "sig_itot": "int", "sig_jtot": "int", "sig_ktot": "int",
-    "sig_xlen": "double", "sig_ylen": "double",
-    "sig_nsv": "int", "sig_libm": "int",
-    "sig_geometry_file": "str", "sig_geometry_sha256": "str",
-    "sig_tree_source": "str", "sig_tree_source_sha256": "str",
-    "signature_id": "str", "component_signature_id": "str",
-    "grid_itot": "int", "grid_jtot": "int", "grid_ktot": "int",
-    "grid_dx": "double", "grid_dy": "double",
-    "source_files": "str", "created_by": "str",
-}
-
-FILES = {"udales": _UDALES, "udales_forcing": _UDALES_FORCING, "veg": _VEG,
-         "veg_forcing": _VEG_FORCING}
+def var_name(kind: str, gid: str, vid: str) -> str:
+    """On-disk NetCDF variable name for semantic ``(kind, gid, vid)`` from the JSON schema."""
+    return FILES[kind].var_name(gid, vid)
 
 
 def signature_id(sig_attrs):
@@ -188,7 +160,6 @@ def signature_id(sig_attrs):
     are coerced to the attribute's type first (``ATTR_TYPES``), so 64 and 64.0 agree.
     """
     import hashlib
-    import json
 
     def plain(v):
         if isinstance(v, str):
@@ -221,10 +192,12 @@ def file_name(kind, expnr):
 def schema_markdown():
     """Markdown tables (one per file kind) generated from ``FILES``."""
     out = []
+    type_labels = {"f8": "double", "i4": "int", "S1": "char"}
     for kind, spec in FILES.items():
         out.append(f"#### `{file_name(kind, 'NNN')}`")
         out.append("")
-        out.append(f"Root dimensions: {', '.join('`%s`' % d for d in spec.root_dims)}. "
+        root_str = ", ".join("`%s`" % d for d in spec.root_dims) or "none"
+        out.append(f"Root dimensions: {root_str}. "
                    f"Global `sig_*` attributes: "
                    f"{', '.join('`%s`' % s for s in spec.sig_items)}; `signature_id` (sha256 "
                    f"of their canonical JSON)"
@@ -247,12 +220,74 @@ def schema_markdown():
         out.append("|---|---|---|---|---|---|---|---|")
         for g in spec.groups:
             for v in g.vars:
-                typ = {"f8": "double", "i4": "int"}[v.dtype]
+                typ = type_labels[v.dtype]
                 meaning = v.long_name
                 for k, val in v.attrs:
                     meaning += f"; attribute {k} = \"{val}\""
+                if v.zlib:
+                    meaning += "; zlib compressed"
                 out.append(f"| `{g.path}` | `{v.name}` | {'yes' if v.optional else 'no'} | "
                            f"{typ} | ({', '.join(v.dims)}) | {v.units} | {meaning} | "
                            f"{v.legacy} |")
         out.append("")
     return "\n".join(out)
+
+
+def schema_fortran_module() -> str:
+    """Generate ``src/in_ncschema.f90`` from ``docs/schemas/udales_input_schema.json``."""
+    lines = [
+        "!> \\file in_ncschema.f90",
+        "!!  Auto-generated NetCDF input schema constants from docs/schemas/udales_input_schema.json.",
+        "!!  DO NOT EDIT BY HAND — regenerate with:",
+        "!!    python3 -c 'from pathlib import Path; from udbase_inputs.schema import schema_fortran_module; "
+        "Path(\"src/in_ncschema.f90\").write_text(schema_fortran_module(), encoding=\"utf-8\")'",
+        "module ncinputschema",
+        "  implicit none",
+        "  public",
+        "",
+        f"  integer, parameter :: NC_INPUT_FORMAT = {FORMAT_VERSION}",
+        "",
+        "  ! File kinds and stems",
+    ]
+    for kind, spec in FILES.items():
+        uk = kind.upper()
+        lines.append(f"  character(len=*), parameter :: KIND_{uk} = '{spec.kind}'")
+        lines.append(f"  character(len=*), parameter :: STEM_{uk} = '{spec.stem}.nc.inp.'")
+
+    lines.append("")
+    lines.append("  ! Global and group attribute names")
+    for att in ATTR_TYPES:
+        lines.append(f"  character(len=*), parameter :: ATT_{att.upper()} = '{att}'")
+
+    lines.append("")
+    lines.append("  ! Dimension names")
+    dims_seen: list[str] = []
+    for spec in FILES.values():
+        for d in spec.root_dims:
+            if d not in dims_seen:
+                dims_seen.append(d)
+        for g in spec.groups:
+            for d in g.dims:
+                if d not in dims_seen:
+                    dims_seen.append(d)
+    for d in dims_seen:
+        lines.append(f"  character(len=*), parameter :: DIM_{d.upper()} = '{d}'")
+
+    lines.append("")
+    lines.append("  ! Group paths and variable names")
+    for kind, spec in FILES.items():
+        uk = kind.upper()
+        for g in spec.groups:
+            ug = g.id.upper()
+            lines.append(f"  character(len=*), parameter :: GRP_{uk}_{ug} = '{g.path}'")
+            for v in g.vars:
+                uv = v.id.upper()
+                lines.append(f"  character(len=*), parameter :: VAR_{uk}_{ug}_{uv} = '{v.name}'")
+                if len(v.dims) > 1:
+                    dstr = ",".join(v.dims)
+                    lines.append(f"  character(len=*), parameter :: DIMS_{uk}_{ug}_{uv} = '{dstr}'")
+
+    lines.append("")
+    lines.append("end module ncinputschema")
+    lines.append("")
+    return "\n".join(lines)

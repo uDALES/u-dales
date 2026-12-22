@@ -283,7 +283,11 @@
         },
         "iinletgen": {
           "type": "integer",
-          "enum": [0,1,2],
+          "enum": [
+            0,
+            1,
+            2
+          ],
           "default": 0,
           "description": "Inlet generator option: 0=no inlet generator, 1=Lund (1998) turbulent inlet generator, 2=read inlet from file"
         },
@@ -386,8 +390,9 @@
         },
         "ntimedeplw": {
           "type": "integer",
-          "default": 0,
-          "description": "Number of time-dependent longwave forcing points (rows of timedeplw.inp, which is not read from NetCDF yet)"
+          "default": -1,
+          "description": "Number of time-dependent longwave forcing points (deprecated and ignored, -1 = not given: the count is taken from the time_lw dimension of seb_forcing.nc.inp)",
+          "deprecated": true
         },
         "ltimedepsw": {
           "type": "boolean",
@@ -396,8 +401,9 @@
         },
         "ntimedepsw": {
           "type": "integer",
-          "default": 0,
-          "description": "Number of time-dependent shortwave forcing points (rows of timedepsw.inp, which is not read from NetCDF yet)"
+          "default": -1,
+          "description": "Number of time-dependent shortwave forcing points (deprecated and ignored, -1 = not given: the count is taken from the time_sw dimension of seb_forcing.nc.inp)",
+          "deprecated": true
         }
       }
     },
@@ -497,97 +503,150 @@
       "properties": {
         "bcxm": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Momentum BC in x-direction: 1=periodic, 2=profile (inlet profile), 3=driver (use inlet driver)"
         },
         "bcxt": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Temperature BC in x-direction: 1=periodic, 2=profile, 3=driver"
         },
         "bcxq": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Moisture BC in x-direction: 1=periodic, 2=profile, 3=driver"
         },
         "bcxs": {
           "type": "integer",
-          "enum": [1,2,3,4],
+          "enum": [
+            1,
+            2,
+            3,
+            4
+          ],
           "default": 1,
           "description": "Scalars BC in x-direction: 1=periodic, 2=profile, 3=driver, 4=custom"
         },
         "bcym": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Momentum BC in y-direction: 1=periodic, 2=profile"
         },
         "bcyt": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Temperature BC in y-direction: 1=periodic, 2=profile"
         },
         "bcyq": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Moisture BC in y-direction: 1=periodic, 2=profile"
         },
         "bcys": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Scalars BC in y-direction: 1=periodic, 2=profile"
         },
         "bctopm": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Momentum BC at top: 1=freeslip (zero flux), 2=noslip (fixed velocity), 3=pressure-driven vertical velocity"
         },
         "bctopt": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Temperature BC at top: 1=flux (determined by wttop), 2=value (fixed thl_top)"
         },
         "bctopq": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Moisture BC at top: 1=flux (determined by wqtop), 2=value (fixed qt_top)"
         },
         "bctops": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Scalars BC at top: 1=flux (determined by wstop), 2=value (fixed sv_top)"
         },
         "bcbotm": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 2,
           "description": "Momentum BC at bottom: 1=freeslip (do nothing), 2=wall function, 3=wall function (neutral)"
         },
         "bcbott": {
           "type": "integer",
-          "enum": [1,2],
+          "enum": [
+            1,
+            2
+          ],
           "default": 1,
           "description": "Temperature BC at bottom: 1=flux (determined by wtsurf), 2=wall function"
         },
         "bcbotq": {
           "type": "integer",
-          "enum": [1],
+          "enum": [
+            1
+          ],
           "default": 1,
           "description": "Moisture BC at bottom: 1=flux (determined by wtsurf)"
         },
         "bcbots": {
           "type": "integer",
-          "enum": [1],
+          "enum": [
+            1
+          ],
           "default": 1,
           "description": "Scalars BC at bottom: 1=flux (zero flux)"
         },
@@ -792,7 +851,11 @@
       "properties": {
         "idriver": {
           "type": "integer",
-          "enum": [0,1,2],
+          "enum": [
+            0,
+            1,
+            2
+          ],
           "default": 0,
           "description": "Driver mode: 0=disabled, 1=save inlet driver data, 2=read inlet driver data from file"
         },
@@ -849,30 +912,47 @@
         },
         "nfcts": {
           "type": "integer",
-          "default": 0,
-          "description": "Number of facets"
+          "default": -1,
+          "description": "Number of facets (deprecated and ignored, -1 = not given: the count is taken from the nfcts dimension of geometry.nc.inp)",
+          "deprecated": true
         },
         "iwallmom": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Wall treatment for momentum: 1=no wall function, 2=werner-wengle wall function, 3=uno method"
         },
         "iwalltemp": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Wall treatment for temperature: 1=no wall function (fixed flux), 2=no wall function (fixed value), 3=uno method"
         },
         "iwallmoist": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Wall treatment for moisture: 1=no wall function (fixed flux), 2=no wall function (fixed value), 3=uno method"
         },
         "iwallscal": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [
+            1,
+            2,
+            3
+          ],
           "default": 1,
           "description": "Wall treatment for scalars (1=default/no wall function, other values may indicate alternative treatments)"
         },
@@ -1061,28 +1141,33 @@
         },
         "nfaclyrs": {
           "type": "integer",
-          "default": 5,
-          "description": "Number of facet layers"
+          "default": -1,
+          "description": "Number of facet thermal layers (deprecated and ignored, -1 = not given: taken from nlayers in seb.nc.inp /materials)",
+          "deprecated": true
         },
         "lfactlyrs": {
           "type": "boolean",
           "default": false,
-          "description": "Switch for facet temperature layers"
+          "description": "Switch for per-layer initial facet temperatures (deprecated and ignored: all initial node temperatures are read from seb.nc.inp /init/facT)",
+          "deprecated": true
         },
         "lvfsparse": {
           "type": "boolean",
           "default": false,
-          "description": "Switch for sparse vegetation fraction"
+          "description": "Switch for sparse view factors (deprecated and ignored: view factors are always read in sparse COO format from geometry.nc.inp /viewfactors)",
+          "deprecated": true
         },
         "nnz": {
           "type": "integer",
-          "default": 0,
-          "description": "Number of non-zero elements"
+          "default": -1,
+          "description": "Number of non-zero sparse view factor entries (deprecated and ignored, -1 = not given: the count is taken from the nnz dimension of geometry.nc.inp /viewfactors)",
+          "deprecated": true
         },
         "fraction": {
           "type": "number",
           "default": 1.0,
-          "description": "Fraction parameter"        },
+          "description": "Fraction parameter"
+        },
         "waterT": {
           "type": "number",
           "default": -1.0,
@@ -1174,7 +1259,10 @@
         },
         "receptor_heights": {
           "type": "array",
-          "items": {"type": "number", "exclusiveMinimum": 0},
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
           "description": "Strictly increasing heights [m] for ws_local; first entry must equal receptor_height"
         },
         "tsample": {
@@ -1265,7 +1353,10 @@
         },
         "kslice": {
           "type": "array",
-          "items": {"type": "integer", "minimum": 1},
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
           "description": "Global k-indices of the xy-planes, nkslice entries"
         },
         "lislicedump": {
@@ -1282,7 +1373,10 @@
         },
         "islice": {
           "type": "array",
-          "items": {"type": "integer", "minimum": 1},
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
           "description": "Global i-indices of the yz-planes, nislice entries"
         },
         "ljslicedump": {
@@ -1299,7 +1393,10 @@
         },
         "jslice": {
           "type": "array",
-          "items": {"type": "integer", "minimum": 1},
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
           "description": "Global j-indices of the xz-planes, njslice entries"
         },
         "lprobedump": {
@@ -1393,7 +1490,11 @@
         },
         "itree_mode": {
           "type": "integer",
-          "enum": [1, 2, 99],
+          "enum": [
+            1,
+            2,
+            99
+          ],
           "default": 1,
           "description": "Tree model: 1 drag only, 2 vegetation scalar/energy sources, 99 legacy surface energy balance"
         }
@@ -1517,7 +1618,1368 @@
     "INPS": {
       "type": "object",
       "description": "Initial conditions and input parameters",
-      "properties": {
+      "properties": {}
+    }
+  },
+  "x-netcdf-inputs": {
+    "format_version": 1,
+    "attr_types": {
+      "udales_input_format": "int",
+      "udales_input_kind": "str",
+      "sig_itot": "int",
+      "sig_jtot": "int",
+      "sig_ktot": "int",
+      "sig_xlen": "double",
+      "sig_ylen": "double",
+      "sig_nsv": "int",
+      "sig_libm": "int",
+      "sig_geometry_file": "str",
+      "sig_geometry_sha256": "str",
+      "sig_tree_source": "str",
+      "sig_tree_source_sha256": "str",
+      "signature_id": "str",
+      "component_signature_id": "str",
+      "geometry_signature_id": "str",
+      "grid_itot": "int",
+      "grid_jtot": "int",
+      "grid_ktot": "int",
+      "grid_dx": "double",
+      "grid_dy": "double",
+      "source_files": "str",
+      "created_by": "str"
+    },
+    "files": {
+      "udales": {
+        "stem": "udales",
+        "component": null,
+        "root_dims": [
+          "zt",
+          "ijk",
+          "nsec"
+        ],
+        "fixed_dims": {
+          "ijk": 3,
+          "nsec": 4
+        },
+        "sig_items": [
+          "sig_itot",
+          "sig_jtot",
+          "sig_ktot",
+          "sig_xlen",
+          "sig_ylen",
+          "sig_nsv",
+          "sig_libm",
+          "sig_geometry_file",
+          "sig_geometry_sha256"
+        ],
+        "required_attrs": [],
+        "groups": [
+          {
+            "id": "init",
+            "path": "/init",
+            "optional": false,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nsv"
+            ],
+            "note": "",
+            "vars": [
+              {
+                "id": "zt",
+                "name": "zt",
+                "dtype": "f8",
+                "dims": [
+                  "zt"
+                ],
+                "units": "m",
+                "long_name": "full-level height",
+                "legacy": "prof.inp col 1"
+              },
+              {
+                "id": "thl",
+                "name": "thl",
+                "dtype": "f8",
+                "dims": [
+                  "zt"
+                ],
+                "units": "K",
+                "long_name": "liquid water potential temperature",
+                "legacy": "prof.inp col 2"
+              },
+              {
+                "id": "qt",
+                "name": "qt",
+                "dtype": "f8",
+                "dims": [
+                  "zt"
+                ],
+                "units": "kg kg-1",
+                "long_name": "total specific humidity",
+                "legacy": "prof.inp col 3"
+              },
+              {
+                "id": "u",
+                "name": "u",
+                "dtype": "f8",
+                "dims": [
+                  "zt"
+                ],
+                "units": "m s-1",
+                "long_name": "x velocity",
+                "legacy": "prof.inp col 4"
+              },
+              {
+                "id": "v",
+                "name": "v",
+                "dtype": "f8",
+                "dims": [
+                  "zt"
+                ],
+                "units": "m s-1",
+                "long_name": "y velocity",
+                "legacy": "prof.inp col 5"
+              },
+              {
+                "id": "tke",
+                "name": "tke",
+                "dtype": "f8",
+                "dims": [
+                  "zt"
+                ],
+                "units": "m2 s-2",
+                "long_name": "subgrid turbulent kinetic energy",
+                "legacy": "prof.inp col 6"
+              },
+              {
+                "id": "sv",
+                "name": "sv",
+                "dtype": "f8",
+                "dims": [
+                  "nsv",
+                  "zt"
+                ],
+                "units": "1",
+                "long_name": "scalar profiles",
+                "legacy": "scalar.inp cols 2..nsv+1",
+                "optional": true
+              }
+            ]
+          },
+          {
+            "id": "ibm",
+            "path": "/ibm",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [],
+            "note": "",
+            "vars": []
+          },
+          {
+            "id": "ibm_u",
+            "path": "/ibm/u",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nsolpts",
+              "nbndpts",
+              "nfctsecs"
+            ],
+            "note": "the same variable and dimension names in every grid; `boundary` and `sections` are both present or both absent; the id columns of `sections` are integers stored exactly as doubles",
+            "vars": [
+              {
+                "id": "solid",
+                "name": "solid",
+                "dtype": "i4",
+                "dims": [
+                  "nsolpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "solid points (1-based i,j,k)",
+                "legacy": "solid_u.txt"
+              },
+              {
+                "id": "boundary",
+                "name": "boundary",
+                "dtype": "i4",
+                "dims": [
+                  "nbndpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "fluid boundary points (1-based i,j,k)",
+                "legacy": "fluid_boundary_u.txt",
+                "optional": true
+              },
+              {
+                "id": "sections",
+                "name": "sections",
+                "dtype": "f8",
+                "dims": [
+                  "nfctsecs",
+                  "nsec"
+                ],
+                "units": "1",
+                "long_name": "facet sections: facet id, area [m2], boundary point id, distance [m]",
+                "legacy": "facet_sections_u.txt cols 1-4",
+                "optional": true,
+                "attrs": {
+                  "columns": "facet_id area boundary_point_id distance",
+                  "column_units": "1 m2 1 m"
+                },
+                "int_cols": [
+                  0,
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ibm_v",
+            "path": "/ibm/v",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nsolpts",
+              "nbndpts",
+              "nfctsecs"
+            ],
+            "note": "the same variable and dimension names in every grid; `boundary` and `sections` are both present or both absent; the id columns of `sections` are integers stored exactly as doubles",
+            "vars": [
+              {
+                "id": "solid",
+                "name": "solid",
+                "dtype": "i4",
+                "dims": [
+                  "nsolpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "solid points (1-based i,j,k)",
+                "legacy": "solid_v.txt"
+              },
+              {
+                "id": "boundary",
+                "name": "boundary",
+                "dtype": "i4",
+                "dims": [
+                  "nbndpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "fluid boundary points (1-based i,j,k)",
+                "legacy": "fluid_boundary_v.txt",
+                "optional": true
+              },
+              {
+                "id": "sections",
+                "name": "sections",
+                "dtype": "f8",
+                "dims": [
+                  "nfctsecs",
+                  "nsec"
+                ],
+                "units": "1",
+                "long_name": "facet sections: facet id, area [m2], boundary point id, distance [m]",
+                "legacy": "facet_sections_v.txt cols 1-4",
+                "optional": true,
+                "attrs": {
+                  "columns": "facet_id area boundary_point_id distance",
+                  "column_units": "1 m2 1 m"
+                },
+                "int_cols": [
+                  0,
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ibm_w",
+            "path": "/ibm/w",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nsolpts",
+              "nbndpts",
+              "nfctsecs"
+            ],
+            "note": "the same variable and dimension names in every grid; `boundary` and `sections` are both present or both absent; the id columns of `sections` are integers stored exactly as doubles",
+            "vars": [
+              {
+                "id": "solid",
+                "name": "solid",
+                "dtype": "i4",
+                "dims": [
+                  "nsolpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "solid points (1-based i,j,k)",
+                "legacy": "solid_w.txt"
+              },
+              {
+                "id": "boundary",
+                "name": "boundary",
+                "dtype": "i4",
+                "dims": [
+                  "nbndpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "fluid boundary points (1-based i,j,k)",
+                "legacy": "fluid_boundary_w.txt",
+                "optional": true
+              },
+              {
+                "id": "sections",
+                "name": "sections",
+                "dtype": "f8",
+                "dims": [
+                  "nfctsecs",
+                  "nsec"
+                ],
+                "units": "1",
+                "long_name": "facet sections: facet id, area [m2], boundary point id, distance [m]",
+                "legacy": "facet_sections_w.txt cols 1-4",
+                "optional": true,
+                "attrs": {
+                  "columns": "facet_id area boundary_point_id distance",
+                  "column_units": "1 m2 1 m"
+                },
+                "int_cols": [
+                  0,
+                  2
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ibm_c",
+            "path": "/ibm/c",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nsolpts",
+              "nbndpts",
+              "nfctsecs"
+            ],
+            "note": "the same variable and dimension names in every grid; `boundary` and `sections` are both present or both absent; the id columns of `sections` are integers stored exactly as doubles",
+            "vars": [
+              {
+                "id": "solid",
+                "name": "solid",
+                "dtype": "i4",
+                "dims": [
+                  "nsolpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "solid points (1-based i,j,k)",
+                "legacy": "solid_c.txt"
+              },
+              {
+                "id": "boundary",
+                "name": "boundary",
+                "dtype": "i4",
+                "dims": [
+                  "nbndpts",
+                  "ijk"
+                ],
+                "units": "1",
+                "long_name": "fluid boundary points (1-based i,j,k)",
+                "legacy": "fluid_boundary_c.txt",
+                "optional": true
+              },
+              {
+                "id": "sections",
+                "name": "sections",
+                "dtype": "f8",
+                "dims": [
+                  "nfctsecs",
+                  "nsec"
+                ],
+                "units": "1",
+                "long_name": "facet sections: facet id, area [m2], boundary point id, distance [m]",
+                "legacy": "facet_sections_c.txt cols 1-4",
+                "optional": true,
+                "attrs": {
+                  "columns": "facet_id area boundary_point_id distance",
+                  "column_units": "1 m2 1 m"
+                },
+                "int_cols": [
+                  0,
+                  2
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "udales_forcing": {
+        "stem": "udales_forcing",
+        "component": "udales",
+        "root_dims": [
+          "zt"
+        ],
+        "fixed_dims": {},
+        "sig_items": [
+          "sig_itot",
+          "sig_jtot",
+          "sig_ktot",
+          "sig_xlen",
+          "sig_ylen"
+        ],
+        "required_attrs": [
+          "component_signature_id"
+        ],
+        "groups": [
+          {
+            "id": "largescale",
+            "path": "/largescale",
+            "optional": true,
+            "var_rule": "free",
+            "dims": [
+              "time_largescale"
+            ],
+            "note": "constant large-scale forcing as a length-1 series; an absent group or variable means zero; the solver aborts if time_largescale has more than one entry",
+            "vars": [
+              {
+                "id": "time_largescale",
+                "name": "time_largescale",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale"
+                ],
+                "units": "s",
+                "long_name": "time (0: constant)",
+                "legacy": "lscale.inp (constant: length 1)"
+              },
+              {
+                "id": "ug",
+                "name": "ug",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "m s-1",
+                "long_name": "geostrophic wind x",
+                "legacy": "lscale.inp col 2",
+                "optional": true
+              },
+              {
+                "id": "vg",
+                "name": "vg",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "m s-1",
+                "long_name": "geostrophic wind y",
+                "legacy": "lscale.inp col 3",
+                "optional": true
+              },
+              {
+                "id": "pgx",
+                "name": "pgx",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "m s-2",
+                "long_name": "pressure gradient x",
+                "legacy": "lscale.inp col 4",
+                "optional": true
+              },
+              {
+                "id": "pgy",
+                "name": "pgy",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "m s-2",
+                "long_name": "pressure gradient y",
+                "legacy": "lscale.inp col 5",
+                "optional": true
+              },
+              {
+                "id": "wfls",
+                "name": "wfls",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "m s-1",
+                "long_name": "large-scale vertical velocity",
+                "legacy": "lscale.inp col 6",
+                "optional": true
+              },
+              {
+                "id": "dqtdxls",
+                "name": "dqtdxls",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "kg kg-1 m-1",
+                "long_name": "large-scale dqt/dx",
+                "legacy": "lscale.inp col 7",
+                "optional": true
+              },
+              {
+                "id": "dqtdyls",
+                "name": "dqtdyls",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "kg kg-1 m-1",
+                "long_name": "large-scale dqt/dy",
+                "legacy": "lscale.inp col 8",
+                "optional": true
+              },
+              {
+                "id": "dqtdtls",
+                "name": "dqtdtls",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "kg kg-1 s-1",
+                "long_name": "large-scale dqt/dt",
+                "legacy": "lscale.inp col 9",
+                "optional": true
+              },
+              {
+                "id": "thlpcar",
+                "name": "thlpcar",
+                "dtype": "f8",
+                "dims": [
+                  "time_largescale",
+                  "zt"
+                ],
+                "units": "K s-1",
+                "long_name": "large-scale thl tendency",
+                "legacy": "lscale.inp col 10",
+                "optional": true
+              }
+            ]
+          },
+          {
+            "id": "surf",
+            "path": "/surf",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "time_surf"
+            ],
+            "note": "",
+            "vars": [
+              {
+                "id": "time_surf",
+                "name": "time_surf",
+                "dtype": "f8",
+                "dims": [
+                  "time_surf"
+                ],
+                "units": "s",
+                "long_name": "time",
+                "legacy": "timedepsurf.inp col 1"
+              },
+              {
+                "id": "bctfxm",
+                "name": "bctfxm",
+                "dtype": "f8",
+                "dims": [
+                  "time_surf"
+                ],
+                "units": "K m s-1",
+                "long_name": "heat flux west",
+                "legacy": "timedepsurf.inp col 2"
+              },
+              {
+                "id": "bctfxp",
+                "name": "bctfxp",
+                "dtype": "f8",
+                "dims": [
+                  "time_surf"
+                ],
+                "units": "K m s-1",
+                "long_name": "heat flux east",
+                "legacy": "timedepsurf.inp col 3"
+              },
+              {
+                "id": "bctfym",
+                "name": "bctfym",
+                "dtype": "f8",
+                "dims": [
+                  "time_surf"
+                ],
+                "units": "K m s-1",
+                "long_name": "heat flux south",
+                "legacy": "timedepsurf.inp col 4"
+              },
+              {
+                "id": "bctfyp",
+                "name": "bctfyp",
+                "dtype": "f8",
+                "dims": [
+                  "time_surf"
+                ],
+                "units": "K m s-1",
+                "long_name": "heat flux north",
+                "legacy": "timedepsurf.inp col 5"
+              },
+              {
+                "id": "bctfz",
+                "name": "bctfz",
+                "dtype": "f8",
+                "dims": [
+                  "time_surf"
+                ],
+                "units": "K m s-1",
+                "long_name": "heat flux top",
+                "legacy": "timedepsurf.inp col 6"
+              }
+            ]
+          },
+          {
+            "id": "nudge",
+            "path": "/nudge",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "time_nudge"
+            ],
+            "note": "",
+            "vars": [
+              {
+                "id": "time_nudge",
+                "name": "time_nudge",
+                "dtype": "f8",
+                "dims": [
+                  "time_nudge"
+                ],
+                "units": "s",
+                "long_name": "time",
+                "legacy": "timedepnudge.inp time rows"
+              },
+              {
+                "id": "thl",
+                "name": "thl",
+                "dtype": "f8",
+                "dims": [
+                  "time_nudge",
+                  "zt"
+                ],
+                "units": "K",
+                "long_name": "nudging thl",
+                "legacy": "timedepnudge.inp"
+              },
+              {
+                "id": "qt",
+                "name": "qt",
+                "dtype": "f8",
+                "dims": [
+                  "time_nudge",
+                  "zt"
+                ],
+                "units": "kg kg-1",
+                "long_name": "nudging qt",
+                "legacy": "timedepnudge.inp"
+              },
+              {
+                "id": "u",
+                "name": "u",
+                "dtype": "f8",
+                "dims": [
+                  "time_nudge",
+                  "zt"
+                ],
+                "units": "m s-1",
+                "long_name": "nudging u",
+                "legacy": "timedepnudge.inp"
+              },
+              {
+                "id": "v",
+                "name": "v",
+                "dtype": "f8",
+                "dims": [
+                  "time_nudge",
+                  "zt"
+                ],
+                "units": "m s-1",
+                "long_name": "nudging v",
+                "legacy": "timedepnudge.inp"
+              }
+            ]
+          }
+        ]
+      },
+      "veg": {
+        "stem": "veg",
+        "component": null,
+        "root_dims": [
+          "nvegpts",
+          "zt"
+        ],
+        "fixed_dims": {},
+        "sig_items": [
+          "sig_itot",
+          "sig_jtot",
+          "sig_ktot",
+          "sig_xlen",
+          "sig_ylen",
+          "sig_tree_source",
+          "sig_tree_source_sha256"
+        ],
+        "required_attrs": [
+          "grid_itot",
+          "grid_jtot",
+          "grid_ktot",
+          "grid_dx",
+          "grid_dy"
+        ],
+        "groups": [
+          {
+            "id": "root",
+            "path": "/",
+            "optional": false,
+            "var_rule": "all_or_none",
+            "dims": [],
+            "note": "",
+            "vars": [
+              {
+                "id": "i",
+                "name": "i",
+                "dtype": "i4",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "1",
+                "long_name": "vegetation point index i (1-based)",
+                "legacy": "veg.inp col 1"
+              },
+              {
+                "id": "j",
+                "name": "j",
+                "dtype": "i4",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "1",
+                "long_name": "vegetation point index j (1-based)",
+                "legacy": "veg.inp col 2"
+              },
+              {
+                "id": "k",
+                "name": "k",
+                "dtype": "i4",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "1",
+                "long_name": "vegetation point index k (1-based)",
+                "legacy": "veg.inp col 3"
+              },
+              {
+                "id": "id",
+                "name": "id",
+                "dtype": "i4",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "1",
+                "long_name": "vegetation type id",
+                "legacy": "veg_params.inp col 1"
+              },
+              {
+                "id": "lad",
+                "name": "lad",
+                "dtype": "f8",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "m2 m-3",
+                "long_name": "leaf area density",
+                "legacy": "veg_params.inp col 2"
+              },
+              {
+                "id": "cd",
+                "name": "cd",
+                "dtype": "f8",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "1",
+                "long_name": "drag coefficient",
+                "legacy": "veg_params.inp col 3"
+              },
+              {
+                "id": "ud",
+                "name": "ud",
+                "dtype": "f8",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "m s-1",
+                "long_name": "threshold velocity",
+                "legacy": "veg_params.inp col 4"
+              },
+              {
+                "id": "dec",
+                "name": "dec",
+                "dtype": "f8",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "1",
+                "long_name": "extinction coefficient",
+                "legacy": "veg_params.inp col 5"
+              },
+              {
+                "id": "lsize",
+                "name": "lsize",
+                "dtype": "f8",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "m",
+                "long_name": "characteristic leaf size",
+                "legacy": "veg_params.inp col 6"
+              },
+              {
+                "id": "r_s",
+                "name": "r_s",
+                "dtype": "f8",
+                "dims": [
+                  "nvegpts"
+                ],
+                "units": "s m-1",
+                "long_name": "stomatal resistance",
+                "legacy": "veg_params.inp col 7"
+              },
+              {
+                "id": "zt",
+                "name": "zt",
+                "dtype": "f8",
+                "dims": [
+                  "zt"
+                ],
+                "units": "m",
+                "long_name": "full-level heights the voxel k index refers to",
+                "legacy": "prof.inp col 1"
+              }
+            ]
+          }
+        ]
+      },
+      "veg_forcing": {
+        "stem": "veg_forcing",
+        "component": "veg",
+        "root_dims": [
+          "nvegpts"
+        ],
+        "fixed_dims": {},
+        "sig_items": [
+          "sig_itot",
+          "sig_jtot",
+          "sig_ktot",
+          "sig_xlen",
+          "sig_ylen"
+        ],
+        "required_attrs": [
+          "component_signature_id"
+        ],
+        "groups": [
+          {
+            "id": "sw",
+            "path": "/sw",
+            "optional": false,
+            "var_rule": "all_or_none",
+            "dims": [
+              "time_sw"
+            ],
+            "note": "the solver aborts if time_sw has more than one entry",
+            "vars": [
+              {
+                "id": "time_sw",
+                "name": "time_sw",
+                "dtype": "f8",
+                "dims": [
+                  "time_sw"
+                ],
+                "units": "s",
+                "long_name": "time (0: constant)",
+                "legacy": "sveg.inp (length 1)"
+              },
+              {
+                "id": "sw",
+                "name": "sw",
+                "dtype": "f8",
+                "dims": [
+                  "time_sw",
+                  "nvegpts"
+                ],
+                "units": "W m-3",
+                "long_name": "absorbed shortwave",
+                "legacy": "sveg.inp (first nvegpts values)"
+              }
+            ]
+          }
+        ]
+      },
+      "geometry": {
+        "stem": "geometry",
+        "component": null,
+        "root_dims": [
+          "nfcts",
+          "ndim"
+        ],
+        "fixed_dims": {
+          "ndim": 3
+        },
+        "sig_items": [
+          "sig_itot",
+          "sig_jtot",
+          "sig_ktot",
+          "sig_xlen",
+          "sig_ylen",
+          "sig_geometry_file",
+          "sig_geometry_sha256"
+        ],
+        "required_attrs": [],
+        "groups": [
+          {
+            "id": "facets",
+            "path": "/facets",
+            "optional": false,
+            "var_rule": "free",
+            "dims": [],
+            "note": "per-facet geometry shared by LES and SEB; `facets` holds today's wall/material type id unchanged; `faca` is required when lEB or lwritefac is on; `svf` is required when lEB is on",
+            "vars": [
+              {
+                "id": "facets",
+                "name": "facets",
+                "dtype": "i4",
+                "dims": [
+                  "nfcts"
+                ],
+                "units": "1",
+                "long_name": "facet wall/material type id",
+                "legacy": "facets.inp col 1"
+              },
+              {
+                "id": "facnorm",
+                "name": "facnorm",
+                "dtype": "f8",
+                "dims": [
+                  "nfcts",
+                  "ndim"
+                ],
+                "units": "1",
+                "long_name": "facet outward unit normal",
+                "legacy": "facets.inp cols 2-4"
+              },
+              {
+                "id": "faca",
+                "name": "faca",
+                "dtype": "f8",
+                "dims": [
+                  "nfcts"
+                ],
+                "units": "m2",
+                "long_name": "facet area",
+                "legacy": "facetarea.inp",
+                "optional": true
+              },
+              {
+                "id": "svf",
+                "name": "svf",
+                "dtype": "f8",
+                "dims": [
+                  "nfcts"
+                ],
+                "units": "1",
+                "long_name": "sky view factor",
+                "legacy": "svf.inp",
+                "optional": true
+              }
+            ]
+          },
+          {
+            "id": "viewfactors",
+            "path": "/viewfactors",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nnz"
+            ],
+            "group_attrs": [
+              "geometry_signature_id"
+            ],
+            "note": "sparse COO view factors (1-based indices), sorted by row, zlib compressed, carrying group attribute `geometry_signature_id` matching the file's `signature_id`; required when lEB is on",
+            "vars": [
+              {
+                "id": "vf_row",
+                "name": "vf_row",
+                "dtype": "i4",
+                "dims": [
+                  "nnz"
+                ],
+                "units": "1",
+                "long_name": "sparse view factor receiving facet index (1-based)",
+                "legacy": "vfsparse.inp col 1 / vf.nc.inp",
+                "zlib": true
+              },
+              {
+                "id": "vf_col",
+                "name": "vf_col",
+                "dtype": "i4",
+                "dims": [
+                  "nnz"
+                ],
+                "units": "1",
+                "long_name": "sparse view factor emitting facet index (1-based)",
+                "legacy": "vfsparse.inp col 2 / vf.nc.inp",
+                "zlib": true
+              },
+              {
+                "id": "vf",
+                "name": "vf",
+                "dtype": "f8",
+                "dims": [
+                  "nnz"
+                ],
+                "units": "1",
+                "long_name": "sparse view factor",
+                "legacy": "vfsparse.inp col 3 / vf.nc.inp",
+                "zlib": true
+              }
+            ]
+          }
+        ]
+      },
+      "seb": {
+        "stem": "seb",
+        "component": null,
+        "root_dims": [],
+        "fixed_dims": {},
+        "sig_items": [
+          "sig_itot",
+          "sig_jtot",
+          "sig_ktot",
+          "sig_xlen",
+          "sig_ylen",
+          "sig_geometry_file",
+          "sig_geometry_sha256"
+        ],
+        "required_attrs": [],
+        "groups": [
+          {
+            "id": "materials",
+            "path": "/materials",
+            "optional": false,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nmaterials",
+              "nmaterials_p1",
+              "nmat_layers",
+              "nmat_nodes",
+              "name_len"
+            ],
+            "note": "one entry per material (row of factypes.inp); layer stacks are ragged by material with 0-based CSR offsets `matlyr_offset` and `matnode_offset`; `facz0` and `facz0h` live here (not in `/facets`); the solver currently requires uniform `nlayers` across materials and aborts otherwise (variable layers need #313 solver work)",
+            "vars": [
+              {
+                "id": "material_id",
+                "name": "material_id",
+                "dtype": "i4",
+                "dims": [
+                  "nmaterials"
+                ],
+                "units": "1",
+                "long_name": "wall/material type id",
+                "legacy": "factypes.inp col 1"
+              },
+              {
+                "id": "material_name",
+                "name": "material_name",
+                "dtype": "S1",
+                "dims": [
+                  "nmaterials",
+                  "name_len"
+                ],
+                "units": "1",
+                "long_name": "material name (ASCII)",
+                "legacy": "factypes.inp type comment or type_<id>"
+              },
+              {
+                "id": "faclGR",
+                "name": "faclGR",
+                "dtype": "i4",
+                "dims": [
+                  "nmaterials"
+                ],
+                "units": "1",
+                "long_name": "green roof indicator (0 or 1)",
+                "legacy": "factypes.inp col 2"
+              },
+              {
+                "id": "facz0",
+                "name": "facz0",
+                "dtype": "f8",
+                "dims": [
+                  "nmaterials"
+                ],
+                "units": "m",
+                "long_name": "momentum roughness length",
+                "legacy": "factypes.inp col 3"
+              },
+              {
+                "id": "facz0h",
+                "name": "facz0h",
+                "dtype": "f8",
+                "dims": [
+                  "nmaterials"
+                ],
+                "units": "m",
+                "long_name": "heat and moisture roughness length",
+                "legacy": "factypes.inp col 4"
+              },
+              {
+                "id": "facalb",
+                "name": "facalb",
+                "dtype": "f8",
+                "dims": [
+                  "nmaterials"
+                ],
+                "units": "1",
+                "long_name": "shortwave albedo",
+                "legacy": "factypes.inp col 5"
+              },
+              {
+                "id": "facem",
+                "name": "facem",
+                "dtype": "f8",
+                "dims": [
+                  "nmaterials"
+                ],
+                "units": "1",
+                "long_name": "longwave emissivity",
+                "legacy": "factypes.inp col 6"
+              },
+              {
+                "id": "nlayers",
+                "name": "nlayers",
+                "dtype": "i4",
+                "dims": [
+                  "nmaterials"
+                ],
+                "units": "1",
+                "long_name": "number of thermal layers per material",
+                "legacy": "factypes.inp nfaclyrs"
+              },
+              {
+                "id": "matlyr_offset",
+                "name": "matlyr_offset",
+                "dtype": "i4",
+                "dims": [
+                  "nmaterials_p1"
+                ],
+                "units": "1",
+                "long_name": "0-based CSR offset into flat layer arrays",
+                "legacy": "cumulative sum of nlayers"
+              },
+              {
+                "id": "matnode_offset",
+                "name": "matnode_offset",
+                "dtype": "i4",
+                "dims": [
+                  "nmaterials_p1"
+                ],
+                "units": "1",
+                "long_name": "0-based CSR offset into flat node arrays",
+                "legacy": "cumulative sum of nlayers + 1"
+              },
+              {
+                "id": "facd",
+                "name": "facd",
+                "dtype": "f8",
+                "dims": [
+                  "nmat_layers"
+                ],
+                "units": "m",
+                "long_name": "layer thickness",
+                "legacy": "factypes.inp d1..dL"
+              },
+              {
+                "id": "faccp",
+                "name": "faccp",
+                "dtype": "f8",
+                "dims": [
+                  "nmat_layers"
+                ],
+                "units": "J m-3 K-1",
+                "long_name": "layer volumetric heat capacity",
+                "legacy": "factypes.inp C1..CL"
+              },
+              {
+                "id": "faclam",
+                "name": "faclam",
+                "dtype": "f8",
+                "dims": [
+                  "nmat_layers"
+                ],
+                "units": "W m-1 K-1",
+                "long_name": "layer thermal conductivity",
+                "legacy": "factypes.inp l1..lL"
+              },
+              {
+                "id": "fackappa",
+                "name": "fackappa",
+                "dtype": "f8",
+                "dims": [
+                  "nmat_nodes"
+                ],
+                "units": "m2 s-1",
+                "long_name": "node thermal diffusivity",
+                "legacy": "factypes.inp k1..k_{L+1}"
+              }
+            ]
+          },
+          {
+            "id": "init",
+            "path": "/init",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "nfcts_p1",
+              "ntotal_nodes"
+            ],
+            "note": "initial facet node temperatures (outdoor surface to indoor/deep boundary), ragged per facet with 0-based CSR offset `facnode_offset(nfcts+1)`; required on cold start when lEB, iwallmom=2, iwalltemp=2 or iwallmoist=2",
+            "vars": [
+              {
+                "id": "facnode_offset",
+                "name": "facnode_offset",
+                "dtype": "i4",
+                "dims": [
+                  "nfcts_p1"
+                ],
+                "units": "1",
+                "long_name": "0-based CSR offset of each facet in facT",
+                "legacy": "cumulative sum of nlayers + 1 per facet"
+              },
+              {
+                "id": "facT",
+                "name": "facT",
+                "dtype": "f8",
+                "dims": [
+                  "ntotal_nodes"
+                ],
+                "units": "K",
+                "long_name": "initial facet node temperatures",
+                "legacy": "Tfacinit.inp / Tfacinit_layers.inp"
+              }
+            ]
+          }
+        ]
+      },
+      "seb_forcing": {
+        "stem": "seb_forcing",
+        "component": "seb",
+        "root_dims": [],
+        "fixed_dims": {},
+        "sig_items": [
+          "sig_itot",
+          "sig_jtot",
+          "sig_ktot",
+          "sig_xlen",
+          "sig_ylen"
+        ],
+        "required_attrs": [
+          "component_signature_id"
+        ],
+        "groups": [
+          {
+            "id": "sw",
+            "path": "/sw",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "time_sw",
+              "nfcts"
+            ],
+            "note": "net shortwave radiation per facet; time_sw length 1 means constant (replaces netsw.inp); longer series replaces timedepsw.inp when ltimedepsw is on",
+            "vars": [
+              {
+                "id": "time_sw",
+                "name": "time_sw",
+                "dtype": "f8",
+                "dims": [
+                  "time_sw"
+                ],
+                "units": "s",
+                "long_name": "time (0: constant)",
+                "legacy": "netsw.inp (length 1) / timedepsw.inp row 2"
+              },
+              {
+                "id": "netsw",
+                "name": "netsw",
+                "dtype": "f8",
+                "dims": [
+                  "time_sw",
+                  "nfcts"
+                ],
+                "units": "W m-2",
+                "long_name": "net shortwave radiation on facets",
+                "legacy": "netsw.inp / timedepsw.inp"
+              }
+            ]
+          },
+          {
+            "id": "lw",
+            "path": "/lw",
+            "optional": true,
+            "var_rule": "all_or_none",
+            "dims": [
+              "time_lw"
+            ],
+            "note": "time-dependent sky longwave radiation when ltimedeplw is on (length 1 means constant); namelist skyLW stays for constant forcing when ltimedeplw is off",
+            "vars": [
+              {
+                "id": "time_lw",
+                "name": "time_lw",
+                "dtype": "f8",
+                "dims": [
+                  "time_lw"
+                ],
+                "units": "s",
+                "long_name": "time",
+                "legacy": "timedeplw.inp col 1"
+              },
+              {
+                "id": "skyLW",
+                "name": "skyLW",
+                "dtype": "f8",
+                "dims": [
+                  "time_lw"
+                ],
+                "units": "W m-2",
+                "long_name": "downward sky longwave radiation",
+                "legacy": "timedeplw.inp col 2"
+              }
+            ]
+          }
+        ]
       }
     }
   }
