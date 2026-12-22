@@ -100,6 +100,12 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- **Long `namoptions` paths no longer fail with "Namoptions does not exist"** (#396).
+  `fname_options` and `startfile` were `character(90)`, so a path longer than
+  90 characters was silently truncated. Both are now `character(len=512)`, the
+  `startfile` broadcast uses its full length (it sent only 50 characters), and a
+  command-line argument longer than the buffer aborts all ranks with a message
+  naming the limit.
 - Cell-centre velocities used by the statistics (`wc`) are computed
   correctly, and the statistics flag gating and window resets are consistent
   after every dump and across restarts.

@@ -151,11 +151,19 @@ contains
       !-----------------------------------------------------------------|
 
       implicit none
-      integer :: ierr
+      integer :: ierr, arglen, argstat
 
       if (myid == 0) then
          if (command_argument_count() >= 1) then
-            call get_command_argument(1, fname_options)
+            call get_command_argument(1, fname_options, length=arglen, status=argstat)
+            if (argstat /= 0 .or. arglen > len(fname_options)) then
+               ! Only rank 0 reads the command line, so abort the whole communicator
+               ! rather than stop rank 0 alone.
+               write(0, '(A,I0,A,I0,A)') 'ERROR: the namoptions path (', arglen, ' characters) is longer than the ', &
+                  len(fname_options), '-character limit of fname_options (modglobal); shorten it or use a symlink'
+               call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
+               stop 1
+            end if
          end if
          !write (*, *) fname_options
 
@@ -447,7 +455,7 @@ contains
       call MPI_BCAST(iexpnr, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(lwarmstart, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lstratstart, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(startfile, 50, MPI_CHARACTER, 0, comm3d, mpierr)
+      call MPI_BCAST(startfile, len(startfile), MPI_CHARACTER, 0, comm3d, mpierr)
       call MPI_BCAST(runtime, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(dtmax, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(trestart, 1, MY_REAL, 0, comm3d, mpierr)
