@@ -18,6 +18,11 @@ WRITE_INPUTS = REPO_ROOT / "tools" / "write_inputs.py"
 CASE_SPECS = [
     {
         "case_dir": REPO_ROOT / "tests" / "cases" / "100",
+        "namoptions_overrides": {
+            # Committed seb.nc.inp.100 has nfaclyrs=3 (removed from namoptions.100
+            # after #438; udprep's default is 10), so pass it explicitly after cleansim.
+            ("ENERGYBALANCE", "nfaclyrs"): 3,
+        },
         "outputs": [
             "lscale.inp.100",
             "prof.inp.100",
@@ -156,11 +161,45 @@ def _atol_for_output(relpath: str) -> float:
         return 1.1e-4
     if relpath.startswith("netsw.inp."):
         return 2.0e-3
+    if relpath.startswith("facetarea.inp."):
+        # Legacy facetarea.inp was formatted with %.6f while regenerated
+        # geometry.nc.inp /facets/faca stores full float64 precision.
+        return 0.5e-6 * (1.0 + 1e-9)
     if relpath.startswith(("svf.inp.", "vfsparse.inp.")):
         # Legacy svf.inp / vfsparse.inp were formatted with %.8f while regenerated
         # geometry.nc.inp stores full float64 precision.
         return 1.0e-7
     return 1.0e-10
+
+
+def _assert_tables_match(relpath: str, gen_data: np.ndarray, ref_data: np.ndarray) -> None:
+    if relpath.startswith("factypes.inp."):
+        # Legacy factypes.inp formatted each column group at fixed width (6.2f for d,
+        # 14.0f for C, 13.4f for lambda, 13.8f for kappa), while regenerated seb.nc.inp
+        # /materials stores full float64 precision (e.g. d = 0.36 / 5 = 0.072 vs 0.07).
+        n_layers = (ref_data.shape[1] - 7) // 4
+        col_slices = [
+            ("header", slice(0, 6), 1.0e-10),
+            ("facd", slice(6, 6 + n_layers), 0.5e-2 * (1.0 + 1e-9)),
+            ("faccp", slice(6 + n_layers, 6 + 2 * n_layers), 0.5 * (1.0 + 1e-9)),
+            ("faclam", slice(6 + 2 * n_layers, 6 + 3 * n_layers), 0.5e-4 * (1.0 + 1e-9)),
+            ("fackappa", slice(6 + 3 * n_layers, 6 + 4 * n_layers + 1), 0.5e-8 * (1.0 + 1e-9)),
+        ]
+        for label, sl, atol in col_slices:
+            np.testing.assert_allclose(
+                gen_data[:, sl],
+                ref_data[:, sl],
+                rtol=0.0,
+                atol=atol,
+                err_msg=f"column group {label}",
+            )
+        return
+    np.testing.assert_allclose(
+        gen_data,
+        ref_data,
+        rtol=0.0,
+        atol=_atol_for_output(relpath),
+    )
 
 
 def _set_namoption(path, key, value, block="INP"):
@@ -292,12 +331,7 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                             )
                             continue
                         try:
-                            np.testing.assert_allclose(
-                                gen_data,
-                                ref_data,
-                                rtol=0.0,
-                                atol=_atol_for_output(relpath),
-                            )
+                            _assert_tables_match(relpath, gen_data, ref_data)
                         except AssertionError as exc:
                             mismatches.append(f"{relpath}: {exc}")
 

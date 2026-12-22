@@ -34,7 +34,7 @@ except ImportError:
     HAVE_F2PY = False
 STALE_BUILD = HAVE_F2PY and not hasattr(ibm_preproc_f2py, "ibm_preproc_mod")
 
-DEPRECATED = [f"{k}_{x}" for k in ("nsolpts", "nbndpts", "nfctsecs") for x in "uvwc"]
+DEPRECATED = ["nfcts"] + [f"{k}_{x}" for k in ("nsolpts", "nbndpts", "nfctsecs") for x in "uvwc"]
 NAMOPTIONS = """&RUN
 iexpnr = 1
 /
@@ -184,21 +184,49 @@ class TestIbmNetcdf(unittest.TestCase):
         prep.ibm.geom_path = str(source)
         return d, prep
 
-    def _write_geom_files(self, src):
-        for n, v in (("facets.inp.001", "# f\n1\n"), ("factypes.inp.001", "# f\n1\n"),
-                     ("facetarea.inp.001", "# a\n1.0\n")):
-            (src / n).write_text(v)
+    def _write_netcdf_geom(self, prep_src):
+        prep_src.ibm.write_facets()
+        prep_src.ibm.write_facetarea()
+        prep_src.ibm.write_factypes()
+
+    def _write_legacy_geom_files(self, src):
+        # Valid legacy text files (1 facet, k=3 thermal layers) for the text fallback test.
+        (src / "facets.inp.001").write_text(
+            "# type nx ny nz\n1 0.0 0.0 1.0\n", encoding="ascii"
+        )
+        (src / "facetarea.inp.001").write_text(
+            "# area of facets\n1.000000\n", encoding="ascii"
+        )
+        (src / "factypes.inp.001").write_text(
+            "# walltype, 3 layers\n"
+            "# 1=concrete\n"
+            "# wallid lGR z0 z0h al em d1 d2 d3 C1 C2 C3 l1 l2 l3 k1 k2 k3 k4\n"
+            "1 0 0.05 0.00035 0.50 0.85 0.12 0.12 0.12 "
+            "2500000 2500000 2500000 1.0000 1.0000 1.0000 "
+            "0.00000040 0.00000040 0.00000040 0.00000040\n",
+            encoding="ascii",
+        )
 
     def test_copy_geom_outputs_from_netcdf_source(self):
         src = self.case("src_nc")
         prep_src = open_prep(src)
         prep_src.ibm.run_ibm()
-        self._write_geom_files(src)
+        self._write_netcdf_geom(prep_src)
         d, prep = self._copy_case("copy_nc", src)
         prep.ibm.calculate_facet_sections_uvw = True
         prep.ibm.calculate_facet_sections_c = True
         prep.ibm.copy_geom_outputs()
         assert_same_groups(self, ibm_groups(src), ibm_groups(d))
+        assert_same_groups(
+            self,
+            {"/facets": read_input_file(src / file_name("geometry", "001"))[1]["/facets"]},
+            {"/facets": read_input_file(d / file_name("geometry", "001"))[1]["/facets"]},
+        )
+        assert_same_groups(
+            self,
+            {"/materials": read_input_file(src / file_name("seb", "001"))[1]["/materials"]},
+            {"/materials": read_input_file(d / file_name("seb", "001"))[1]["/materials"]},
+        )
         self.assertEqual(prep.sim.nsolpts_c, len(ibm_groups(src)["/ibm/c"]["solid"]))
         text = (d / "namoptions.001").read_text().lower()
         for key in DEPRECATED:
@@ -208,7 +236,7 @@ class TestIbmNetcdf(unittest.TestCase):
         src = self.case("src_txt")
         open_prep(src).ibm._run_ibm_via_f2py(write_text=True)
         (src / file_name("udales", "001")).unlink()
-        self._write_geom_files(src)
+        self._write_legacy_geom_files(src)
         d, prep = self._copy_case("copy_txt", src)
         prep.ibm.calculate_facet_sections_uvw = True
         prep.ibm.calculate_facet_sections_c = True
@@ -218,11 +246,17 @@ class TestIbmNetcdf(unittest.TestCase):
             udbase.convert_legacy_inputs(src, kinds=["udales"])
         assert_same_groups(self, ibm_groups(src), ibm_groups(d))
         self.assertFalse((d / "solid_u.txt").exists())
+        self.assertFalse((d / "facets.inp.001").exists())
+        self.assertFalse((d / "factypes.inp.001").exists())
+        self.assertFalse((d / "facetarea.inp.001").exists())
+        self.assertIn("/facets", read_input_file(d / file_name("geometry", "001"))[1])
+        self.assertIn("/materials", read_input_file(d / file_name("seb", "001"))[1])
 
     def test_copy_geom_outputs_reloads_sim(self):
         src = self.case("src_reload")
-        open_prep(src).ibm.run_ibm()
-        self._write_geom_files(src)
+        prep_src = open_prep(src)
+        prep_src.ibm.run_ibm()
+        self._write_netcdf_geom(prep_src)
         d, prep = self._copy_case("copy_reload", src)
         prep.ibm.calculate_facet_sections_uvw = prep.ibm.calculate_facet_sections_c = True
         self.assertIsNone(prep.sim.Sc)
@@ -246,8 +280,9 @@ class TestIbmNetcdf(unittest.TestCase):
 
     def test_copy_geom_outputs_refuses_other_grid(self):
         src = self.case("src_other")
-        open_prep(src).ibm.run_ibm()
-        self._write_geom_files(src)
+        prep_src = open_prep(src)
+        prep_src.ibm.run_ibm()
+        self._write_netcdf_geom(prep_src)
         d, prep = self._copy_case("copy_other", src)
         prep.sim.itot = 16
         prep.ibm.calculate_facet_sections_uvw = prep.ibm.calculate_facet_sections_c = True

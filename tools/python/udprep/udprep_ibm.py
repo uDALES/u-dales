@@ -576,6 +576,8 @@ class IBMSection(Section):
                 f"No files matching '{stem}.nc.inp.*' or 'facets.inp.*' found in {geom_path}"
             )
         raw = np.loadtxt(facets_sources[0], skiprows=1, ndmin=2)
+        if raw.shape[1] < 4:
+            raise ValueError(f"Unexpected column count {raw.shape[1]} in {facets_sources[0]}")
         group = {
             v_facets: np.ascontiguousarray(np.rint(raw[:, 0]), dtype=np.int32),
             v_facnorm: np.ascontiguousarray(raw[:, 1:4], dtype=np.float64),
