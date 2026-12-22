@@ -95,9 +95,7 @@ that they are easy to find when upgrading.
 - **Units and metadata corrections** in the statistics NetCDF headers:
   `vsgsxyt` and `vpwpxy` are now `m^2/s^2` (were `K m/s`/`Km/s`); `sv1sgs`–
   `sv4sgs` are now `g/m^2 s` (were `gm/s`); `wqtyt` is now `kg/kg m/s` and
-  `wsca1yt`–`wsca3yt` are now `kg/m^2 s` (all were `K m/s`). Placeholder
-  `long_name` strings in the TKE-budget header were replaced with the actual
-  term names.
+  `wsca1yt`–`wsca3yt` are now `kg/m^2 s` (all were `K m/s`).
 - **`lreadmean` removed** (Closes #441). The `&RUN` switch and the legacy
   `means<myid>.<expnr>` / `SGS__<myid>.<expnr>` reader in `readrestartfiles`
   are gone, together with the time-mean arrays (`uav`, `uuav`, `nusgsav`,

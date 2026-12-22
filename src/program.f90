@@ -148,7 +148,7 @@ program uDALES
   do while ((timeleft>0) .or. (rk3step < 3))
 
 !-----------------------------------------------------------------------
-!   tkestats hook review (Task 2, step 7): every call between tstep_update and
+!   tkestats hooks: for every call between tstep_update and
 !   tstep_integrate, checked by reading its body for assignments to up/vp/wp (or
 !   to an actual argument aliased to them). "writes" = changes up/vp/wp.
 !     timedep            writes up/vp/wp: no   (surface/nudge/lw/sw profiles only)
@@ -167,8 +167,8 @@ program uDALES
 !     ibmnorm            writes up/vp/wp: yes  -> TKE_IBMN (solid(): normal-velocity forcing)
 !     EB                 writes up/vp/wp: no   (facet energy balance, thlp/qtp only)
 !     vegetation_forcing writes up/vp/wp: yes  -> TKE_VEG
-!     heatpump           writes up/vp/wp: yes  -> TKE_HPUMP (wp(k+1)=0 at the fan face; it also
-!                                                 resets wm/w0 there: see the report, lfan_hp only)
+!     heatpump           writes up/vp/wp: yes  -> TKE_HPUMP (wp(k+1)=0 at the fan face; it
+!                                                 sets wm/w0 there, which the capture does not see; lfan_hp only)
 !     scalsource         writes up/vp/wp: no   (svp only)
 !     fixuinf2           writes up/vp/wp: no   (only freestreamav/dgdt; hooked with TKE_MCOR, a no-op)
 !     fixuinf1           writes up/vp/wp: yes  -> TKE_MCOR (ifixuinf==1)

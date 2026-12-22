@@ -1,6 +1,6 @@
 #!/bin/bash
 # TKE operator / pair-form / SGS-flux pins (runmodes 1008-1010) on the stretched-grid case 300.
-# RUNMODES selects which run (default: only those whose tests exist so far).
+# RUNMODES selects which run (default: 1008 1009 1010).
 
 set -u
 

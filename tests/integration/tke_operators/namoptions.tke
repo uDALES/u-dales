@@ -40,9 +40,3 @@ lvreman      = .true.
 &WALLS
 nfcts        = 0
 /
-
-&INPS
-zsize        = 32.
-u0           = 1.
-dpdx         = 0.
-/
