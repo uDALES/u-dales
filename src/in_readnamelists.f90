@@ -97,7 +97,7 @@ use mpi
       BCbotm, BCbotT, BCbotq, BCbots, &
       bctfxm, bctfxp, bctfym, bctfyp, bctfz, &
       bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz, &
-      wttop, thl_top, qt_top, qts, wsvsurfdum, wsvtopdum, &
+      wttop, wqtop, thl_top, qt_top, qts, wsvsurfdum, wsvtopdum, &
       wtsurf, wqsurf, thls, z0, z0h, BCzp, ds
    namelist/INLET/ &
       Uinf, Vinf, di, dti, inletav, linletRA, &
@@ -570,6 +570,7 @@ contains
       call MPI_BCAST(thl_top, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(thls, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wqsurf, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(wqtop, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wsvsurfdum, size(wsvsurfdum), MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wsvtopdum, size(wsvtopdum), MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wtsurf, 1, MY_REAL, 0, comm3d, mpierr)

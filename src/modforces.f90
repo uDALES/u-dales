@@ -869,8 +869,9 @@ module modforces
   !use modglobal, only: ltempeq, lperiodicEBcorr, ib, ie, jb, je, kb, ke, imax, jtot
   use modglobal, only : ltempeq, lmoist, lperiodicEBcorr, ib, ie, jb, je, ke,&
                           itot, jtot, totheatflux,sinkbase, totqflux, &
-                          zh, fraction,xlen,ylen,dzf, eps1
-  use modsurfdata, only : wttop, wqtop   ! prescribed lid fluxes replace the top-cell volume term (2026-10-18)
+                          zh, fraction,xlen,ylen,dzf, eps1, &
+                          BCtopT, BCtopq, BCtopT_flux, BCtopq_flux
+  use modsurfdata, only : wttop, wqtop
   use modmpi, only : comm3d, mpierr, MY_REAL, MPI_SUM
   !
   integer :: i, j, k
@@ -897,23 +898,29 @@ module modforces
   ! This follows the work in Grylls 2021
   H_proj = tot_Tflux/(xlen*ylen) ! [Kms^-1]This is total heat flux in divided by the domain cross section.
   E_proj = tot_qflux/(xlen*ylen)
-  abl_height = zh(ke+1)/fraction ! We reverse engineer the ABL height from domain height and fraction
-  R_theta = H_proj/abl_height ![Ks^-1] This is the forcing F\theta from Grylls 2021
-  R_q = E_proj/abl_height
-  ! R is only applied above the canopy, between zh(sinkbase+1) and zh(ke+1), so it is scaled up
-  ! by (domain depth)/(sink-layer depth) to keep its vertical integral equal to fraction*H_proj.
-  ! This is a ratio of heights, not of level counts: the two agree (ke/(ke-sinkbase)) only on an
-  ! equidistant grid, and the level count over- or under-removes heat on a stretched grid.
   sink_depth = zh(ke+1) - zh(sinkbase+1)
-  R_theta_scaled = R_theta * zh(ke+1)/sink_depth ! [Ks^-1]
-  R_q_scaled = R_q * zh(ke+1)/sink_depth
+  if (abs(fraction) > eps1) then
+    abl_height = zh(ke+1)/fraction ! We reverse engineer the ABL height from domain height and fraction
+    R_theta = H_proj/abl_height ![Ks^-1] This is the forcing F\theta from Grylls 2021
+    R_q = E_proj/abl_height
+    ! R is only applied above the canopy, between zh(sinkbase+1) and zh(ke+1), so it is scaled up
+    ! by (domain depth)/(sink-layer depth) to keep its vertical integral equal to fraction*H_proj.
+    ! This is a ratio of heights, not of level counts: the two agree (ke/(ke-sinkbase)) only on an
+    ! equidistant grid, and the level count over- or under-removes heat on a stretched grid.
+    R_theta_scaled = R_theta * zh(ke+1)/sink_depth ! [Ks^-1]
+    R_q_scaled = R_q * zh(ke+1)/sink_depth
+  else
+    R_theta_scaled = 0.
+    R_q_scaled = 0.
+  end if
   !phi_theta_t = 0 ! For debugging the flux profile !(1-fraction)*H_proj! The heat flux out the top of the domain.
   phi_theta_t = (1-fraction)*tot_Tflux/(xlen*ylen*dzf(ke)) ![Ks^-1]    
   phi_q_t = (1-fraction)*tot_qflux/(xlen*ylen*dzf(ke))
-  ! 2026-10-18: with a lid flux prescribed in &BC (wttop / wqtop) the (1-fraction) share leaves through the top boundary
-  ! condition (fluxtop, Grylls 2020 / Wilson 2025 eq. 4.5) and must not be removed again as a volume term in the top cell
-  if (abs(wttop) > eps1) phi_theta_t = 0.
-  if (abs(wqtop) > eps1) phi_q_t = 0.
+  ! When a lid flux is active in &BC (BCtopT/BCtopq = flux with non-zero wttop/wqtop), the (1-fraction) share
+  ! leaves through the top boundary condition (fluxtop, Grylls 2020 / Wilson 2025 eq. 4.5) and must not be
+  ! removed again as a volume term in the top cell.
+  if (BCtopT == BCtopT_flux .and. abs(wttop) > eps1) phi_theta_t = 0.
+  if (BCtopq == BCtopq_flux .and. abs(wqtop) > eps1) phi_q_t = 0.
   !phi_theta_t = (1-fraction)*H_proj
   !phi_q_t = (1-fraction)*E_proj
 

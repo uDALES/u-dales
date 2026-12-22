@@ -198,6 +198,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
 
   supported-macos:
     includes:
@@ -213,6 +223,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported-macos: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
       - label: "supported-macos: execute scripts protect existing output directories"
         class: supported
         kind: integration
