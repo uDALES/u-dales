@@ -758,9 +758,9 @@ module modibm
         call solid(solid_info_c, thlm, thlp, sum(thl0av(kb:ke)*dzf(kb:ke))/zh(ke+1), ih, jh, kh, mask_c)
         if (iadv_thl == iadv_cd2) then
           if (lconservativeibm) then
-            call advecc2nd_corr_conservative(thl0, thlp)
+            call advecc2nd_corr_conservative(thl0, thlp, ih, jh, kh)
           else
-            call advecc2nd_corr_liberal(thl0, thlp)
+            call advecc2nd_corr_liberal(thl0, thlp, ih, jh, kh)
           end if
         end if
      end if
@@ -768,9 +768,9 @@ module modibm
      if (lmoist) then
        call solid(solid_info_c, qtm, qtp, 0., ih, jh, kh, mask_c)
        if (lconservativeibm) then
-         call advecc2nd_corr_conservative(qt0, qtp)
+         call advecc2nd_corr_conservative(qt0, qtp, ih, jh, kh)
        else
-         call advecc2nd_corr_liberal(qt0, qtp)
+         call advecc2nd_corr_liberal(qt0, qtp, ih, jh, kh)
        end if
      end if
 
@@ -778,9 +778,9 @@ module modibm
         call solid(solid_info_c, svm(:,:,:,n), svp(:,:,:,n), 0., ihc, jhc, khc, mask_c)
         if (iadv_sv(n) == iadv_cd2) then
           if (lconservativeibm) then
-            call advecc2nd_corr_conservative(sv0(:,:,:,n), svp(:,:,:,n))
+            call advecc2nd_corr_conservative(sv0(:,:,:,n), svp(:,:,:,n), ihc, jhc, khc)
           else
-            call advecc2nd_corr_liberal(sv0(:,:,:,n), svp(:,:,:,n))
+            call advecc2nd_corr_liberal(sv0(:,:,:,n), svp(:,:,:,n), ihc, jhc, khc)
           end if
         end if
      end do
@@ -929,16 +929,20 @@ module modibm
    ! end subroutine
 
 
-   subroutine advecc2nd_corr_conservative(var, rhs)
+   subroutine advecc2nd_corr_conservative(var, rhs, hi, hj, hk)
      ! Removes the advection contribution from solid velocities, which should be
      ! close to zero but are not necessarily due to pressure correction.
      ! Has a fairly drastic effect on the initial flow, but the scalar is
      ! conserved throughout the simulation.
-     use modglobal,      only : eps1, ib, ie, ih, jb, je, jh, kb, ke, kh, &
+     use modglobal,      only : eps1, ib, ie, jb, je, kb, ke, &
                                 dxi5, dyi5, dzf, dzhi, dzfi5
      use modfields,      only : u0, v0, w0
-     real, intent(in)    :: var(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)
-     real, intent(inout) :: rhs(ib-ih:ie+ih,jb-jh:je+jh,kb   :ke+kh)
+     ! hi, hj, hk are the halo sizes of var and rhs (ih/jh/kh for thl and qt, ihc/jhc/khc
+     ! for scalars, which may be larger when a kappa scheme is used); they must match the
+     ! allocation of the actual arguments or the dummies are misaligned.
+     integer, intent(in) :: hi, hj, hk
+     real, intent(in)    :: var(ib-hi:ie+hi,jb-hj:je+hj,kb-hk:ke+hk)
+     real, intent(inout) :: rhs(ib-hi:ie+hi,jb-hj:je+hj,kb   :ke+hk)
      integer :: i, j, k, n
 
      do n = 1,bound_info_c%nbndptsrank
@@ -976,18 +980,22 @@ module modibm
    end subroutine advecc2nd_corr_conservative
 
 
-   subroutine advecc2nd_corr_liberal(var, rhs)
+   subroutine advecc2nd_corr_liberal(var, rhs, hi, hj, hk)
      ! Removes the advection contribution from solid scalar points as calculated
      ! by the 2nd order scheme, and replaces it with a contribution in which the
      ! value inside the solid is equal to the value outside, thereby modelling
      ! a zero (advective) flux condition.
      ! Due to potentially nonzero solid velocities due to the pressure correction,
      ! the IBM will not be conservative.
-     use modglobal,      only : eps1, ib, ie, ih, jb, je, jh, kb, ke, kh, &
+     use modglobal,      only : eps1, ib, ie, jb, je, kb, ke, &
                                 dxi5, dyi5, dzf, dzhi, dzfi5
      use modfields,      only : u0, v0, w0
-     real, intent(in)    :: var(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)
-     real, intent(inout) :: rhs(ib-ih:ie+ih,jb-jh:je+jh,kb   :ke+kh)
+     ! hi, hj, hk are the halo sizes of var and rhs (ih/jh/kh for thl and qt, ihc/jhc/khc
+     ! for scalars, which may be larger when a kappa scheme is used); they must match the
+     ! allocation of the actual arguments or the dummies are misaligned.
+     integer, intent(in) :: hi, hj, hk
+     real, intent(in)    :: var(ib-hi:ie+hi,jb-hj:je+hj,kb-hk:ke+hk)
+     real, intent(inout) :: rhs(ib-hi:ie+hi,jb-hj:je+hj,kb   :ke+hk)
      integer :: i, j, k, n
 
      do n = 1,bound_info_c%nbndptsrank

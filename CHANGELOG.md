@@ -100,6 +100,10 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- The IBM `cd2` scalar corrections (`advecc2nd_corr_*` in `modibm`) take the
+  halo sizes of their arguments instead of assuming `ih/jh/kh`. With a kappa
+  scalar present (`ihc = 2` while `ih = 1`) the `sv0`/`svp` dummies were
+  misaligned and the correction was applied to the wrong cells (item 2 of #404).
 - The "Courant numbers" line logged by `calccourant` uses the absolute value
   of each velocity component, i.e. the same L1 sum that limits the adaptive
   time step in `tstep_update` (#408). It previously summed signed components,
