@@ -65,15 +65,20 @@ python tests/run_tests.py experimental
   regression suite additionally needs `--branch-a`/`--branch-b` (default
   `master`/`HEAD`) and builds both branches itself.
 - `supported-macos` — a temporary macOS compatibility selection:
-  `python-library` plus only the IBM sparse-input suite, excluding the
-  branch-comparison regression until an unrelated macOS/Homebrew CMake
-  incompatibility on `master` is fixed.
+  `python-library` plus a short list of solver-driven integration suites
+  (the `supported-macos:` entries of `tests/test_suites.yml`, including the
+  NetCDF-input dump), excluding the branch-comparison regression until an unrelated
+  macOS/Homebrew CMake incompatibility on `master` is fixed.
 - The NetCDF-input suites (#437) are part of these selections:
-  `netcdf_inputs_roundtrip` in `python-library`, `netcdf_inputs_dump` in
-  `supported` and `supported-macos`, and the temporary
-  `netcdf_inputs_bitwise` (REF text inputs against HEAD NetCDF inputs, byte for
-  byte) in `supported` only. They read the pre-NetCDF text of the cases from
-  commit `2a43b168` and skip on a shallow clone.
+  `netcdf_inputs_roundtrip` in `python-library` (the converter against the
+  legacy parse of the pre-NetCDF text of the cases, which it reads from commit
+  `2a43b168`; also checks that every committed case is valid and current) and
+  `netcdf_inputs_dump` in `supported` and `supported-macos` (the arrays the
+  solver holds after start-up against the NetCDF files it read, for the
+  committed cases at `HEAD`; it needs no history). The round-trip tests skip on
+  a shallow clone. The one-off bit-for-bit comparison against the text-input
+  solver at `2a43b168` was run once, before merge; its harness is not part of
+  the repository.
 - `experimental` — coverage not yet in the merge gate: slower
   directshortwave unit/periodic checks, the vegetation-module-vs-`v2.2.0`
   regression, and the MPI averaging regression; also solver/branch-build

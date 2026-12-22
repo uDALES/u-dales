@@ -82,7 +82,7 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/python_preproc_against_matlab/test_python_preproc_against_matlab.py"
-      - label: "python-library: netcdf_inputs_roundtrip (REF text -> converter -> committed NetCDF)"
+      - label: "python-library: netcdf_inputs_roundtrip (REF text -> converter -> legacy parse; committed cases valid and current)"
         class: supported
         kind: integration
         component: udbase
@@ -232,7 +232,7 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
-      - label: "supported: netcdf_inputs_dump (solver input arrays against the legacy parse)"
+      - label: "supported: netcdf_inputs_dump (solver input arrays against the NetCDF files it read)"
         class: supported
         kind: integration
         component: solver
@@ -327,7 +327,7 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/stretched_grid/test_stretched_grid.py"
-      - label: "supported-macos: netcdf_inputs_dump (solver input arrays against the legacy parse)"
+      - label: "supported-macos: netcdf_inputs_dump (solver input arrays against the NetCDF files it read)"
         class: supported
         kind: integration
         component: solver

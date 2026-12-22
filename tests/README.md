@@ -186,13 +186,16 @@ between multiple components rather than one isolated API.
   next time step (issue #427); uniform scalars on the energy-balance case
   `064` against the implicit reaction map, single rank
 - `netcdf_inputs/` (issue #437, solver inputs as NetCDF; see its README):
-  `netcdf_inputs_roundtrip` (in `python-library`; every committed case, REF text
-  -> converter -> NetCDF equals the legacy parse and the committed files),
+  `netcdf_inputs_roundtrip` (in `python-library`; every legacy case, REF text ->
+  converter -> NetCDF equals the independent legacy parse; and every committed
+  case validates and is current against its namoptions) and
   `netcdf_inputs_dump` (`supported`, `supported-macos`; the solver's own input
-  arrays, `runmode = 1008`, against the legacy parse) and the temporary
-  `netcdf_inputs_bitwise` (`supported`, Linux only; REF text inputs against HEAD
-  NetCDF inputs, restart files byte for byte; remove after the PR merges). All
-  read the text of the cases from commit `2a43b168` and skip on a shallow clone
+  arrays, `runmode = 1008`, against the NetCDF files it read, for the committed
+  cases at HEAD). Only the round-trip tests read the pre-NetCDF text of the
+  cases from commit `2a43b168` and skip on a shallow clone. The shared helpers
+  (`export_ref_case`, `patch_namoptions`, `restage_inputs`) are in
+  `tests/integration/ncinputs.py`. The one-off bit-for-bit campaign against the
+  text-input solver is not part of the repository.
 - `udbase_against_matlab/`: Python-vs-MATLAB parity checks on committed cases
 - `udprep/`: preprocessing integration checks on committed cases and binaries
 
