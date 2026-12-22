@@ -878,6 +878,10 @@ module stats
                                  wind_heights(h), ' m: outside the scalar-level range.'
         end if
       end do
+      ! Without ltdump the planes kslice(1:nkslice) are the only record of the
+      ! scalar fields, so they must include the levels bracketing every receptor
+      ! height (scalars at receptor height are interpolated afterwards).
+      if (ltkslicedump .and. .not. ltdump) call stats_check_kslice_receptor_levels
       call stats_find_vertical_bracket(utci_wind_height, ws_10_klo, ws_10_khi, &
                                        ws_10_weight, ws_10_available)
 
@@ -897,6 +901,42 @@ module stats
       call ncinfo(pedestrianWindVars(2,:), 'ws_10', &
                   'Time-mean horizontal wind speed at z=10 m above model ground', 'm/s', 'tt0t')
     end subroutine stats_allocate_tavg_pedestrian_wind
+
+    !> With ltkslicedump but without ltdump, stats_tkslice is the only output of
+    !> the scalar fields. Temperature, humidity and pressure at a receptor height
+    !> are not interpolated by the solver but reconstructed afterwards from the
+    !> two scalar levels bracketing that height (one level when the height
+    !> coincides with a scalar level), so both must be among kslice(1:nkslice).
+    !> Receptor heights outside the scalar-level range are skipped here; they
+    !> already produce a warning and fill values. Stops before time stepping.
+    subroutine stats_check_kslice_receptor_levels
+      implicit none
+      integer :: h
+      logical :: lerror
+
+      lerror = .false.
+      do h = 1, size(wind_heights)
+        if (.not. ws_local_available(h)) cycle
+        if (any(kslice(1:nkslice) == ws_local_klo(h)) .and. &
+            any(kslice(1:nkslice) == ws_local_khi(h))) cycle
+        lerror = .true.
+        if (myid == 0) then
+          if (ws_local_klo(h) == ws_local_khi(h)) then
+            write(0,'(a,f10.3,a,i0,a)') 'ERROR: receptor height ', wind_heights(h), &
+              ' m needs scalar level k = ', ws_local_klo(h), ' in kslice'
+          else
+            write(0,'(a,f10.3,a,i0,a,i0,a)') 'ERROR: receptor height ', wind_heights(h), &
+              ' m needs scalar levels k = ', ws_local_klo(h), ' and ', ws_local_khi(h), ' in kslice'
+          end if
+        end if
+      end do
+      if (lerror) then
+        if (myid == 0) write(0,'(a)') 'ERROR: ltkslicedump without ltdump: kslice must contain the scalar ' // &
+          'levels bracketing every receptor height, otherwise tha, qt, ql and pabs at receptor ' // &
+          'height cannot be interpolated from stats_tkslice. Add the levels above or enable ltdump.'
+        stop 1
+      end if
+    end subroutine stats_check_kslice_receptor_levels
 
     subroutine stats_find_vertical_bracket(height, klo, khi, weight, available)
       implicit none
