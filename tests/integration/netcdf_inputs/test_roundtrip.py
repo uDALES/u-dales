@@ -1,18 +1,22 @@
-"""Round trip of every committed case (issue #437): REF text -> converter -> NetCDF.
+"""Round trip of every legacy case (issue #437): REF text -> converter -> NetCDF.
 
 For each case the text inputs as of REF_COMMIT are exported with ``legacy_case`` (the helper the
 converter tests use, so there is one export mechanism), converted in a copy with
-``convert_case(force=True)`` and compared
+``convert_case(force=True)`` and compared with the independent legacy parse of the same text
+(``udbase_inputs.legacy``), array by array with ``np.array_equal`` (the converter's own read-back
+check is not trusted here).
 
-1. with the independent legacy parse of the same text (``udbase_inputs.legacy``), array by array
-   with ``np.array_equal`` (the converter's own read-back check is not trusted here), and
-2. with the NetCDF files committed in the repository (all groups, variables and attributes except
-   ``created_by``).
+The expected values come from the legacy parse of the historical text, never from the NetCDF files
+committed in the repository: those are free to change (a regenerated case, a new schema version)
+without breaking this test. That the committed files themselves are valid and current is checked
+separately and without any history, by ``CommittedCasesTest`` (schema validation plus the signature
+against the case's namoptions and geometry). The one-off check that the committed files were the
+exact image of the converted REF text (the migration of #437) is not repeated here; it was part of
+this file at 490ed0c4 and is recorded by the PR's bit-for-bit table.
 
-So the committed NetCDF is the exact image of the text it replaced, and a later change of the
-converter or the format that alters a committed case shows up here. Cases whose text is larger than
-20 MB (``examples/949``, ``950``, ``tests/cases/525``) run under ``requires_slow_tests``
-(``UDALES_RUN_SLOW_TESTS=1``). The tests are skipped on a shallow clone (no REF commit).
+Cases whose text is larger than 20 MB (``examples/949``, ``950``, ``tests/cases/525``) run under
+``requires_slow_tests`` (``UDALES_RUN_SLOW_TESTS=1``). The round-trip tests are skipped on a
+shallow clone (no REF commit).
 
     env -u PYTHONPATH tools/python/.venv/bin/python -m unittest discover \
         -s tests/integration/netcdf_inputs -p 'test_roundtrip.py'
@@ -33,6 +37,7 @@ from _common import copy_case, legacy_case, requires_slow_tests  # noqa: E402
 from udbase_inputs import convert, legacy  # noqa: E402
 from udbase_inputs.ncio import read_input_file  # noqa: E402
 from udbase_inputs.schema import FILES  # noqa: E402
+from udbase_inputs.signature import build_signature, compare_signature  # noqa: E402
 
 # Cases that had text inputs at REF and carry committed NetCDF now (benchmark-900 stays text).
 ROUNDTRIP_CASES = [
@@ -43,9 +48,6 @@ ROUNDTRIP_CASES = [
 ]
 # text larger than 20 MB: gated
 SLOW_CASES = ["examples/949", "examples/950", "tests/cases/525"]
-
-IGNORED_ATTRS = {"created_by"}
-
 
 def _legacy_expected(case, cfg):
     """``{(file kind, group, variable): array}`` from the legacy parse of the text in ``case``,
@@ -119,7 +121,7 @@ class RoundTripTest(unittest.TestCase):
         converted = {kind: read_input_file(work / f"{kind}.nc.inp.{cfg.expnr}")
                      for kind in FILES if (work / f"{kind}.nc.inp.{cfg.expnr}").is_file()}
 
-        # 1. the converted file equals the legacy parse of the text, value for value
+        # the converted file equals the legacy parse of the text, value for value
         expected = _legacy_expected(work, cfg)
         self.assertTrue(expected, f"{rel}: no legacy input found")
         for (kind, group, var), want in expected.items():
@@ -131,25 +133,27 @@ class RoundTripTest(unittest.TestCase):
             self.assertIn(got.dtype, (np.float64, np.int32), f"{rel}: {kind}{group}/{var} dtype {got.dtype}")
             self.assertTrue(_same(got, want), f"{rel}: {kind}{group}/{var} differs from the legacy parse")
 
-        # 2. and equals the committed NetCDF of the repository case
-        committed_dir = REPO_ROOT / rel
-        for kind, (_, data, attrs) in converted.items():
-            path = committed_dir / f"{kind}.nc.inp.{cfg.expnr}"
-            self.assertTrue(path.is_file(), f"{rel}: {path.name} is not committed")
-            _, cdata, cattrs = read_input_file(path)
-            self.assertEqual(sorted(data), sorted(cdata), f"{rel}/{kind}: groups")
-            for g in data:
-                self.assertEqual(sorted(data[g]), sorted(cdata[g]), f"{rel}/{kind}{g}: variables")
-                for v in data[g]:
-                    self.assertTrue(_same(data[g][v], cdata[g][v]), f"{rel}/{kind}{g}/{v} differs from the committed file")
-            keys = sorted(set(attrs) - IGNORED_ATTRS)
-            self.assertEqual(keys, sorted(set(cattrs) - IGNORED_ATTRS), f"{rel}/{kind}: attributes")
-            for k in keys:
-                self.assertEqual(str(attrs[k]), str(cattrs[k]), f"{rel}/{kind}: attribute {k}")
-        # nothing committed that the conversion did not produce
-        for p in sorted(committed_dir.glob("*.nc.inp.*")):
-            if p.name.split(".nc.inp.")[0] in FILES:
-                self.assertIn(p.name.split(".nc.inp.")[0], converted, f"{rel}: {p.name} committed but not produced")
+
+class CommittedCasesTest(unittest.TestCase):
+    """The NetCDF files committed with every case are valid and current: no history needed."""
+
+    def check_case(self, rel):
+        case = REPO_ROOT / rel
+        cfg = legacy.load_case_config(case)
+        found = [k for k in FILES if (case / f"{k}.nc.inp.{cfg.expnr}").is_file()]
+        self.assertIn("udales", found, f"{rel}: udales.nc.inp.{cfg.expnr} is not committed")
+        for kind in found:
+            _, _, attrs = read_input_file(case / f"{kind}.nc.inp.{cfg.expnr}")     # validates the schema
+            if kind in ("udales", "veg"):    # the forcing files carry a component id instead
+                self.assertEqual(compare_signature(attrs, build_signature(cfg, case, kind)), [],
+                                 f"{rel}/{kind}: stale against namoptions/geometry")
+
+
+def _add_committed(rel):
+    def test(self):
+        self.check_case(rel)
+    test.__name__ = "test_" + rel.replace("/", "_")
+    setattr(CommittedCasesTest, test.__name__, test)
 
 
 def _add(rel, slow):
@@ -163,6 +167,8 @@ for _rel in ROUNDTRIP_CASES:
     _add(_rel, False)
 for _rel in SLOW_CASES:
     _add(_rel, True)
+for _rel in ROUNDTRIP_CASES + SLOW_CASES:
+    _add_committed(_rel)
 
 if __name__ == "__main__":
     unittest.main()
