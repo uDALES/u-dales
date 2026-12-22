@@ -32,7 +32,7 @@ Everything in `src/` compiles into a single executable whose entry point is `pro
 
 - `modstartup.f90` — starts input setup via `read_namelist_inputs`, initialises 2DECOMP (`init2decomp`), sanity-checks settings (`checkinitvalues`), and reads initial/restart fields and profiles (`readinitfiles`).
 - `in_readnamelists.f90` — reads and broadcasts the `namoptions` namelist inputs.
-- `in_readncinputs.f90`, `in_readinputcounts.f90`, `in_readnctimedep.f90` — read the NetCDF input files (`udales.nc.inp`, `udales_forcing.nc.inp`, `veg.nc.inp`, `veg_forcing.nc.inp`): open and check files, signatures and dimensions, set the derived counts, read the IBM point lists and the time-dependent series. See [NetCDF input files](udales-input-files.md).
+- `in_readncinputs.f90`, `in_readinputcounts.f90`, `in_readncinit.f90`, `in_readnctimedep.f90` — read the NetCDF input files (`udales.nc.inp`, `udales_forcing.nc.inp`, `veg.nc.inp`, `veg_forcing.nc.inp`): open and check files, signatures and dimensions, set the derived counts, read the initial and scalar profiles and the large-scale forcing (`in_readncinit.f90`), the IBM point lists and the time-dependent series. See [NetCDF input files](udales-input-files.md).
 - `in_readsparsefiles.f90` — generic readers for the sparse (i,j,k)-indexed input file formats.
 - `initfac.f90` — reads the facet input files (facet geometry, types, properties).
 

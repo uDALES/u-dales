@@ -32,7 +32,7 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | ---- | ------- | --------------- | ----------- | ---- |
 | iexpnr | 000 | Three digit integer. | Experiment case number | - |
 | lwarmstart | .false. | .true. or .false. | If .true. the simulation continues from the restart set named by `startfile`: the `initd` flow fields, and by default also the `inits` scalar fields (`lreadscal`) and the `initf` facet state (`lreadfacT`). | - |
-| lstratstart | .false. | .true. or .false. | Read the flow fields from the restart set named by `startfile` as for a warm start, then overwrite the temperature and humidity profiles from `prof.inp.<expnr>`. Scalar and facet restart files are not read: scalars start from `scalar.inp.<expnr>` and facets from `Tfacinit*.inp.<expnr>`. | - |
+| lstratstart | .false. | .true. or .false. | Read the flow fields from the restart set named by `startfile` as for a warm start, then overwrite the temperature and humidity profiles from `/init` in `udales.nc.inp.<expnr>`. Scalar and facet restart files are not read: scalars start from `/init/sv` in `udales.nc.inp.<expnr>` and facets from `Tfacinit*.inp.<expnr>`. | - |
 | startfile | '' | 'initd00001234_xxx_xxx.000'| Name of restart file, the last three digits should match iexpnr. | - |
 | lreadfacT | .true. | .true. or .false. | On a warm start, read the facet state (wall temperatures, soil moisture, humidity, energy-balance interval) from the matching `initf<ntrun>.<expnr>` restart file; `Tfacinit.inp.<expnr>` is then not read, and a missing or mismatched file aborts the run. Set to .false. to re-seed the facet temperatures from `Tfacinit.inp.<expnr>` (or `Tfacinit_layers.inp.<expnr>` with `lfacTlyrs`) instead. | - |
 | runtime | 300 | > 0 | Simulation time. | [s] |
@@ -72,7 +72,7 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | ltempeq | .false. | .true. or .false. | Switch for solving temperature equation. | - |
 | lbuoyancy | .false. | .true. or .false. | Switch for buoyancy force in temperature equation. | - |
 | lmoist | .false. | .true. or .false. | Switch for solving moisture equation. | - |
-| lcoriol | .false. | .true. or .false. | Switch for including the Coriolis force and the balancing geostrophic pressure gradient from `ug`/`vg` in `lscale.inp`. Without it `ug`/`vg` exert no force; they act only as the target wind for `lprofforc` and `igrw_damp = 2`. | - |
+| lcoriol | .false. | .true. or .false. | Switch for including the Coriolis force and the balancing geostrophic pressure gradient from `ug`/`vg` in `/largescale` of `udales_forcing.nc.inp.<expnr>`. Without it `ug`/`vg` exert no force; they act only as the target wind for `lprofforc` and `igrw_damp = 2`. | - |
 | luoutflowr | .false. | .true. or .false. | Switch that determines whether u-velocity is corrected to get a fixed outflow rate. *Only functional when x-direction is not parellelised.* | |
 | lvoutflowr | .false. | .true. or .false. | Switch that determines whether u-velocity is corrected to get a fixed outflow rate. *Only functional when y-direction is not parellelised.* | |
 | luvolflowr | .false. | .true. or .false. | Switch that determines whether u-velocity is corrected to get a fixed volume flow rate. | - |
@@ -80,7 +80,7 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | uflowrate | 1. | `REAL` | U-velocity flow rate for out- or volume-flow forcing. | [m/s] |
 | vflowrate | 1. | `REAL` | V-velocity flow rate out- or volume-flow forcing. | [m/s] |
 | lprofforc | .false. | .true. or .false. | Switch for nudging flow to a profile (forcing). | - |
-| lnudge | .false. | .true. or .false. | Switch for nudging flow to profiles (in `prof.inp.xxx`). | - |
+| lnudge | .false. | .true. or .false. | Switch for nudging flow to profiles (`/init` in `udales.nc.inp.xxx`, or `/nudge` in `udales_forcing.nc.inp.xxx` with `ltimedepnudge`). | - |
 | nnudge | 0 | `INTEGER` | Number of points from bottom to nudge. | - |
 | tnudge | 60. | `REAL` | Time scale for nudging | - |
 | ltimedepsurf | .false. | .true. or .false. | Switch for time-dependent surface heat flux (`bctfz` etc - see BC section). | - |
@@ -255,7 +255,7 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | Name | Default | Possible values | Description | Unit |
 | ---- | ------- | --------------- | ----------- | ---- |
 | nsv | 0 | `INTEGER` > 0 | Number of passive scalars. | - |
-| lreadscal | .true. | .true., .false. | On a warm start with nsv > 0, read the scalar fields from the matching `inits<ntrun>_<px>_<py>.<expnr>` restart files; a missing file aborts the run. Set to .false. to start the scalars from `scalar.inp.<expnr>` instead. Ignored on a cold start. | - |
+| lreadscal | .true. | .true., .false. | On a warm start with nsv > 0, read the scalar fields from the matching `inits<ntrun>_<px>_<py>.<expnr>` restart files; a missing file aborts the run. Set to .false. to start the scalars from `/init/sv` in `udales.nc.inp.<expnr>` instead. Ignored on a cold start. | - |
 | lscasrcr | .false. | .true., .false. |  Switch for 2-D network of point sources at lowest level as defined in scals.inp.xxx.  | - |
 | lscasrcl | .false. | .true., .false. |  Switch for passive scalar line source when using canyon geometry.  | - |
 | lscasrc | .false. | .true., .false. |  Switch for passive scalar point source defined by xS,yS,zS,SS,sigS. | - |
