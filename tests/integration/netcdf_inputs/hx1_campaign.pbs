@@ -5,7 +5,7 @@
 #   cd ~/tmp/nc437/bitwise-all && qsub tests/integration/netcdf_inputs/hx1_campaign.pbs
 #
 # The three configurations run side by side (campaign.sh, at most 4 MPI ranks each, no core pinning), so
-# ncpus=12 is the peak. Output: $SNAP/out-<job id>/<config>/{summary.txt,build.log,bitwise.log,
+# ncpus=12 is the peak. Output: ${SNAP}-out/out-<job id>/<config>/{summary.txt,build.log,bitwise.log,
 # lstratstart.log,dump.log} and the run directories under <config>/work. Everything is read from the
 # snapshot (SOURCE_STATE.txt names the commit); nothing is written into any repository.
 #
@@ -24,7 +24,8 @@ fi
 # the venv's interpreter (Python 3.10.4) needs its module; the compiler stacks are loaded per
 # configuration by the --env-script files, only for cmake, make and mpiexec
 module load Python/3.10.4-GCCcore-11.3.0
-OUT="$SNAP/out-${PBS_JOBID:-manual-$(date +%Y%m%dT%H%M%S)}"
+# outside the snapshot: the harness refuses a workdir inside a repository
+OUT="${OUT_ROOT:-${SNAP}-out}/out-${PBS_JOBID:-manual-$(date +%Y%m%dT%H%M%S)}"
 mkdir -p "$OUT"
 echo "job ${PBS_JOBID:-none} on $(hostname -f)  $(date -Is)"
 echo "snapshot: $(tr '\n' ' ' < SOURCE_STATE.txt)"
