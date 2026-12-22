@@ -113,10 +113,10 @@ contains
       grp = nc_group(ncidf, '/largescale', fnamef, .false.)
       if (grp >= 0) then
         nt = nc_dimlen(grp, 'time_largescale', fnamef)
-        if (nt > 1) then
+        if (nt /= 1) then
           write(a, '(I0)') nt
-          call nc_fail(fnamef, 'time_largescale = '//trim(a)//': time-dependent large-scale forcing is not supported yet '// &
-                       '(a constant forcing has time_largescale = 1)')
+          call nc_fail(fnamef, 'time_largescale = '//trim(a)//': the solver needs exactly one time level '// &
+                       '(a constant forcing has time_largescale = 1; time-dependent large-scale forcing is not supported yet)')
         end if
       end if
       ! /surf and /nudge: the series lengths; they size the arrays that read_timedep_surf /
@@ -161,10 +161,10 @@ contains
           call check_same_dim('nvegpts', fname, nv, fnamef, nvf)
           grp = nc_group(ncidf, '/sw', fnamef, .true.)
           nt = nc_dimlen(grp, 'time_sw', fnamef)
-          if (nt > 1) then
+          if (nt /= 1) then
             write(a, '(I0)') nt
-            call nc_fail(fnamef, 'time_sw = '//trim(a)//': time-dependent vegetation shortwave is not supported yet '// &
-                         '(a constant shortwave has time_sw = 1)')
+            call nc_fail(fnamef, 'time_sw = '//trim(a)//': the solver needs exactly one time level '// &
+                         '(a constant shortwave has time_sw = 1; time-dependent vegetation shortwave is not supported yet)')
           end if
           call nc_close_input(ncidf, fnamef)
         end if
@@ -277,12 +277,12 @@ contains
     call cmp_int('sig_itot', itot)
     call cmp_int('sig_jtot', jtot)
     call cmp_int('sig_ktot', ktot)
-    ! Exact compare.  The converter stores float(namoptions text) (Python: correctly rounded
-    ! decimal -> IEEE double); the solver's real is 8 bytes (-r8 / -fdefault-real-8) and the
-    ! namelist read parses the same text.  Both agree exactly for tokens of up to 17
-    ! significant digits.  On longer tokens carrying an exponent ifort 2023 can differ by one
-    ! ulp from a correctly rounded parse; that would show up here as a mismatch, and the
-    ! remedy is to write the length with at most 17 significant digits.
+    ! Relative tolerance 1e-9, the rule of the Python side (udbase_inputs.signature.compare_signature,
+    ! math.isclose(rel_tol=1e-9)).  The converter stores float(namoptions text) and the solver's
+    ! namelist read parses the same text, so the two are normally bit-identical; but udprep keeps the
+    ! attribute of an existing file whenever it is within 1e-9 of the case, so a file can legitimately
+    ! carry a value that differs from the current xlen/ylen by a few ulp (or by up to 1e-9 relative).
+    ! An exact compare here would abort on a file udprep regards as current.
     call cmp_dbl('sig_xlen', xlen)
     call cmp_dbl('sig_ylen', ylen)
     if (full) then
@@ -317,7 +317,7 @@ contains
       character(len=*), intent(in) :: key
       real, intent(in) :: want
       character(len=256) :: d
-      call nc_cmp_att_dbl(ncid, fname, key, want, 0.d0, '(G0)', 'namoptions', &
+      call nc_cmp_att_dbl(ncid, fname, key, want, 1.d-9, '(G0)', 'namoptions', &
                           ' has the wrong type in file (expected one double)', d)
       if (len_trim(d) > 0) call append(trim(d))
     end subroutine cmp_dbl
@@ -325,7 +325,7 @@ contains
 
   !> Advice appended to every stale-input message, with the directory the solver runs in.
   function rerun_hint() result(h)
-    character(len=1100) :: h
+    character(len=1200) :: h
     character(len=1024) :: dir
     call nc_case_dir(dir)
     h = 'Rerun the preprocessing (udprep) for this case; if the old text inputs still exist, '// &
