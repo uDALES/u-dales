@@ -96,6 +96,15 @@ groups:
         command:
           - "bash"
           - "{tests_dir}/integration/execute_output_dir/run_test.sh"
+      - label: "supported: synthetic inflow generator build, correctness, and FFT equivalence"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/synthetic_inflow/test_synthetic_inflow.py"
       - label: "supported: regression"
         class: supported
         kind: regression
@@ -222,6 +231,15 @@ groups:
         command:
           - "bash"
           - "{tests_dir}/integration/execute_output_dir/run_test.sh"
+      - label: "supported-macos: synthetic inflow generator build, correctness, and FFT equivalence"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/synthetic_inflow/test_synthetic_inflow.py"
       # The hosted macOS runner has three CPUs and uDALES never oversubscribes:
       # the ibm sparse input test needs its fixed 2x2 decomposition and runs on
       # Linux and HPC only; the other MPI tests run here on at most two ranks.
