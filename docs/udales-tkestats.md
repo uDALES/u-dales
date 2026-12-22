@@ -134,11 +134,21 @@ TKECHECK mke_closure 6.83e-16
 
 ### Neutral channel
 
-A neutral, flat channel driven by `dpdx` is the physical check: in the log region, shear production balances SGS dissipation, and the plane-averaged `tke_sum` is small once the flow is statistically steady. The case is `tests/cases/300` with `ltempeq = .false.`, a uniform 32 × 32 × 64 grid (`xlen = ylen = 64`, `zsize = 32`, `dz = 0.5`; `prof.inp` and `lscale.inp` rewritten for 64 levels), `dpdx = 0.002`, `u0 = 1`, `randu = 0.5`, `runtime = 2010`, `tstatstart = 1000`, `tstatsdump = 1000`, `tsample = 1`. Expected:
+A neutral, flat channel driven by `dpdx` is the physical check: in the log region, shear production balances SGS dissipation, and the plane-averaged `tke_sum` is small once the flow is statistically steady. The case is `tests/cases/300` with these changes:
 
-- `tke_prod ≈ −tke_sgsds` to within about 30 % between z⁺ ≈ 30 and z/H ≈ 0.3 (here the wall function puts the first cell far above z⁺ = 30, so the check covers the cells up to z/H = 0.3);
-- the plane-averaged `tke_sum` below 5 % of the peak of `tke_prod`;
-- `mke_exch = −tke_prod`.
+- `&PHYSICS`: `ltempeq = .false.`.
+- `&DOMAIN`: a uniform 32 × 32 × 64 grid (`xlen = ylen = 64`, `zsize = 32`, so `H = 32` and `dz = 0.5`). `prof.inp` and `lscale.inp` are rewritten for 64 levels; the initial `u` in `prof.inp` is the log law `u*/0.41 ln(z/z0)` with `u* = sqrt(dpdx H) ≈ 0.25`.
+- `&WALLS`: `lbottom = .true.`. Without it the floor is free-slip and `dpdx` is unbalanced.
+- `&BC`: `BCbotm = 3` (neutral wall function), `z0 = 0.01`, `z0h = 0.001`. The top stays free-slip.
+- `&INPS`: `dpdx = 0.002`, `u0 = 4`.
+- `&RUN` / `&OUTPUT`: `randu = 0.5`, `runtime = 4010`, `tstatstart = 3000`, `tstatsdump = 1000`, `tsample = 1`, so the window starts after spin-up and a full window fits. `tke_wbot` must be non-zero (the wall stress).
+
+Expected, to be confirmed by the run:
+
+- `tke_prod ≈ −tke_sgsds` to within about 30 % between z⁺ ≈ 30 and z/H ≈ 0.3 (here the wall function puts the first cell far above z⁺ = 30, so the script checks 0.05 < z/H < 0.3);
+- the plane-averaged `tke_sum` below 5 % of the peak of `tke_prod`.
+
+The ratios measured on HX1 are reported in the pull request. (`mke_exch = −tke_prod` is an output identity that holds by construction; it is not a physics check.)
 
 The plotting script (needs `numpy`, `netCDF4` and `matplotlib`):
 
