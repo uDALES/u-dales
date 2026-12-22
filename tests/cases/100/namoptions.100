@@ -30,18 +30,6 @@ ylen         = 160
 &WALLS
 nfaclyrs     = 3
 nfcts = 1102
-nsolpts_u = 60192
-nsolpts_v = 60192
-nsolpts_w = 67840
-nsolpts_c = 53504
-nbndpts_u = 48152
-nbndpts_v = 48152
-nbndpts_w = 45328
-nbndpts_c = 46480
-nfctsecs_u = 40904
-nfctsecs_v = 40991
-nfctsecs_w = 34280
-nfctsecs_c = 51712
 /
 
 &INPS

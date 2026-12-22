@@ -55,18 +55,6 @@ z0h          = 0.000067
 
 &WALLS
 nfcts = 3382
-nsolpts_u = 0
-nsolpts_v = 0
-nsolpts_w = 131072
-nsolpts_c = 0
-nbndpts_u = 131072
-nbndpts_v = 131072
-nbndpts_w = 131072
-nbndpts_c = 131072
-nfctsecs_u = 194510
-nfctsecs_v = 194496
-nfctsecs_w = 0
-nfctsecs_c = 194517
 /
 
 &DRIVER
@@ -93,7 +81,6 @@ bldT       = 301.0
 &TREES
 ltrees       = .true.
 itree_mode   = 99
-ntrees = 1
 cd           = 0.3
 lad          = 1.0
 lsize        = 0.15

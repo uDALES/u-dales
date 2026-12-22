@@ -68,7 +68,8 @@ run_mode() {
     fi
     cp "$namelist_source" "$run_dir/$NAMELIST"
     if [ -n "$profile_source" ]; then
-        cp "$profile_source" "$run_dir/prof.inp.100"
+        "${PYTHON:-${REPO_ROOT}/tools/python/.venv/bin/python}" "${SCRIPT_DIR}/swap_profile.py" \
+            "$run_dir" "$profile_source" || exit 1
     fi
 
     echo "=========================================="

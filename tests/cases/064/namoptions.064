@@ -61,18 +61,6 @@ z0h          = 0.000067
 
 &WALLS
 nfcts = 140
-nsolpts_u = 252
-nsolpts_v = 252
-nsolpts_w = 4312
-nsolpts_c = 216
-nbndpts_u = 4226
-nbndpts_v = 4226
-nbndpts_w = 4216
-nbndpts_c = 4216
-nfctsecs_u = 5644
-nfctsecs_v = 5644
-nfctsecs_w = 202
-nfctsecs_c = 5011
 iwalltemp = 2
 iwallmoist = 2
 /

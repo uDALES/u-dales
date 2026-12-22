@@ -45,6 +45,18 @@ mpiexec -n <NCPU> <BUILD> <NAMOPTIONS>
 
 Tests are dispatched from a manifest with `tests/run_tests.py` (suites are defined in `tests/test_suites.yml`). Please refer to the [test docs](https://github.com/uDALES/u-dales/blob/master/tests/README.md) for the test layout and execution contracts.
 
+## NetCDF input files in diffs
+
+The committed `*.nc.inp.*` solver input files are binary. `.gitattributes` marks them
+`diff=ncdump`; to see their contents in `git diff` and `git log -p`, enable the helper once per clone
+(needs `ncdump` from netCDF on your PATH):
+
+``` sh
+git config diff.ncdump.textconv "ncdump"
+```
+
+Use the full `ncdump` (not `-h`) so value changes show up as well.
+
 ## Documentation
 
 The user documentation is built with [MkDocs](https://www.mkdocs.org/) (Material theme) and the software docs with [FORD](https://github.com/Fortran-FOSS-Programmers/ford); both are installed by the conda environment above. To build:

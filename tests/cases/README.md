@@ -9,7 +9,21 @@ Current cases:
 - `525/`: flat-terrain tree case for direct shortwave integration checks
 - `526/`: reduced tree case for legacy vegetation regression against `v2.2.0`
 - `300/`: small 16x16x32 case with a stretched vertical grid and `libm = .false.`,
-  carrying only `namoptions.300`, `prof.inp.300` and `lscale.inp.300`
+  carrying only `namoptions.300` and the NetCDF files below
+
+Input files:
+
+- The in-scope solver inputs are committed as NetCDF-4, converted from the former text files with
+  `bin/ud_inp2nc --remove-text`: `udales.nc.inp.NNN` (profiles, scalars, IBM point lists and facet
+  sections), `udales_forcing.nc.inp.NNN` (large-scale forcing, time-dependent surface and nudging)
+  and, for the tree cases `525/` and `526/`, `veg.nc.inp.NNN` and `veg_forcing.nc.inp.NNN`.
+  They are binary: run `git config diff.ncdump.textconv "ncdump"` to see their contents in diffs.
+- Facet, SEB and shortwave inputs (`facets.inp.*`, `factypes.inp.*`, `vf.nc.inp.*`, `svf.*`, `netsw.*`,
+  `timedepsw`/`timedeplw`/`timedepsveg`, `trees.inp.*`) and STL files stay text.
+- The deprecated point-count keys (`nsolpts_*`, `nbndpts_*`, `nfctsecs_*`, `ntrees`, `ntimedepsurf`,
+  `ntimedepnudge`) are no longer in the committed `namoptions.*`; the counts come from the NetCDF files.
+- The input signature in each file must match `namoptions`, so a test that changes the grid or `nsv`
+  of a case must regenerate its inputs (see `udbase_inputs`).
 
 Current consumers:
 
