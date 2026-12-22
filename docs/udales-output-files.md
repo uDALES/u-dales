@@ -32,7 +32,12 @@ All switches and frequency parameters below live in the `&OUTPUT`, `&TREES`, `&W
 | `facT.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet layer temperature (`T`) and temperature gradient (`dTdz`) per facet and facet layer. |
 | `facEB.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet surface energy-balance terms per facet: net shortwave, incoming longwave, outgoing longwave, sensible heat flux, latent heat flux, soil water content. |
 
-`tkedump.<expnr>.nc` (`ltkedump`) is **disabled**: the TKE-budget terms are never accumulated, so setting `ltkedump = .true.` aborts the run with an error instead of writing a file of zeros. Tracked in [issue #352](https://github.com/uDALES/u-dales/issues/352).
+| File | Switch | Written every | Contents |
+| ---- | ------ | ------------- | -------- |
+| `tke_t.<px>.<expnr>.nc` | `ltkedump` | `tstatsdump` | Exact 3-D time-averaged TKE and MKE budget terms (`tke`, `tke_madv`, `tke_prod`, `tke_ttr`, `tke_sgstr`, `tke_sgsds`, `tke_pres`, …, `tke_sum`, and the `mke_*` counterparts), one file per x-rank like `stats_t`; solid cells hold the fill value. |
+| `tke_xyt.<expnr>.nc` | `ltkedump` | `tstatsdump` | Fluid-only x-, y- and time-averaged profiles of every variable in `tke_t`. |
+
+Definitions, units and the exactness argument are in [TKE and MKE budgets](udales-tkestats.md).
 
 `tha` (air temperature) requires `ltempeq`, `rh` (relative humidity) requires `ltempeq` and `lmoist`, `pabs` is the hydrostatic absolute pressure profile, `ql` the liquid-water specific humidity. In the instantaneous files they are selected with the labels `ta`, `rh`, `pa`, `ql`.
 

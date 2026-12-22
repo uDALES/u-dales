@@ -176,7 +176,15 @@ class TkestatsTest(unittest.TestCase):
         self.assertGreater(np.nanmax(np.abs(self.f1["tke_prod"])), 0.0)
         self.assertGreater(np.nanmax(np.abs(self.f1["tke_madv"])), 0.0)
 
+    def test_physics_sanity(self) -> None:
+        # dissipation removes energy over the volume; tke non-negative was checked above
+        self.assertLess(np.nansum(self.f1["tke_sgsds"]), 0.0)
+        # production takes energy from the mean flow on the whole
+        self.assertGreater(np.nansum(self.f1["tke_prod"]), 0.0)
+
     def test_mke_exch_is_minus_production(self) -> None:
+        """Holds by construction (mke_exch is defined as -tke_prod); this only guards the
+        output wiring (variable names and sign), not the physics."""
         self._close(self.f1["mke_exch"], -self.f1["tke_prod"], "mke_exch vs -tke_prod")
 
     # mke_madv+mke_rsw == mke_adv and exch+rstr == rsw hold by construction, so they are

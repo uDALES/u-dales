@@ -980,7 +980,6 @@ contains
     use modsubgrid,   only : initsubgrid, sgs_stress, sgs_div
     use tkestats_ops, only : sgs_flux, div_centre, face_dot_centre, halo_xy
     use decomp_2d,    only : alloc_z
-    use modmpi,       only : MY_REAL
     use mpi
     implicit none
     real, allocatable :: u(:,:,:), v(:,:,:), w(:,:,:), nu(:,:,:), d(:,:,:)
@@ -1035,7 +1034,9 @@ contains
     if (.not. ok2 .and. myid == 0) write(*,*) 'FAIL manufactured SGS flux location'
     ok = ok .and. ok2
 
-    ! (c) the other linear fields. Constant nu, one nonzero component, tau a single uniform
+    ! (c) the other linear fields. These pin which stress component feeds which face and the
+    ! gradient stencils. Only the stretched-z cases pin a flux location; the uniform x/y grids
+    ! cannot. Constant nu, one nonzero component, tau a single uniform
     ! off-diagonal entry nu*c, so from the stencils: the flux is nu*c^2 times the coordinate of
     ! the face it lives on, div(F) = nu*c^2 exactly, and D(u) = 0 so u.D(u) = 0:
     !   u = c*y : fy = nu c^2 yh(j)  (average of u at yf(j-1), yf(j) = c*yh)

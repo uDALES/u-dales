@@ -269,7 +269,7 @@ program uDALES
 
     call checksim
 
-    call statsdump     ! will depricate soon; contains tke budget only(not working)
+    call statsdump     ! lmintdump only
     call stats_main
     call tkestats_main                     ! right after stats_main
     call instant_main

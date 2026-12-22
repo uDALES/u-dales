@@ -388,6 +388,8 @@ groups:
         component: solver
         platform: any
         cost: fast
+        # On HX1, MPIEXEC must point to the Intel MPI mpiexec (and UDALES_RUNTIME_MODULES
+        # to the build-matching modules), otherwise the multi-rank cases cannot launch.
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
           - "{python}"

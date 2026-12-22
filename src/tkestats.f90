@@ -412,6 +412,8 @@ contains
     deallocate(fu_m, fv_m, fw_m, fu_p, fv_p, fw_p, wu_s, wv_s, ww_s, t_madv, t_prod, t_ttr)
   end subroutine tkestats_dump
 
+  ! covariances turns the window sums (<ab>) into covariances in place (<ab> - <a><b>):
+  ! it overwrites them, so it must be followed by reset_window before the next window.
   subroutine covariances(ub, vb, wb, rn)
     use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
     real, intent(in), dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh) :: ub, vb, wb

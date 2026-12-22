@@ -109,6 +109,7 @@ nav:
     - Running uDALES: udales-simulation-setup.md
     - Post-processing: udales-post-processing.md
     - Output files: udales-output-files.md
+    - TKE and MKE budgets: udales-tkestats.md
     - Cluster workflows: cluster_workflows.md
   - Tutorials:
     - udbase: udales-udbase-tutorial.md

@@ -298,5 +298,4 @@ contains
       end do
     end do
   end subroutine div_centre
-
 end module tkestats_ops

@@ -17,7 +17,7 @@ that they are easy to find when upgrading.
   statistics and instantaneous outputs are now written by `out_stats.f90`
   (time- and space-averaged statistics), `out_instants.f90` (fields, slices,
   probes) and `out_write_nc.f90`; `modstatsdump.f90` keeps only the legacy
-  `mintdump` and the disabled `tkedump` paths. Files are written **one per
+  `mintdump` path. Files are written **one per
   x-rank** (`<name>.<px>.<expnr>.nc`, covering the rank's whole y-extent)
   instead of one per 2-D pencil; xz-plane output is written per y-rank and
   fully reduced output once. `gather_outputs.sh` was rewritten for the new
@@ -81,11 +81,12 @@ that they are easy to find when upgrading.
   `tau_33 = -2 K_m dw/dz` in `m^2/s^2`, stored at the **cell centre**. The
   NetCDF grid code changed from `t0mt` to `t0tt` accordingly, so the variable's
   vertical coordinate changed from `zm` to `zt`.
-- **`ltkedump` is disabled.** The TKE-budget path never accumulated its budget
-  terms, so `tkedump.<expnr>.nc` was written full of zeros. Setting
-  `ltkedump = .true.` now aborts the run with an explanatory error rather than
-  producing a plausible-looking but meaningless file. Repairing the path is
-  tracked in [issue #352](https://github.com/uDALES/u-dales/issues/352).
+- **`ltkedump` writes new exact budgets; `tkedump` is gone.** The old
+  `tkestatsdump` path never accumulated its budget terms and was removed
+  (closes #352, #378, #261). `ltkedump = .true.` now enables `tkestats`: exact
+  3-D TKE and MKE budgets over each `tstatsdump` window, written to
+  `tke_t.<px>.<expnr>.nc` and `tke_xyt.<expnr>.nc`. `ltkeclosure` adds a
+  double-precision closure check. See `docs/udales-tkestats.md`.
 - **Masked bottom level in SGS profiles.** The w-located xy-averaged profiles
   (`wxy*`, `usgsxy*`, `vsgsxy*`, `thlsgsxy*`) now report `-999.` at the bottom
   level `kb` in IBM runs, consistent with every other fully masked level.
