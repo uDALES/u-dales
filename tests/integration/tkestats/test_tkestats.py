@@ -5,8 +5,10 @@ Runs a short turbulent-ish case (randomised initial field) with ltkedump and
 ltkeclosure on, then checks on the 3-D tke_t output:
 
 * closure:  tke_sum == tke_closure and mke_sum == mke_closure at every fluid point;
-* symmetry: mke_exch == -tke_prod (added in Task 5);
-* decomposition independence: 1 rank vs 2x2 ranks (added in Task 5).
+* symmetry: mke_exch == -tke_prod;
+* decomposition independence: 1 rank vs 2x2 ranks.
+
+See docs/udales-tkestats.md for the method.
 
 Environment:
   UDALES_BUILD            path to the u-dales executable
@@ -281,6 +283,33 @@ class TkestatsDnsTest(unittest.TestCase):
                 self.assertIn(label, checks, f"no TKECHECK {label} in the log")
                 self.assertLess(checks[label], 1e-10, f"{label}: relative max error {checks[label]:.3e}")
             self.assertGreater(np.nanmax(_read_tke(dns)["tke"]), 1e-8, "DNS run has no fluctuations")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TkestatsProfforcTest(unittest.TestCase):
+    """lprofforc = .true. with lcoriol = .false.: coriolis writes up in its lprofforc branch,
+    so the Coriolis term must be active or the inactive-term guard aborts the run."""
+
+    def test_closure_profforc(self) -> None:
+        if not UDALES_BUILD.is_file():
+            self.skipTest(f"u-dales not built: {UDALES_BUILD}")
+        tmp = Path(tempfile.mkdtemp(prefix="tkestats-profforc-", dir=os.environ.get("TMPDIR_PARENT")))
+        try:
+            run_dir = tmp / "profforc"
+            _write_case(run_dir, runtime=4.0)
+            path = run_dir / "namoptions.300"
+            text = path.read_text(encoding="utf-8")
+            text, n = re.subn(r"(?m)^&PHYSICS\s*$", "&PHYSICS\nlprofforc    = .true.\nlcoriol      = .false.",
+                              text, count=1)
+            self.assertEqual(n, 1, "no &PHYSICS group in the case namelist")
+            path.write_text(text, encoding="utf-8")
+            proc = _run(run_dir, nproc=1)
+            self.assertEqual(proc.returncode, 0, proc.stdout[-4000:] + proc.stderr[-4000:])
+            checks = _checks(proc.stdout)
+            for label in ("tke_closure", "mke_closure"):
+                self.assertIn(label, checks, f"no TKECHECK {label} in the log")
+                self.assertLess(checks[label], 1e-10, f"{label}: relative max error {checks[label]:.3e}")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
