@@ -386,8 +386,8 @@
         },
         "ntimedeplw": {
           "type": "integer",
-          "default": -1,
-          "description": "Number of time-dependent longwave forcing points (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "default": 0,
+          "description": "Number of time-dependent longwave forcing points (rows of timedeplw.inp, which is not read from NetCDF yet)"
         },
         "ltimedepsw": {
           "type": "boolean",
@@ -396,8 +396,8 @@
         },
         "ntimedepsw": {
           "type": "integer",
-          "default": -1,
-          "description": "Number of time-dependent shortwave forcing points (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "default": 0,
+          "description": "Number of time-dependent shortwave forcing points (rows of timedepsw.inp, which is not read from NetCDF yet)"
         }
       }
     },

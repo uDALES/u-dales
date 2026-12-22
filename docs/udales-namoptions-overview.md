@@ -88,9 +88,9 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | ltimedepnudge | .false. | .true. or .false. | Switch for time-dependent profiles. When `lnudge = .true.`, then this switch causes the nudging profile to vary in time. If using inflow-outflow boundary conditions with inflow given by profile (`BCxm/BCxT/BCxq = 2`), then the inflow profile varies in time. | - |
 | ntimedepnudge | -1 | `REAL` | Number of time-dependent nudging profiles in file `timedepnudge.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | ltimedepsw | .false. | .true. or .false. | Time-dependent shortwave radiation on facets | - |
-| ntimedepsw | -1 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedepsw.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| ntimedepsw | 0 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedepsw.inp.xxx`. Still a live key: that file is not read from NetCDF yet. | - |
 | ltimedeplw | .false. | .true. or .false. | Time-dependent longwave radiation on facets. | - |
-| ntimedeplw | -1 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedeplw.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| ntimedeplw | 0 | `REAL` | Number of time-dependent longwave radiative fluxes in file `timedeplw.inp.xxx`. Still a live key: that file is not read from NetCDF yet. | - |
 
 <!---
 | ifixuinf | 0 | 1, 2 | Choice for free stream forcing. (0 = nothing) | |

@@ -52,11 +52,12 @@ save
   ! read_input_counts (in_readinputcounts.f90) sets ntimedepsurf / ntimedepnudge from the
   ! time_surf / time_nudge dimensions of udales_forcing.nc.inp, whose /surf and /nudge groups hold the
   ! data (replacing timedepsurf.inp / timedepnudge.inp).  ntimedeplw and
-  ! ntimedepsw (SEB inputs, text) remain live namelist keys.
+  ! ntimedepsw (SEB inputs, text) remain live namelist keys and, as before issue #437, are
+  ! 0 when not given (the module variables were uninitialised, i.e. zero, at 2a43b168).
   integer    :: ntimedepsurf  = -1
   integer    :: ntimedepnudge = -1
-  integer    :: ntimedeplw    = -1
-  integer    :: ntimedepsw    = -1
+  integer    :: ntimedeplw    = 0
+  integer    :: ntimedepsw    = 0
 
   real, allocatable     :: timeflux (:)
   real, allocatable     :: bctfxmt (:)
