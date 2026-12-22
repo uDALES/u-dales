@@ -95,14 +95,14 @@ All fields are 3-D, double precision (8 bytes per value), the size of the local 
 | ⟨τᵢⱼ⟩ (6), ⟨Fⱼ⟩ (3) and the τ work arrays (6) | 15 |
 | per active process (1 centre field and 3 face fields) | 4 × N |
 
-N counts the processes of the activity table in `tkestats_init`. Six are always active (`adv`, `sgs`, `wbot`, `buoy`, `lst`, `pres`); the others are active when their switch is on (`libm` adds `wibm` and `ibmn`; `lcoriol`, `lnudge`, `ltrees`, `igrw_damp`, `lpurif`, the mass-flow and free-stream corrections, the heat pump and shifted periodic BCs add one each), and `ltkeclosure` adds one more. Inactive processes allocate nothing. Examples:
+N counts the processes of the activity table in `tkestats_init`. Five are always active (`adv`, `sgs`, `buoy`, `lst`, `pres`); the others are active when their switch is on (`libm` adds `wibm` and `ibmn`; `lbottom` (`wbot`), `lcoriol` or `lprofforc` (`cor`, one term for both), `lnudge` with `lnudgevel`, `ltrees`, `igrw_damp`, `lpurif`, the mass-flow and free-stream corrections, the heat pump with its fan on (`lfan_hp`) and shifted periodic BCs add one each), and `ltkeclosure` adds one more. Inactive processes allocate nothing. Examples:
 
-- minimal run, N = 6: 80 fields, **640 MB per million cells**;
+- minimal run, N = 5: 76 fields, **608 MB per million cells**;
 - typical urban run with about 11 active processes, N = 11: 100 fields, **800 MB per million cells**.
 
 **Dump-time peak.** `tkestats_dump` allocates 35 further full 3-D work fields (the mean fields and sums, the pair-form and SGS flux work fields, and 8 MKE terms) plus one more interior copy in the writer, and frees them again when the dump ends. During a dump the footprint is therefore `56 + 4N + 36` fields:
 
-- N = 6: 116 fields, **0.93 GB per million cells**;
+- N = 5: 112 fields, **0.90 GB per million cells**;
 - N = 11: 136 fields, **1.09 GB per million cells**.
 
 These are summed over all ranks, so an 8-million-cell urban case needs about 6.4 GB persistently and 8.7 GB at a dump. Halo cells add a few percent for small subdomains. Plan the memory of the job for the dump-time peak, not for the persistent number. The dump work fields are not reused from the persistent ones in version 1.
@@ -118,6 +118,7 @@ Measured on the HX1 login node, release build (Intel), case 300 (16 × 16 × 32,
 - **Inflow/outflow (non-periodic x or y).** The boundary-face tendencies `up(ie+1)` and `vp(je+1)` are dropped. The halo fill (`halo_xy`) exchanges with neighbouring ranks and wraps periodically only in a direction that is periodic *and* held by a single rank; a non-periodic boundary is not wrapped, so its outermost halo cells are not filled with meaningful values. The outermost cells, and the face terms (including the SGS flux) of the last cell, are therefore approximate. Inflow-face overwrites made directly on the fields, for example `u0(ib) = uprof` in `modboundary`, bypass `up` like the purifiers do and are not in the budget. Rank 0 prints a warning at start-up when `BCxm` or `BCym` is not periodic.
 - **Remainders.** `tke_ttr`, `mke_rstr`, `tke_sgsds` and `mke_sgsds` are remainders. On a stretched grid `advecw_2nd` weights its x/y fluxes with `dzf(k-1)` and its z flux with `dzf(k)`, so `tke_madv + tke_ttr` and `mke_rstr` need not be exact divergences in z.
 - **IBM walls.** Near immersed walls, the SGS flux includes the resolved wall stresses that the `ibmwallfun` corrections later remove, so `tke_sgstr` there is definitional. The total stays exact through `tke_wibm`.
+- **Open top.** With `BCtopm = BCtopm_pressure` the vertical velocity at the top face `ke+1` is not zero. The solver applies no SGS tendency to `w` there (`diffw` stops at `ke`; `wp(ke+1)` comes from the pressure alone), so the SGS flux uses `τ33(ke+1) = τ33(ke)` on that face, the value for which the `w` tendency stencil of `sgs_div` vanishes. This only affects the split of the SGS term between `tke_sgstr` and `tke_sgsds` in the top cell; the totals and the closure are unchanged.
 - **Direct overwrites.** The purifiers and the heat-pump fan overwrite `u0`, `um` and `w0` directly, bypassing `up`. Those changes are not in the budget, which uses a snapshot of the sampled stage-3 velocities.
 - **Precision of covariances.** Covariances are formed as ⟨ab⟩ − āb̄ in double precision. This loses about ε·(U/u′)² relative accuracy, where ε is machine epsilon. For mean speeds more than about 10⁴ times the fluctuations, one would have to accumulate about a reference state; this is not done in version 1.
 - **Single-precision output.** The NetCDF files are single precision, so exactness is checked in Fortran with `ltkeclosure` (the `TKECHECK` lines), not in the files.

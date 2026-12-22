@@ -243,14 +243,18 @@ contains
   end subroutine pair_w
 
 
-  !> SGS energy flux F_j (spec 4.2): fx on u-faces, fy on v-faces, fz on w-faces kb:ke+1;
-  !! everything else 0. Products are formed on the face, edge values averaged onto it.
+  !> SGS energy flux F_j (docs/udales-tkestats.md): fx on u-faces, fy on v-faces, fz on
+  !! w-faces kb:ke+1; everything else 0. Products are formed on the face, edge values
+  !! averaged onto it. With an open top (BCtopm == BCtopm_pressure) w /= 0 at ke+1, where
+  !! the solver applies no SGS tendency to w (wp(ke+1) comes from the pressure alone);
+  !! the equivalent stress there is t33(ke+1) = t33(ke), the value for which
+  !! sgs_div's w-tendency stencil is zero.
   subroutine sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
-    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, dzf, dzhi
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, dzf, dzhi, BCtopm, BCtopm_pressure
     real, intent(in),  dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh) :: u, v, w, t11, t22, t33, t12, t13, t23
     real, intent(out), dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh) :: fx, fy, fz
     integer :: i, j, k
-    real :: a
+    real :: a, t33k
     fx = 0.; fy = 0.; fz = 0.
     do k = kb, ke
       do j = jb, je
@@ -272,7 +276,9 @@ contains
       do j = jb, je
         do i = ib, ie
           a = 0.5*dzhi(k)
-          fz(i,j,k) = w(i,j,k)*(t33(i,j,k-1)*dzf(k) + t33(i,j,k)*dzf(k-1))*a &
+          t33k = t33(i,j,k)
+          if (k == ke+1 .and. BCtopm == BCtopm_pressure) t33k = t33(i,j,ke)
+          fz(i,j,k) = w(i,j,k)*(t33(i,j,k-1)*dzf(k) + t33k*dzf(k-1))*a &
             + 0.5*( (u(i,j,k-1)*dzf(k)   + u(i,j,k)*dzf(k-1))  *a*t13(i,j,k) &
                   + (u(i+1,j,k-1)*dzf(k) + u(i+1,j,k)*dzf(k-1))*a*t13(i+1,j,k) ) &
             + 0.5*( (v(i,j,k-1)*dzf(k)   + v(i,j,k)*dzf(k-1))  *a*t23(i,j,k) &
