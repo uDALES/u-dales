@@ -993,7 +993,7 @@ contains
     end if
     ! time-dependent inputs: the series as the solver holds them (Fortran file shape
     ! (zt, time_nudge) for the profile histories)
-    if (ltimedepsurf) then
+    if (ltimedepsurf .and. ntimedepsurf > 0) then
       status = nf90_def_dim(ncid, 'time_surf', ntimedepsurf, tsdim)
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot define time_surf', status)
       do i = 1, 6
@@ -1001,7 +1001,7 @@ contains
         if (status /= nf90_noerr) call nc_fail(fname, 'cannot define '//trim(TS_NAMES(i)), status)
       end do
     end if
-    if (ltimedepnudge) then
+    if (ltimedepnudge .and. ntimedepnudge > 0) then
       status = nf90_def_dim(ncid, 'time_nudge', ntimedepnudge, tndim)
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot define time_nudge', status)
       status = nf90_def_var(ncid, 'timenudge', nf90_double, (/ tndim /), vid)
@@ -1015,11 +1015,11 @@ contains
     call putr('bctfyp', bctfyp); call putr('bctfz', bctfz)
     status = nf90_enddef(ncid)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot end define mode', status)
-    if (ltimedepsurf) then
+    if (ltimedepsurf .and. ntimedepsurf > 0) then
       call putibm_v('timeflux', timeflux); call putibm_v('bctfxmt', bctfxmt); call putibm_v('bctfxpt', bctfxpt)
       call putibm_v('bctfymt', bctfymt);   call putibm_v('bctfypt', bctfypt); call putibm_v('bctfzt', bctfzt)
     end if
-    if (ltimedepnudge) then
+    if (ltimedepnudge .and. ntimedepnudge > 0) then
       call putibm_v('timenudge', timenudge)
       call putibm_r('thlproft', thlproft(kb:ke,:)); call putibm_r('qtproft', qtproft(kb:ke,:))
       call putibm_r('uproft', uproft(kb:ke,:));     call putibm_r('vproft', vproft(kb:ke,:))
