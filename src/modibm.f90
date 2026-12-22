@@ -411,6 +411,7 @@ module modibm
          if ((bound_info%secfacids(n) < 1) .or. (bound_info%secfacids(n) > ubound(facz0, 1))) then
            write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections row ', n, ': facet id ', bound_info%secfacids(n), &
              ' is outside 1..', ubound(facz0, 1)
+           flush(0)
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if
        end do
@@ -726,19 +727,26 @@ module modibm
 
      !> A column of sections that holds integers stored as doubles: convert with nint, abort if not integral.
      subroutine col_to_int(c, what, ia)
+       use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
        real, intent(in)     :: c(:)
        character(len=*), intent(in) :: what
        integer, intent(out) :: ia(:)
        integer :: q
+       logical :: bad
        do q = 1, size(c)
-         if (.not. (abs(c(q)) <= real(huge(1)))) then   ! also true for NaN
+         ! ieee_is_finite first: an ordered comparison with NaN/Inf signals under the debug FPE traps
+         bad = .not. ieee_is_finite(c(q))
+         if (.not. bad) bad = abs(c(q)) > real(huge(1))
+         if (bad) then
            write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections column ', what, ' row ', q, &
              ' is not an integer: ', c(q)
+           flush(0)
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if
          if (c(q) /= real(nint(c(q)))) then
            write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections column ', what, ' row ', q, &
              ' is not an integer: ', c(q)
+           flush(0)
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if
          ia(q) = nint(c(q))

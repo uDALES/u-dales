@@ -62,13 +62,14 @@ contains
   !! the solver's grid: itot, jtot, ktot exactly; dx, dy and zt to 1e-9 relative.  Rank 0.
   subroutine check_veg_grid(ncid, fname)
     use modglobal, only : itot, jtot, ktot, dx, dy, zf, kb
-    use netcdf
+    use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     use readncinputs, only : nc_fail, nc_read, nc_cmp_att_int, nc_cmp_att_dbl
     integer, intent(in)          :: ncid
     character(len=*), intent(in) :: fname
     character(len=1024) :: msg
     real :: zt(ktot)
     integer :: k
+    logical :: bad
     msg = ''
     call cmp_int('grid_itot', itot)
     call cmp_int('grid_jtot', jtot)
@@ -77,7 +78,10 @@ contains
     call cmp_dbl('grid_dy', dy)
     call nc_read(ncid, 'zt', fname, zt, 'zt')
     do k = 1, ktot
-      if (.not. (abs(zt(k) - zf(kb+k-1)) <= 1.e-9*max(abs(zt(k)), abs(zf(kb+k-1))))) then
+      ! non-finite first: an ordered comparison with NaN/Inf signals under the debug FPE traps
+      bad = .not. (ieee_is_finite(zt(k)) .and. ieee_is_finite(zf(kb+k-1)))
+      if (.not. bad) bad = .not. (abs(zt(k) - zf(kb+k-1)) <= 1.e-9*max(abs(zt(k)), abs(zf(kb+k-1))))
+      if (bad) then
         call append('zt('//trim(itoa(k))//') file='//trim(rtoa(zt(k)))//' solver zf='//trim(rtoa(zf(kb+k-1))))
         exit
       end if
