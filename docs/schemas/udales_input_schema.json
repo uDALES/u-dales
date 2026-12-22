@@ -642,7 +642,12 @@
         "wttop": {
           "type": "number",
           "default": 0.0,
-          "description": "Surface heat flux at top [K*m/s]"
+          "description": "Temperature flux at top [K*m/s]"
+        },
+        "wqtop": {
+          "type": "number",
+          "default": 0.0,
+          "description": "Moisture flux at top [kg/kg*m/s]"
         },
         "thl_top": {
           "type": "number",

@@ -51,7 +51,7 @@ Only required when `ltempeq = .true.`
 
 Determined by `BCtopT`. Possible values:
 
-- 1: constant flux given by `wttop`.
+- 1: constant flux given by `wttop`. When `lperiodicEBcorr = .true.` and `wttop` is non-zero, `periodicEBcorr` skips its top-cell volume heat sink so the `(1 - fraction)` share leaves through the lid (matching `wttop = (1 - fraction) * H_proj`, or `(1 - fraction) * bctfz` for a uniform horizontal surface flux over `xlen * ylen`).
 - 2: constant temperature given by `thl_top`.
 
 ### Bottom
@@ -69,6 +69,17 @@ Determined by `iwalltemp`. Possible values:
 - 2: flux given by wall function.
 
 ## Moisture
+
+Only required when `lmoist = .true.`
+
+### Top
+
+Determined by `BCtopq`. Possible values:
+
+- 1: constant flux given by `wqtop`. When `lperiodicEBcorr = .true.` and `wqtop` is non-zero, `periodicEBcorr` skips its top-cell volume moisture sink so the `(1 - fraction)` share leaves through the lid.
+- 2: constant moisture given by `qt_top`.
+
+### Walls
 
 Determined by `iwallmoist`. Possible values:
 
