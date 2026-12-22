@@ -71,11 +71,12 @@ module tkestats
 contains
 
   subroutine tkestats_init
-    use modglobal, only : ltkedump, ltkeclosure, tstatsgap, ds, lcoriol, lnudge, libm, &
+    use modglobal, only : ltkedump, ltkeclosure, tstatsgap, ds, lcoriol, lprofforc, lnudge, lnudgevel, lfan_hp, libm, &
                           luoutflowr, lvoutflowr, luvolflowr, lvvolflowr, ifixuinf, &
                           lheatpump, ltempeq, ltrees, igrw_damp, lpurif, tsample, &
                           ib, ie, ih, jb, je, jh, kb, ke, kh, BCxm, BCym, BCxm_periodic, BCym_periodic
     use modmpi,    only : myid, abort_all_ranks
+    use modibm,    only : lbottom
     integer :: n
     if (.not. ltkedump) return
     if (tstatsgap > 0.) then
@@ -89,13 +90,18 @@ contains
                  'overwrites bypass up); see docs/udales-tkestats.md'
     acc(:)%active = .true.
     acc(TKE_SPBC)%active  = (ds > 0.)
-    acc(TKE_COR)%active   = lcoriol
-    acc(TKE_NUDGE)%active = lnudge
+    ! bottom writes up/vp only inside `if (lbottom)` (modibm.f90)
+    acc(TKE_WBOT)%active  = lbottom
+    ! coriolis writes up under lcoriol, and under its elseif (lprofforc) branch
+    acc(TKE_COR)%active   = lcoriol .or. lprofforc
+    ! nudge returns unless lnudge; it writes up/vp only under lnudgevel
+    acc(TKE_NUDGE)%active = lnudge .and. lnudgevel
     acc(TKE_WIBM)%active  = libm
     acc(TKE_IBMN)%active  = libm
     ! masscorr writes up/vp under luoutflowr/luvolflowr (u) and lvoutflowr/lvvolflowr (v)
     acc(TKE_MCOR)%active  = luoutflowr .or. lvoutflowr .or. luvolflowr .or. lvvolflowr .or. (ifixuinf > 0)
-    acc(TKE_HPUMP)%active = lheatpump .and. ltempeq
+    ! heatpump writes wp (fan face) only when lfan_hp; thlp is not captured
+    acc(TKE_HPUMP)%active = lheatpump .and. ltempeq .and. lfan_hp
     acc(TKE_VEG)%active   = ltrees
     acc(TKE_DAMP)%active  = (igrw_damp /= 0)
     acc(TKE_PURIF)%active = lpurif
@@ -592,7 +598,7 @@ contains
     real, allocatable :: g(:,:,:), prof(:)
     ! fluid-only plane average, the same call as out_stats (stats_compute_xytavg_vel)
     allocate(prof(kb:ke+kh))
-    call spatial_avg(prof, f(ib:ie,jb:je,kb:ke+kh), kb, ke, IIc(ib:ie,jb:je,kb:ke+kh), IIcs(kb:ke+kh), .false.)
+    call spatial_avg(prof, f(ib:ie,jb:je,kb:ke+kh), kb, ke, IIc(ib:ie,jb:je,kb:ke+kh), IIcs(kb:ke+kh), .true.)
     if (myid == 0) call writestat_nc(ncidxyt, name, prof(kb:ke), nrecxyt, ke-kb+1)
     deallocate(prof)
     allocate(g(ib:ie,jb:je,kb:ke))
