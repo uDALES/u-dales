@@ -32,7 +32,7 @@ def make_case(name, workdir):
         base = (src / "BASE").read_text().strip()
         shutil.copytree(legacy_case(base), dst)
         for f in src.iterdir():
-            if f.name not in ("BASE", "harness.json"):
+            if f.name != "BASE":
                 shutil.copy(f, dst / f.name)
     else:
         shutil.copytree(CASES / name, dst)

@@ -248,36 +248,6 @@ groups:
           - "{tests_dir}/integration/netcdf_inputs"
           - "-p"
           - "test_input_dump*.py"
-      # Temporary (#437): REF (text inputs) against HEAD (NetCDF inputs), byte-identical restart files.
-      # Remove with tests/integration/netcdf_inputs/{run_ci.sh,run_bitwise.py,...} after the NetCDF-input PR
-      # merges. Linux only: REF is built from master-era CMake files that the macOS runner rejects (the
-      # findFFTW minimum-version problem noted in .github/workflows/ci.yml).
-      - label: "supported: netcdf_inputs_bitwise (temporary: REF text vs HEAD NetCDF, byte for byte)"
-        class: supported
-        kind: regression
-        component: solver
-        platform: linux
-        cost: slow
-        command:
-          - "bash"
-          - "{tests_dir}/integration/netcdf_inputs/run_ci.sh"
-          - "{build_type_lower}"
-          - "{python}"
-      - label: "supported: netcdf_inputs_bitwise harness unit tests (temporary)"
-        class: supported
-        kind: unit
-        component: solver
-        platform: any
-        cost: fast
-        command:
-          - "{python}"
-          - "-m"
-          - "unittest"
-          - "discover"
-          - "-s"
-          - "{tests_dir}/integration/netcdf_inputs"
-          - "-p"
-          - "test_harness.py"
 
   supported-macos:
     includes:
