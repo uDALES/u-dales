@@ -82,6 +82,21 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/python_preproc_against_matlab/test_python_preproc_against_matlab.py"
+      - label: "python-library: netcdf_inputs_roundtrip (REF text -> converter -> committed NetCDF)"
+        class: supported
+        kind: integration
+        component: udbase
+        platform: any
+        cost: medium
+        command:
+          - "{python}"
+          - "-m"
+          - "unittest"
+          - "discover"
+          - "-s"
+          - "{tests_dir}/integration/netcdf_inputs"
+          - "-p"
+          - "test_roundtrip.py"
 
   supported:
     includes:
@@ -217,6 +232,52 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported: netcdf_inputs_dump (solver input arrays against the legacy parse)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_EXE: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "-m"
+          - "unittest"
+          - "discover"
+          - "-s"
+          - "{tests_dir}/integration/netcdf_inputs"
+          - "-p"
+          - "test_input_dump*.py"
+      # Temporary (#437): REF (text inputs) against HEAD (NetCDF inputs), byte-identical restart files.
+      # Remove with tests/integration/netcdf_inputs/{run_ci.sh,run_bitwise.py,...} after the NetCDF-input PR
+      # merges. Linux only: REF is built from master-era CMake files that the macOS runner rejects (the
+      # findFFTW minimum-version problem noted in .github/workflows/ci.yml).
+      - label: "supported: netcdf_inputs_bitwise (temporary: REF text vs HEAD NetCDF, byte for byte)"
+        class: supported
+        kind: regression
+        component: solver
+        platform: linux
+        cost: slow
+        command:
+          - "bash"
+          - "{tests_dir}/integration/netcdf_inputs/run_ci.sh"
+          - "{build_type_lower}"
+          - "{python}"
+      - label: "supported: netcdf_inputs_bitwise harness unit tests (temporary)"
+        class: supported
+        kind: unit
+        component: solver
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "-m"
+          - "unittest"
+          - "discover"
+          - "-s"
+          - "{tests_dir}/integration/netcdf_inputs"
+          - "-p"
+          - "test_harness.py"
 
   supported-macos:
     includes:
@@ -296,6 +357,22 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/stretched_grid/test_stretched_grid.py"
+      - label: "supported-macos: netcdf_inputs_dump (solver input arrays against the legacy parse)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_EXE: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "-m"
+          - "unittest"
+          - "discover"
+          - "-s"
+          - "{tests_dir}/integration/netcdf_inputs"
+          - "-p"
+          - "test_input_dump*.py"
 
   experimental:
     suites:

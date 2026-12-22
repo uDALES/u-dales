@@ -68,6 +68,12 @@ python tests/run_tests.py experimental
   `python-library` plus only the IBM sparse-input suite, excluding the
   branch-comparison regression until an unrelated macOS/Homebrew CMake
   incompatibility on `master` is fixed.
+- The NetCDF-input suites (#437) are part of these selections:
+  `netcdf_inputs_roundtrip` in `python-library`, `netcdf_inputs_dump` in
+  `supported` and `supported-macos`, and the temporary
+  `netcdf_inputs_bitwise` (REF text inputs against HEAD NetCDF inputs, byte for
+  byte) in `supported` only. They read the pre-NetCDF text of the cases from
+  commit `2a43b168` and skip on a shallow clone.
 - `experimental` — coverage not yet in the merge gate: slower
   directshortwave unit/periodic checks, the vegetation-module-vs-`v2.2.0`
   regression, and the MPI averaging regression; also solver/branch-build

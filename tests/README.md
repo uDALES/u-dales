@@ -185,6 +185,14 @@ between multiple components rather than one isolated API.
 - `lchem/`: the NO/NO2/O3 chemistry step of `lchem` must be carried into the
   next time step (issue #427); uniform scalars on the energy-balance case
   `064` against the implicit reaction map, single rank
+- `netcdf_inputs/` (issue #437, solver inputs as NetCDF; see its README):
+  `netcdf_inputs_roundtrip` (in `python-library`; every committed case, REF text
+  -> converter -> NetCDF equals the legacy parse and the committed files),
+  `netcdf_inputs_dump` (`supported`, `supported-macos`; the solver's own input
+  arrays, `runmode = 1008`, against the legacy parse) and the temporary
+  `netcdf_inputs_bitwise` (`supported`, Linux only; REF text inputs against HEAD
+  NetCDF inputs, restart files byte for byte; remove after the PR merges). All
+  read the text of the cases from commit `2a43b168` and skip on a shallow clone
 - `udbase_against_matlab/`: Python-vs-MATLAB parity checks on committed cases
 - `udprep/`: preprocessing integration checks on committed cases and binaries
 
