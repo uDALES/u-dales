@@ -261,6 +261,9 @@ def _build_veg_forcing(case_dir, cfg, files):
         n = legacy.read_veg(veg).shape[0]
     elif vnc.is_file():
         n = input_dim(vnc, G_VEG, "nvegpts")
+        if n is None:
+            raise ValueError(f"{sv}: the number of vegetation points comes from {vnc.name}, "
+                             f"which has no nvegpts dimension (not a valid veg file?)")
     else:
         raise ValueError(f"{sv}: the number of vegetation points comes from {veg.name} or "
                          f"{vnc.name}, and neither exists")

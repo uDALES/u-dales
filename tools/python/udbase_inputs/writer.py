@@ -15,6 +15,8 @@ import dataclasses
 import logging
 from pathlib import Path
 
+import numpy as np
+
 from .convert import COMPONENT, _component_id, _grid_attrs
 from .legacy import load_case_config
 from .ncio import check_nvegpts, read_input_file, update_input_file
@@ -138,8 +140,14 @@ def write_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
                              f"preprocessing stage that produces it)")
         attrs["component_signature_id"] = _component_id(case_dir, cfg, comp, target, {})
         if kind == "veg_forcing" and "/sw" in groups:
+            sw = groups["/sw"].get("sw")
+            if not isinstance(sw, np.ndarray) or sw.ndim != 2:     # before the shape is used
+                raise ValueError(f"{target}: variable 'sw' in '/sw' must be a 2-D numpy array "
+                                 f"(time_sw, nvegpts), got "
+                                 f"{'nothing' if sw is None else type(sw).__name__}"
+                                 f"{'' if not isinstance(sw, np.ndarray) else f' of shape {sw.shape}'}")
             cdata = read_input_file(cpath)[1]
-            check_nvegpts(groups["/sw"]["sw"].shape[1], target,
+            check_nvegpts(sw.shape[1], target,
                           len(cdata["/"]["i"]) if "/" in cdata else None, cpath)
     update_input_file(target, kind, groups, attrs)
     return target

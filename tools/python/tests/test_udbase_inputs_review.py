@@ -50,5 +50,61 @@ class TestSignatureNames(unittest.TestCase):
             self.assertEqual([p.name for p in removed], [file_name("udales", "001")])
 
 
+class TestValidationGaps(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.case, self.prep = make_case(self.tmp.name)
+        self.sim = self.prep.sim
+        self.sim.pr = PR.copy()
+        self.prep.forcing.write_prof()
+        self.path = self.case / file_name("udales", "001")
+
+    def test_write_input_groups_refuses_non_finite(self):
+        for bad in (np.inf, -np.inf, np.nan):
+            with self.subTest(bad):
+                init = {"zt": PR[:, 0].copy(), **{k: np.ones(3) for k in ("thl", "qt", "u", "v", "tke")}}
+                init["u"][1] = bad
+                with self.assertRaisesRegex(ValueError, r"'u'.*non-finite"):
+                    udbase.write_input_groups(self.case, "udales", {"/init": init}, expnr="001",
+                                              cfg=writer.config_from_sim(self.sim))
+
+    def test_read_requires_signature_id(self):
+        with netCDF4.Dataset(self.path, "a") as ds:
+            ds.delncattr("signature_id")
+        with self.assertRaisesRegex(ValueError, "signature_id.*missing"):
+            read_input_file(self.path)
+        self.assertNotIn("signature_id", read_input_file(self.path, validate=False)[2])
+
+    def test_read_requires_component_signature_id_of_a_forcing_file(self):
+        self.prep.forcing.write_lscale()
+        fpath = self.case / file_name("udales_forcing", "001")
+        read_input_file(fpath)
+        with netCDF4.Dataset(fpath, "a") as ds:
+            ds.delncattr("component_signature_id")
+        with self.assertRaisesRegex(ValueError, "component_signature_id.*missing"):
+            read_input_file(fpath)
+
+    def test_veg_forcing_with_a_veg_file_without_nvegpts_is_a_clean_error(self):
+        # a file that is not a veg file where veg.nc.inp is expected: no /nvegpts dimension
+        os.replace(self.path, self.case / file_name("veg", "001"))
+        (self.case / "sveg.inp.001").write_text("# s\n1.0\n")
+        with self.assertRaisesRegex(ValueError, "no nvegpts dimension"):
+            udbase.convert_legacy_inputs(self.case, kinds=["veg_forcing"])
+
+    def test_veg_forcing_write_without_sw_variable_is_a_clean_error(self):
+        self.sim.veg = {"points": np.array([[0, 0, 0]]), "params": {
+            "id": np.array([1]), "lad": np.array([1.0]), "cd": np.array([0.2]),
+            "ud": np.array([0.1]), "dec": np.array([0.1]), "lsize": np.array([0.1]),
+            "r_s": np.array([100.0])}}
+        self.sim.zt = PR[:, 0].copy()
+        self.prep.vegetation.save()
+        for sw in ({}, {"sw": np.ones(2)}, {"time_sw": np.zeros(1)}):
+            with self.subTest(sorted(sw)):
+                with self.assertRaisesRegex(ValueError, "'sw' in '/sw'"):
+                    udbase.write_input_groups(self.case, "veg_forcing", {"/sw": sw}, expnr="001",
+                                              cfg=writer.config_from_sim(self.sim))
+
+
 if __name__ == "__main__":
     unittest.main()

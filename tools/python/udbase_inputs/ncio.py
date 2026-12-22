@@ -182,6 +182,10 @@ def _validate(spec, data, attrs, partial=False, allow_missing_sv=False):
             if a.ndim != len(v.dims):
                 raise ValueError(f"variable {v.name!r} in {path!r}: expected dims {v.dims}, "
                                  f"got shape {a.shape}")
+            if a.dtype.kind == "f" and not np.isfinite(a).all():
+                bad = a[~np.isfinite(a)].reshape(-1)[0]
+                raise ValueError(f"variable {v.name!r} in {path!r}: non-finite value "
+                                 f"{float(bad)!r}; the inputs must hold finite numbers")
             for d, n in zip(v.dims, a.shape):
                 if d in spec.root_dims:
                     scope = root
@@ -359,7 +363,8 @@ def read_input_file(path, validate=True):
     ``validate`` applies the writer's checks to the ``sig_*``, ``signature_id`` and
     ``component_signature_id`` attributes found on disk (``sig_nsv >= 0``,
     ``sig_itot/jtot/ktot >= 1``, finite lengths, 64 lowercase hex ids) and raises
-    ``ValueError`` naming the file and attribute.
+    ``ValueError`` naming the file and attribute.  ``signature_id`` (and, for a forcing
+    file, ``component_signature_id``) must be present.
     """
     with open(path, "rb"):  # raises the genuine FileNotFoundError / PermissionError
         pass
@@ -380,6 +385,13 @@ def read_input_file(path, validate=True):
                              f"{attrs.get('udales_input_format')!r}")
         if validate:
             ids = ("signature_id", "component_signature_id")
+            required = ("signature_id",) + (
+                ("component_signature_id",) if "component_signature_id" in FILES[kind].attrs
+                else ())
+            for name in required:
+                if name not in attrs:
+                    raise ValueError(f"{path}: required attribute {name!r} is missing "
+                                     f"(the file was not written by udprep / udbase)")
             for name in sorted(k for k in attrs
                                if (k.startswith("sig_") or k in ids) and k in ATTR_TYPES):
                 try:
