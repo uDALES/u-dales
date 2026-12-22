@@ -20,7 +20,7 @@ module tests
   implicit none
   save
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
-  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_tke_operators
+  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_tke_operators, tests_tke_pairform
 
 contains
 
@@ -904,6 +904,74 @@ contains
       if (.not. compare_real_3d('sgs w '//tag, sw(ib:ie,jb:je,kb+1:ke), rw(ib:ie,jb:je,kb+1:ke), s)) ok = .false.
     end subroutine check_sgs
   end function tests_tke_operators
+
+  logical function tests_tke_pairform()
+    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, kh
+    use modfields,    only : initfields
+    use modboundary,  only : initboundary
+    use modadvection, only : advecu_2nd, advecv_2nd, advecw_2nd
+    use tkestats_ops, only : pair_u, pair_v, pair_w, raw_products, halo_xy
+    use decomp_2d,    only : alloc_z
+    use mpi
+    implicit none
+    real, allocatable :: qu(:,:,:), qv(:,:,:), qw(:,:,:), mu(:,:,:), mv(:,:,:), mw(:,:,:), zero(:,:,:)
+    real, allocatable :: s(:,:,:), madv(:,:,:), prod(:,:,:), ref(:,:,:), got(:,:,:)
+    real, allocatable :: cuu(:,:,:,:), cvv(:,:,:,:), cww(:,:,:,:), cuv(:,:,:,:), cuw(:,:,:,:), cvw(:,:,:,:)
+    logical :: ok
+
+    if (myid == 0) write(*,'(A)') 'tests_tke_pairform: PAIR-FORM ADVECTION PIN TEST'
+    call initfields
+    call initboundary
+    call alloc_z(qu); call alloc_z(qv); call alloc_z(qw)
+    call alloc_z(mu); call alloc_z(mv); call alloc_z(mw); call alloc_z(zero); zero = 0.
+    call alloc_z(s); call alloc_z(madv); call alloc_z(prod)
+    allocate(ref(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh), got(ib:ie,jb:je,kb:ke))
+    call random_number(qu); call random_number(qv); call random_number(qw)
+    call random_number(mu); call random_number(mv); call random_number(mw)
+    qu = qu-0.5; qv = qv-0.5; qw = qw-0.5; mu = mu+0.5; mv = mv-0.5; mw = 0.3*(mw-0.5)
+    call halo_xy(qu); call halo_xy(qv); call halo_xy(qw)
+    call halo_xy(mu); call halo_xy(mv); call halo_xy(mw)
+
+    allocate(cuu(lbound(qu,1):ubound(qu,1), lbound(qu,2):ubound(qu,2), lbound(qu,3):ubound(qu,3), 3))
+    allocate(cvv, cww, mold=cuu)
+    allocate(cuv(lbound(qu,1):ubound(qu,1), lbound(qu,2):ubound(qu,2), lbound(qu,3):ubound(qu,3), 4))
+    allocate(cuw, cvw, mold=cuv)
+    cuu = 0.; cvv = 0.; cww = 0.; cuv = 0.; cuw = 0.; cvw = 0.
+    call raw_products(qu, qv, qw, cuu, cvv, cww, cuv, cuw, cvw)
+    ok = .true.
+
+    ! u
+    s = qu*qu
+    call pair_u(mu, mv, mw, s, cuu, cuv, cuw, madv, prod)
+    ref = 0.; call advecu_2nd(qu, ref, mu, mv, mw, zero)
+    got = qu(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('madv_u', madv(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ref = 0.; call advecu_2nd(mu, ref, qu, qv, qw, zero)
+    got = qu(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('prod_u', prod(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ! v
+    s = qv*qv
+    call pair_v(mu, mv, mw, s, cvv, cuv, cvw, madv, prod)
+    ref = 0.; call advecv_2nd(qv, ref, mu, mv, mw, zero)
+    got = qv(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('madv_v', madv(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ref = 0.; call advecv_2nd(mv, ref, qu, qv, qw, zero)
+    got = qv(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('prod_v', prod(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ! w (interior w-levels kb+1:ke)
+    s = qw*qw
+    call pair_w(mu, mv, mw, s, cww, cuw, cvw, madv, prod)
+    ref = 0.; call advecw_2nd(qw, ref, mu, mv, mw, zero)
+    got = 0.; got(:,:,kb+1:ke) = qw(ib:ie,jb:je,kb+1:ke)*ref(ib:ie,jb:je,kb+1:ke)
+    ok = ok .and. compare_real_3d('madv_w', madv(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ref = 0.; call advecw_2nd(mw, ref, qu, qv, qw, zero)
+    got = 0.; got(:,:,kb+1:ke) = qw(ib:ie,jb:je,kb+1:ke)*ref(ib:ie,jb:je,kb+1:ke)
+    ok = ok .and. compare_real_3d('prod_w', prod(ib:ie,jb:je,kb:ke), got, 1.e-12)
+
+    call MPI_ALLREDUCE(MPI_IN_PLACE, ok, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
+    tests_tke_pairform = ok
+    if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_pairform'
+  end function tests_tke_pairform
 
   !> Shared comparators. Report the largest absolute deviation and where it is.
   logical function compare_real_1d(label, got, exp, tol)

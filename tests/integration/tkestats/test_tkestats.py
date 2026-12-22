@@ -161,6 +161,12 @@ class TkestatsTest(unittest.TestCase):
         self.assertGreaterEqual(np.nanmin(tke), -1e-14)
         self.assertGreater(np.nanmax(tke), 1e-8, "no fluctuations: randu not applied?")
 
+    def test_production_present(self) -> None:
+        # madv+prod+ttr == adv holds by construction (ttr is the remainder), so it is
+        # not tested; the pair form itself is pinned by runmode 1009.
+        self.assertGreater(np.nanmax(np.abs(self.f1["tke_prod"])), 0.0)
+        self.assertGreater(np.nanmax(np.abs(self.f1["tke_madv"])), 0.0)
+
 
 class TkestatsIbmTest(unittest.TestCase):
     """Closure with immersed boundaries (case 101, 2x2 ranks): ibmwallfun, ibmnorm, masscorr..."""

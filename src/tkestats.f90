@@ -43,6 +43,11 @@ module tkestats
   ! window sums (halo-inclusive box ib-1:ie+1, jb-1:je+1, kb-1:ke+1)
   real, allocatable :: su(:,:,:), sv(:,:,:), sw(:,:,:)
   real, allocatable :: suu(:,:,:), svv(:,:,:), sww(:,:,:)
+  ! neighbour-product sums: direction 1,2,3 = x,y,z (same-component); 4 edge pairings (see tkestats_ops)
+  real, allocatable :: puu(:,:,:,:), pvv(:,:,:,:), pww(:,:,:,:)
+  real, allocatable :: puv(:,:,:,:), puw(:,:,:,:), pvw(:,:,:,:)
+  ! snapshot of u0,v0,w0 taken when the sample starts (purifiers/heat pump overwrite u0 mid-step)
+  real, allocatable :: us0(:,:,:), vs0(:,:,:), ws0(:,:,:)
   ! work: previous tendencies (up shape) and alloc_z scratch
   real, allocatable :: wprev_u(:,:,:), wprev_v(:,:,:), wprev_w(:,:,:)
   real, allocatable :: wu(:,:,:), wv(:,:,:), ww(:,:,:), wc(:,:,:)
@@ -90,6 +95,13 @@ contains
     end do
     call alloc_z(su);  su = 0.;  call alloc_z(sv);  sv = 0.;  call alloc_z(sw);  sw = 0.
     call alloc_z(suu); suu = 0.; call alloc_z(svv); svv = 0.; call alloc_z(sww); sww = 0.
+    allocate(puu(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh,3))
+    allocate(pvv, pww, mold=puu)
+    allocate(puv(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh,4))
+    allocate(puw, pvw, mold=puv)
+    puu = 0.; pvv = 0.; pww = 0.; puv = 0.; puw = 0.; pvw = 0.
+    call alloc_z(us0); call alloc_z(vs0); call alloc_z(ws0)
+    us0 = 0.; vs0 = 0.; ws0 = 0.
     call alloc_z(wu); call alloc_z(wv); call alloc_z(ww); call alloc_z(wc)
     wu = 0.; wv = 0.; ww = 0.; wc = 0.
     allocate(wprev_u(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
@@ -103,33 +115,34 @@ contains
   !! if so, accumulates means and products of the stage-3 input fields.
   subroutine tkestats_start_sample
     use modglobal, only : ltkedump, rk3step, timee, tstatstart, tsample
-    use modfields, only : up, vp, wp
+    use modfields, only : up, vp, wp, u0, v0, w0
     lsampling = .false.
     if (.not. ltkedump) return
     if (rk3step /= 3 .or. timee < tstatstart) return
     if (tsamplep < tsample) return
     lsampling = .true.
     wprev_u = up; wprev_v = vp; wprev_w = wp
+    us0 = u0; vs0 = v0; ws0 = w0
     call sample_fields
   end subroutine tkestats_start_sample
 
   subroutine sample_fields
     use modglobal, only : ib, ie, jb, je, kb, ke
-    use modfields, only : u0, v0, w0
+    use tkestats_ops, only : raw_products
     integer :: i, j, k
     do k = kb-1, ke+1
       do j = jb-1, je+1
         do i = ib-1, ie+1
-          su(i,j,k)  = su(i,j,k)  + u0(i,j,k)
-          sv(i,j,k)  = sv(i,j,k)  + v0(i,j,k)
-          sw(i,j,k)  = sw(i,j,k)  + w0(i,j,k)
-          suu(i,j,k) = suu(i,j,k) + u0(i,j,k)*u0(i,j,k)
-          svv(i,j,k) = svv(i,j,k) + v0(i,j,k)*v0(i,j,k)
-          sww(i,j,k) = sww(i,j,k) + w0(i,j,k)*w0(i,j,k)
+          su(i,j,k)  = su(i,j,k)  + us0(i,j,k)
+          sv(i,j,k)  = sv(i,j,k)  + vs0(i,j,k)
+          sw(i,j,k)  = sw(i,j,k)  + ws0(i,j,k)
+          suu(i,j,k) = suu(i,j,k) + us0(i,j,k)*us0(i,j,k)
+          svv(i,j,k) = svv(i,j,k) + vs0(i,j,k)*vs0(i,j,k)
+          sww(i,j,k) = sww(i,j,k) + ws0(i,j,k)*ws0(i,j,k)
         end do
       end do
     end do
-    ! Task 3 adds the neighbour products here.
+    call raw_products(us0, vs0, ws0, puu, pvv, pww, puv, puw, pvw)
   end subroutine sample_fields
 
   !> Delta = up - up_prev is the tendency added by the process that just ran.
@@ -189,15 +202,15 @@ contains
     ! halo values of up/vp are not tendencies: rebuild them from the neighbours
     wu(ib-ih:ib-1,:,:) = 0.; wu(ie+1:ie+ih,:,:) = 0.; wu(:,jb-jh:jb-1,:) = 0.; wu(:,je+1:je+jh,:) = 0.
     wv(ib-ih:ib-1,:,:) = 0.; wv(ie+1:ie+ih,:,:) = 0.; wv(:,jb-jh:jb-1,:) = 0.; wv(:,je+1:je+jh,:) = 0.
+    ww(ib-ih:ib-1,:,:) = 0.; ww(ie+1:ie+ih,:,:) = 0.; ww(:,jb-jh:jb-1,:) = 0.; ww(:,je+1:je+jh,:) = 0.
     call halo_xy(wu); call halo_xy(wv)
   end subroutine load_delta
 
   !> <u.T> on faces -> centre (product on the face first), and <T> on faces.
   subroutine accumulate(term)
-    use modfields, only : u0, v0, w0
     use tkestats_ops, only : face_dot_centre
     integer, intent(in) :: term
-    call face_dot_centre(u0, wu, v0, wv, w0, ww, wc)
+    call face_dot_centre(us0, wu, vs0, wv, ws0, ww, wc)
     acc(term)%c  = acc(term)%c  + wc
     acc(term)%tu = acc(term)%tu + wu
     acc(term)%tv = acc(term)%tv + wv
@@ -237,12 +250,15 @@ contains
       if (.not. acc(n)%active) cycle
       acc(n)%c = 0.; acc(n)%tu = 0.; acc(n)%tv = 0.; acc(n)%tw = 0.
     end do
-    ! Tasks 3 and 4 reset their own sums here.
+    puu = 0.; pvv = 0.; pww = 0.; puv = 0.; puw = 0.; pvw = 0.
+    ! Task 4 resets its own sums here.
   end subroutine reset_window
 
   subroutine tkestats_dump
     use modglobal, only : ltkeclosure
-    use tkestats_ops, only : face_dot_centre, face_to_centre
+    use tkestats_ops, only : face_dot_centre, face_to_centre, pair_u, pair_v, pair_w
+    real, allocatable :: fu_m(:,:,:), fv_m(:,:,:), fw_m(:,:,:), fu_p(:,:,:), fv_p(:,:,:), fw_p(:,:,:)
+    real, allocatable :: wu_s(:,:,:), wv_s(:,:,:), ww_s(:,:,:), t_madv(:,:,:), t_prod(:,:,:), t_ttr(:,:,:)
     real, allocatable :: ub(:,:,:), vb(:,:,:), wb(:,:,:), tk(:,:,:), mk(:,:,:), tsum(:,:,:), msum(:,:,:)
     real, allocatable :: tclos(:,:,:), mclos(:,:,:)
     real :: rn
@@ -251,10 +267,14 @@ contains
     call alloc_z(ub); call alloc_z(vb); call alloc_z(wb)
     call alloc_z(tk); call alloc_z(mk); call alloc_z(tsum); call alloc_z(msum)
     call alloc_z(tclos); tclos = 0.; call alloc_z(mclos); mclos = 0.
+    call alloc_z(fu_m); call alloc_z(fv_m); call alloc_z(fw_m)
+    call alloc_z(fu_p); call alloc_z(fv_p); call alloc_z(fw_p)
+    call alloc_z(wu_s); call alloc_z(wv_s); call alloc_z(ww_s)
+    call alloc_z(t_madv); call alloc_z(t_prod); call alloc_z(t_ttr)
     ub = su*rn; vb = sv*rn; wb = sw*rn
     ! tke = 1/2 sum_i face-avg(<u_i'^2>), mke = 1/2 sum_i face-avg(ub_i^2)
-    wu = suu*rn - ub*ub; wv = svv*rn - vb*vb; ww = sww*rn - wb*wb
-    call face_to_centre(wu, wv, ww, tk); tk = 0.5*tk
+    wu_s = suu*rn - ub*ub; wv_s = svv*rn - vb*vb; ww_s = sww*rn - wb*wb
+    call face_to_centre(wu_s, wv_s, ww_s, tk); tk = 0.5*tk
     call face_dot_centre(ub, ub, vb, vb, wb, wb, mk); mk = 0.5*mk
     call begin_record
     call put_var('tke', tk); call put_var('mke', mk)
@@ -268,16 +288,79 @@ contains
         cycle
       end if
       call put_var('tke_'//trim(tname(n)), tk); call put_var('mke_'//trim(tname(n)), mk)
-      tsum = tsum + tk; msum = msum + mk
+      if (n == TKE_ADV) then
+        ! pair-form split of the total advection tk (tk_adv): mean advection + production + transport
+        call covariances(ub, vb, wb, rn)    ! overwrites puu..pvw by covariances; reset_window follows
+        call pair_u(ub, vb, wb, wu_s, puu, puv, puw, fu_m, fu_p)
+        call pair_v(ub, vb, wb, wv_s, pvv, puv, pvw, fv_m, fv_p)
+        call pair_w(ub, vb, wb, ww_s, pww, puw, pvw, fw_m, fw_p)
+        call halo_xy(fu_m); call halo_xy(fv_m)
+        call halo_xy(fu_p); call halo_xy(fv_p)
+        call face_to_centre(fu_m, fv_m, fw_m, t_madv)
+        call face_to_centre(fu_p, fv_p, fw_p, t_prod)
+        t_ttr = tk - t_madv - t_prod
+        call put_var('tke_madv', t_madv); call put_var('tke_prod', t_prod); call put_var('tke_ttr', t_ttr)
+        tsum = tsum + t_madv + t_prod + t_ttr
+      else
+        tsum = tsum + tk
+      end if
+      msum = msum + mk
     end do
-    ! Tasks 3-5 replace adv/sgs in the sums by their splits (sum unchanged by construction).
+    ! Tasks 4-5 replace sgs in the sums by its split (sum unchanged by construction).
     call put_var('tke_sum', tsum); call put_var('mke_sum', msum)
     if (ltkeclosure) then
       call report_check('tke_closure', tsum, tclos)
       call report_check('mke_closure', msum, mclos)
     end if
     deallocate(ub, vb, wb, tk, mk, tsum, msum, tclos, mclos)
+    deallocate(fu_m, fv_m, fw_m, fu_p, fv_p, fw_p, wu_s, wv_s, ww_s, t_madv, t_prod, t_ttr)
   end subroutine tkestats_dump
+
+  subroutine covariances(ub, vb, wb, rn)
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+    real, intent(in), dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh) :: ub, vb, wb
+    real, intent(in) :: rn
+    integer :: i, j, k
+    do k = kb-1, ke+1
+      do j = jb-1, je+1
+        do i = ib-1, ie+1
+          if (i <= ie) then
+            puu(i,j,k,1) = puu(i,j,k,1)*rn - ub(i,j,k)*ub(i+1,j,k)
+            pvv(i,j,k,1) = pvv(i,j,k,1)*rn - vb(i,j,k)*vb(i+1,j,k)
+            pww(i,j,k,1) = pww(i,j,k,1)*rn - wb(i,j,k)*wb(i+1,j,k)
+          end if
+          if (j <= je) then
+            puu(i,j,k,2) = puu(i,j,k,2)*rn - ub(i,j,k)*ub(i,j+1,k)
+            pvv(i,j,k,2) = pvv(i,j,k,2)*rn - vb(i,j,k)*vb(i,j+1,k)
+            pww(i,j,k,2) = pww(i,j,k,2)*rn - wb(i,j,k)*wb(i,j+1,k)
+          end if
+          if (k <= ke) then
+            puu(i,j,k,3) = puu(i,j,k,3)*rn - ub(i,j,k)*ub(i,j,k+1)
+            pvv(i,j,k,3) = pvv(i,j,k,3)*rn - vb(i,j,k)*vb(i,j,k+1)
+            pww(i,j,k,3) = pww(i,j,k,3)*rn - wb(i,j,k)*wb(i,j,k+1)
+          end if
+          if (i >= ib .and. j >= jb) then
+            puv(i,j,k,1) = puv(i,j,k,1)*rn - ub(i,j,k)  *vb(i,j,k)
+            puv(i,j,k,2) = puv(i,j,k,2)*rn - ub(i,j,k)  *vb(i-1,j,k)
+            puv(i,j,k,3) = puv(i,j,k,3)*rn - ub(i,j-1,k)*vb(i,j,k)
+            puv(i,j,k,4) = puv(i,j,k,4)*rn - ub(i,j-1,k)*vb(i-1,j,k)
+          end if
+          if (i >= ib .and. k >= kb) then
+            puw(i,j,k,1) = puw(i,j,k,1)*rn - ub(i,j,k)  *wb(i,j,k)
+            puw(i,j,k,2) = puw(i,j,k,2)*rn - ub(i,j,k)  *wb(i-1,j,k)
+            puw(i,j,k,3) = puw(i,j,k,3)*rn - ub(i,j,k-1)*wb(i,j,k)
+            puw(i,j,k,4) = puw(i,j,k,4)*rn - ub(i,j,k-1)*wb(i-1,j,k)
+          end if
+          if (j >= jb .and. k >= kb) then
+            pvw(i,j,k,1) = pvw(i,j,k,1)*rn - vb(i,j,k)  *wb(i,j,k)
+            pvw(i,j,k,2) = pvw(i,j,k,2)*rn - vb(i,j,k)  *wb(i,j-1,k)
+            pvw(i,j,k,3) = pvw(i,j,k,3)*rn - vb(i,j,k-1)*wb(i,j,k)
+            pvw(i,j,k,4) = pvw(i,j,k,4)*rn - vb(i,j,k-1)*wb(i,j-1,k)
+          end if
+        end do
+      end do
+    end do
+  end subroutine covariances
 
   !> Rank 0 prints "TKECHECK <label> <max|a-b| / max|b|>" over interior fluid cells.
   !! Used by the integration tests: NetCDF output is single precision.
@@ -329,7 +412,10 @@ contains
         call add_var('mke_'//trim(tname(n)), 'MKE budget: '//trim(tlong(n)), 'm^2/s^3')
       end if
     end do
-    ! Tasks 3-5 add their variables here, before the sums.
+    call add_var('tke_madv', 'TKE budget: advection of TKE by the mean flow', 'm^2/s^3')
+    call add_var('tke_prod', 'TKE budget: shear production', 'm^2/s^3')
+    call add_var('tke_ttr',  'TKE budget: turbulent transport (remainder)', 'm^2/s^3')
+    ! Tasks 4-5 add their variables here, before the sums.
     call add_var('tke_sum', 'TKE budget: sum of all terms', 'm^2/s^3')
     call add_var('mke_sum', 'MKE budget: sum of all terms', 'm^2/s^3')
     filename = 'tke_t.xxx.xxx.nc'
@@ -387,6 +473,7 @@ contains
     do n = 1, NTERM
       if (allocated(acc(n)%c)) deallocate(acc(n)%c, acc(n)%tu, acc(n)%tv, acc(n)%tw)
     end do
+    deallocate(puu, pvv, pww, puv, puw, pvw, us0, vs0, ws0)
     deallocate(su, sv, sw, suu, svv, sww, wu, wv, ww, wc, wprev_u, wprev_v, wprev_w, gu, gv, gw)
   end subroutine tkestats_exit
 
