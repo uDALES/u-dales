@@ -231,8 +231,8 @@ import mpi_env  # noqa: E402
 sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
 from udbase_inputs.reader import CaseInputs  # noqa: E402
 
-sys.path.insert(0, str(REPO_ROOT / "tests" / "integration" / "netcdf_inputs"))
-import ref as ref_inputs  # noqa: E402  (REF_COMMIT: the last commit whose cases carry text inputs)
+sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
+import ncinputs as ref_inputs  # noqa: E402  (REF_COMMIT: the last commit whose cases carry text inputs)
 
 
 def _reference_reads_text(branch_a: str) -> bool:

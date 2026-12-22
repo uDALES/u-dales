@@ -22,9 +22,9 @@ REGRESSION_DIR = SCRIPT_DIR.parent
 TESTS_DIR = REGRESSION_DIR.parent
 REPO_ROOT = TESTS_DIR.parent
 sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
-sys.path.insert(0, str(REPO_ROOT / "tests" / "integration" / "netcdf_inputs"))
+sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
 from udbase_inputs.reader import CaseInputs  # noqa: E402
-import ref as ref_inputs  # noqa: E402  (REF_COMMIT: the last commit whose cases carry text inputs)
+import ncinputs as ref_inputs  # noqa: E402  (REF_COMMIT: the last commit whose cases carry text inputs)
 BUILD_SYSTEM = os.environ.get("UDALES_BUILD_SYSTEM", "icl")
 GIT = os.environ.get("UDALES_GIT", "/usr/bin/git")
 SUBMODULE_DIRS = ("2decomp-fft", "tools/View3D")

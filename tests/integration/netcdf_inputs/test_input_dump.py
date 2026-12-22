@@ -35,11 +35,10 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE.parents[2] / "tools" / "python"))
 import f90nml  # noqa: E402
-from bitwise import patch_namoptions  # noqa: E402
-from ref import REPO_ROOT, env_cmd, export_ref_case  # noqa: E402
+from ncinputs import REPO_ROOT, env_cmd, export_ref_case, patch_namoptions  # noqa: E402
 from udbase_inputs import legacy  # noqa: E402
 
 E12MIN = 5.0e-5     # src/modglobal.f90 e12min

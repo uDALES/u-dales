@@ -57,12 +57,12 @@ def copy_case(source: Path) -> tuple[_CaseDir, Path]:
 # The committed cases hold their solver inputs as NetCDF (#437). Converter and
 # legacy-reader tests need the *text* those inputs were converted from, so they
 # take it from the last commit that still had it (REF_COMMIT, the same one the
-# bit-for-bit harness uses) via `git archive`. A checkout without that commit
+# solver-side tests use) via `git archive`. A checkout without that commit
 # (shallow clone) skips those tests; CI fetches full history.
 
 def _ref_module():
-    path = REPO_ROOT / "tests" / "integration" / "netcdf_inputs" / "ref.py"
-    spec = importlib.util.spec_from_file_location("_netcdf_inputs_ref", path)
+    path = REPO_ROOT / "tests" / "integration" / "ncinputs.py"
+    spec = importlib.util.spec_from_file_location("_ncinputs_ref", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
