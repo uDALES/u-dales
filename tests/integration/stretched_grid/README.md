@@ -27,9 +27,9 @@ Prerequisites:
 The test copies the case into a temporary directory, switches the grid options
 in the namelist, runs `tools/write_inputs.py` and checks that
 
-- `prof.inp` describes the requested grid (linear near-wall part, monotone
+- the `/init` profile of `udales.nc.inp` describes the requested grid (linear near-wall part, monotone
   stretching, domain top at `zsize`);
-- the facet sections on the scalar grid sum to the area of every facet;
+- the facet sections (`/ibm/*/sections`) on the scalar grid sum to the area of every facet;
 - the facet sections on the `u` and `v` grids equal those of the committed
   uniform-grid preprocessing, facet by facet;
 - the solver runs for a few time steps with the IBM wall functions, the energy

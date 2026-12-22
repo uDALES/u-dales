@@ -27,13 +27,13 @@ The quickest way to start is to adapt one of the [example simulations](udales-ex
 
 ## 3. Pre-process
 
-The pre-processing step turns the namoptions file and geometry into the input files the model reads at startup (facets, grids, initial profiles, etc.):
+The pre-processing step turns the namoptions file and geometry into the input files the model reads at startup (facets, grids, initial profiles, etc.). The profiles, IBM points, forcing and vegetation go into NetCDF input files, see [NetCDF input files](udales-input-files.md); an old case with text inputs is converted with `bin/ud_inp2nc <case dir>`:
 
 ```sh
-./u-dales/tools/write_inputs.sh -m experiments/001
+./u-dales/tools/write_inputs.sh -p experiments/001
 ```
 
-See [Pre-processing](udales-pre-processing.md) for setup and options, including the Python route (`-p`) and running on clusters.
+This is the Python route, which writes the NetCDF input files. The MATLAB route (`-m`) still writes the legacy text inputs; run `bin/ud_inp2nc <case dir>` on its output before running the solver. See [Pre-processing](udales-pre-processing.md) for setup and options and running on clusters.
 
 ## 4. Run the simulation
 

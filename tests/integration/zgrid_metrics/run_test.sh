@@ -68,7 +68,11 @@ run_mode() {
     fi
     cp "$namelist_source" "$run_dir/$NAMELIST"
     if [ -n "$profile_source" ]; then
-        cp "$profile_source" "$run_dir/prof.inp.100"
+        # the venv if there is one (CI installs the package instead), without the login PYTHONPATH
+        UD_PYTHON="${UD_PYTHON:-${PYTHON:-$REPO_ROOT/tools/python/.venv/bin/python}}"
+        [ -x "$UD_PYTHON" ] || UD_PYTHON=python3
+        env -u PYTHONPATH "$UD_PYTHON" "${SCRIPT_DIR}/swap_profile.py" \
+            "$run_dir" "$profile_source" || exit 1
     fi
 
     echo "=========================================="

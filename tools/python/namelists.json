@@ -542,5 +542,29 @@
     "ylen": "DOMAIN",
     "z0": "BC",
     "z0h": "BC"
-  }
+  },
+  "deprecated": [
+    "lfactlyrs",
+    "lvfsparse",
+    "nbndpts_c",
+    "nbndpts_u",
+    "nbndpts_v",
+    "nbndpts_w",
+    "nfaclyrs",
+    "nfcts",
+    "nfctsecs_c",
+    "nfctsecs_u",
+    "nfctsecs_v",
+    "nfctsecs_w",
+    "nnz",
+    "nsolpts_c",
+    "nsolpts_u",
+    "nsolpts_v",
+    "nsolpts_w",
+    "ntimedeplw",
+    "ntimedepnudge",
+    "ntimedepsurf",
+    "ntimedepsw",
+    "ntrees"
+  ]
 }

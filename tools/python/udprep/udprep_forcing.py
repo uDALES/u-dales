@@ -1,22 +1,35 @@
 """Large-scale forcing and initial condition preprocessing for uDALES.
 
-Generates prof.inp and lscale.inp containing initial profiles of
+Generates the initial profiles (``/init`` of udales.nc.inp) and the large-scale forcing
+(``/largescale`` of udales_forcing.nc.inp), formerly prof.inp and lscale.inp: initial profiles of
 velocity, temperature, moisture, and TKE together with vertical profiles
 of large-scale forcings (pressure-gradient, volume-flow-rate, profile, or
 Coriolis forcing, subsidence, and radiation-cooling).
 """
 from __future__ import annotations
 
+import logging
 import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
 from scipy.interpolate import CubicSpline
+
+from udbase_inputs.schema import file_name, group_path, var_name
+
+from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
+from ._user_arrays import as_array
+
+logger = logging.getLogger(__name__)
 
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("forcing", {})
 FIELDS: List[str] = list(DEFAULTS.keys())
+
+# /largescale semantic variable ids (lscale.inp columns 2-10)
+_LSCALE_IDS = ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")
+_INIT_PROFILE_IDS = ("thl", "qt", "u", "v", "tke")
 
 
 class ForcingSection(Section):
@@ -27,6 +40,17 @@ class ForcingSection(Section):
                 ("generate_prof", self.generate_prof),
                 ("write_prof", self.write_prof),
                 ("update_prof", self._update_prof_from_driver),
+                ("generate_lscale", self.generate_lscale),
+                ("write_lscale", self.write_lscale),
+            ]
+        elif self.ltimedepnudge and self._nudge_supplied():
+            logger.info("%s of %s exists (set_nudging): the initial "
+                        "profiles are not updated from profsourcefile",
+                        group_path("udales_forcing", "nudge"),
+                        file_name("udales_forcing", self.expnr))
+            steps = [
+                ("generate_prof", self.generate_prof),
+                ("write_prof", self.write_prof),
                 ("generate_lscale", self.generate_lscale),
                 ("write_lscale", self.write_lscale),
             ]
@@ -46,6 +70,11 @@ class ForcingSection(Section):
                 ("write_lscale", self.write_lscale),
             ]
         self.run_steps("forcing", steps)
+
+    def _nudge_supplied(self) -> bool:
+        """True when a matching udales_forcing.nc.inp already holds ``/nudge`` (set_nudging)."""
+        existing, _ = _nc.existing(self.sim, "udales_forcing")
+        return existing is not None and group_path("udales_forcing", "nudge") in existing
 
     def generate_prof(self) -> None:
         """Generate initial vertical profiles (generate_prof in MATLAB)."""
@@ -88,22 +117,24 @@ class ForcingSection(Section):
     def update_prof_from_nudge_data(
             self,
             profsourcefile: str) -> None:
-        """Update prof.inp with nudging data."""
+        """Update the initial profiles with nudging data."""
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
 
         def _warn_keep_original(reason: str) -> None:
             warnings.warn(
                 f"Profile sourcefile {profsourcefile!r} is {reason}; "
-                "original prof.inp is kept without updating although time dependent nudging is true.",
+                "original initial profiles are kept without updating although time dependent nudging is true.",
                 stacklevel=1,
             )
         
-        path = Path(self.path) / f"prof.inp.{self.expnr}"
-        if path.exists():
+        try:
             pr = self.sim.load_prof()
-        else:
-            raise FileNotFoundError(f"prof.inp file {path} not found for updating from nudge data.")
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(
+                f"initial profiles ({group_path('udales', 'init')} of "
+                f"{file_name('udales', self.expnr)}) not found for "
+                f"updating from nudge data: {exc}") from exc
         
         if profsourcefile is None or not str(profsourcefile).strip():
             _warn_keep_original("empty or not set")
@@ -150,7 +181,7 @@ class ForcingSection(Section):
 
         warnings.warn(f"Using profile sourcefile {path} for prof.inp generation with time dependent nudging.", stacklevel=1)
         self.sim.pr = pr
-        self.write_prof(force=True)  # overwrite prof.inp with updated profiles
+        self.write_prof(force=True)  # overwrite /init with the updated profiles
 
     @staticmethod
     def _driver_profile_on_grid(zdriver: np.ndarray, values: np.ndarray, ztarget: np.ndarray) -> np.ndarray:
@@ -184,7 +215,7 @@ class ForcingSection(Section):
         driverjobnr: str,
         driveroutpath: str,
         drivertimeidx: Optional[int]) -> None:
-        """Overwrite prof.inp columns 1-5 with time-averaged driver simulation output.
+        """Overwrite the initial profiles thl, qt, u, v, tke with time-averaged driver simulation output.
 
         Loads stats_xyt.<driverjobnr>.nc from *driveroutpath* and replaces the thl,
         qt, u, v, and tke columns of *pr* with the slice at *drivertimeidx*.
@@ -196,16 +227,18 @@ class ForcingSection(Section):
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
 
-        path = Path(self.path) / f"prof.inp.{self.expnr}"
-        if path.exists():
+        try:
             pr = self.sim.load_prof()
-        else:
-            raise FileNotFoundError(f"prof.inp file {path} not found for updating from driver output.")
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(
+                f"initial profiles ({group_path('udales', 'init')} of "
+                f"{file_name('udales', self.expnr)}) not found for "
+                f"updating from driver output: {exc}") from exc
         
         path = Path(driveroutpath) / f"stats_xyt.{driverjobnr}.nc"
         if not path.exists():
             warnings.warn(
-                f"Driver output file {path} not found; original prof.inp is kept without updating.",
+                f"Driver output file {path} not found; original initial profiles are kept without updating.",
                 stacklevel=1,
             )
             return
@@ -230,31 +263,89 @@ class ForcingSection(Section):
         else:
             warnings.warn(
                 "drivertimeidx is not set or out of bounds for driver output; "
-                "original prof.inp is kept without updating.",
+                "original initial profiles are kept without updating.",
                 stacklevel=1,
             )
             return
 
         self.sim.pr = pr
-        self.write_prof(force=True)  # overwrite prof.inp with updated profiles
+        self.write_prof(force=True)  # overwrite /init with the updated profiles
 
     def write_prof(self, force: bool = False) -> None:
-        """Write prof.inp file."""
+        """Write the initial profiles to ``/init`` of udales.nc.inp.
+
+        The values are written at full precision.
+        An existing ``/init`` of a file whose signature matches the case is kept unless
+        ``force``; the scalar profiles ``/init/sv`` of such a file survive a rewrite.
+        """
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
 
-        path = Path(self.path) / f"prof.inp.{self.expnr}"
-        if path.exists() and not force:
-            warnings.warn(f"{path} already exists; NOT overwriting.", stacklevel=1)
-            return
-        with path.open("w", encoding="ascii", newline="\n") as f:
-            f.write("# SDBL flow \n")
-            f.write("# z thl qt u v tke                                          \n")
-            for row in self.pr:
-                f.write(
-                    f"{row[0]:-20.15f} {row[1]:-12.6f} {row[2]:-12.6f} "
-                    f"{row[3]:-12.6f} {row[4]:-12.6f} {row[5]:-12.6f}\n"
-                )
+        g_init = group_path("udales", "init")
+        v_zt = var_name("udales", "init", "zt")
+        v_sv = var_name("udales", "init", "sv")
+        ufname = file_name("udales", self.expnr)
+
+        existing, why = _nc.existing(self.sim, "udales")
+        old_init = None if existing is None else existing.get(g_init)
+        with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
+            if not force:
+                pr0 = np.asarray(self.pr, dtype=float)[:, 0]
+                old_init = _nc.keep_init(self.sim, old_init, "write_prof", zt=pr0)
+            if old_init is not None and not force:
+                warnings.warn(
+                    f"{g_init} of {ufname} in {self.path} already exists; "
+                    "NOT overwriting.", stacklevel=1)
+                return
+            text = Path(self.path) / f"prof.inp.{self.expnr}"
+            if old_init is None and text.is_file():
+                warnings.warn(
+                    f"{text.name} exists but is ignored: the solver reads {g_init} of {ufname}; "
+                    "convert the text (ud_inp2nc / udbase.convert_legacy_inputs) or set the "
+                    "profiles with prep.forcing.set_profiles.", stacklevel=1)
+            pr = np.asarray(self.pr, dtype=float)
+            init = {v_zt: pr[:, 0].copy()}
+            same_grid = old_init is not None and _nc.same_levels(old_init[v_zt], init[v_zt])
+            if force and old_init is not None and not same_grid:
+                _nc.drop_nudge(self.sim, "the vertical grid changed")
+            for col, vid in enumerate(_INIT_PROFILE_IDS, start=1):
+                init[var_name("udales", "init", vid)] = pr[:, col].copy()
+            if old_init is not None and v_sv in old_init and same_grid:
+                init[v_sv] = old_init[v_sv]
+            _nc.write(self.sim, "udales", {g_init: init})
+
+    def set_profiles(self, thl, qt, u, v, tke, sv=None) -> Path:
+        """Write user-supplied initial profiles to ``/init`` of udales.nc.inp, replacing it.
+
+        ``thl``, ``qt``, ``u``, ``v``, ``tke`` are 1-D arrays of shape ``(ktot,)`` on the case's
+        full levels ``zt``; ``sv`` has shape ``(nsv, ktot)`` and is required when ``nsv > 0``.
+        Values are stored as given (float64, no rounding); ``zt`` is ``sim.zt``.  If the vertical
+        grid changed, an existing ``/nudge`` is removed.  A later ``write_prof`` (or a full ``run_all`` with an unchanged signature and
+        vertical grid) keeps these profiles; ``write_prof(force=True)`` replaces them.  The file's
+        other groups (e.g. ``/ibm``) stay.
+        """
+        if self.sim is None:
+            raise ValueError("UDBase instance must be provided")
+        g_init = group_path("udales", "init")
+        v_zt = var_name("udales", "init", "zt")
+        v_sv = var_name("udales", "init", "sv")
+        ktot, nsv = int(self.sim.ktot), int(self.sim.nsv or 0)
+        as_array("zt (sim.zt)", self.sim.zt, (ktot,))
+        init = {v_zt: _nc.init_zt(self.sim)}
+        for vid, val in zip(_INIT_PROFILE_IDS, (thl, qt, u, v, tke)):
+            init[var_name("udales", "init", vid)] = as_array(vid, val, (ktot,))
+        if nsv > 0:
+            if sv is None:
+                raise ValueError(f"sv: required when nsv > 0; expected shape {(nsv, ktot)}")
+            init[v_sv] = as_array("sv", sv, (nsv, ktot))
+        elif sv is not None:
+            raise ValueError("sv given but nsv = 0: leave sv out (or set nsv in namoptions)")
+        existing, _ = _nc.existing(self.sim, "udales")
+        old = None if existing is None else existing.get(g_init)
+        with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
+            if old is not None and not _nc.same_levels(old[v_zt], init[v_zt]):
+                _nc.drop_nudge(self.sim, f"set_profiles changes the vertical grid of {g_init}")
+            return _nc.write(self.sim, "udales", {g_init: init})
 
     def generate_lscale(self) -> None:
         """Compute the large-scale forcing array (generate_lscale in MATLAB)."""
@@ -302,23 +393,23 @@ class ForcingSection(Section):
         self.sim.ls = ls
 
     def write_lscale(self) -> None:
-        """Write lscale.inp file."""
+        """Write the large-scale forcing to ``/largescale`` of udales_forcing.nc.inp.
+
+        A length-1 series on ``time_largescale``, at full precision.  The file
+        records the ``signature_id`` of udales.nc.inp, which must exist (``write_prof``).
+        """
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
-        
+
         if not hasattr(self.sim, "ls"):
             self.generate_lscale()
 
-        path = Path(self.path) / f"lscale.inp.{self.expnr}"
-        with path.open("w", encoding="ascii", newline="\n") as f:
-            f.write("# SDBL flow \n")
-            f.write("# z uq vq pqx pqy wfls dqtdxls dqtdyls dqtdtls dthlrad      \n")
-            for row in self.ls:
-                f.write(
-                    f"{row[0]:-20.15f} {row[1]:-12.6f} {row[2]:-12.6f} {row[3]:-12.9f} "
-                    f"{row[4]:-12.9f} {row[5]:-15.9f} {row[6]:-12.6f} {row[7]:-12.6f} "
-                    f"{row[8]:-12.6f} {row[9]:-17.12f}\n"
-                )
+        ls = np.asarray(self.ls, dtype=float)
+        g_ls = group_path("udales_forcing", "largescale")
+        group = {var_name("udales_forcing", "largescale", "time_largescale"): np.zeros(1)}
+        for col, vid in enumerate(_LSCALE_IDS, start=1):
+            group[var_name("udales_forcing", "largescale", vid)] = ls[:, col].reshape(1, -1).copy()
+        _nc.write(self.sim, "udales_forcing", {g_ls: group})
 
 
 SPEC = SectionSpec(name="forcing", fields=FIELDS, defaults=DEFAULTS, section_cls=ForcingSection)

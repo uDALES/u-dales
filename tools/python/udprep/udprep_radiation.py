@@ -9,8 +9,11 @@ from typing import TYPE_CHECKING, Any, Dict, List, Tuple
 from pathlib import Path
 
 import numpy as np
+from scipy import sparse
 
 from exceptions import DependencyError
+from udbase_inputs.schema import file_name, group_path, var_name
+from . import _netcdf_io as _nc
 from . import _radiation_compute
 from ._section import Section, SectionSpec
 
@@ -33,10 +36,7 @@ from udgeom.view3d import (
     run_view3d,
     stl_to_view3d,
     validate_view_factors,
-    write_svf,
-    write_vf,
     write_view_factor_repair_report,
-    write_vfsparse,
 )
 
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("radiation", {})
@@ -390,32 +390,51 @@ class RadiationSection(Section):
             str(stl_path),
             stl_mtime,
             self.view3d_out,
-            self.lvfsparse,
             float(maxD),
             nfacets,
             self.view_factor_policy,
             self.view_factor_repair_limits,
         )
 
-    def _reload_and_validate_sparse_view_factors(
-        self,
-        vf_path: Path,
-        svf_path: Path,
-        nfacets: int,
-    ) -> tuple[Any, np.ndarray]:
-        """Validate the exact formatted sparse files that uDALES will read."""
+    def _write_view_factors_nc(self, vf, svf: np.ndarray):
+        """Write ``svf`` into ``geometry.nc.inp /facets`` and sparse COO into ``/viewfactors``."""
         sim = self._require_sim()
-        vf = read_view3d_output(vf_path, nfacets=nfacets, outformat=2)
-        svf = np.loadtxt(svf_path)
-        validate_view_factors(
-            vf,
-            svf,
-            areas=np.asarray(sim.geom.stl.area_faces, dtype=float),
-            reciprocity_tolerance=(
-                self.view_factor_repair_limits.max_reciprocity_l1_relative
-            ),
+        vf_csr = vf.tocsr()
+        vf_csr.sum_duplicates()
+        vf_csr.eliminate_zeros()
+        coo = vf_csr.tocoo()
+        if coo.nnz:
+            rows = coo.row.astype(np.int32) + np.int32(1)
+            cols = coo.col.astype(np.int32) + np.int32(1)
+            vals = coo.data.astype(np.float64)
+            order = np.lexsort((cols, rows))
+            rows = np.ascontiguousarray(rows[order], dtype=np.int32)
+            cols = np.ascontiguousarray(cols[order], dtype=np.int32)
+            vals = np.ascontiguousarray(vals[order], dtype=np.float64)
+        else:
+            rows = np.zeros(0, dtype=np.int32)
+            cols = np.zeros(0, dtype=np.int32)
+            vals = np.zeros(0, dtype=np.float64)
+
+        svf_arr = np.ascontiguousarray(svf, dtype=np.float64).reshape(-1)
+        _nc.merge_group_vars(
+            sim,
+            "geometry",
+            group_path("geometry", "facets"),
+            {var_name("geometry", "facets", "svf"): svf_arr},
         )
-        return vf, np.asarray(svf, dtype=float).reshape(-1)
+        _nc.write(
+            sim,
+            "geometry",
+            {
+                group_path("geometry", "viewfactors"): {
+                    var_name("geometry", "viewfactors", "vf_row"): rows,
+                    var_name("geometry", "viewfactors", "vf_col"): cols,
+                    var_name("geometry", "viewfactors", "vf"): vals,
+                }
+            },
+        )
+        return vf_csr
 
     @staticmethod
     def _repair_warning(report: ViewFactorRepairReport, report_path: Path) -> str:
@@ -431,7 +450,8 @@ class RadiationSection(Section):
 
     def calc_view_factors(self, maxD: float | None = None, force: bool = False):
         """
-        Export geometry, run View3D, and load view factors + sky view factors.
+        Export geometry, run View3D, and store sparse view factors + sky view factors in
+        ``geometry.nc.inp`` (``/viewfactors`` and ``/facets/svf``).
 
         Parameters
         ----------
@@ -448,45 +468,34 @@ class RadiationSection(Section):
         svf : np.ndarray
             Sky view factor per facet.
         paths : dict
-            Paths for the generated files (vs3, vf, vf_nc, svf, vfsparse).
+            Paths for the generated files (vs3, geometry, repair_report).
         """
         sim = self._require_sim()
         if sim.geom is None or sim.geom.stl is None:
             raise RuntimeError("UDBase geometry not loaded; cannot run View3D")
 
-        out_dir = Path(sim.path) # if getattr(sim, "path", None) is not None else Path.cwd()
-        # out_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = Path(sim.path)
 
-        if self.view3d_out == 2 and not self.lvfsparse:
-            raise ValueError("view3d_out=2 requires lvfsparse=true in the ENERGYBALANCE section")
         if maxD is None:
             maxD = self.maxD
         maxD = float(maxD)
 
         vs3_path = out_dir / f"facets.{sim.expnr}.vs3"
         if self.view3d_out == 0:
-            vf_path = out_dir / "vf.txt"
+            vf_tmp_path = out_dir / "vf.txt"
         elif self.view3d_out == 1:
-            vf_path = out_dir / "vf.bin"
+            vf_tmp_path = out_dir / "vf.bin"
         elif self.view3d_out == 2:
-            vf_path = out_dir / f"vfsparse.inp.{sim.expnr}"
+            vf_tmp_path = out_dir / f"vfsparse.inp.{sim.expnr}"
         else:
             raise ValueError(f"Unsupported view3d_out: {self.view3d_out}")
-        svf_path = out_dir / f"svf.inp.{sim.expnr}"
+
+        geom_path = out_dir / file_name("geometry", sim.expnr)
         repair_report_path = out_dir / f"view3d_repair.{sim.expnr}.json"
-        vfsparse_path = None
-        vf_nc_path = None
-        if self.view3d_out in (0, 1) and self.lvfsparse:
-            vfsparse_path = out_dir / f"vfsparse.inp.{sim.expnr}"
-        elif self.view3d_out in (0, 1):
-            vf_nc_path = out_dir / f"vf.nc.inp.{sim.expnr}"
 
         paths = {
             "vs3": vs3_path,
-            "vf": vf_path,
-            "vf_nc": vf_nc_path,
-            "svf": svf_path,
-            "vfsparse": vfsparse_path,
+            "geometry": geom_path,
             "repair_report": repair_report_path,
         }
 
@@ -502,65 +511,46 @@ class RadiationSection(Section):
         if self._vf_cache is not None and self._svf_cache is not None and self._vf_cache_key == cache_key:
             return self._vf_cache, self._svf_cache, paths
 
-        if not force and vf_path.exists() and svf_path.exists():
-            print("[view3d] using existing output; external solver not run", flush=True)
-            print(f"[view3d] facets: {nfacets}", flush=True)
-            vf = read_view3d_output(vf_path, nfacets=nfacets, outformat=self.view3d_out)
-            stored_svf = np.loadtxt(svf_path)
-            vf, svf, repair_report = self._condition_view_factors(vf, stored_svf)
-            sky_changed = not np.allclose(
-                np.asarray(stored_svf).reshape(-1),
-                svf,
-                rtol=0.0,
-                atol=5.0e-8,
-            )
-            if repair_report is not None and repair_report.repaired:
-                if self.view3d_out == 2:
-                    write_vfsparse(vf_path, vf, threshold=0.0)
-                write_view_factor_repair_report(repair_report_path, repair_report)
-                warnings.warn(self._repair_warning(repair_report, repair_report_path))
-            if sky_changed or (repair_report is not None and repair_report.repaired):
-                write_svf(svf_path, svf)
-            print("[view3d] physical validation passed", flush=True)
-            if vfsparse_path is not None and (
-                not vfsparse_path.exists()
-                or (repair_report is not None and repair_report.repaired)
-            ):
-                write_vfsparse(
-                    vfsparse_path,
-                    vf,
-                    threshold=(
-                        0.0 if repair_report and repair_report.repaired else 5e-7
-                    ),
-                )
-            final_sparse_path = (
-                vf_path if self.view3d_out == 2 else vfsparse_path
-            )
+        g_facets = group_path("geometry", "facets")
+        v_svf = var_name("geometry", "facets", "svf")
+        g_vf = group_path("geometry", "viewfactors")
+        v_vf_row = var_name("geometry", "viewfactors", "vf_row")
+        v_vf_col = var_name("geometry", "viewfactors", "vf_col")
+        v_vf = var_name("geometry", "viewfactors", "vf")
+
+        if not force:
+            geom_data, _ = _nc.existing(sim, "geometry")
             if (
-                repair_report is not None
-                and repair_report.repaired
-                and final_sparse_path is not None
+                geom_data is not None
+                and g_vf in geom_data
+                and v_svf in geom_data.get(g_facets, {})
+                and len(geom_data[g_facets][v_svf]) == nfacets
             ):
-                vf, svf = self._reload_and_validate_sparse_view_factors(
-                    final_sparse_path, svf_path, nfacets
-                )
-            if vf_nc_path is not None and (
-                not vf_nc_path.exists()
-                or (repair_report is not None and repair_report.repaired)
-            ):
-                write_vf(vf_nc_path, vf.toarray())
-            if vf_nc_path is not None and vf_path.exists():
-                vf_path.unlink()
-            if not hasattr(vf, "nnz"):
-                raise TypeError("Expected sparse view-factor matrix with 'nnz' attribute")
-            nnz = int(vf.nnz)
-            if vfsparse_path is not None or self.view3d_out == 2:
-                self.save_param("nnz", nnz)
+                print("[view3d] using existing output; external solver not run", flush=True)
+                print(f"[view3d] facets: {nfacets}", flush=True)
+                vf_grp = geom_data[g_vf]
+                rows0 = np.asarray(vf_grp[v_vf_row], dtype=int) - 1
+                cols0 = np.asarray(vf_grp[v_vf_col], dtype=int) - 1
+                vals = np.asarray(vf_grp[v_vf], dtype=np.float64)
+                vf = sparse.csr_matrix((vals, (rows0, cols0)), shape=(nfacets, nfacets))
+                stored_svf = np.asarray(geom_data[g_facets][v_svf], dtype=np.float64).reshape(-1)
+                vf, svf, repair_report = self._condition_view_factors(vf, stored_svf)
+                sky_changed = not np.allclose(stored_svf, svf, rtol=0.0, atol=5.0e-8)
+                if repair_report is not None and repair_report.repaired:
+                    write_view_factor_repair_report(repair_report_path, repair_report)
+                    warnings.warn(self._repair_warning(repair_report, repair_report_path))
+                if sky_changed or (repair_report is not None and repair_report.repaired):
+                    vf = self._write_view_factors_nc(vf, svf)
+                print("[view3d] physical validation passed", flush=True)
+                if not hasattr(vf, "nnz"):
+                    raise TypeError("Expected sparse view-factor matrix with 'nnz' attribute")
+                nnz = int(vf.nnz)
+                sim.nnz = nnz
                 print(f"[view3d] sparse entries: {nnz}", flush=True)
-            self._vf_cache = vf
-            self._svf_cache = svf
-            self._vf_cache_key = cache_key
-            return vf, svf, paths
+                self._vf_cache = vf
+                self._svf_cache = svf
+                self._vf_cache_key = cache_key
+                return vf, svf, paths
 
         stl_to_view3d(stl_path, vs3_path, self.view3d_out, maxD=maxD, row=0, col=0)
 
@@ -575,46 +565,27 @@ class RadiationSection(Section):
                 "Set VIEW3D_EXE or build tools/View3D to enable."
             )
 
-        run_view3d(view3d_exe, vs3_path, vf_path, check=True, nfacets=nfacets)
+        try:
+            run_view3d(view3d_exe, vs3_path, vf_tmp_path, check=True, nfacets=nfacets)
+            vf = read_view3d_output(vf_tmp_path, nfacets=nfacets, outformat=self.view3d_out)
+        finally:
+            if vf_tmp_path.exists():
+                vf_tmp_path.unlink()
 
-        vf = read_view3d_output(vf_path, nfacets=nfacets, outformat=self.view3d_out)
         vf, svf, repair_report = self._condition_view_factors(vf)
         if repair_report is not None and repair_report.repaired:
-            if self.view3d_out == 2:
-                write_vfsparse(vf_path, vf, threshold=0.0)
             write_view_factor_repair_report(repair_report_path, repair_report)
             warnings.warn(self._repair_warning(repair_report, repair_report_path))
         else:
             repair_report_path.unlink(missing_ok=True)
         print("[view3d] physical validation passed", flush=True)
-        write_svf(svf_path, svf)
 
-        if vfsparse_path is not None:
-            write_vfsparse(
-                vfsparse_path,
-                vf,
-                threshold=(0.0 if repair_report and repair_report.repaired else 5e-7),
-            )
-        final_sparse_path = vf_path if self.view3d_out == 2 else vfsparse_path
-        if (
-            repair_report is not None
-            and repair_report.repaired
-            and final_sparse_path is not None
-        ):
-            vf, svf = self._reload_and_validate_sparse_view_factors(
-                final_sparse_path, svf_path, nfacets
-            )
-        if vf_nc_path is not None:
-            write_vf(vf_nc_path, vf.toarray())
-            if vf_path.exists():
-                vf_path.unlink()
-
+        vf = self._write_view_factors_nc(vf, svf)
         if not hasattr(vf, "nnz"):
             raise TypeError("Expected sparse view-factor matrix with 'nnz' attribute")
         nnz = int(vf.nnz)
-        if vfsparse_path is not None or self.view3d_out == 2:
-            self.save_param("nnz", nnz)
-            print(f"[view3d] sparse entries: {nnz}", flush=True)
+        sim.nnz = nnz
+        print(f"[view3d] sparse entries: {nnz}", flush=True)
         self._vf_cache = vf
         self._svf_cache = svf
         self._vf_cache_key = cache_key
@@ -688,19 +659,10 @@ class RadiationSection(Section):
             Sky view factor per facet (only when return_vf=True).
         """
         sim = self._require_sim()
-        out_dir = Path(sim.path) # if getattr(sim, "path", None) is not None else Path.cwd()
-        # out_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = Path(sim.path)
 
         sdir_path = out_dir / "Sdir.txt"
-        netsw_path = out_dir / f"netsw.inp.{sim.expnr}"
-        svf_path = out_dir / f"svf.inp.{sim.expnr}"
-
-        if self.view3d_out == 0:
-            vf_path = out_dir / "vf.txt"
-        elif self.view3d_out == 1:
-            vf_path = out_dir / "vf.bin"
-        else:
-            vf_path = out_dir / f"vfsparse.inp.{sim.expnr}"
+        seb_forcing_path = out_dir / file_name("seb_forcing", sim.expnr)
 
         if maxD is None:
             maxD = self.maxD
@@ -745,30 +707,50 @@ class RadiationSection(Section):
             dsky = self.Dsky
         albedo = sim.assign_prop_to_fac("al")
 
+        g_sw = group_path("seb_forcing", "sw")
+        v_netsw = var_name("seb_forcing", "sw", "netsw")
         k_star = None
-        if not force and netsw_path.exists() and _read_sig(netsw_path) == sw_sig:
-            k_star = np.loadtxt(netsw_path)
+        if not force and _read_sig(seb_forcing_path) == sw_sig:
+            sf_data, _ = _nc.existing(sim, "seb_forcing")
+            if (
+                sf_data is not None
+                and g_sw in sf_data
+                and sf_data[g_sw][v_netsw].shape == (1, nfacets)
+            ):
+                k_star = np.asarray(sf_data[g_sw][v_netsw][0], dtype=np.float64).copy()
         if k_star is None:
             k_star = self.calc_reflections_sw(sdir, dsky, vf, svf, albedo)
-            with netsw_path.open("w", encoding="ascii", newline="\n") as f:
-                f.write("# net shortwave on facets [W/m2] (including reflections and diffusive)\n")
-                np.savetxt(f, k_star, fmt="%6.4f")
-            _write_sig(netsw_path, sw_sig)
+            self.write_netsw(k_star)
+            _write_sig(seb_forcing_path, sw_sig)
 
         if return_vf:
             return sdir, k_star, s_veg, vf, svf
         return sdir, k_star, s_veg
 
+    def _seb_forcing_sw_ok(self, *, timedep: bool) -> bool:
+        """True when ``seb_forcing.nc.inp /sw`` exists, drives ``seb.nc.inp``, and matches mode."""
+        sim = self._require_sim()
+        if not _nc.seb_forcing_sw_current(sim):
+            return False
+        sf_data, _ = _nc.existing(sim, "seb_forcing")
+        g_sw = group_path("seb_forcing", "sw")
+        v_time = var_name("seb_forcing", "sw", "time_sw")
+        if sf_data is None or g_sw not in sf_data:
+            return False
+        n_times = int(sf_data[g_sw][v_time].size)
+        if timedep:
+            expected_nt = int(np.arange(0.0, self.runtime + 0.5 * self.dtSP, self.dtSP, dtype=float).size)
+            return n_times == expected_nt
+        return n_times == 1
+
     def run_short_wave(self, force: bool = False) -> None:
         """
-        Compute and write single-step shortwave (Sdir + netsw) like MATLAB.
+        Compute and write single-step shortwave (Sdir + ``seb_forcing.nc.inp /sw``).
         """
         sim = self._require_sim()
         out_dir = Path(sim.path)
-        # out_dir.mkdir(parents=True, exist_ok=True)
 
         sdir_path = out_dir / "Sdir.txt"
-        netsw_path = out_dir / f"netsw.inp.{sim.expnr}"
         forcing_path = out_dir / f"shortwave_forcing.{sim.expnr}.nc"
         # P5 remainder: validate that existing outputs still match the current
         # inputs before skipping. The signature is computed defensively so a
@@ -779,8 +761,9 @@ class RadiationSection(Section):
         if (
             not force
             and sdir_path.exists()
-            and netsw_path.exists()
+            and self._seb_forcing_sw_ok(timedep=False)
             and (stored_sig is None or stored_sig == sw_sig)
+            and self._veg_forcing_ok()
         ):
             if not forcing_path.exists():
                 start = datetime(self.year, self.month, self.day, self.hour, self.minute, self.second)
@@ -794,11 +777,6 @@ class RadiationSection(Section):
             legacy_vs3_path = out_dir / "facets.vs3"
             if legacy_vs3_path.exists() and (out_dir / f"facets.{sim.expnr}.vs3").exists():
                 legacy_vs3_path.unlink()
-            if self.view3d_out in (0, 1) and not self.lvfsparse:
-                vf_path = out_dir / ("vf.txt" if self.view3d_out == 0 else "vf.bin")
-                vf_nc_path = out_dir / f"vf.nc.inp.{sim.expnr}"
-                if vf_nc_path.exists() and vf_path.exists():
-                    vf_path.unlink()
             return
 
         start = datetime(
@@ -898,50 +876,59 @@ class RadiationSection(Section):
 
         return start, nsun_all, zenith_all, azimuth_all, irradiance_all, dsky_all
 
+    def _veg_forcing_ok(self) -> bool:
+        """A cached shortwave result is only reusable if veg_forcing.nc.inp still drives veg.nc.inp.
+
+        The vegetation stage (or the stale-file purge of a full run) may have deleted it; the
+        cached text outputs know nothing about that, so with trees on the shortwave is recomputed.
+        """
+        sim = self._require_sim()
+        return not getattr(sim, "ltrees", False) or _nc.veg_forcing_current(sim)
+
     def run_short_wave_timedep(self, force: bool = False) -> None:
         """
-        Compute and write time-dependent shortwave (timedepsw + Sdir.nc).
+        Compute and write time-dependent shortwave (``seb_forcing.nc.inp /sw`` + ``Sdir.nc``).
         """
         if not self.ltimedepsw:
             return
 
         sim = self._require_sim()
-        out_dir = Path(sim.path) # if getattr(sim, "path", None) is not None else Path.cwd()
-        # out_dir.mkdir(parents=True, exist_ok=True)
+        out_dir = Path(sim.path)
 
         sdir_nc_path = out_dir / "Sdir.nc"
-        timedepsw_path = out_dir / f"timedepsw.inp.{sim.expnr}"
+        seb_forcing_path = out_dir / file_name("seb_forcing", sim.expnr)
         timedepsveg_path = out_dir / f"timedepsveg.inp.{sim.expnr}"
         forcing_path = out_dir / f"shortwave_forcing.{sim.expnr}.nc"
         # P5 remainder: validate the cached outputs against the current inputs
         # (defensive signature; missing sidecar = valid, mismatch = recompute).
         sw_sig = self._shortwave_output_signature(timedep=True)
-        stored_sig = _read_sig(timedepsw_path)
+        stored_sig = _read_sig(seb_forcing_path)
         if (
             not force
             and sdir_nc_path.exists()
-            and timedepsw_path.exists()
+            and self._seb_forcing_sw_ok(timedep=True)
             and (stored_sig is None or stored_sig == sw_sig)
+            and self._veg_forcing_ok()
         ):
             if timedepsveg_path.exists() or not sim.ltrees:
                 if not forcing_path.exists():
                     cached_times = np.arange(0.0, self.runtime + 0.5 * self.dtSP, self.dtSP, dtype=float)
-                    with timedepsw_path.open(encoding="ascii") as cached_file:
-                        cached_file.readline()
-                        saved_times = np.fromstring(cached_file.readline(), sep=" ")
+                    sf_data, _ = _nc.existing(sim, "seb_forcing")
+                    g_sw = group_path("seb_forcing", "sw")
+                    v_time = var_name("seb_forcing", "sw", "time_sw")
+                    saved_times = np.asarray(sf_data[g_sw][v_time], dtype=float).reshape(-1)
                     if saved_times.shape != cached_times.shape or not np.allclose(
                         saved_times, cached_times, rtol=0.0, atol=0.005
                     ):
                         raise ValueError(
-                            f"Cached {timedepsw_path.name} times do not match runtime/dtSP; "
-                            "cannot archive its original shortwave forcing"
+                            f"Cached {seb_forcing_path.name} {g_sw}/{v_time} does not match "
+                            "runtime/dtSP; cannot archive its original shortwave forcing"
                         )
                     start, _, zenith, azimuth, irradiance, dsky = self._timedep_shortwave_atmosphere(cached_times)
                     write_shortwave_forcing(
                         forcing_path, cached_times, irradiance, dsky, zenith, azimuth,
                         source=f"uDALES isolar={self.isolar}", start_time=start.isoformat(),
                     )
-                self._write_initial_netsw_from_timedepsw(timedepsw_path, timedepsveg_path)
                 return
 
         tSP = np.arange(0.0, self.runtime + 0.5 * self.dtSP, self.dtSP, dtype=float)
@@ -1004,11 +991,10 @@ class RadiationSection(Section):
 
         self._write_sdir_nc(sdir_nc_path, tSP, sdir_all)
         self.write_timedepsw(tSP, knet_all)
-        s_veg_initial = s_veg_all[:, 0] if s_veg_all is not None else None
-        self.write_netsw(knet_all[:, 0], s_veg=s_veg_initial)
         if s_veg_all is not None:
+            self._write_veg_sw(s_veg_all[:, 0])
             self.write_timedepsveg(tSP, s_veg_all)
-        _write_sig(timedepsw_path, sw_sig)
+        _write_sig(seb_forcing_path, sw_sig)
         write_shortwave_forcing(
             forcing_path, tSP, irradiance_all, dsky_all, zenith_all, azimuth_all,
             source=f"uDALES isolar={self.isolar}", start_time=start.isoformat(),
@@ -1030,21 +1016,41 @@ class RadiationSection(Section):
             flush=True,
         )
 
-    def write_timedepsw(self, tSP: np.ndarray, knet: np.ndarray) -> None:
-        """Write time-dependent net shortwave (timedepsw.inp.<expnr>)."""
+    def _write_veg_sw(self, s_veg: np.ndarray) -> None:
+        """Write constant vegetation absorbed shortwave to ``veg_forcing.nc.inp /sw``."""
         sim = self._require_sim()
-        out_dir = Path(sim.path) # if getattr(sim, "path", None) is not None else Path.cwd()
-        # out_dir.mkdir(parents=True, exist_ok=True)
+        sw = np.ascontiguousarray(s_veg, dtype=np.float64).reshape(-1)
+        if sw.size == 0:
+            return
+        _nc.write(
+            sim,
+            "veg_forcing",
+            {
+                group_path("veg_forcing", "sw"): {
+                    var_name("veg_forcing", "sw", "time_sw"): np.zeros(1, dtype=np.float64),
+                    var_name("veg_forcing", "sw", "sw"): sw.reshape(1, -1),
+                }
+            },
+        )
 
-        timedepsw_path = out_dir / f"timedepsw.inp.{sim.expnr}"
-        with timedepsw_path.open("w", encoding="ascii", newline="\n") as f:
-            f.write(
-                "# time-dependent net shortwave on facets [W/m2]. "
-                "First line: times (1 x nt), then netsw (nfcts x nt)\n"
-            )
-        with timedepsw_path.open("a", encoding="ascii", newline="\n") as f:
-            np.savetxt(f, tSP[None, :], fmt="%9.2f")
-            np.savetxt(f, knet, fmt="%9.4f")
+    def write_timedepsw(self, tSP: np.ndarray, knet: np.ndarray) -> None:
+        """Write time-dependent net shortwave to ``seb_forcing.nc.inp /sw`` at full precision.
+
+        ``knet`` has shape ``(nfcts, nt)`` and is stored as ``(time_sw, nfcts)``.
+        """
+        sim = self._require_sim()
+        t_arr = np.ascontiguousarray(tSP, dtype=np.float64).reshape(-1)
+        netsw_arr = np.ascontiguousarray(np.asarray(knet, dtype=np.float64).T)
+        _nc.write(
+            sim,
+            "seb_forcing",
+            {
+                group_path("seb_forcing", "sw"): {
+                    var_name("seb_forcing", "sw", "time_sw"): t_arr,
+                    var_name("seb_forcing", "sw", "netsw"): netsw_arr,
+                }
+            },
+        )
 
     def write_timedepsveg(self, tSP: np.ndarray, s_veg: np.ndarray) -> None:
         """Write time-dependent vegetation absorption per vegetation cell (timedepsveg.inp.<expnr>)."""
@@ -1061,40 +1067,24 @@ class RadiationSection(Section):
             np.savetxt(f, s_veg, fmt="%9.4f")
 
     def write_netsw(self, knet: np.ndarray, s_veg: np.ndarray | None = None) -> None:
-        """Write net shortwave on facets (netsw.inp.<expnr>)."""
+        """Write constant net shortwave on facets to ``seb_forcing.nc.inp /sw`` and the
+        vegetation absorption to ``veg_forcing.nc.inp /sw`` (at full precision)."""
         sim = self._require_sim()
-
-        netsw_path = Path(sim.path) / f"netsw.inp.{sim.expnr}"
-        with netsw_path.open("w", encoding="ascii", newline="\n") as f:
-            f.write("# net shortwave on facets [W/m2] (including reflections and diffusive)\n")
-            np.savetxt(f, knet, fmt="%6.4f")
+        knet_arr = np.ascontiguousarray(knet, dtype=np.float64).reshape(-1)
+        seb_path = Path(sim.path) / file_name("seb", sim.expnr)
+        if seb_path.is_file() or bool(getattr(sim, "lEB", False)) or s_veg is None or s_veg.size == 0:
+            _nc.write(
+                sim,
+                "seb_forcing",
+                {
+                    group_path("seb_forcing", "sw"): {
+                        var_name("seb_forcing", "sw", "time_sw"): np.zeros(1, dtype=np.float64),
+                        var_name("seb_forcing", "sw", "netsw"): knet_arr.reshape(1, -1),
+                    }
+                },
+            )
         if s_veg is not None and s_veg.size > 0:
-            path = Path(sim.path) / f"sveg.inp.{sim.expnr}"
-            with path.open("w", encoding="ascii", newline="\n") as f:
-                f.write("# vegetation absorption on vegetation cells [W/m3]\n")
-                np.savetxt(f, s_veg, fmt="%6.4f")
-
-    def _write_initial_netsw_from_timedepsw(
-        self, timedepsw_path: Path, timedepsveg_path: Path | None = None
-    ) -> None:
-        """Write static startup shortwave from the first time-dependent column."""
-        knet0 = self._read_first_timedep_column(timedepsw_path)
-        s_veg0 = None
-        if timedepsveg_path is not None and timedepsveg_path.exists():
-            s_veg0 = self._read_first_timedep_column(timedepsveg_path)
-        self.write_netsw(knet0, s_veg=s_veg0)
-
-    @staticmethod
-    def _read_first_timedep_column(path: Path) -> np.ndarray:
-        values: list[float] = []
-        with Path(path).open(encoding="ascii") as f:
-            f.readline()
-            f.readline()
-            for line in f:
-                cols = line.split(maxsplit=1)
-                if cols:
-                    values.append(float(cols[0]))
-        return np.asarray(values, dtype=float)
+            self._write_veg_sw(s_veg)
 
     def _require_sim(self):
         if self.sim is None:

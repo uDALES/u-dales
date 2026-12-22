@@ -25,6 +25,14 @@ SKIP = object()
 
 logger = logging.getLogger(__name__)
 
+# Counts and switches the solver now takes from the NetCDF input files (issues #437, #313):
+# accepted in namoptions but ignored, so the stages writing those inputs never add them.
+DEPRECATED_COUNT_KEYS = frozenset({
+    "ntrees", "ntimedepsurf", "ntimedepnudge", "ntimedeplw", "ntimedepsw",
+    "nfcts", "nnz", "nfaclyrs", "lvfsparse", "lfacTlyrs", "lfactlyrs",
+    *(f"{k}_{x}" for k in ("nsolpts", "nbndpts", "nfctsecs") for x in "uvwc"),
+})
+
 
 class Section:
     # Internal attributes always stored on the instance itself, never proxied to sim.
@@ -278,6 +286,8 @@ class Section:
             return
         changed = self._changed_params()
         for key, value, default in changed:
+            if key in DEPRECATED_COUNT_KEYS:
+                continue   # derived from the NetCDF input files; never written to namoptions
             if isinstance(value, np.ndarray):
                 continue
             if isinstance(value, (list, tuple)) and any(

@@ -87,13 +87,10 @@ def _load_veg_mask(case_dir: Path, case_id: int) -> np.ndarray:
     jtot = _read_int_setting(namelist, "jtot")
     ktot = _read_int_setting(namelist, "ktot")
     mask = np.zeros((ktot, jtot, itot), dtype=bool)
-    with (case_dir / f"veg.inp.{case_id}").open(encoding="utf-8") as handle:
-        for line in handle:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            i, j, k = (int(part) for part in stripped.split()[:3])
-            mask[k - 1, j - 1, i - 1] = True
+    # voxel indices (1-based) from veg.nc.inp
+    points = CaseInputs(case_dir, str(case_id)).veg()[0]
+    for i, j, k in points:
+        mask[k - 1, j - 1, i - 1] = True
     return mask
 
 
@@ -178,6 +175,9 @@ def _load_xyt_profiles(run_dir: Path, case_id: int, fields: Iterable[str]) -> Di
 # launcher resolution and the one-rank-per-CPU pre-flight check shared by the runners
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
 import mpi_env  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
+from udbase_inputs.reader import CaseInputs  # noqa: E402
 
 _mpi_exec_and_args = mpi_env.mpi_exec_and_args
 

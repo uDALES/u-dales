@@ -31,10 +31,12 @@ class _DefaultContext:
         if self._sim is not None and hasattr(self._sim, name):
             return getattr(self._sim, name)
         raise AttributeError(name)
+from . import _netcdf_io
 from .udprep_init import validate_expnr
 from .udprep_bcs import SPEC as BCS_SPEC
 from .udprep_grid import SPEC as GRID_SPEC
 from .udprep_forcing import SPEC as FORCING_SPEC
+from .udprep_timedep import SPEC as TIMEDEP_SPEC
 from .udprep_ibm import SPEC as IBM_SPEC
 from .udprep_radiation import SPEC as RADIATION_SPEC
 from .udprep_scalars import SPEC as SCALARS_SPEC
@@ -50,6 +52,7 @@ class UDPrep:
     SECTION_SPECS = [
         GRID_SPEC,
         FORCING_SPEC,
+        TIMEDEP_SPEC,
         BCS_SPEC,
         SCALARS_SPEC,
         VEGETATION_SPEC,
@@ -171,6 +174,18 @@ class UDPrep:
     def run_all(self, **kwargs: Any) -> None:
         """Run preprocessing for all sections."""
         ibm_backend = kwargs.pop("ibm_backend", "f2py")
+        # NetCDF inputs whose signature no longer matches namoptions are deleted (and logged)
+        # now; a single stage refuses to write into such a file instead.  Stage order matters:
+        # forcing writes udales.nc.inp /init and then udales_forcing.nc.inp (it records the
+        # signature of udales.nc.inp), vegetation writes veg.nc.inp, radiation writes
+        # veg_forcing.nc.inp after it.
+        _netcdf_io.begin_full_run(self.sim)
+        try:
+            self._run_all_sections(ibm_backend, kwargs)
+        finally:
+            _netcdf_io.end_full_run(self.sim)
+
+    def _run_all_sections(self, ibm_backend: str, kwargs: Dict[str, Any]) -> None:
         self.grid.run_all()
         self.forcing.run_all()
         if self.scalars.nsv > 0:

@@ -62,7 +62,7 @@ separate defect; `ldelta` takes the other branch and keeps the length-scale
 choice out of the test.
 
 **The initial `e12` profile is written as 0.1.** The test rewrites the TKE
-column of `prof.inp` itself rather than relying on what the case ships with. A
+column of the `/init` group of `udales.nc.inp` itself rather than relying on what the case ships with. A
 zero column is clamped to `e12min` by `modstartup`, and left there the
 zero-flux and Dirichlet conditions would be numerically indistinguishable and
 every assertion would pass regardless of what the code did.

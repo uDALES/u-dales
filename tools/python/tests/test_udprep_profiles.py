@@ -28,10 +28,11 @@ class DummySim:
         return np.loadtxt(path, skiprows=skiprows)
 
     def load_prof(self):
-        fpath = Path(self.path) / f"prof.inp.{self.expnr}"
-        if not fpath.exists():
-            raise FileNotFoundError(f"Profile file not found: {fpath}")
-        return np.loadtxt(fpath, skiprows=2)
+        from udbase_inputs.reader import CaseInputs
+        prof = CaseInputs(self.path, self.expnr).prof()
+        if prof is None:
+            raise FileNotFoundError(f"/init of udales.nc.inp.{self.expnr} not found")
+        return prof
 
 class TestForcingSection(unittest.TestCase):
     def setUp(self):
@@ -39,6 +40,20 @@ class TestForcingSection(unittest.TestCase):
         self.addCleanup(self.temp_dir.cleanup)
         self.workdir = Path(self.temp_dir.name)
         self.sim = DummySim(self.workdir, expnr="321")
+        # the stages write NetCDF inputs whose signature comes from the case's namoptions
+        (self.workdir / "namoptions.321").write_text(
+            "&DOMAIN\nitot = 4\njtot = 4\nktot = 3\nxlen = 40.0\nylen = 40.0\nzsize = 6.0\n/\n",
+            encoding="ascii")
+
+    def _write_init(self):
+        """udales.nc.inp must exist before the forcing file (it records its signature)."""
+        prof = ForcingSection("forcing", {"thl0": 290.0, "qt0": 0.0, "u0": 0.0, "v0": 0.0,
+                                          "tke": 0.0, "lapse": 0.0}, sim=self.sim, defaults={})
+        prof.generate_prof()
+        prof.write_prof()
+
+    def _prof(self):
+        return self.sim.load_prof()
 
     # ---- generate_prof ---------------------------------------------------------
 
@@ -78,10 +93,12 @@ class TestForcingSection(unittest.TestCase):
         )
         section.generate_prof()
         section.write_prof()
-        content = (self.workdir / "prof.inp.321").read_text(encoding="ascii").splitlines()
-        self.assertEqual(content[0], "# SDBL flow ")
-        self.assertTrue(content[1].startswith("# z thl qt u v tke"))
-        self.assertEqual(len(content), 5)
+        from udbase_inputs.ncio import read_input_file
+        kind, data, attrs = read_input_file(self.workdir / "udales.nc.inp.321")
+        self.assertEqual(kind, "udales")
+        self.assertEqual(sorted(data["/init"]), ["qt", "thl", "tke", "u", "v", "zt"])
+        self.assertEqual(data["/init"]["zt"].shape, (3,))
+        self.assertFalse((self.workdir / "prof.inp.321").exists())
 
     def test_write_prof_force_overwrites_existing_file(self):
         section = ForcingSection(
@@ -197,11 +214,14 @@ class TestForcingSection(unittest.TestCase):
         )
         with self.assertWarns(UserWarning):
             section.generate_lscale()
+        self._write_init()
         section.write_lscale()
-        content = (self.workdir / "lscale.inp.321").read_text(encoding="ascii").splitlines()
-        self.assertEqual(content[0], "# SDBL flow ")
-        self.assertTrue(content[1].startswith("# z uq vq pqx pqy"))
-        self.assertEqual(len(content), 5)  # 2 header lines + 3 data rows (ktot=3)
+        from udbase_inputs.ncio import read_input_file
+        kind, data, attrs = read_input_file(self.workdir / "udales_forcing.nc.inp.321")
+        g = data["/largescale"]
+        self.assertEqual(g["ug"].shape, (1, 3))  # length-1 series on ktot=3 levels
+        self.assertEqual(g["time_largescale"].tolist(), [0.0])
+        self.assertFalse((self.workdir / "lscale.inp.321").exists())
 
     def test_write_lscale_auto_generates_if_not_generated(self):
         section = ForcingSection(
@@ -210,9 +230,10 @@ class TestForcingSection(unittest.TestCase):
             sim=self.sim,
             defaults={},
         )
+        self._write_init()
         with self.assertWarns(UserWarning):   # ldp warning from auto-generated lscale
             section.write_lscale()
-        self.assertTrue((self.workdir / "lscale.inp.321").exists())
+        self.assertTrue((self.workdir / "udales_forcing.nc.inp.321").exists())
 
     # ---- update_prof_from_nudge_data -------------------------------------------
 
@@ -235,7 +256,7 @@ class TestForcingSection(unittest.TestCase):
         with self.assertWarns(UserWarning):
             section.update_prof_from_nudge_data(str(self.workdir / "missing_prdata.dat"))
         # prof.inp must remain unchanged — thl column still 295.0
-        data = np.loadtxt(self.workdir / "prof.inp.321", skiprows=2)
+        data = self._prof()
         np.testing.assert_allclose(data[:, 1], 295.0, rtol=1e-5)
 
     def test_update_prof_from_nudge_data_invalid_sourcefile_warns_and_returns(self):
@@ -247,7 +268,7 @@ class TestForcingSection(unittest.TestCase):
         )
         section.generate_prof()
         section.write_prof()
-        original = (self.workdir / "prof.inp.321").read_text(encoding="ascii")
+        original = self._prof()
         malformed = self.workdir / "malformed_prdata.dat"
         malformed.write_text("z u v\n1.0 2.0 3.0\n", encoding="ascii")
 
@@ -255,8 +276,8 @@ class TestForcingSection(unittest.TestCase):
             _warnings.simplefilter("always")
             section.update_prof_from_nudge_data(str(malformed))
 
-        self.assertTrue(any("original prof.inp is kept" in str(w.message) for w in caught))
-        self.assertEqual((self.workdir / "prof.inp.321").read_text(encoding="ascii"), original)
+        self.assertTrue(any("original initial profiles are kept" in str(w.message) for w in caught))
+        np.testing.assert_array_equal(self._prof(), original)
 
     def test_update_prof_from_nudge_data_empty_sourcefile_warns_and_returns(self):
         section = ForcingSection(
@@ -267,7 +288,7 @@ class TestForcingSection(unittest.TestCase):
         )
         section.generate_prof()
         section.write_prof()
-        original = (self.workdir / "prof.inp.321").read_text(encoding="ascii")
+        original = self._prof()
         empty = self.workdir / "empty_prdata.dat"
         empty.write_text("", encoding="ascii")
 
@@ -275,8 +296,8 @@ class TestForcingSection(unittest.TestCase):
             _warnings.simplefilter("always")
             section.update_prof_from_nudge_data(str(empty))
 
-        self.assertTrue(any("original prof.inp is kept" in str(w.message) for w in caught))
-        self.assertEqual((self.workdir / "prof.inp.321").read_text(encoding="ascii"), original)
+        self.assertTrue(any("original initial profiles are kept" in str(w.message) for w in caught))
+        np.testing.assert_array_equal(self._prof(), original)
 
     def test_update_prof_from_nudge_data_blank_sourcefile_warns_and_returns(self):
         section = ForcingSection(
@@ -287,14 +308,14 @@ class TestForcingSection(unittest.TestCase):
         )
         section.generate_prof()
         section.write_prof()
-        original = (self.workdir / "prof.inp.321").read_text(encoding="ascii")
+        original = self._prof()
 
         with _warnings.catch_warnings(record=True) as caught:
             _warnings.simplefilter("always")
             section.update_prof_from_nudge_data("")
 
-        self.assertTrue(any("original prof.inp is kept" in str(w.message) for w in caught))
-        self.assertEqual((self.workdir / "prof.inp.321").read_text(encoding="ascii"), original)
+        self.assertTrue(any("original initial profiles are kept" in str(w.message) for w in caught))
+        np.testing.assert_array_equal(self._prof(), original)
 
     def test_update_prof_from_nudge_data_applies_interpolation(self):
         from scipy.interpolate import CubicSpline
@@ -409,7 +430,7 @@ class TestForcingSection(unittest.TestCase):
         ):
             section.update_prof_from_driver("999", str(driver_dir), 2)
 
-        result = np.loadtxt(self.workdir / "prof.inp.321", skiprows=2)
+        result = self._prof()
         for column, name in enumerate(("thl", "qt", "u", "v", "tke"), start=1):
             np.testing.assert_allclose(result[:, column], fields[name][:, 1])
 
@@ -425,7 +446,7 @@ class TestForcingSection(unittest.TestCase):
         with self.assertWarns(UserWarning):
             section.update_prof_from_driver("999", str(self.workdir / "nonexistent"), 1)
         # prof.inp must remain unchanged — u column still 5.0
-        data = np.loadtxt(self.workdir / "prof.inp.321", skiprows=2)
+        data = self._prof()
         np.testing.assert_allclose(data[:, 3], 5.0, rtol=1e-5)
 
     # ---- update_prof_from_driver ----------------------------------------------
@@ -497,7 +518,7 @@ class TestForcingSection(unittest.TestCase):
         finally:
             udbase.UDBase = original
 
-        data = np.loadtxt(self.workdir / "prof.inp.321", skiprows=2)
+        data = self._prof()
         zt = self.sim.zt
         np.testing.assert_allclose(data[:, 1], 300.0 + zt, rtol=1e-5)
         np.testing.assert_allclose(data[:, 2], 0.001 * zt, rtol=1e-5)

@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Refresh committed MATLAB preprocessing outputs for a test case.
 
+MATLAB-vs-Python comparison; MATLAB preprocessing is obsolete and this tool is no longer
+maintained; Python now writes NetCDF inputs.
+
 This is a developer tool. It runs the MATLAB preprocessing path in a temporary
 copy of a case directory and copies the generated reference outputs back into
 the source case directory. Normal integration tests do not require MATLAB.

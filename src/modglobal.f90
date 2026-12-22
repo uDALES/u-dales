@@ -82,11 +82,12 @@ module modglobal
    integer, parameter :: TEST_MPI_OPERATORS = 1005
    integer, parameter :: TEST_ZGRID_METRICS = 1006
    integer, parameter :: TEST_SGS_STATS = 1007
+   integer, parameter :: TEST_DUMP_INPUTS = 1008
    integer :: runmode = RUN_COLDSTART
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start
    logical :: lstratstart = .false.
-   logical :: lreadscal = .true. !<   warm start: read the scalar fields from the inits restart file (.false.: start them from scalar.inp)
+   logical :: lreadscal = .true. !<   warm start: read the scalar fields from the inits restart file (.false.: start them from /init/sv of udales.nc.inp)
    logical :: lreadfacT = .true. !<   warm start: read the facet state from the initf restart file (.false.: re-seed from Tfacinit*.inp)
 
    !Switches for boundary conditions
@@ -188,7 +189,7 @@ module modglobal
    logical :: lSIRANEinout = .false. !<
    logical :: ltempinout = .false. !<  seperate switch for inflow/outflow BC for temperature (only necessary when linoutflow.eqv..false.).
    logical :: lmoistinout = .false. !<  seperate switch for inflow/outflow BC for moisture (only necessary when linoutflow.eqv..false.).
-   logical :: lper2inout = .false. !<  switch that determines type of restart: .true. means switching from periodic to in/outflow: inlet profile is read from prof.inp
+   logical :: lper2inout = .false. !<  switch that determines type of restart: .true. means switching from periodic to in/outflow: inlet profile is read from /init of udales.nc.inp
    logical :: libm = .true. !<  switch that determines whether the Immersed Boundary Method is turned on
    logical :: lconservativeibm = .false. !<  switch that determines whether the conservative immersed boundary method is used (if libm is true) for temperature, moisture and scalars
    logical :: lwalldist = .false. !<  switch that determines whether the wall distances should be computed
@@ -228,10 +229,11 @@ module modglobal
    integer :: sinkbase = 0 ! This is the z index above which a sink is applied in periodicEBcorr scheme
    real    :: fraction = 1 ! Fraction of excess heat removed by volume sink in periodic energy balance correction.
 
-   logical :: lvfsparse = .false. !< whether to read in view factors in sparse format
-   integer :: nnz !< number of non-zero view factors
+   logical :: lvfsparse = .false. !< deprecated namelist key (ignored): view factors are always sparse in geometry.nc.inp
+   integer :: nnz = -1 !< deprecated namelist key (-1 = not given); set from geometry.nc.inp /viewfactors nnz by read_input_counts
    logical :: lconstW = .false.  ! The evaporated water can be removed from the soil (lconstW=false) or the soil moisture can be assumed as constant in time (lconstW=true)
-   logical :: lfacTlyrs = .false.
+   logical :: lfacTlyrs = .false. !< deprecated namelist key (ignored): initial node temperatures are always read from seb.nc.inp /init
+   logical :: lvfsparse_given = .false., lfacTlyrs_given = .false. !< rank-0 flags set when deprecated keys appear in namoptions
 !  logical :: ifixuinf   = .true. !dpdxl relaxed to have Uinf 1. dpdx = (1/dt)*(Uh-Uinf)2. d/dt(dpdx) = 1/tau*(Uh-Uinf)
    integer :: ifixuinf = 0
    logical :: lvinf = .false. !use Vinf instead of Uinf for the fixed velocity at infinity
@@ -398,7 +400,7 @@ module modglobal
    !trees
    integer, allocatable :: tree(:,:)             !< field with data from tree.inp.xxx
    integer :: ntree_max = 0
-   integer :: ntrees = 0
+   integer :: ntrees = -1   !< deprecated namelist key (-1 = not given); set from veg.nc.inp nvegpts by read_input_counts
    !real, allocatable :: ladz(:)                  !< field with leaf area density data
    real    :: cd = 0., ud = 0., Qstar = 0., dQdt = 0., dec = 0., lad = 0., lsize = 0., r_s = 0.  !< current set of tree parameters
             ! volumetric drag coefficient, deposition velocity, net radiation, dQ*/dt , extinction coefficient, leaf area density, characteristic leaf size, stomatal resistance, respectively
@@ -521,7 +523,7 @@ module modglobal
    real :: dyi5 !<  1/(dy*2)
    real :: dy2i !<  (1/dy)**2
 
-   integer :: nfaclyrs = 3
+   integer :: nfaclyrs = -1 !< deprecated namelist key (-1 = not given); set from seb.nc.inp /materials nlayers (or 3) by read_input_counts
    real, allocatable   :: AM(:,:), BM(:,:), CM(:,:), DM(:,:), EM(:,:), FM(:,:), GM(:,:), HM(:,:), inAM(:,:),IDM(:,:) !matrices for the facet energy balance
    real, allocatable   :: bb(:),w(:),dumv(:),Tdash(:) !vector for the facet energy balance
 
@@ -571,13 +573,14 @@ contains
    !! Set courant number, calculate the grid sizes (both computational and physical), and set the coriolis parameter
    subroutine initglobal
       use modmpi,   only : comm3d, my_real, mpierr
+      use readncinit, only : read_zf
+      use readncinputs, only : nc_set_expnr
       use decomp_2d
       implicit none
 
       integer :: advarr(4)
       real phi, colat, silat, omega, omega_gs
       integer :: i, j, k
-      character(80) chmess
 
       ! Global constants
 
@@ -744,14 +747,10 @@ contains
 
       write (cexpnr, '(i3.3)') iexpnr
       if (nrank == 0) then
-         open (ifinput, file='prof.inp.'//cexpnr)
-         read (ifinput, '(a72)') chmess
-         read (ifinput, '(a72)') chmess
-
-         do k = kb, ke
-            read (ifinput, *) zf(k)
-         end do
-         close (ifinput)
+         ! cell-centre heights: zt of /init in udales.nc.inp.NNN (the first column of prof.inp)
+         ! guard only: program.f90 has already set the experiment number (read_input_counts)
+         call nc_set_expnr(iexpnr)
+         call read_zf(zf(kb:ke))
 
          ! ! J. Tomas: Read the x-coordinates of the cell centers from xgrid.inp.XXX
          ! ! SO: still reads for now, but need to remove any reference to xf, xh, etc eventually

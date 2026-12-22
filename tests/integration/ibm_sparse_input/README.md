@@ -20,7 +20,7 @@ Prerequisites:
 - built `u-dales` executable available at the path expected by `run_test.sh`
 - project module stack loaded where required by the local environment
 
-The test compares the generic `read_sparse_ijk()` path against the established
+The test compares the generic `read_nc_sparse_ijk()` path against the established
 IBM initialization path and fails if rank-local counts, indices, or coordinates
 do not match.
 

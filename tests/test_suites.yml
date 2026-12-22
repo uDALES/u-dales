@@ -82,6 +82,21 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/python_preproc_against_matlab/test_python_preproc_against_matlab.py"
+      - label: "python-library: netcdf_inputs_roundtrip (REF text -> converter -> legacy parse; committed cases valid and current)"
+        class: supported
+        kind: integration
+        component: udbase
+        platform: any
+        cost: medium
+        command:
+          - "{python}"
+          - "-m"
+          - "unittest"
+          - "discover"
+          - "-s"
+          - "{tests_dir}/integration/netcdf_inputs"
+          - "-p"
+          - "test_roundtrip.py"
 
   supported:
     includes:
@@ -217,6 +232,22 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported: netcdf_inputs_dump (solver input arrays against the NetCDF files it read)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_EXE: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "-m"
+          - "unittest"
+          - "discover"
+          - "-s"
+          - "{tests_dir}/integration/netcdf_inputs"
+          - "-p"
+          - "test_input_dump*.py"
 
   supported-macos:
     includes:
@@ -296,6 +327,22 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/stretched_grid/test_stretched_grid.py"
+      - label: "supported-macos: netcdf_inputs_dump (solver input arrays against the NetCDF files it read)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_EXE: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "-m"
+          - "unittest"
+          - "discover"
+          - "-s"
+          - "{tests_dir}/integration/netcdf_inputs"
+          - "-p"
+          - "test_input_dump*.py"
 
   experimental:
     suites:

@@ -48,6 +48,8 @@ z0h          = 0.000067
 
 &WALLS
 nfcts = 1102
+! Deprecated count keys: the solver ignores them (with a warning). They are kept because this case
+! still ships as text: bin/ud_inp2nc reads them as the row counts of the IBM text files you generate.
 nsolpts_u = 194752
 nsolpts_v = 194752
 nsolpts_w = 233472

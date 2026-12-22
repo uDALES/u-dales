@@ -38,6 +38,26 @@ descriptive with a numeric suffix (`benchmark-standard-900`).
 | join two runs | `append_outputs.sh <exp1_dir> <exp2_dir>` | concatenate outputs across a restart |
 | driver/inflow | `generate_synthetic_inflow.sh`, `link_driver_files.sh` | precursor/driver-simulation workflows |
 
+## NetCDF inputs
+
+The solver reads its non-facet inputs from four NetCDF-4 files per case:
+`udales.nc.inp.NNN` (profiles, scalars, IBM points and sections),
+`udales_forcing.nc.inp.NNN` (large-scale forcing, time-dependent surface and nudging),
+`veg.nc.inp.NNN` and `veg_forcing.nc.inp.NNN` (vegetation). They replace the text
+files `prof.inp`, `scalar.inp`, `lscale.inp`, `timedepsurf.inp`, `timedepnudge.inp`,
+`solid_*.txt`, `fluid_boundary_*.txt`, `facet_sections_*.txt`, `veg.inp`,
+`veg_params.inp` and `sveg.inp`; facet, view-factor, radiation and `trees.inp` files
+stay text. The preprocessing writes the NetCDF files. To convert an existing text
+case run `bin/ud_inp2nc <case dir>`. The `*_execute.sh` scripts refuse to run a case
+that has those text files but not the NetCDF file replacing them (via
+`check_nc_inputs.sh`, which they source from `$DA_TOOLSDIR`). `copy_inputs.sh` copies
+the NetCDF files (and refuses a source case that only has text inputs); `cleansim.sh` removes
+`udales`, `veg` and `veg_forcing` as preprocessing output, and `udales_forcing.nc.inp.NNN` too
+unless namoptions sets `ltimedepsurf`/`ltimedepnudge` (it may then hold user-supplied
+`/surf`, `/nudge` data, so it is kept). The time-dependent text files that stay text
+(`timedepsw`, `timedepsveg`, written by the radiation preprocessing, as before the NetCDF inputs)
+are still removed with the preprocessing output; `timedeplw` is not in the list and is never removed.
+
 ## Rebuilding during development
 
 `build_executable.sh` is for the FIRST build of a configuration (it loads

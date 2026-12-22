@@ -18,8 +18,9 @@ Current scope:
 - includes:
   - a no-tree core preprocessing reference case (`100`)
   - a small SEB/View3D preprocessing reference case (`064`)
-- committed MATLAB-generated preprocessing outputs live directly in the case
-  directory
+- committed MATLAB-derived reference inputs live directly in the case
+  directory; the inputs that moved to NetCDF (prof, lscale, IBM point lists) are
+  the committed `udales.nc.inp`/`udales_forcing.nc.inp`
 - the test copies the case to a temp directory, cleans generated preprocessing
   outputs, reruns Python `tools/write_inputs.py` with `PREPROC_NCPU=8`, and
   compares the regenerated files against the committed references

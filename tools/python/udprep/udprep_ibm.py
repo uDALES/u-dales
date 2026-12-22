@@ -19,6 +19,13 @@ import warnings
 
 import numpy as np
 
+from udbase_inputs import legacy, writer
+from udbase_inputs.convert import _build_ibm, ibm_group
+from udbase_inputs.ncio import pack_names, read_input_file
+from udbase_inputs.schema import FILES, file_name, group_path, var_name
+from udbase_inputs.signature import build_signature, compare_signature
+
+from . import _netcdf_io
 from ._section import Section, SectionSpec
 
 IBM_FORTRAN_DIR = Path(__file__).resolve().parents[1] / "fortran" / "ibm_preproc"
@@ -28,6 +35,18 @@ logger = logging.getLogger(__name__)
 
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("ibm", {})
 FIELDS: List[str] = list(DEFAULTS.keys())
+
+_DEFAULT_MATERIAL_NAMES: Dict[int, str] = {
+    -101: "concrete bounding walls",
+    -1: "asphalt floors",
+    0: "default dummy",
+    1: "concrete",
+    2: "bricks",
+    3: "stone",
+    4: "painted wood",
+    11: "GR1",
+    12: "GR2",
+}
 
 
 class IBMSection(Section):
@@ -54,14 +73,24 @@ class IBMSection(Section):
                         ("write_facets_unused", self.write_facets_unused),
                     ])
 
-                factypes_path = Path(sim.path) / f"factypes.inp.{sim.expnr}"
-                if not factypes_path.exists():
+                seb_path = Path(sim.path) / file_name("seb", sim.expnr)
+                g_materials = group_path("seb", "materials")
+                has_materials = False
+                if seb_path.is_file():
+                    seb_existing, seb_why = _netcdf_io.existing(sim, "seb")
+                    if seb_existing is None:
+                        raise ValueError(
+                            f"{seb_path.name}: {seb_why}; delete {seb_path.name} or rerun the "
+                            f"preprocessing (UDPrep.run_all) to rebuild it"
+                        )
+                    has_materials = g_materials in seb_existing
+                if not has_materials:
                     steps.extend([
                         ("generate_factypes", self.generate_factypes),
                         ("write_factypes", self.write_factypes),
                     ])
                 else:
-                    self._warn_not_overwriting(factypes_path)
+                    self._warn_not_overwriting(seb_path)
             else:
                 steps.extend(
                     [
@@ -82,7 +111,9 @@ class IBMSection(Section):
     def generate_factypes(self) -> None:
         """Construct default factypes array (generate_factypes in MATLAB)."""
         sim = self._require_sim()
-        k = sim.nfaclyrs
+        k = int(getattr(sim, "nfaclyrs", 3))
+        if k <= 0:
+            k = 3
         factypes = []
 
         def add(row_id, lgr, z0, z0h, al, em, d_vals, c_val, l_val, k_val):
@@ -104,39 +135,54 @@ class IBMSection(Section):
         add(12, 1, 0.05, 0.00035, 0.35, 0.90, [0.6 / k] * k, 2e6, 0.8, 0.4e-6)
         sim.factypes = np.asarray(factypes, dtype=float)
 
+    @staticmethod
+    def _build_materials_group(rows: np.ndarray, k: int) -> Dict[str, np.ndarray]:
+        """Pack a 2-D factypes table into the ragged ``/materials`` group of ``seb.nc.inp``."""
+        rows = np.atleast_2d(np.asarray(rows, dtype=np.float64))
+        expected_cols = 6 + 4 * k + 1
+        if rows.shape[1] != expected_cols:
+            raise ValueError(
+                f"factypes array has {rows.shape[1]} columns, expected {expected_cols} "
+                f"for {k} thermal layers"
+            )
+        nmat = rows.shape[0]
+        mat_ids = np.ascontiguousarray(np.rint(rows[:, 0]), dtype=np.int32)
+        names = [_DEFAULT_MATERIAL_NAMES.get(int(mid), f"type_{int(mid)}") for mid in mat_ids]
+        nlayers = np.full(nmat, k, dtype=np.int32)
+        matlyr_offset = np.arange(nmat + 1, dtype=np.int32) * np.int32(k)
+        matnode_offset = np.arange(nmat + 1, dtype=np.int32) * np.int32(k + 1)
+
+        v = lambda vid: var_name("seb", "materials", vid)  # noqa: E731
+        return {
+            v("material_id"): mat_ids,
+            v("material_name"): pack_names(names),
+            v("faclGR"): np.ascontiguousarray(np.rint(rows[:, 1]), dtype=np.int32),
+            v("facz0"): np.ascontiguousarray(rows[:, 2], dtype=np.float64),
+            v("facz0h"): np.ascontiguousarray(rows[:, 3], dtype=np.float64),
+            v("facalb"): np.ascontiguousarray(rows[:, 4], dtype=np.float64),
+            v("facem"): np.ascontiguousarray(rows[:, 5], dtype=np.float64),
+            v("nlayers"): nlayers,
+            v("matlyr_offset"): matlyr_offset,
+            v("matnode_offset"): matnode_offset,
+            v("facd"): np.ascontiguousarray(rows[:, 6:6 + k].reshape(-1), dtype=np.float64),
+            v("faccp"): np.ascontiguousarray(rows[:, 6 + k:6 + 2 * k].reshape(-1), dtype=np.float64),
+            v("faclam"): np.ascontiguousarray(rows[:, 6 + 2 * k:6 + 3 * k].reshape(-1), dtype=np.float64),
+            v("fackappa"): np.ascontiguousarray(rows[:, 6 + 3 * k:6 + 4 * k + 1].reshape(-1), dtype=np.float64),
+        }
+
     def write_factypes(self) -> None:
-        """Write factypes.inp file."""
+        """Write material definitions into ``/materials`` of ``seb.nc.inp`` at full precision."""
         sim = self._require_sim()
-        if not hasattr(sim, "factypes"):
+        if not hasattr(sim, "factypes") or (isinstance(sim.factypes, dict) and not sim.factypes):
             self.generate_factypes()
-        k = sim.nfaclyrs
-        path = Path(sim.path) / f"factypes.inp.{sim.expnr}"
-        dheader = "".join(f"  d{idx} [m]" for idx in range(1, k + 1))
-        cheader = "".join(f"  C{idx} [J/(K m^3)]" for idx in range(1, k + 1))
-        lheader = "".join(f"  l{idx} [W/(m K)]" for idx in range(1, k + 1))
-        kheader = "".join(f"  k{idx} [W/(m K)]" for idx in range(1, k + 2))
-        with path.open("w", encoding="ascii", newline="\n") as f:
-            f.write(f"# walltype, {k} layers per type where layer 1 is the outdoor side and layer {k} is indoor side\n")
-            f.write("# 0=default dummy, -1=asphalt floors;-101=concrete bounding walls;1=concrete;2=bricks;3=stone;4=painted wood;11=GR1; 12=GR2\n")
-            f.write(f"# wallid  lGR  z0 [m]  z0h [m]  al [-]  em [-]{dheader}{cheader}{lheader}{kheader}\n")
-            for row in self.factypes:
-                fields = [
-                    f"{int(row[0]):8d}",
-                    f"{int(row[1]):3d}",
-                    f"{row[2]:6.2f}",
-                    f"{row[3]:7.5f}",
-                    f"{row[4]:6.2f}",
-                    f"{row[5]:6.2f}",
-                ]
-                offset = 6
-                fields.extend(f"{val:6.2f}" for val in row[offset:offset + k])
-                offset += k
-                fields.extend(f"{val:14.0f}" for val in row[offset:offset + k])
-                offset += k
-                fields.extend(f"{val:13.4f}" for val in row[offset:offset + k])
-                offset += k
-                fields.extend(f"{val:13.8f}" for val in row[offset:offset + k + 1])
-                f.write("  ".join(fields) + "\n")
+        rows = np.atleast_2d(np.asarray(sim.factypes, dtype=np.float64))
+        if rows.shape[1] >= 11 and (rows.shape[1] - 7) % 4 == 0:
+            k = (rows.shape[1] - 7) // 4
+        else:
+            k = int(getattr(sim, "nfaclyrs", 3))
+        materials = self._build_materials_group(rows, k)
+        _netcdf_io.write(sim, "seb", {group_path("seb", "materials"): materials})
+        sim._lffactypes = False
 
     # ------------------------------------------------------------------ #
     # Facet-size uniformisation
@@ -306,31 +352,41 @@ class IBMSection(Section):
         sim._load_geometry()
 
     def write_facets(self) -> None:
-        """Write facets.inp from the STL and facet types.
+        """Write facet types and outward normals into ``/facets`` of ``geometry.nc.inp``.
 
-        An existing facets.inp is treated as authored input and is NOT
-        overwritten (mirrors the factypes.inp protection), so hand-assigned
-        materials are never destroyed by a re-run. Its facet types are loaded so
-        downstream steps still see the correct state. Delete facets.inp to force
-        regeneration.
+        An existing ``/facets`` group in a current ``geometry.nc.inp`` is treated as
+        authored input and is NOT overwritten (mirrors ``seb.nc.inp /materials``
+        protection), so hand-assigned materials are never destroyed by a re-run. Its
+        facet types are loaded so downstream steps still see the correct state. Delete
+        ``geometry.nc.inp`` to force regeneration.
         """
         sim = self._require_sim()
         stl = sim.geom.stl
-        path = Path(sim.path) / f"facets.inp.{sim.expnr}"
+        geom_path = Path(sim.path) / file_name("geometry", sim.expnr)
+        g_facets = group_path("geometry", "facets")
+        v_facets = var_name("geometry", "facets", "facets")
+        v_facnorm = var_name("geometry", "facets", "facnorm")
 
-        if path.exists():
-            self._warn_not_overwriting(path)
-            sim.facet_types = np.atleast_1d(
-                np.loadtxt(path, skiprows=1, usecols=0, dtype=int)
-            ).reshape(-1)
-            if len(sim.facet_types) != len(stl.faces):
+        if geom_path.is_file():
+            geom_existing, why = _netcdf_io.existing(sim, "geometry")
+            if geom_existing is None:
                 raise ValueError(
-                    f"{path} has {len(sim.facet_types)} facets but the geometry "
-                    f"{sim.stl_file} has {len(stl.faces)} faces; it was written for a "
-                    f"different STL. Delete {path.name} to regenerate it."
+                    f"{geom_path.name}: {why}; delete {geom_path.name} or rerun the "
+                    f"preprocessing (UDPrep.run_all) to rebuild it"
                 )
-            sim.nfcts = len(stl.faces)
-            return
+            if g_facets in geom_existing:
+                self._warn_not_overwriting(geom_path)
+                sim.facet_types = np.atleast_1d(
+                    np.asarray(geom_existing[g_facets][v_facets], dtype=int)
+                ).reshape(-1)
+                if len(sim.facet_types) != len(stl.faces):
+                    raise ValueError(
+                        f"{geom_path} has {len(sim.facet_types)} facets but the geometry "
+                        f"{sim.stl_file} has {len(stl.faces)} faces; it was written for a "
+                        f"different STL. Delete {geom_path.name} to regenerate it."
+                    )
+                sim.nfcts = len(stl.faces)
+                return
 
         if self.read_types:
             if not str(self.types_path).strip():
@@ -343,12 +399,18 @@ class IBMSection(Section):
             facet_types = self._load_facet_types(types_path, len(stl.faces))
         else:
             facet_types = np.ones(len(stl.faces), dtype=int)
-        with path.open("w", encoding="ascii", newline="\n") as f:
-            f.write("# type, normal\n")
-            for typ, normal in zip(facet_types, np.asarray(stl.face_normals, dtype=float)):
-                f.write(f"{int(typ):-4d} {normal[0]:-4.4f} {normal[1]:-4.4f} {normal[2]:-4.4f}\n")
+
+        facets_arr = np.ascontiguousarray(facet_types, dtype=np.int32).reshape(-1)
+        facnorm_arr = np.ascontiguousarray(stl.face_normals, dtype=np.float64)
+        _netcdf_io.merge_group_vars(
+            sim,
+            "geometry",
+            g_facets,
+            {v_facets: facets_arr, v_facnorm: facnorm_arr},
+        )
         sim.nfcts = len(stl.faces)
-        sim.facet_types = facet_types
+        sim.facet_types = facets_arr.astype(int)
+        sim._lffacets = False
 
     @staticmethod
     def _load_facet_types(types_path: Path, expected_count: int) -> np.ndarray:
@@ -375,17 +437,16 @@ class IBMSection(Section):
         if not self.calculate_facet_sections_c:
             return
 
-        facet_sections_path = Path(sim.path) / "facet_sections_c.txt"
-        if not facet_sections_path.is_file():
-            raise FileNotFoundError(f"Missing {facet_sections_path}")
-
         if self.nfcts < 1:
             raise ValueError("Cannot write facets_unused without a positive facet count")
 
+        # udales.nc.inp /ibm/c when it holds the sections, else facet_sections_c.txt
         try:
-            facet_sections = np.loadtxt(facet_sections_path, comments="#")
-        except ValueError:
-            facet_sections = np.empty((0, 4), dtype=float)
+            facet_sections = np.asarray(sim._facsec_arrays("c")[0], dtype=float)
+        except (FileNotFoundError, OSError) as exc:
+            raise FileNotFoundError(
+                f"Missing facet sections of the c grid: neither {file_name('udales', sim.expnr)} "
+                f"{group_path('udales', 'ibm_c')} nor facet_sections_c.txt in {sim.path}") from exc
 
         if facet_sections.size == 0:
             facets_used = np.array([], dtype=int)
@@ -401,14 +462,16 @@ class IBMSection(Section):
                     f.write(f"{int(facet)}\n")
 
     def write_facetarea(self) -> None:
-        """Write facetarea.inp file (facet areas)."""
+        """Write facet areas into ``/facets/faca`` of ``geometry.nc.inp`` at full precision."""
         sim = self._require_sim()
-        path = Path(sim.path) / f"facetarea.inp.{sim.expnr}"
-        areas = np.asarray(sim.geom.stl.area_faces, dtype=float)
-        with path.open("w", encoding="ascii", newline="\n") as f:
-            f.write("# area of facets\n")
-            for area in areas:
-                f.write(f"{area:.6f}\n")
+        areas = np.ascontiguousarray(sim.geom.stl.area_faces, dtype=np.float64).reshape(-1)
+        _netcdf_io.merge_group_vars(
+            sim,
+            "geometry",
+            group_path("geometry", "facets"),
+            {var_name("geometry", "facets", "faca"): areas},
+        )
+        sim._lffacetarea = False
 
     # def compute_boundary_cells(self) -> None:
     #     """Compute fluid/solid boundary points (IBM getBoundaryCells)."""
@@ -425,6 +488,135 @@ class IBMSection(Section):
     # def compute_fluid_boundary(self) -> None:
     #     """Compute fluid boundary locations for IBM grids."""
 
+    def _check_source_grid(self, path: Path, attrs: Dict[str, Any], kind: str) -> None:
+        """Verify that a source NetCDF file's grid signature matches the target case."""
+        sim = self._require_sim()
+        cfg = writer.config_from_sim(sim)
+        want = build_signature(cfg, sim.path, kind)
+        grid = {k: v for k, v in want.items()
+                if k in ("sig_itot", "sig_jtot", "sig_ktot", "sig_xlen", "sig_ylen")}
+        bad = compare_signature(attrs, grid)
+        if bad:
+            raise ValueError(f"{path}: its grid does not match the case ({'; '.join(bad)}); "
+                             f"geom_path must hold the IBM outputs of the same grid")
+
+    def _source_ibm_groups(self, geom_path: Path):
+        """The ``/ibm/<x>`` groups of the source case: its NetCDF file, else its legacy text."""
+        sim = self._require_sim()
+        stem = FILES["udales"].stem
+        ibm_paths = {group_path("udales", f"ibm_{x}") for x in "uvwc"}
+        candidates = sorted(geom_path.glob(f"{stem}.nc.inp.*"))
+        own = geom_path / file_name("udales", sim.expnr)
+        if own in candidates:
+            candidates = [own]
+        for path in candidates:
+            _, data, attrs = read_input_file(path)
+            groups = {g: v for g, v in data.items() if g in ibm_paths}
+            if not groups:
+                continue
+            # the grid must be the target's; a geometry file renamed in the copy or an unknown
+            # digest is not a difference (compare_signature is lenient about the digests)
+            self._check_source_grid(path, attrs, "udales")
+            return groups
+        # legacy text
+        dims = (int(sim.itot), int(sim.jtot), int(sim.ktot))
+        found = [x for x in "uvwc" if (geom_path / f"solid_{x}.txt").is_file()]
+        if not found:
+            raise FileNotFoundError(
+                f"No files matching 'solid_*' or {stem}.nc.inp.* with "
+                f"{group_path('udales', 'ibm')} found in {geom_path}"
+            )
+        groups = {}
+        for x in found:
+            g_ibm = group_path("udales", f"ibm_{x}")
+            fb, fs = geom_path / f"fluid_boundary_{x}.txt", geom_path / f"facet_sections_{x}.txt"
+            if not fb.is_file():
+                raise FileNotFoundError(f"No files matching 'fluid_boundary_{x}.txt' found in {geom_path}")
+            solid, bnd = legacy.read_ijk(geom_path / f"solid_{x}.txt"), legacy.read_ijk(fb)
+            for name, pts in (("solid", solid), ("fluid_boundary", bnd)):
+                if pts.size and (pts.min() < 1 or any(pts[:, m].max() > dims[m] for m in range(3))):
+                    raise ValueError(f"{geom_path}/{name}_{x}.txt: indices outside the grid "
+                                     f"{dims} of the case")
+            if fs.is_file():
+                fsec = legacy.read_facet_sections(fs)
+                groups[g_ibm] = ibm_group(solid, bnd, (
+                    fsec["secfacids"], fsec["secareas"], fsec["secbndptids"], fsec["bnddst"]))
+            else:
+                logger.info("%s has no facet_sections_%s.txt: copying only solid_%s.txt; "
+                            "fluid_boundary_%s.txt is dropped (the NetCDF %s holds the "
+                            "boundary points only together with the sections)", geom_path, x, x, x, g_ibm)
+                groups[g_ibm] = ibm_group(solid)
+        return groups
+
+    def _source_geometry_facets(self, geom_path: Path) -> Dict[str, np.ndarray]:
+        """The ``/facets`` group of the source case: its ``geometry.nc.inp``, else legacy text."""
+        sim = self._require_sim()
+        stem = FILES["geometry"].stem
+        g_facets = group_path("geometry", "facets")
+        v_facets = var_name("geometry", "facets", "facets")
+        v_facnorm = var_name("geometry", "facets", "facnorm")
+        v_faca = var_name("geometry", "facets", "faca")
+
+        candidates = sorted(geom_path.glob(f"{stem}.nc.inp.*"))
+        own = geom_path / file_name("geometry", sim.expnr)
+        if own in candidates:
+            candidates = [own]
+        for path in candidates:
+            _, data, attrs = read_input_file(path)
+            if g_facets not in data:
+                continue
+            self._check_source_grid(path, attrs, "geometry")
+            return dict(data[g_facets])
+
+        # legacy text fallback
+        facets_sources = sorted(geom_path.glob("facets.inp.*"))
+        area_sources = sorted(geom_path.glob("facetarea.inp.*"))
+        if not facets_sources:
+            raise FileNotFoundError(
+                f"No files matching '{stem}.nc.inp.*' or 'facets.inp.*' found in {geom_path}"
+            )
+        raw = np.loadtxt(facets_sources[0], skiprows=1, ndmin=2)
+        if raw.shape[1] < 4:
+            raise ValueError(f"Unexpected column count {raw.shape[1]} in {facets_sources[0]}")
+        group = {
+            v_facets: np.ascontiguousarray(np.rint(raw[:, 0]), dtype=np.int32),
+            v_facnorm: np.ascontiguousarray(raw[:, 1:4], dtype=np.float64),
+        }
+        if area_sources:
+            group[v_faca] = np.ascontiguousarray(
+                np.loadtxt(area_sources[0], skiprows=1, ndmin=1), dtype=np.float64
+            )
+        return group
+
+    def _source_seb_materials(self, geom_path: Path) -> Dict[str, np.ndarray]:
+        """The ``/materials`` group of the source case: its ``seb.nc.inp``, else legacy text."""
+        sim = self._require_sim()
+        stem = FILES["seb"].stem
+        g_materials = group_path("seb", "materials")
+
+        candidates = sorted(geom_path.glob(f"{stem}.nc.inp.*"))
+        own = geom_path / file_name("seb", sim.expnr)
+        if own in candidates:
+            candidates = [own]
+        for path in candidates:
+            _, data, attrs = read_input_file(path)
+            if g_materials not in data:
+                continue
+            self._check_source_grid(path, attrs, "seb")
+            return dict(data[g_materials])
+
+        # legacy text fallback
+        factypes_sources = sorted(geom_path.glob("factypes.inp.*"))
+        if not factypes_sources:
+            raise FileNotFoundError(
+                f"No files matching '{stem}.nc.inp.*' or 'factypes.inp.*' found in {geom_path}"
+            )
+        raw = np.loadtxt(factypes_sources[0], skiprows=3, ndmin=2)
+        if raw.shape[1] < 11 or (raw.shape[1] - 7) % 4 != 0:
+            raise ValueError(f"Unexpected column count {raw.shape[1]} in {factypes_sources[0]}")
+        k = (raw.shape[1] - 7) // 4
+        return self._build_materials_group(raw, k)
+
     def copy_geom_outputs(self) -> None:
         sim = self._require_sim()
         if not self.geom_path:
@@ -432,39 +624,54 @@ class IBMSection(Section):
         geom_path = Path(self.geom_path)
         if not geom_path.is_absolute():
             geom_path = Path(sim.path) / geom_path
-        for pattern in ("solid_*", "fluid_boundary_*"):
-            sources = list(geom_path.glob(pattern))
-            if not sources:
-                raise FileNotFoundError(f"No files matching '{pattern}' found in {geom_path}")
-            for source in sources:
-                shutil.copy2(source, Path(sim.path) / source.name)
+        groups = self._source_ibm_groups(geom_path)
+        needed = []
         if self.calculate_facet_sections_uvw:
-            for pattern in ("facet_sections_u*", "facet_sections_v*", "facet_sections_w*"):
-                sources = list(geom_path.glob(pattern))
-                if not sources:
-                    raise FileNotFoundError(f"No files matching '{pattern}' found in {geom_path}")
-                for source in sources:
-                    shutil.copy2(source, Path(sim.path) / source.name)
+            needed += ["u", "v", "w"]
         if self.calculate_facet_sections_c:
-            sources = list(geom_path.glob("facet_sections_c*"))
-            if not sources:
-                raise FileNotFoundError(f"No files matching 'facet_sections_c*' found in {geom_path}")
-            for source in sources:
-                shutil.copy2(source, Path(sim.path) / source.name)
+            needed.append("c")
+        for x in needed:
+            g_ibm = group_path("udales", f"ibm_{x}")
+            v_sec = var_name("udales", f"ibm_{x}", "sections")
+            if v_sec not in groups.get(g_ibm, {}):
+                raise FileNotFoundError(f"No facet sections of the {x} grid found in {geom_path}")
+        _netcdf_io.write(sim, "udales", groups)
+        if self.calculate_facet_sections_c:
             unused_sources = sorted(geom_path.glob("facets_unused.*"))
             if unused_sources:
                 shutil.copy2(unused_sources[0], Path(sim.path) / f"facets_unused.{sim.expnr}")
-        for base in ("facetarea.inp", "facets.inp", "factypes.inp"):
-            # Sort so that, with several matching variants, the copied file is
-            # deterministic rather than filesystem-glob order (P24).
-            sources = sorted(geom_path.glob(f"{base}.*"))
-            if not sources:
-                raise FileNotFoundError(f"No files matching '{base}.*' found in {geom_path}")
-            shutil.copy2(sources[0], Path(sim.path) / f"{base}.{sim.expnr}")
+
+        g_facets = group_path("geometry", "facets")
+        v_facets = var_name("geometry", "facets", "facets")
+        facets_group = self._source_geometry_facets(geom_path)
+        _netcdf_io.write(sim, "geometry", {g_facets: facets_group})
+        sim.facet_types = np.asarray(facets_group[v_facets], dtype=int).reshape(-1)
+        sim.nfcts = len(sim.facet_types)
+        sim._lffacets = False
+        sim._lffacetarea = False
+
+        g_materials = group_path("seb", "materials")
+        materials_group = self._source_seb_materials(geom_path)
+        _netcdf_io.write(sim, "seb", {g_materials: materials_group})
+        sim._lffactypes = False
+
         self._update_counts_from_existing_outputs()
+        self._reload_ibm_outputs()   # later stages (radiation) read sim.S* / sim.facsec
+
+    def _refuse_stale_file(self) -> None:
+        """Raise before the (long) Fortran run when udales/geometry/seb NetCDF inputs are stale."""
+        sim = self._require_sim()
+        for kind in ("udales", "geometry", "seb"):
+            path = Path(sim.path) / file_name(kind, sim.expnr)
+            if path.is_file():
+                groups, why = _netcdf_io.existing(sim, kind)
+                if groups is None:
+                    raise ValueError(f"{path.name}: {why}; delete {path.name} or rerun the "
+                                     f"preprocessing (UDPrep.run_all) to rebuild it")
 
     def run_ibm(self, backend: str = "f2py") -> None:
         sim = self._require_sim()
+        self._refuse_stale_file()
         backend_key = backend.strip().lower()
         if backend_key == "f2py":
             counts = self._run_ibm_via_f2py()
@@ -473,11 +680,15 @@ class IBMSection(Section):
             self._write_ibm_input_files()
             self._run_ibm_via_legacy()
             self._update_counts_from_info_fort()
+            self._write_ibm_from_text()
             # These generically-named intermediates are produced only by the
             # legacy path (_write_ibm_input_files / the legacy executable), so
             # only clean them up there. Deleting them unconditionally would
             # clobber unrelated user files of the same name on the f2py path,
             # which never creates them (P23).
+            # The 12 solid_/fluid_boundary_/facet_sections_ text files hold what
+            # _write_ibm_from_text has just put into /ibm of udales.nc.inp; left behind
+            # they would be a second, stale-prone copy next to it.
             for name in (
                 "inmypoly_inp_info.txt",
                 "faces.txt",
@@ -485,6 +696,8 @@ class IBMSection(Section):
                 "zfgrid.txt",
                 "zhgrid.txt",
                 "info_fort.txt",
+                *(f"{stem}_{x}.txt" for stem in ("solid", "fluid_boundary", "facet_sections")
+                  for x in "uvwc"),
             ):
                 path = Path(sim.path) / name
                 if path.exists():
@@ -509,7 +722,12 @@ class IBMSection(Section):
         sim._load_solid_masks()
         sim._load_facet_sections()
 
-    def _run_ibm_via_f2py(self) -> np.ndarray:
+    def _run_ibm_via_f2py(self, write_text: bool = False) -> np.ndarray:
+        """Run the f2py IBM module; write ``/ibm/{u,v,w,c}`` of udales.nc.inp; return the counts.
+
+        ``write_text`` also makes the Fortran write the legacy solid_/fluid_boundary_/
+        facet_sections_ text files (for comparison; the stages never need them).
+        """
         try:
             from . import ibm_preproc_f2py as _ibm_mod
         except ImportError as exc:
@@ -518,6 +736,7 @@ class IBMSection(Section):
                 "tools/build_preprocessing.sh."
             ) from exc
 
+        self._require_current_f2py(_ibm_mod)
         sim = self._require_sim()
         stl = sim.geom.stl
         vertices = self._as_fortran_real_input(stl.vertices)
@@ -553,8 +772,68 @@ class IBMSection(Section):
                 sim.BCym == 1,
                 self.nompthreads,
                 self._as_fortran_real_scalar(self.ibmtol),
+                write_text=bool(write_text),
             )
-        return np.asarray(counts, dtype=int).reshape(-1)
+        counts = np.asarray(counts, dtype=int).reshape(-1)
+        groups = self._collect_f2py_groups(_ibm_mod)
+        _netcdf_io.write(sim, "udales", groups)
+        return counts
+
+    _REBUILD = "rebuild the preprocessing extension with tools/build_preprocessing.sh"
+
+    @classmethod
+    def _require_current_f2py(cls, mod) -> None:
+        """Raise ``RuntimeError`` telling the user to rebuild when ``mod`` predates #437.
+
+        An old ``ibm_preproc_f2py`` .so has no ``ibm_preproc_mod`` (the result arrays) and its
+        ``run_ibm_preproc_f2py`` lacks the ``write_text`` keyword; calling it would end in an
+        opaque f2py ``TypeError`` or ``AttributeError``.
+        """
+        func = getattr(mod, "run_ibm_preproc_f2py", None)
+        if (not hasattr(mod, "ibm_preproc_mod") or func is None
+                or "write_text" not in (getattr(func, "__doc__", None) or "")):
+            raise RuntimeError(f"the compiled ibm_preproc_f2py module is stale (it predates the "
+                               f"NetCDF inputs: no ibm_preproc_mod result arrays / write_text "
+                               f"keyword); {cls._REBUILD}")
+
+    @staticmethod
+    def _collect_f2py_groups(mod) -> Dict[str, Dict[str, np.ndarray]]:
+        """Copy the module's result arrays into ``/ibm/<x>`` groups, then free them.
+
+        The arrays are views of Fortran module memory; an unallocated one arrives as ``None``.
+        Areas and distances are kept at full float64 precision.
+        """
+        m = mod.ibm_preproc_mod
+
+        def ints(name, cols):
+            a = getattr(m, name)
+            shape = (0, cols) if cols else (0,)
+            return np.zeros(shape, np.int32) if a is None else np.array(a, dtype=np.int32, order="C")
+
+        def reals(name):
+            a = getattr(m, name)
+            return np.zeros(0) if a is None else np.array(a, dtype=np.float64)
+
+        try:
+            groups = {}
+            for x in "uvwc":
+                areas = reals(f"out_secareas_{x}")
+                dist = reals(f"out_bnddst_{x}")
+                groups[group_path("udales", f"ibm_{x}")] = ibm_group(
+                    ints(f"out_solid_{x}", 3), ints(f"out_fluid_boundary_{x}", 3),
+                    (ints(f"out_secfacids_{x}", 0), areas, ints(f"out_secbndptids_{x}", 0), dist))
+        finally:
+            m.free_ibm_outputs()
+        return groups
+
+    def _write_ibm_from_text(self) -> None:
+        """Legacy executable backend: read the text it wrote; update only ``/ibm/*`` of the file."""
+        sim = self._require_sim()
+        cfg = writer.config_from_sim(sim)
+        groups, _ = _build_ibm(Path(sim.path), cfg, use_counts=False)
+        if not groups:
+            raise FileNotFoundError(f"The legacy IBM preprocessor wrote no solid_*.txt in {sim.path}")
+        _netcdf_io.write(sim, "udales", groups)
 
     @staticmethod
     def _as_fortran_real_input(values: Any) -> np.ndarray:
@@ -706,21 +985,26 @@ class IBMSection(Section):
         if info.size != len(names):
             raise ValueError(f"Expected {len(names)} IBM counts, got {info.size}")
         for name, value in zip(names, info):
-            self.save_param(name, int(value))
+            # nfcts and the point/section counts are NetCDF dimensions (deprecated namelist keys)
             setattr(sim, name, int(value))
 
     def _update_counts_from_existing_outputs(self) -> None:
+        """Set ``sim.nfcts`` and ``sim.n{solpts,bndpts,fctsecs}_<x>`` from the NetCDF dimensions."""
         sim = self._require_sim()
-        self.save_param("nfcts", int(len(sim.geom.stl.faces)))
-        for name in ("solid_u", "solid_v", "solid_w", "solid_c", "fluid_boundary_u", "fluid_boundary_v", "fluid_boundary_w", "fluid_boundary_c", "facet_sections_u", "facet_sections_v", "facet_sections_w", "facet_sections_c"):
-            path = Path(sim.path) / f"{name}.txt"
-            count = 0
-            if path.exists():
-                with path.open("r", encoding="ascii", errors="ignore") as f:
-                    count = sum(1 for line in f if line.strip() and not line.lstrip().startswith("#"))
-            target = name.replace("solid_", "nsolpts_").replace("fluid_boundary_", "nbndpts_").replace("facet_sections_", "nfctsecs_")
-            self.save_param(target, int(count))
-            setattr(sim, target, int(count))
+        geom_groups = _netcdf_io.existing(sim, "geometry")[0] or {}
+        g_facets = group_path("geometry", "facets")
+        v_facets = var_name("geometry", "facets", "facets")
+        if g_facets in geom_groups and v_facets in geom_groups[g_facets]:
+            setattr(sim, "nfcts", int(len(geom_groups[g_facets][v_facets])))
+        elif sim.geom is not None and getattr(sim.geom, "stl", None) is not None:
+            setattr(sim, "nfcts", int(len(sim.geom.stl.faces)))
+        groups = _netcdf_io.existing(sim, "udales")[0] or {}
+        for x in "uvwc":
+            gid = f"ibm_{x}"
+            g = groups.get(group_path("udales", gid), {})
+            for key, vid in (("nsolpts", "solid"), ("nbndpts", "boundary"), ("nfctsecs", "sections")):
+                vname = var_name("udales", gid, vid)
+                setattr(sim, f"{key}_{x}", int(len(g[vname])) if vname in g else 0)
 
     def _require_sim(self):
         if self.sim is None:

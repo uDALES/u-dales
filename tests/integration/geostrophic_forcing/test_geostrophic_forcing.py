@@ -9,7 +9,7 @@ With ``lcoriol = .false.`` there is no such counterpart, so a nonzero ``ug``
 accelerated the whole domain at ``f*|u_g|`` (issue #410).
 
 The test runs a laminar column -- case 300 started from rest, no buildings, no
-temperature or moisture gradient -- with ``ug = UG`` and ``vg = VG`` in ``lscale.inp`` and
+temperature or moisture gradient -- with ``ug = UG`` and ``vg = VG`` in ``/largescale`` of ``udales_forcing.nc.inp`` and
 reads the horizontal-mean wind back out of the restart file.
 
 * ``lcoriol = .false.``: the wind must stay at rest.
@@ -63,7 +63,10 @@ DTMAX = 0.2
 OM23_GS = 2.0 * 7.292e-5 * math.sin(math.radians(52.0))
 
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
 import mpi_env  # noqa: E402
+from udbase import write_input_groups  # noqa: E402
+from udbase_inputs.reader import CaseInputs  # noqa: E402
 
 
 def _shell_prefix() -> str:
@@ -92,6 +95,7 @@ def _run(run_dir: Path) -> subprocess.CompletedProcess:
 def _write_case(run_dir: Path, lcoriol: bool) -> None:
     """Case 300 from rest, with ``ug = UG`` and the Coriolis switch set."""
     shutil.copytree(CASE_DIR, run_dir, dirs_exist_ok=True)
+    _inputs = CaseInputs(run_dir, str(CASE_ID))
 
     path = run_dir / f"namoptions.{CASE_ID}"
     text = path.read_text(encoding="utf-8")
@@ -112,28 +116,17 @@ def _write_case(run_dir: Path, lcoriol: bool) -> None:
         raise RuntimeError("expected exactly one ltempeq setting in the &PHYSICS group")
     path.write_text(text, encoding="utf-8")
 
-    # Start from rest: u column of prof.inp (z thl qt u v e12) set to zero.
-    prof = run_dir / f"prof.inp.{CASE_ID}"
-    lines = prof.read_text(encoding="utf-8").splitlines()
-    body = []
-    for line in lines[2:]:
-        if line.strip():
-            cols = line.split()
-            cols[3] = "0.000000"
-            body.append("  ".join(cols))
-    prof.write_text("\n".join(lines[:2] + body) + "\n", encoding="utf-8")
+    # Start from rest: the u profile in /init of udales.nc.inp is set to zero.
+    init = _inputs.groups("udales")["/init"]
+    init = {k: v.copy() for k, v in init.items()}
+    init["u"][:] = 0.0
+    write_input_groups(run_dir, "udales", {"/init": init}, expnr=CASE_ID)
 
-    # Geostrophic wind: ug = UG, vg = VG at every level, no other large-scale forcing.
-    lscale = run_dir / f"lscale.inp.{CASE_ID}"
-    lines = lscale.read_text(encoding="utf-8").splitlines()
-    body = []
-    for line in lines[2:]:
-        if line.strip():
-            cols = line.split()
-            cols[1] = f"{UG:.6f}"
-            cols[2] = f"{VG:.6f}"
-            body.append("  ".join(cols))
-    lscale.write_text("\n".join(lines[:2] + body) + "\n", encoding="utf-8")
+    # Geostrophic wind: ug = UG, vg = VG at every level; the other /largescale variables stay.
+    large = {k: v.copy() for k, v in _inputs.groups("udales_forcing")["/largescale"].items()}
+    large["ug"][:] = UG
+    large["vg"][:] = VG
+    write_input_groups(run_dir, "udales_forcing", {"/largescale": large}, expnr=CASE_ID)
 
 
 def _records(path: Path) -> List[bytes]:

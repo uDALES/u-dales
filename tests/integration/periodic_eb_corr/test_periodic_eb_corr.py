@@ -73,7 +73,11 @@ THL_INIT = 301.0
 QT_INIT = 0.01
 
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
 import mpi_env  # noqa: E402
+from udbase import write_input_groups  # noqa: E402
+from udbase_inputs.ncio import read_input_file  # noqa: E402
+from udbase_inputs.schema import file_name, group_path, var_name  # noqa: E402
 
 
 def _shell_prefix() -> str:
@@ -125,18 +129,14 @@ def _write_case(
 ) -> None:
     shutil.copytree(CASE_DIR, run_dir, dirs_exist_ok=True)
 
-    # Mark all non-dummy wall types as moisture-active (lGR = 1) so every +z facet
+    # Mark all wall types as moisture-active (faclGR = 1) in seb.nc.inp so every +z facet
     # emits bcqfz when iwallmoist = 1, giving E_proj = bcqfz over xlen * ylen.
-    factypes_path = run_dir / f"factypes.inp.{CASE_ID}"
-    out_lines: List[str] = []
-    for line in factypes_path.read_text(encoding="utf-8").splitlines():
-        if line.strip() and not line.lstrip().startswith("#"):
-            cols = line.split()
-            cols[1] = "1"
-            out_lines.append("  ".join(cols))
-        else:
-            out_lines.append(line)
-    factypes_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    seb_path = run_dir / file_name("seb", CASE_ID)
+    g_mat = group_path("seb", "materials")
+    v_lgr = var_name("seb", "materials", "faclGR")
+    mat = dict(read_input_file(seb_path)[1][g_mat])
+    mat[v_lgr] = np.ones_like(mat[v_lgr], dtype=np.int32)
+    write_input_groups(run_dir, "seb", {g_mat: mat}, expnr=CASE_ID)
 
     path = run_dir / f"namoptions.{CASE_ID}"
     text = path.read_text(encoding="utf-8")
@@ -187,10 +187,12 @@ def _records(path: Path) -> List[bytes]:
 
 def _fluid_mask(case_dir: Path, nx: int, ny: int, nz: int) -> np.ndarray:
     mask = np.ones((nz, ny, nx), dtype=bool)
-    for line in (case_dir / "solid_c.txt").read_text(encoding="utf-8").splitlines():
-        if line.strip() and not line.lstrip().startswith("#"):
-            i, j, k = (int(tok) for tok in line.split()[:3])
-            mask[k - 1, j - 1, i - 1] = False
+    nc_path = case_dir / file_name("udales", CASE_ID)
+    g_ibm_c = group_path("udales", "ibm_c")
+    v_solid = var_name("udales", "ibm_c", "solid")
+    solid = np.asarray(read_input_file(nc_path)[1][g_ibm_c][v_solid], dtype=np.int64)
+    for i, j, k in solid:
+        mask[k - 1, j - 1, i - 1] = False
     return mask
 
 

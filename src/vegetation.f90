@@ -1,5 +1,5 @@
 !> Sparse vegetation module: reads per-cell vegetation properties from
-!! input files (veg.inp, veg_params.inp, sveg.inp), builds face-averaged
+!! veg.nc.inp (voxel indices, parameters) and veg_forcing.nc.inp (absorbed shortwave), builds face-averaged
 !! drag coefficient lists for the staggered u/v/w grids, and applies
 !! momentum drag, canopy energy balance, and scalar deposition forcing
 !! each timestep.
@@ -12,7 +12,7 @@ module vegetation
   type veg_type
     integer :: npts = 0               ! number of sparse points on this rank
     integer, allocatable :: id(:)     ! vegetation ID / class label per point
-    integer, allocatable :: gidx(:)   ! global index (position in veg_params.inp / veg.inp)
+    integer, allocatable :: gidx(:)   ! global index (position in the nvegpts arrays of veg.nc.inp)
     integer, allocatable :: ijk(:,:)  ! local grid indices (i,j,k)
     real,    allocatable :: lad(:)    ! leaf area density (m2/m3)
     real,    allocatable :: cd(:)     ! volumetric drag coefficient (-)
@@ -48,27 +48,110 @@ module vegetation
   real, allocatable :: dcoef_3d(:,:,:) ! cell-centered (lad*cd) with halos for face averaging
 
   logical :: vegetation_ready = .false.
+
+  !> Global vegetation inputs as read, kept on rank 0 only for the input dump test (runmode TEST_DUMP_INPUTS;
+  !! tests_dump_inputs); never allocated in a production run.
+  type dump_veg_type
+    integer, allocatable :: pts(:,:), id(:)
+    real, allocatable    :: lad(:), cd(:), ud(:), dec(:), lsize(:), rs(:), sveg(:)
+  end type dump_veg_type
+  type(dump_veg_type) :: dump_veg
 contains
+
+  !> The voxel grid of veg.nc.inp (attributes grid_itot/jtot/ktot/dx/dy and variable zt) must be
+  !! the solver's grid: itot, jtot, ktot exactly; dx, dy and zt to 1e-9 relative.  Rank 0.
+  subroutine check_veg_grid(ncid, fname)
+    use modglobal, only : itot, jtot, ktot, dx, dy, zf, kb
+    use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
+    use ncinputschema, only : ATT_GRID_ITOT, ATT_GRID_JTOT, ATT_GRID_KTOT, ATT_GRID_DX, ATT_GRID_DY, &
+                              VAR_VEG_ROOT_ZT, DIM_ZT
+    use readncinputs, only : nc_fail, nc_read, nc_cmp_att_int, nc_cmp_att_dbl
+    integer, intent(in)          :: ncid
+    character(len=*), intent(in) :: fname
+    character(len=1024) :: msg
+    real :: zt(ktot)
+    integer :: k
+    logical :: bad
+    msg = ''
+    call cmp_int(ATT_GRID_ITOT, itot)
+    call cmp_int(ATT_GRID_JTOT, jtot)
+    call cmp_int(ATT_GRID_KTOT, ktot)
+    call cmp_dbl(ATT_GRID_DX, dx)
+    call cmp_dbl(ATT_GRID_DY, dy)
+    call nc_read(ncid, VAR_VEG_ROOT_ZT, fname, zt, DIM_ZT)
+    do k = 1, ktot
+      ! non-finite first: an ordered comparison with NaN/Inf signals under the debug FPE traps
+      bad = .not. (ieee_is_finite(zt(k)) .and. ieee_is_finite(zf(kb+k-1)))
+      if (.not. bad) bad = .not. (abs(zt(k) - zf(kb+k-1)) <= 1.e-9*max(abs(zt(k)), abs(zf(kb+k-1))))
+      if (bad) then
+        call append('zt('//trim(itoa(k))//') file='//trim(rtoa(zt(k)))//' solver zf='//trim(rtoa(zf(kb+k-1))))
+        exit
+      end if
+    end do
+    if (len_trim(msg) > 0) &
+      call nc_fail(fname, 'voxel grid does not match the solver grid: '//trim(msg)// &
+                   '. Rerun the preprocessing (udprep) for this case; if the old text inputs still exist, '// &
+                   'bin/ud_inp2nc --force <dir> regenerates the NetCDF from them.')
+  contains
+    function itoa(i) result(r)
+      integer, intent(in) :: i
+      character(len=32) :: r
+      write(r, '(I0)') i
+    end function itoa
+    function rtoa(x) result(r)
+      real, intent(in) :: x
+      character(len=32) :: r
+      write(r, '(ES23.15)') x
+      r = adjustl(r)
+    end function rtoa
+    subroutine append(t)
+      character(len=*), intent(in) :: t
+      if (len_trim(msg) > 0) then
+        msg = trim(msg)//'; '//t
+      else
+        msg = t
+      end if
+    end subroutine append
+    subroutine cmp_int(key, want)
+      character(len=*), intent(in) :: key
+      integer, intent(in) :: want
+      character(len=256) :: d
+      call nc_cmp_att_int(ncid, fname, key, want, 'solver', ' is not a single int in file', d)
+      if (len_trim(d) > 0) call append(trim(d))
+    end subroutine cmp_int
+    subroutine cmp_dbl(key, want)
+      character(len=*), intent(in) :: key
+      real, intent(in) :: want
+      character(len=256) :: d
+      call nc_cmp_att_dbl(ncid, fname, key, want, 1.d-9, '(ES23.15)', 'solver', ' is not a single double in file', d)
+      if (len_trim(d) > 0) call append(trim(d))
+    end subroutine cmp_dbl
+  end subroutine check_veg_grid
 
   !> Read sparse vegetation data, distribute across MPI ranks, build 3D
   !! LAD/drag fields with halo exchanges, and precompute staggered face
   !! lists used by vegetation_forcing.
   subroutine init_vegetation
-    use modglobal,  only : ltrees,ltreedump,itree_mode,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB,ib,ie,jb,je,kb,ke,ih,jh,kh,cexpnr,nsv,dzf,dzh
+    use modglobal,  only : ltrees,ltreedump,itree_mode,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB,ib,ie,jb,je,kb,ke,ih,jh,kh,nsv,dzf,dzh,ntrees,runmode,TEST_DUMP_INPUTS
     use modmpi,     only : myid,comm3d,mpierr,MY_REAL
-    use readsparsefiles, only : read_sparse_ijk, read_sparse_real
+    use ncinputschema, only : DIM_NVEGPTS, VAR_VEG_ROOT_I, VAR_VEG_ROOT_J, VAR_VEG_ROOT_K, &
+                              VAR_VEG_ROOT_ID, VAR_VEG_ROOT_LAD, VAR_VEG_ROOT_CD, VAR_VEG_ROOT_UD, &
+                              VAR_VEG_ROOT_DEC, VAR_VEG_ROOT_LSIZE, VAR_VEG_ROOT_R_S, &
+                              GRP_VEG_FORCING_SW, VAR_VEG_FORCING_SW_SW, DIMS_VEG_FORCING_SW_SW
+    use readsparsefiles, only : read_nc_sparse_ijk_vars, distribute_sparse_real
+    use readncinputs, only : STEM_VEG, STEM_VEG_FORCING, nc_open_input, nc_close_input, nc_read, nc_read_r2, &
+                             nc_group, nc_input_exists, nc_input_name
     use decomp_2d,  only : exchange_halo_x, exchange_halo_y, exchange_halo_z
     implicit none
     integer :: i,j,k,m
     integer :: npts
     integer, allocatable :: ids_loc(:)
-    integer, allocatable :: pts_in(:,:)
-    character(200) :: filename
-    integer :: ierr, ifinput
-    character(256) :: line
+    integer, allocatable :: pts_in(:,:), pts_glob(:,:)
+    character(256) :: filename
+    integer :: ncid, grp
+    real, allocatable :: sveg_2d(:,:)
     integer, allocatable :: id_all(:)
-    real, allocatable :: lad_all(:), cd_all(:), ud_all(:), dec_all(:), lsize_all(:), rs_all(:), sveg_loc(:)
-    integer :: nread
+    real, allocatable :: lad_all(:), cd_all(:), ud_all(:), dec_all(:), lsize_all(:), rs_all(:), sveg_all(:), sveg_loc(:)
     integer :: idx
     real, allocatable :: dcoef_f(:,:,:)
     logical, allocatable :: mask_f(:,:,:)
@@ -81,29 +164,12 @@ contains
     vegetation_ready = .false.
     has_sveg = .false.
 
-    ! count points in veg.inp.<expnr> to set npts
-    ! TEMPORARY WHILE WE RUN TREES AND VEG TOGETHER
-    ! npts is contained in ntrees namelist variable
-    write(filename, '(A,A)') 'veg.inp.', trim(cexpnr)
-    ifinput = 99
-    npts = 0
-    if (myid == 0) then
-      open(ifinput, file=filename, status='old', iostat=ierr)
-      if (ierr /= 0) then
-        write(*, '(A,A)') 'ERROR: Cannot open file: ', trim(filename)
-        stop 1
-      end if
-      read(ifinput, '(a256)', iostat=ierr) line  ! skip header
-      do
-        read(ifinput, *, iostat=ierr) i, j, k
-        if (ierr /= 0) exit
-        npts = npts + 1
-      end do
-      close(ifinput)
-    end if
-    call MPI_BCAST(npts, 1, MPI_INTEGER, 0, comm3d, mpierr)
+    ! npts = the nvegpts dimension of veg.nc.inp (read_input_counts); the ntrees namelist key
+    ! is accepted but ignored (it is overwritten by that count).
+    npts = ntrees
 
-    ! Read veg_params.<expnr> (aligned with veg.inp ordering)
+    ! veg.nc.inp: rank 0 reads the point indices (below) and the parameters; the parameters are
+    ! then broadcast, the points are distributed.
     if (allocated(id_all)) deallocate(id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all)
     allocate(id_all(npts))
     allocate(lad_all(npts))
@@ -112,36 +178,40 @@ contains
     allocate(dec_all(npts))
     allocate(lsize_all(npts))
     allocate(rs_all(npts))
+    allocate(sveg_all(npts))
+    sveg_all = 0.
+    sveg_exists = .false.
     if (myid == 0) then
-      write(filename, '(A,A)') 'veg_params.inp.', trim(cexpnr)
-      open(ifinput, file=filename, status='old', iostat=ierr)
-      if (ierr /= 0) then
-        write(*, '(A,A)') 'ERROR: Cannot open file: ', trim(filename)
-        stop 1
-      end if
-      read(ifinput, '(a256)', iostat=ierr) line  ! skip header
-      do nread = 1, npts
-        read(ifinput, *, iostat=ierr) id_all(nread), lad_all(nread), cd_all(nread), ud_all(nread), dec_all(nread), lsize_all(nread), rs_all(nread)
-        if (ierr /= 0) then
-          write(*, '(A,I0)') 'ERROR reading veg_params line ', nread
-          stop 1
-        end if
-      end do
-      close(ifinput)
+      call nc_open_input(STEM_VEG, ncid, filename)
+      call nc_read(ncid, VAR_VEG_ROOT_ID,    filename, id_all,    DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_LAD,   filename, lad_all,   DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_CD,    filename, cd_all,    DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_UD,    filename, ud_all,    DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_DEC,   filename, dec_all,   DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_LSIZE, filename, lsize_all, DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_R_S,   filename, rs_all,    DIM_NVEGPTS)
 
-      write(filename, '(A,A)') 'sveg.inp.', trim(cexpnr)
-      inquire(file=filename, exist=sveg_exists)
+      call check_veg_grid(ncid, filename)
+      call nc_close_input(ncid, filename)
+
+      ! absorbed shortwave: veg_forcing.nc.inp /sw/sw (read_input_counts has checked the file);
+      ! the file existing means sveg exists, as sveg.inp did
+      sveg_exists = nc_input_exists(STEM_VEG_FORCING)
       if (itree_mode /= TREE_MODE_SVEG) then
         if (sveg_exists) then
-          write(*,'(A,A)') 'NOTE: Found optional vegetation shortwave file: ', trim(filename)
-        end if
-      else
-        if (.not. sveg_exists) then
-          write(*,'(A,A)') 'ERROR: Missing vegetation shortwave file: ', trim(filename)
-          stop 1
+          write(*,'(A,A)') 'NOTE: Found optional vegetation shortwave file: ', trim(nc_input_name(STEM_VEG_FORCING))
         end if
       end if
-
+      ! (itree_mode == TREE_MODE_SVEG without the file was refused by read_input_counts)
+      if (sveg_exists) then
+        allocate(sveg_2d(npts, 1))
+        call nc_open_input(STEM_VEG_FORCING, ncid, filename)
+        grp = nc_group(ncid, GRP_VEG_FORCING_SW, filename, .true.)
+        call nc_read_r2(grp, VAR_VEG_FORCING_SW_SW, filename, sveg_2d, DIMS_VEG_FORCING_SW_SW)   ! (nvegpts, time_sw = 1)
+        sveg_all = sveg_2d(:,1)
+        deallocate(sveg_2d)
+        call nc_close_input(ncid, filename)
+      end if
     end if
 
     call MPI_BCAST(id_all, npts, MPI_INTEGER, 0, comm3d, mpierr)
@@ -153,10 +223,20 @@ contains
     call MPI_BCAST(rs_all, npts, MY_REAL, 0, comm3d, mpierr)
     call MPI_BCAST(sveg_exists, 1, MPI_LOGICAL, 0, comm3d, mpierr)
 
-    call read_sparse_ijk('veg.inp.'//trim(cexpnr), npts, veg%npts, ids_loc, pts_in, nskip=1)
-    if (sveg_exists) then
-      call read_sparse_real('sveg.inp.'//trim(cexpnr), npts, ids_loc, sveg_loc, nskip=1)
+    ! points i, j, k: rank 0 reads them into the global array, then every rank keeps its own
+    call read_nc_sparse_ijk_vars(STEM_VEG, VAR_VEG_ROOT_I, VAR_VEG_ROOT_J, VAR_VEG_ROOT_K, DIM_NVEGPTS, &
+                                 npts, veg%npts, ids_loc, pts_in, pts_glob)
+    if (sveg_exists) call distribute_sparse_real(sveg_all, npts, ids_loc, sveg_loc)
+
+    ! input dump test (runmode TEST_DUMP_INPUTS): keep the global arrays as read, on rank 0 only
+    if (runmode == TEST_DUMP_INPUTS .and. myid == 0) then
+      dump_veg%pts = pts_glob
+      dump_veg%id = id_all;     dump_veg%lad = lad_all;     dump_veg%cd = cd_all
+      dump_veg%ud = ud_all;     dump_veg%dec = dec_all;     dump_veg%lsize = lsize_all
+      dump_veg%rs = rs_all
+      if (sveg_exists) dump_veg%sveg = sveg_all
     end if
+    if (allocated(pts_glob)) deallocate(pts_glob)
 
     if (allocated(veg%id)) then
       deallocate(veg%id, veg%gidx, veg%ijk, veg%lad, veg%cd, veg%ud, veg%dec, veg%lsize, veg%rs, veg%laiv)
@@ -211,7 +291,7 @@ contains
     deallocate(ids_loc)
     deallocate(pts_in)
     if (allocated(sveg_loc)) deallocate(sveg_loc)
-    deallocate(id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all)
+    deallocate(id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all, sveg_all)
 
     if (allocated(lad_3d)) deallocate(lad_3d)
     if (allocated(dcoef_3d)) deallocate(dcoef_3d)

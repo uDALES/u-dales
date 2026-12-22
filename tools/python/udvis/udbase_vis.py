@@ -685,17 +685,22 @@ class UDVis:
 
         # Read fluid_boundary_<grid>.txt directly (1-based indices → 0-based)
         fb_file = self.sim.path / f"fluid_boundary_{grid_type}.txt"
-        if not fb_file.exists():
+        inputs = getattr(self.sim, "_inputs", None)  # udales.nc.inp /ibm/<x> is preferred over the text
+        ibm = inputs.ibm(grid_type) if inputs is not None else None
+        if (ibm is None or "boundary" not in ibm) and not fb_file.exists():
             return self._missing_plot_data(f"fluid_boundary_{grid_type}.txt data not found")
 
         try:
-            locs = self.sim._load_sparse_file(
-                fb_file,
-                skiprows=1,
-                dtype=int,
-                min_cols=3,
-                zero_based_cols=[0, 1, 2],
-            )
+            if ibm is not None and "boundary" in ibm:
+                locs = ibm["boundary"].astype(int) - 1
+            else:
+                locs = self.sim._load_sparse_file(
+                    fb_file,
+                    skiprows=1,
+                    dtype=int,
+                    min_cols=3,
+                    zero_based_cols=[0, 1, 2],
+                )
         except (OSError, ValueError) as exc:
             return self._missing_plot_data(f"fluid_boundary_{grid_type}.txt could not be loaded: {exc}")
 

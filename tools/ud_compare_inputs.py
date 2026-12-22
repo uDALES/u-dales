@@ -19,6 +19,16 @@ Numerical comparison (max absolute error, # comments skipped):
   fluid_boundary_c/u/v/w.txt
   solid_c/u/v/w.txt
 
+NetCDF input files (read through udbase_inputs; every variable compared):
+  udales.nc.inp.<exp>     udales_forcing.nc.inp.<exp>
+  veg.nc.inp.<exp>        veg_forcing.nc.inp.<exp>
+  geometry.nc.inp.<exp>   seb.nc.inp.<exp>       seb_forcing.nc.inp.<exp>
+  They replace prof/scalar/lscale/timedepsurf/timedepnudge/veg/veg_params/sveg,
+  solid_*/fluid_boundary_*/facet_sections_*, and facets/facetarea/svf/vfsparse/
+  vf.nc/factypes/Tfacinit*/netsw/timedepsw/timedeplw; those legacy files are
+  compared (as listed above) only when neither case has the NetCDF file that
+  replaces them.
+
 NetCDF comparison (all variables, max absolute error, requires netCDF4):
   vf.nc.inp.<exp>         Sdir.nc
 
@@ -154,8 +164,8 @@ def compare_numeric_file(
         print(f"[FAIL] {filename}: shape mismatch {a.shape} vs {b.shape}")
         return
 
-    max_error = np.max(np.abs(a - b))
-    if max_error <= tolerance:
+    max_error, nan_ok = _max_abs_err(a, b)
+    if nan_ok and max_error <= tolerance:
         print(f"[PASS] {filename}: max error = {max_error:.2e}")
         counters['pass'] += 1
     else:
@@ -217,9 +227,9 @@ def compare_netcdf_file(filename: str, paths: list, tolerance: float, counters: 
             print(f"[FAIL] {filename} [{var}]: shape mismatch {a.shape} vs {b.shape}")
             overall_pass = False
             continue
-        err = np.max(np.abs(a - b))
+        err, nan_ok = _max_abs_err(a, b)
         max_overall = max(max_overall, err)
-        if err > tolerance:
+        if not nan_ok or not (err <= tolerance):
             overall_pass = False
 
     counters['test'] += 1
@@ -228,6 +238,171 @@ def compare_netcdf_file(filename: str, paths: list, tolerance: float, counters: 
         counters['pass'] += 1
     else:
         print(f"[FAIL] {filename}: max error = {max_overall:.2e}")
+
+
+# In-scope inputs now stored in NetCDF-4 files (udbase_inputs); the text files they
+# replace are compared only when neither case has the NetCDF file (old cases).
+NC_INPUT_STEMS = {
+    "udales": (["prof.inp.{e}", "scalar.inp.{e}"]
+               + [f"{k}_{x}.txt" for k in ("solid", "fluid_boundary", "facet_sections")
+                  for x in "cuvw"]),
+    "udales_forcing": ["lscale.inp.{e}", "timedepsurf.inp.{e}", "timedepnudge.inp.{e}"],
+    "veg": ["veg.inp.{e}", "veg_params.inp.{e}"],
+    "veg_forcing": ["sveg.inp.{e}"],
+    "geometry": ["facets.inp.{e}", "facetarea.inp.{e}", "svf.inp.{e}",
+                 "vfsparse.inp.{e}", "vf.nc.inp.{e}"],
+    "seb": ["factypes.inp.{e}", "Tfacinit.inp.{e}", "Tfacinit_layers.inp.{e}"],
+    "seb_forcing": ["netsw.inp.{e}", "timedepsw.inp.{e}", "timedeplw.inp.{e}"],
+}
+
+
+def _read_nc_input(path):
+    """Read a uDALES NetCDF input file through udbase_inputs; returns {group/var: array}."""
+    tools_python = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'python')
+    if tools_python not in sys.path:
+        sys.path.insert(0, tools_python)
+    from udbase_inputs import ncio
+    _kind, data, _attrs = ncio.read_input_file(path, validate=False)
+    flat = {}
+    for group, variables in data.items():
+        for name, arr in variables.items():
+            flat[f"{group.rstrip('/')}/{name}"] = arr
+    return flat
+
+
+IGNORED_ATTRS = {"created_by", "source_files"}
+INFO_ATTRS = {"signature_id", "component_signature_id", "geometry_signature_id"}
+
+
+def _max_abs_err(a, b):
+    """Max |a-b| over the entries where both are finite; NaN positions must agree.
+
+    Returns (error, ok): ok is False when the NaN masks differ, and error is inf then."""
+    a = np.asarray(a, dtype=float)
+    b = np.asarray(b, dtype=float)
+    na, nb = np.isnan(a), np.isnan(b)
+    if not np.array_equal(na, nb):
+        return float("inf"), False
+    keep = ~na
+    if not keep.any():
+        return 0.0, True
+    with np.errstate(invalid="ignore"):
+        err = float(np.max(np.abs(a[keep] - b[keep])))
+    return err, True
+
+
+def _attr_value(v):
+    return v.tolist() if hasattr(v, "tolist") else v
+
+
+def _attr_equal(x, y):
+    """Attribute equality in which NaN equals NaN (a NaN ``_FillValue`` is the same attribute)."""
+    if x == y:
+        return True
+    if x is None or y is None:           # an attribute present on one side only
+        return False
+    if isinstance(x, (str, bytes, bool)) or isinstance(y, (str, bytes, bool)):
+        return False                     # no coercion: "1" is not 1, "1.0" is not 1.0
+    try:
+        return bool(np.array_equal(np.asarray(x, dtype=float), np.asarray(y, dtype=float),
+                                   equal_nan=True))
+    except (TypeError, ValueError):      # strings and other non-numeric attributes
+        return False
+
+
+def _read_nc_attrs(path):
+    """Return ({global attr: value}, {group/var: {attr: value}}) of a NetCDF file."""
+    gattrs, vattrs = {}, {}
+
+    def walk(grp, gpath):
+        for name in grp.ncattrs():
+            if grp is root:
+                gattrs[name] = _attr_value(grp.getncattr(name))
+        for vname, var in grp.variables.items():
+            vattrs[f"{gpath.rstrip('/')}/{vname}"] = {
+                k: _attr_value(var.getncattr(k)) for k in var.ncattrs()}
+        for gname, sub in grp.groups.items():
+            walk(sub, gpath.rstrip("/") + "/" + gname)
+
+    with nc.Dataset(path, "r") as root:
+        walk(root, "/")
+    return gattrs, vattrs
+
+
+def _compare_attrs(filename, paths):
+    """Compare global and variable attributes; returns True when all agree.
+
+    created_by and source_files are ignored; signature ids are reported only."""
+    ok = True
+    g1, va1 = _read_nc_attrs(paths[0])
+    g2, va2 = _read_nc_attrs(paths[1])
+    for name in sorted(set(g1) | set(g2)):
+        if name in IGNORED_ATTRS:
+            continue
+        if name in INFO_ATTRS:
+            if g1.get(name) != g2.get(name):
+                print(f"[INFO] {filename}: attribute {name} differs (informational)")
+            continue
+        if name not in g1 or name not in g2:
+            print(f"[FAIL] {filename}: attribute {name} present in one file only")
+            ok = False
+        elif not _attr_equal(g1[name], g2[name]):
+            print(f"[FAIL] {filename}: attribute {name} differs: {g1[name]!r} vs {g2[name]!r}")
+            ok = False
+    for var in sorted(set(va1) | set(va2)):
+        if var not in va1 or var not in va2:
+            continue  # reported by the data comparison
+        for name in sorted(set(va1[var]) | set(va2[var])):
+            x, y = va1[var].get(name), va2[var].get(name)
+            if not _attr_equal(x, y):
+                print(f"[FAIL] {filename} [{var}]: attribute {name} differs: {x!r} vs {y!r}")
+                ok = False
+    return ok
+
+
+def compare_input_nc_file(filename: str, paths: list, tolerance: float, counters: dict) -> None:
+    """Compare two uDALES NetCDF input files: global and variable attributes (exact),
+    then every variable (numeric within tolerance, others exactly)."""
+    if not all(os.path.exists(p) for p in paths):
+        counters['test'] += 1
+        for p in paths:
+            if not os.path.exists(p):
+                print(f"[FAIL] {filename}: missing in one directory: {p}")
+        print(f"       hint: convert the other case with bin/ud_inp2nc <case dir>")
+        return
+    counters['test'] += 1
+    try:
+        v1, v2 = (_read_nc_input(p) for p in paths)
+        ok = _compare_attrs(filename, paths)
+    except Exception as e:
+        print(f"[ERROR] {filename}: {e}")
+        return
+    max_err = 0.0
+    for name in sorted(set(v1) | set(v2)):
+        if name not in v1 or name not in v2:
+            print(f"[FAIL] {filename} [{name}]: present in one file only")
+            ok = False
+            continue
+        a, b = v1[name], v2[name]
+        if a.shape != b.shape:
+            print(f"[FAIL] {filename} [{name}]: shape mismatch {a.shape} vs {b.shape}")
+            ok = False
+        elif np.issubdtype(a.dtype, np.number) and np.issubdtype(b.dtype, np.number):
+            if a.size:
+                err, nan_ok = _max_abs_err(a, b)
+                max_err = max(max_err, err)
+                if not nan_ok:
+                    print(f"[FAIL] {filename} [{name}]: NaN positions differ")
+                    ok = False
+                elif not (err <= tolerance):
+                    print(f"[FAIL] {filename} [{name}]: max error = {err:.2e}")
+                    ok = False
+        elif not np.array_equal(a, b):
+            print(f"[FAIL] {filename} [{name}]: values differ")
+            ok = False
+    if ok:
+        print(f"[PASS] {filename}: max error = {max_err:.2e}")
+        counters['pass'] += 1
 
 
 def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance: float) -> dict:
@@ -255,7 +430,23 @@ def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance
 
     # Vertical profile input files
     print("\n=== Comparing other input files ===")
+    # NetCDF input files (udbase_inputs); text fallback for the files they replace
+    text_in_scope = set()
+    for stem, names in NC_INPUT_STEMS.items():
+        nc1 = f"{stem}.nc.inp.{exp_str1}"
+        nc2 = f"{stem}.nc.inp.{exp_str2}"
+        paths_nc = pp(nc1, nc2)
+        if any(os.path.exists(p) for p in paths_nc):
+            compare_input_nc_file(nc1, paths_nc, tolerance, counters)
+            text_in_scope.update(n.format(e=exp_str1) for n in names)
+            text_in_scope.update(n.format(e=exp_str2) for n in names)
+
+    def in_text_scope(name, exp):
+        return name in text_in_scope
+
     for tag in ("prof.inp", "lscale.inp", "probe.inp", "scalar.inp"):
+        if in_text_scope(f"{tag}.{exp_str1}", exp_str1):
+            continue
         compare_numeric_file(
             f"{tag}.{exp_str1}",
             pp(f"{tag}.{exp_str1}", f"{tag}.{exp_str2}"),
@@ -277,28 +468,33 @@ def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance
         "Tfacinit.inp", "Tfacinit_layers.inp", "heatpump.inp",
         "trees.inp", "veg.inp", "veg_params.inp",
     ):
+        if f"{tag}.{exp_str1}" in text_in_scope:
+            continue
         compare_numeric_file(
             f"{tag}.{exp_str1}",
             pp(f"{tag}.{exp_str1}", f"{tag}.{exp_str2}"),
             tolerance, counters)
 
     # timedeplw.inp has two text header rows followed by numeric data.
-    compare_numeric_file(
-        f"timedeplw.inp.{exp_str1}",
-        pp(f"timedeplw.inp.{exp_str1}", f"timedeplw.inp.{exp_str2}"),
-        tolerance, counters, skiprows=2)
+    if f"timedeplw.inp.{exp_str1}" not in text_in_scope:
+        compare_numeric_file(
+            f"timedeplw.inp.{exp_str1}",
+            pp(f"timedeplw.inp.{exp_str1}", f"timedeplw.inp.{exp_str2}"),
+            tolerance, counters, skiprows=2)
 
     # timedepsw.inp has one text header row followed by numeric time and facet data rows.
-    compare_numeric_file(
-        f"timedepsw.inp.{exp_str1}",
-        pp(f"timedepsw.inp.{exp_str1}", f"timedepsw.inp.{exp_str2}"),
-        tolerance, counters, skiprows=1)
+    if f"timedepsw.inp.{exp_str1}" not in text_in_scope:
+        compare_numeric_file(
+            f"timedepsw.inp.{exp_str1}",
+            pp(f"timedepsw.inp.{exp_str1}", f"timedepsw.inp.{exp_str2}"),
+            tolerance, counters, skiprows=1)
 
     # vf.nc.inp: binary NetCDF file
-    compare_netcdf_file(
-        f"vf.nc.inp.{exp_str1}",
-        pp(f"vf.nc.inp.{exp_str1}", f"vf.nc.inp.{exp_str2}"),
-        tolerance, counters)
+    if f"vf.nc.inp.{exp_str1}" not in text_in_scope:
+        compare_netcdf_file(
+            f"vf.nc.inp.{exp_str1}",
+            pp(f"vf.nc.inp.{exp_str1}", f"vf.nc.inp.{exp_str2}"),
+            tolerance, counters)
 
     # Sdir.nc: fixed-name time-dependent direct shortwave NetCDF companion file.
     compare_netcdf_file(
@@ -316,6 +512,8 @@ def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance
         "fluid_boundary_v.txt", "fluid_boundary_w.txt",
         "solid_c.txt", "solid_u.txt", "solid_v.txt", "solid_w.txt",
     ):
+        if basename in text_in_scope:
+            continue
         compare_numeric_file(basename, pp(basename), tolerance, counters)
 
     return counters

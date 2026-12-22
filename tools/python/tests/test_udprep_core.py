@@ -14,6 +14,7 @@ from scipy import sparse
 
 from _common import PYTHON_DIR
 
+from udbase import UDBase  # noqa: E402
 from udprep.udprep import Section, SectionSpec, SKIP, UDPrep  # noqa: E402
 from udprep.udprep_bcs import SPEC as BCS_SPEC  # noqa: E402
 from udprep.udprep_ibm import IBMSection  # noqa: E402
@@ -33,6 +34,79 @@ class DummySection(Section):
 
     def accept_kwargs(self, **kwargs):
         self.kwargs_seen = kwargs
+
+def _make_veg_case(case_dir, expnr, nveg):
+    """namoptions and veg.nc.inp with ``nveg`` points: veg_forcing.nc.inp /sw drives it."""
+    import udbase
+    case_dir = Path(case_dir)
+    (case_dir / f"namoptions.{expnr}").write_text(
+        "&DOMAIN\nitot = 4\njtot = 4\nktot = 3\nxlen = 40.0\nylen = 40.0\n/\n"
+        "&INPS\nltrees = .true.\n/\n", encoding="ascii")
+    ones = np.ones(nveg, dtype=np.int32)
+    group = {"i": ones, "j": ones, "k": ones, "id": ones, "zt": np.array([0.5, 1.5, 2.5])}
+    for name in ("lad", "cd", "ud", "dec", "lsize", "r_s"):
+        group[name] = np.zeros(nveg)
+    udbase.write_input_groups(case_dir, "veg", {"/": group}, expnr=expnr)
+
+
+def _read_sw(case_dir, expnr):
+    from udbase_inputs.ncio import read_input_file
+    return read_input_file(Path(case_dir) / f"veg_forcing.nc.inp.{expnr}")[1]["/sw"]
+
+
+def _ensure_namoptions(case_dir, expnr):
+    """Ensure a minimal ``namoptions.<expnr>`` exists for synthetic unit-test sims."""
+    case_dir = Path(case_dir)
+    nm = case_dir / f"namoptions.{expnr}"
+    if not nm.is_file():
+        nm.write_text(
+            f"&RUN\niexpnr = {int(expnr)}\n/\n"
+            "&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 16.0\nylen = 16.0\n/\n",
+            encoding="ascii",
+        )
+
+
+def _write_minimal_seb_nc(case_dir, expnr, sim=None):
+    """Write a minimal ``seb.nc.inp.<expnr>`` (/materials) so seb_forcing.nc.inp can drive it."""
+    import udbase
+    from udbase_inputs import writer
+    from udbase_inputs.schema import group_path
+
+    _ensure_namoptions(case_dir, expnr)
+    row = np.array([[1, 0, 0.05, 0.00035, 0.5, 0.85, 0.1, 2e6, 1.0, 4e-7, 4e-7]], dtype=float)
+    cfg = writer.config_from_sim(sim, case_dir=case_dir, expnr=expnr) if sim is not None else None
+    return udbase.write_input_groups(
+        case_dir,
+        "seb",
+        {group_path("seb", "materials"): IBMSection._build_materials_group(row, 1)},
+        expnr=expnr,
+        cfg=cfg,
+    )
+
+
+def _write_seb_forcing_sw(case_dir, expnr, times, netsw, sim=None):
+    """Write ``seb_forcing.nc.inp.<expnr>`` ``/sw`` (creating ``seb.nc.inp`` if absent)."""
+    import udbase
+    from udbase_inputs import writer
+    from udbase_inputs.schema import file_name, group_path, var_name
+
+    case_dir = Path(case_dir)
+    if not (case_dir / file_name("seb", expnr)).is_file():
+        _write_minimal_seb_nc(case_dir, expnr, sim=sim)
+    cfg = writer.config_from_sim(sim, case_dir=case_dir, expnr=expnr) if sim is not None else None
+    return udbase.write_input_groups(
+        case_dir,
+        "seb_forcing",
+        {
+            group_path("seb_forcing", "sw"): {
+                var_name("seb_forcing", "sw", "time_sw"): np.asarray(times, dtype=np.float64),
+                var_name("seb_forcing", "sw", "netsw"): np.asarray(netsw, dtype=np.float64),
+            }
+        },
+        expnr=expnr,
+        cfg=cfg,
+    )
+
 
 class DummySim:
     def __init__(self, expnr="999", path=None):
@@ -159,6 +233,7 @@ class TestIBMSection(unittest.TestCase):
         self.workdir = Path(self.temp_dir.name)
 
     def _make_section(self, **overrides):
+        _ensure_namoptions(self.workdir, "321")
         sim = types.SimpleNamespace(
             path=self.workdir,
             expnr="321",
@@ -181,9 +256,24 @@ class TestIBMSection(unittest.TestCase):
             "ray_dir_v": [0.0, 0.0, 1.0],
             "ray_dir_w": [0.0, 0.0, 1.0],
             "ray_dir_c": [0.0, 0.0, 1.0],
+            "read_types": False,
+            "types_path": "",
         }
         values.update(overrides)
         return IBMSection("ibm", values, sim=sim, defaults={})
+
+    def _udbase_section(self, **overrides):
+        """An IBM section on a real UDBase (the IBM readers go through it); 4x4x4 grid, expnr 321."""
+        (self.workdir / "namoptions.321").write_text(
+            "&RUN\niexpnr = 321\n/\n&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 40.0\n"
+            "ylen = 40.0\nzsize = 40.0\n/\n&WALLS\nlibm = .true.\n/\n", encoding="ascii")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            sim = UDBase("321", self.workdir, load_geometry=False, suppress_load_warnings=True)
+        old = self._make_section(**overrides)
+        section = IBMSection("ibm", {k: getattr(old.sim, k) for k in old._fields}, sim=sim, defaults={})
+        sim.geom = object()
+        return section
 
     def _recording_section(self, **overrides):
         section = self._make_section(**overrides)
@@ -230,8 +320,8 @@ class TestIBMSection(unittest.TestCase):
             )
 
         with self.subTest("preserve existing factypes"):
-            (self.workdir / "factypes.inp.321").write_text("existing\n", encoding="ascii")
             section, calls = self._recording_section()
+            _write_minimal_seb_nc(self.workdir, "321", sim=section.sim)
             with self.assertWarns(UserWarning):
                 section.run_all()
 
@@ -263,7 +353,7 @@ class TestIBMSection(unittest.TestCase):
             self.assertEqual(calls, [])
 
     def test_write_facets_unused_records_facets_without_c_sections(self):
-        section = self._make_section(ltempeq=True)
+        section = self._udbase_section(ltempeq=True)
         section.sim.nfcts = 5
         section.sim.calculate_facet_sections_c = True
         (self.workdir / "facet_sections_c.txt").write_text(
@@ -279,7 +369,7 @@ class TestIBMSection(unittest.TestCase):
         self.assertEqual((self.workdir / "facets_unused.321").read_text(encoding="ascii"), "2\n4\n5\n")
 
     def test_write_facets_unused_writes_empty_file_when_all_facets_are_used(self):
-        section = self._make_section(ltempeq=True)
+        section = self._udbase_section(ltempeq=True)
         section.sim.nfcts = 3
         section.sim.calculate_facet_sections_c = True
         (self.workdir / "facet_sections_c.txt").write_text(
@@ -297,13 +387,23 @@ class TestIBMSection(unittest.TestCase):
     def test_copy_geom_outputs_copies_existing_facets_unused(self):
         geom_path = self.workdir / "geom"
         geom_path.mkdir()
-        for name in ("solid_c.txt", "fluid_boundary_c.txt", "facet_sections_c.txt"):
+        for name in ("solid_c.txt", "fluid_boundary_c.txt"):
             (geom_path / name).write_text("# header\n1 2 3\n", encoding="ascii")
-        for name in ("facetarea.inp.999", "facets.inp.999", "factypes.inp.999"):
-            (geom_path / name).write_text("# header\n1\n", encoding="ascii")
+        (geom_path / "facet_sections_c.txt").write_text("# header\n1 0.5 1 0.1\n", encoding="ascii")
+        (geom_path / "facets.inp.999").write_text(
+            "# type nx ny nz\n1 0.0 0.0 1.0\n1 0.0 1.0 0.0\n1 1.0 0.0 0.0\n-1 0.0 0.0 1.0\n",
+            encoding="ascii",
+        )
+        (geom_path / "facetarea.inp.999").write_text("# area\n1.0\n1.0\n1.0\n1.0\n", encoding="ascii")
+        (geom_path / "factypes.inp.999").write_text(
+            "# wall types\n# 1=concrete, -1=asphalt\n# cols\n"
+            " 1 0 0.05 0.00035 0.5 0.85 0.1 2e6 1.0 4e-7 4e-7\n"
+            "-1 0 0.05 0.00035 0.3 0.90 0.2 1.8e6 0.8 3e-7 3e-7\n",
+            encoding="ascii",
+        )
         (geom_path / "facets_unused.999").write_text("2,4\n", encoding="ascii")
 
-        section = self._make_section(
+        section = self._udbase_section(
             gen_geom=False,
             geom_path=str(geom_path),
             iwallmom=1,
@@ -316,21 +416,31 @@ class TestIBMSection(unittest.TestCase):
 
         section.copy_geom_outputs()
 
+        self.assertEqual(section.sim.nsolpts_c, 1)
+        self.assertTrue((self.workdir / "udales.nc.inp.321").is_file())
+        self.assertTrue((self.workdir / "geometry.nc.inp.321").is_file())
+        self.assertTrue((self.workdir / "seb.nc.inp.321").is_file())
+        self.assertFalse((self.workdir / "solid_c.txt").exists())
+
         self.assertEqual((self.workdir / "facets_unused.321").read_text(encoding="ascii"), "2,4\n")
 
     def test_write_facets_reads_case_relative_headerless_type_file(self):
+        from udbase_inputs.ncio import read_input_file
+        from udbase_inputs.schema import file_name, group_path, var_name
+
         section = self._make_section(read_types=True, types_path="geom_facet_types.txt")
+        normals = np.array(
+            [
+                [0.0, 0.0, 1.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 0.0, 0.0],
+            ],
+            dtype=float,
+        )
         section.sim.geom = types.SimpleNamespace(
             stl=types.SimpleNamespace(
                 faces=np.array([[0, 1, 2], [2, 3, 0], [0, 3, 4]], dtype=int),
-                face_normals=np.array(
-                    [
-                        [0.0, 0.0, 1.0],
-                        [0.0, 1.0, 0.0],
-                        [1.0, 0.0, 0.0],
-                    ],
-                    dtype=float,
-                ),
+                face_normals=normals,
             )
         )
         (self.workdir / "geom_facet_types.txt").write_text("1\n2\n4\n", encoding="ascii")
@@ -338,39 +448,51 @@ class TestIBMSection(unittest.TestCase):
         section.write_facets()
 
         self.assertEqual(section.sim.facet_types.tolist(), [1, 2, 4])
-        lines = (self.workdir / "facets.inp.321").read_text(encoding="ascii").splitlines()
-        self.assertEqual(len(lines), 4)
-        self.assertTrue(lines[1].startswith("   1"))
-        self.assertTrue(lines[3].startswith("   4"))
+        geom_path = self.workdir / file_name("geometry", "321")
+        self.assertTrue(geom_path.is_file())
+        data = read_input_file(geom_path)[1]
+        g_fac = group_path("geometry", "facets")
+        np.testing.assert_array_equal(data[g_fac][var_name("geometry", "facets", "facets")], [1, 2, 4])
+        np.testing.assert_allclose(data[g_fac][var_name("geometry", "facets", "facnorm")], normals)
 
     def test_write_facets_does_not_overwrite_existing_file(self):
-        # Regression: an existing facets.inp is authored input. A re-run must not
-        # clobber hand-assigned materials (previously it overwrote unconditionally,
-        # destroying e.g. green-roof/asphalt-floor types with all-concrete).
+        # Regression: an existing geometry.nc.inp /facets is authored input. A re-run
+        # must not clobber hand-assigned materials (previously it overwrote
+        # unconditionally, destroying e.g. green-roof/asphalt-floor types).
+        import udbase
+        from udbase_inputs import writer
+        from udbase_inputs.schema import file_name, group_path, var_name
+
         section = self._make_section()
+        normals = np.array(
+            [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]], dtype=float
+        )
         section.sim.geom = types.SimpleNamespace(
             stl=types.SimpleNamespace(
                 faces=np.array([[0, 1, 2], [2, 3, 0], [0, 3, 4]], dtype=int),
-                face_normals=np.array(
-                    [[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]], dtype=float
-                ),
+                face_normals=normals,
             )
         )
-        existing = (
-            "# type, normal\n"
-            "  -1 0.0000 0.0000 1.0000\n"
-            "   1 0.0000 1.0000 0.0000\n"
-            "  12 1.0000 0.0000 0.0000\n"
+        geom_path = udbase.write_input_groups(
+            self.workdir,
+            "geometry",
+            {
+                group_path("geometry", "facets"): {
+                    var_name("geometry", "facets", "facets"): np.array([-1, 1, 12], dtype=np.int32),
+                    var_name("geometry", "facets", "facnorm"): normals,
+                }
+            },
+            expnr="321",
+            cfg=writer.config_from_sim(section.sim),
         )
-        facets_path = self.workdir / "facets.inp.321"
-        facets_path.write_text(existing, encoding="ascii")
+        before = geom_path.read_bytes()
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             section.write_facets()
 
         # File is left untouched, and its types are loaded into state.
-        self.assertEqual(facets_path.read_text(encoding="ascii"), existing)
+        self.assertEqual(geom_path.read_bytes(), before)
         self.assertEqual(section.sim.facet_types.tolist(), [-1, 1, 12])
         self.assertEqual(section.sim.nfcts, 3)
         self.assertTrue(any("NOT overwriting" in str(w.message) for w in caught))
@@ -473,10 +595,15 @@ class TestSEBSection(unittest.TestCase):
         self.workdir = Path(self.temp_dir.name)
 
     def _make_section(self, **overrides):
+        _ensure_namoptions(self.workdir, "321")
         sim_values = {
             "path": self.workdir,
             "expnr": "321",
             "nfcts": 3,
+            "facet_types": np.ones(3, dtype=np.int32),
+            "bldT": 295.0,
+            "flrT": 295.0,
+            "waterT": -1.0,
             "lEB": False,
             "iwallmom": 3,
             "iwalltemp": 1,
@@ -496,6 +623,9 @@ class TestSEBSection(unittest.TestCase):
         return SEBSection("seb", values, sim=sim, defaults={})
 
     def test_writes_tfacinit_for_all_solver_read_conditions(self):
+        from udbase_inputs.ncio import read_input_file
+        from udbase_inputs.schema import file_name, group_path, var_name
+
         triggers = [
             ("energy_balance", {"lEB": True}),
             ("fixed_wall_temperature", {"iwalltemp": 2}),
@@ -504,7 +634,7 @@ class TestSEBSection(unittest.TestCase):
         ]
         for name, overrides in triggers:
             with self.subTest(name=name):
-                path = self.workdir / "Tfacinit.inp.321"
+                path = self.workdir / file_name("seb", "321")
                 if path.exists():
                     path.unlink()
                 section = self._make_section(**overrides)
@@ -512,17 +642,22 @@ class TestSEBSection(unittest.TestCase):
                 section.run_all()
 
                 self.assertTrue(path.is_file())
-                values = np.loadtxt(path, comments="#")
-                np.testing.assert_allclose(values, np.full(3, 295.0))
+                data = read_input_file(path)[1]
+                g_init = group_path("seb", "init")
+                self.assertIn(g_init, data)
+                values = data[g_init][var_name("seb", "init", "facT")].reshape(3, 11)
+                np.testing.assert_allclose(values, np.full((3, 11), 295.0))
 
     def test_switches_invalid_iwallmom_temperature_combinations_to_neutral(self):
+        from udbase_inputs.schema import file_name
+
         cases = [
             ("fixed_flux_temperature", {"iwallmom": 2, "iwalltemp": 1, "ltempeq": True}),
             ("temperature_not_evolved", {"iwallmom": 2, "iwalltemp": 3, "ltempeq": False}),
         ]
         for name, overrides in cases:
             with self.subTest(name=name):
-                path = self.workdir / "Tfacinit.inp.321"
+                path = self.workdir / file_name("seb", "321")
                 if path.exists():
                     path.unlink()
                 section = self._make_section(**overrides)
@@ -918,17 +1053,19 @@ class TestRadiationSection(unittest.TestCase):
             sim = DummySim(expnr="321", path=case_dir)
             sim.lvfsparse = False
             section = RadiationSection("radiation", {"view3d_out": 0}, sim=sim, defaults={})
+            section._compute_knet = mock.Mock()
 
             (case_dir / "Sdir.txt").write_text("1.0\n", encoding="ascii")
-            (case_dir / "netsw.inp.321").write_text("1.0\n", encoding="ascii")
+            _write_seb_forcing_sw(case_dir, "321", [0.0], [[1.0]], sim=sim)
             (case_dir / "shortwave_forcing.321.nc").write_bytes(b"cached")
-            (case_dir / "vf.nc.inp.321").write_bytes(b"netcdf placeholder")
-            vf_path = case_dir / "vf.txt"
-            vf_path.write_text("stale view3d text output\n", encoding="ascii")
+            (case_dir / "facets.321.vs3").write_text("new vs3\n", encoding="ascii")
+            legacy_vs3 = case_dir / "facets.vs3"
+            legacy_vs3.write_text("legacy vs3\n", encoding="ascii")
 
             section.run_short_wave()
 
-            self.assertFalse(vf_path.exists())
+            section._compute_knet.assert_not_called()
+            self.assertFalse(legacy_vs3.exists())
 
     def test_run_short_wave_recomputes_on_signature_mismatch(self):
         # P5 remainder: outputs that exist with a STALE signature sidecar must
@@ -956,7 +1093,7 @@ class TestRadiationSection(unittest.TestCase):
             section.hour, section.minute, section.second = 12, 0, 0
 
             (case_dir / "Sdir.txt").write_text("1.0\n", encoding="ascii")
-            (case_dir / "netsw.inp.321").write_text("1.0\n", encoding="ascii")
+            _write_seb_forcing_sw(case_dir, "321", [0.0], [[1.0, 1.0, 1.0]], sim=sim)
             # A stale sidecar that cannot match the current inputs.
             (case_dir / "Sdir.txt.sig").write_text("STALE-DOES-NOT-MATCH", encoding="ascii")
 
@@ -980,35 +1117,93 @@ class TestRadiationSection(unittest.TestCase):
                 "STALE-DOES-NOT-MATCH",
             )
 
+    def test_run_short_wave_cache_hit_requires_veg_forcing_when_trees_on(self):
+        # a deleted veg_forcing.nc.inp (stale voxels) must not be hidden by cached outputs
+        with TemporaryDirectory() as temp_dir:
+            case_dir = Path(temp_dir)
+            _make_veg_case(case_dir, "321", 3)
+            sim = DummySim(expnr="321", path=case_dir)
+            sim.ltrees = True
+            sim.assign_prop_to_fac = lambda _prop: np.ones(3)
+            sim.geom = types.SimpleNamespace(
+                stl=types.SimpleNamespace(face_normals=np.tile([0.0, 0.0, 1.0], (3, 1)))
+            )
+            sim.lvfsparse = True
+            section = RadiationSection("radiation", {"view3d_out": 0}, sim=sim, defaults={})
+            section.lEB = False
+            section.isolar = 1
+            section.ishortwave = 4
+            section.psc_res = None
+            section.solarzenith = 45.0
+            section.solarazimuth = 180.0
+            section.xazimuth = 0.0
+            section.I = 800.0
+            section.Dsky = 100.0
+            section.maxD = 1000.0
+            section.year, section.month, section.day = 2020, 6, 21
+            section.hour, section.minute, section.second = 12, 0, 0
+            (case_dir / "Sdir.txt").write_text("1.0\n", encoding="ascii")
+            _write_seb_forcing_sw(case_dir, "321", [0.0], [[1.0, 1.0, 1.0]], sim=sim)
+            calls = []
+
+            def fake_compute_knet(*_a, **_k):
+                calls.append(1)
+                return np.zeros(3), np.zeros(3), np.array([1.0, 2.0, 3.0])
+
+            section._compute_knet = fake_compute_knet
+            fpath = case_dir / "veg_forcing.nc.inp.321"
+            section.run_short_wave()
+            self.assertEqual(len(calls), 1, "no veg_forcing: must recompute, not reuse the cache")
+            self.assertTrue(fpath.is_file())
+            section.run_short_wave()
+            self.assertEqual(len(calls), 1, "veg_forcing current: the cache is reused")
+            fpath.unlink()
+            section.run_short_wave()
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(fpath.is_file())
+
     def test_write_netsw_only_writes_sveg_when_nonempty(self):
         with TemporaryDirectory() as temp_dir:
             case_dir = Path(temp_dir)
             sim = DummySim(expnr="321", path=case_dir)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
+            _make_veg_case(case_dir, "321", 1)
+            _write_minimal_seb_nc(case_dir, "321", sim=sim)
 
             section.write_netsw(np.array([1.0]), s_veg=np.array([]))
+            self.assertTrue((case_dir / "seb_forcing.nc.inp.321").exists())
+            self.assertFalse((case_dir / "veg_forcing.nc.inp.321").exists())
             self.assertFalse((case_dir / "sveg.inp.321").exists())
 
             section.write_netsw(np.array([1.0]), s_veg=np.array([2.0]))
-            self.assertTrue((case_dir / "sveg.inp.321").exists())
+            self.assertTrue((case_dir / "veg_forcing.nc.inp.321").exists())
+            self.assertFalse((case_dir / "sveg.inp.321").exists())
 
     def test_write_netsw_sveg_written_verbatim_under_wm3_header(self):
         # The solver scales s_veg to physical W/m3; the writer must store those
-        # values verbatim under a truthful [W/m3] header (no re-scaling here, so
+        # values verbatim (W m-3, not rounded) (no re-scaling here, so
         # the solver is the single owner of the irradiance factor).
+        from udbase_inputs.ncio import read_input_file
+        from udbase_inputs.schema import file_name, group_path, var_name
+
         with TemporaryDirectory() as temp_dir:
             case_dir = Path(temp_dir)
             sim = DummySim(expnr="321", path=case_dir)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
 
+            _make_veg_case(case_dir, "321", 3)
+            _write_minimal_seb_nc(case_dir, "321", sim=sim)
             s_veg = np.array([314.7755, 12.5, 0.25], dtype=float)
             section.write_netsw(np.array([1.0, 2.0]), s_veg=s_veg)
 
-            sveg_path = case_dir / "sveg.inp.321"
-            header = sveg_path.read_text(encoding="ascii").splitlines()[0]
-            self.assertIn("[W/m3]", header)
-            values = np.loadtxt(sveg_path)
-            np.testing.assert_allclose(values, s_veg, atol=1.0e-4)
+            sw = _read_sw(case_dir, "321")
+            self.assertEqual(sw["sw"].shape, (1, 3))   # (time_sw, nvegpts), W m-3
+            np.testing.assert_allclose(sw["sw"][0], s_veg, atol=1.0e-4)
+            sf = read_input_file(case_dir / file_name("seb_forcing", "321"))[1]
+            np.testing.assert_allclose(
+                sf[group_path("seb_forcing", "sw")][var_name("seb_forcing", "sw", "netsw")][0],
+                [1.0, 2.0],
+            )
 
     def test_write_timedepsveg_written_verbatim_under_wm3_header(self):
         # Per-step physical W/m3 values (already scaled by each step's
@@ -1152,15 +1347,40 @@ class TestRadiationSection(unittest.TestCase):
     def test_timedep_veg_stores_nveg_rows(self):
         nfcts, nveg = 4, 7
         with TemporaryDirectory() as tmp:
+            _make_veg_case(tmp, "001", nveg)
             section = self._run_timedep(
                 tmp, nfcts=nfcts, ltrees=True, s_veg_value=np.arange(nveg, dtype=float)
             )
+            # the initial (first-column) sveg goes to veg_forcing.nc.inp /sw
+            np.testing.assert_array_equal(_read_sw(tmp, "001")["sw"][0], np.arange(nveg))
         section.write_timedepsveg.assert_called_once()
         _tSP, sveg = section.write_timedepsveg.call_args.args
         self.assertEqual(sveg.shape, (nveg, 3))
         np.testing.assert_allclose(sveg[:, 0], np.arange(nveg))
 
+    def test_timedep_cache_hit_requires_veg_forcing_when_trees_on(self):
+        nveg = 5
+        with TemporaryDirectory() as tmp:
+            _make_veg_case(tmp, "001", nveg)
+            first = self._run_timedep(tmp, nfcts=4, ltrees=True, s_veg_value=np.arange(nveg, dtype=float))
+            first._compute_knet.assert_called()
+            case = Path(tmp)
+            fpath = case / "veg_forcing.nc.inp.001"
+            # what a real run leaves for the cache test (the helper mocks write_timedepsw)
+            (case / "Sdir.nc").write_bytes(b"x")
+            _write_seb_forcing_sw(case, "001", [0.0, 10.0, 20.0], np.ones((3, 4)), sim=first.sim)
+            (case / "timedepsveg.inp.001").write_text("# h\n0 10 20\n" + "1 1 1\n" * nveg)
+            hit = self._run_timedep(tmp, nfcts=4, ltrees=True, s_veg_value=np.arange(nveg, dtype=float))
+            hit._compute_knet.assert_not_called()
+            fpath.unlink()
+            redo = self._run_timedep(tmp, nfcts=4, ltrees=True, s_veg_value=np.arange(nveg, dtype=float))
+            redo._compute_knet.assert_called()
+            self.assertTrue(fpath.is_file())
+
     def test_timedep_writes_static_netsw_from_first_column(self):
+        from udbase_inputs.ncio import read_input_file
+        from udbase_inputs.schema import file_name, group_path, var_name
+
         with TemporaryDirectory() as tmp:
             nfcts = 3
             sim = types.SimpleNamespace(
@@ -1172,6 +1392,7 @@ class TestRadiationSection(unittest.TestCase):
                 ),
             )
             sim.assign_prop_to_fac = lambda _prop: np.ones(nfcts)
+            _write_minimal_seb_nc(tmp, "001", sim=sim)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
             section.ltimedepsw = True
             section.lEB = False
@@ -1201,32 +1422,37 @@ class TestRadiationSection(unittest.TestCase):
 
             section.run_short_wave_timedep()
 
-            values = np.loadtxt(Path(tmp) / "netsw.inp.001", skiprows=1)
-            np.testing.assert_allclose(values, knet_steps[0], atol=1.0e-4)
+            sf = read_input_file(Path(tmp) / file_name("seb_forcing", "001"))[1]
+            g_sw = group_path("seb_forcing", "sw")
+            netsw = sf[g_sw][var_name("seb_forcing", "sw", "netsw")]
+            np.testing.assert_allclose(netsw[0], knet_steps[0])
+            np.testing.assert_allclose(netsw, np.vstack(knet_steps))
 
     def test_timedep_cache_rewrites_static_netsw_from_cached_file(self):
+        from udbase_inputs.ncio import read_input_file
+        from udbase_inputs.schema import file_name, group_path, var_name
+
         with TemporaryDirectory() as tmp:
             case_dir = Path(tmp)
             sim = types.SimpleNamespace(path=case_dir, expnr="001", ltrees=False)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
             section.ltimedepsw = True
+            section.runtime = 10.0
+            section.dtSP = 10.0
 
             (case_dir / "Sdir.nc").write_bytes(b"cached")
             (case_dir / "shortwave_forcing.001.nc").write_bytes(b"cached")
-            (case_dir / "timedepsw.inp.001").write_text(
-                "# time-dependent net shortwave on facets [W/m2]\n"
-                "     0.00     10.00\n"
-                "   100.0    101.0\n"
-                "   200.0    201.0\n",
-                encoding="ascii",
+            _write_seb_forcing_sw(
+                case_dir, "001", [0.0, 10.0], [[100.0, 200.0], [101.0, 201.0]], sim=sim
             )
             section._compute_knet = mock.Mock()
 
             section.run_short_wave_timedep()
 
             section._compute_knet.assert_not_called()
-            values = np.loadtxt(case_dir / "netsw.inp.001", skiprows=1)
-            np.testing.assert_allclose(values, [100.0, 200.0], atol=1.0e-4)
+            sf = read_input_file(case_dir / file_name("seb_forcing", "001"))[1]
+            values = sf[group_path("seb_forcing", "sw")][var_name("seb_forcing", "sw", "netsw")][0]
+            np.testing.assert_allclose(values, [100.0, 200.0])
 
     def test_timedep_cache_backfills_forcing_without_facet_solver(self):
         with TemporaryDirectory() as tmp:
@@ -1243,9 +1469,7 @@ class TestRadiationSection(unittest.TestCase):
             )
             section._compute_knet = mock.Mock()
             (case_dir / "Sdir.nc").write_bytes(b"cached")
-            (case_dir / "timedepsw.inp.001").write_text(
-                "# time then facet net SW\n0 10 20\n1 2 3\n", encoding="ascii"
-            )
+            _write_seb_forcing_sw(case_dir, "001", [0.0, 10.0, 20.0], [[1.0], [2.0], [3.0]], sim=sim)
 
             section.run_short_wave_timedep()
 
@@ -1256,10 +1480,8 @@ class TestRadiationSection(unittest.TestCase):
                 np.testing.assert_array_equal(archive.variables["dsky"][:], [100.] * 3)
 
             (case_dir / "shortwave_forcing.001.nc").unlink()
-            (case_dir / "timedepsw.inp.001").write_text(
-                "# time then facet net SW\n0 20 40\n1 2 3\n", encoding="ascii"
-            )
-            with self.assertRaisesRegex(ValueError, "do not match runtime/dtSP"):
+            _write_seb_forcing_sw(case_dir, "001", [0.0, 20.0, 40.0], [[1.0], [2.0], [3.0]], sim=sim)
+            with self.assertRaisesRegex(ValueError, "does not match runtime/dtSP"):
                 section.run_short_wave_timedep()
             self.assertFalse((case_dir / "shortwave_forcing.001.nc").exists())
 
@@ -1334,6 +1556,7 @@ class TestRadiationSection(unittest.TestCase):
     # ------------------------------------------------------------------
     @staticmethod
     def _vf_section(tmp):
+        _ensure_namoptions(tmp, "001")
         sim = types.SimpleNamespace(
             path=Path(tmp),
             expnr="001",
@@ -1354,9 +1577,9 @@ class TestRadiationSection(unittest.TestCase):
 
     @staticmethod
     def _enter_view3d_mocks(stack):
-        fake_vf = mock.MagicMock()
-        fake_vf.nnz = 5
-        fake_vf.toarray.return_value = np.zeros((3, 3))
+        fake_vf = sparse.csr_matrix(
+            np.array([[0.0, 0.25, 0.0], [0.25, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        )
         mocks = stack.enter_context(
             mock.patch.multiple(
                 "udprep.udprep_radiation",
@@ -1366,13 +1589,15 @@ class TestRadiationSection(unittest.TestCase):
                 read_view3d_output=mock.DEFAULT,
                 compute_svf=mock.DEFAULT,
                 validate_view_factors=mock.DEFAULT,
-                write_svf=mock.DEFAULT,
-                write_vf=mock.DEFAULT,
-                write_vfsparse=mock.DEFAULT,
             )
         )
         mocks["read_view3d_output"].return_value = fake_vf
-        mocks["compute_svf"].return_value = np.zeros(3)
+        mocks["compute_svf"].return_value = np.array([0.75, 0.75, 1.0])
+        mocks["_write_view_factors_nc"] = stack.enter_context(
+            mock.patch.object(
+                RadiationSection, "_write_view_factors_nc", return_value=fake_vf
+            )
+        )
         return mocks
 
     def test_calc_view_factors_uses_per_call_maxD(self):
@@ -1398,6 +1623,61 @@ class TestRadiationSection(unittest.TestCase):
             self.assertEqual(mocks["stl_to_view3d"].call_count, 1)
             section.calc_view_factors(maxD=456.0)  # different maxD -> recompute
             self.assertEqual(mocks["stl_to_view3d"].call_count, 2)
+
+    def test_calc_view_factors_writes_geometry_nc(self):
+        import udbase
+        from udbase_inputs import writer
+        from udbase_inputs.ncio import read_input_file
+        from udbase_inputs.schema import file_name, group_path, var_name
+
+        with TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
+            section = self._vf_section(tmp)
+            udbase.write_input_groups(
+                tmp,
+                "geometry",
+                {
+                    group_path("geometry", "facets"): {
+                        var_name("geometry", "facets", "facets"): np.array([1, 1, 1], dtype=np.int32),
+                        var_name("geometry", "facets", "facnorm"): np.tile([0.0, 0.0, 1.0], (3, 1)),
+                    }
+                },
+                expnr="001",
+                cfg=writer.config_from_sim(section.sim),
+            )
+            fake_vf = sparse.csr_matrix(
+                np.array([[0.0, 0.25, 0.0], [0.25, 0.0, 0.0], [0.0, 0.0, 0.0]])
+            )
+            mocks = stack.enter_context(
+                mock.patch.multiple(
+                    "udprep.udprep_radiation",
+                    stl_to_view3d=mock.DEFAULT,
+                    resolve_view3d_exe=mock.DEFAULT,
+                    run_view3d=mock.DEFAULT,
+                    read_view3d_output=mock.DEFAULT,
+                    compute_svf=mock.DEFAULT,
+                    validate_view_factors=mock.DEFAULT,
+                )
+            )
+            mocks["read_view3d_output"].return_value = fake_vf
+            mocks["compute_svf"].return_value = np.array([0.75, 0.75, 1.0])
+
+            section.calc_view_factors()
+
+            gdata = read_input_file(Path(tmp) / file_name("geometry", "001"))[1]
+            g_fac = group_path("geometry", "facets")
+            g_vf = group_path("geometry", "viewfactors")
+            np.testing.assert_allclose(
+                gdata[g_fac][var_name("geometry", "facets", "svf")], [0.75, 0.75, 1.0]
+            )
+            np.testing.assert_array_equal(
+                gdata[g_vf][var_name("geometry", "viewfactors", "vf_row")], [1, 2]
+            )
+            np.testing.assert_array_equal(
+                gdata[g_vf][var_name("geometry", "viewfactors", "vf_col")], [2, 1]
+            )
+            np.testing.assert_allclose(
+                gdata[g_vf][var_name("geometry", "viewfactors", "vf")], [0.25, 0.25]
+            )
 
 if __name__ == "__main__":
     unittest.main()

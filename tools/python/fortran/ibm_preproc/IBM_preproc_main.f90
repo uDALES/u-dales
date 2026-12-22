@@ -99,7 +99,7 @@ program IBM_preproc
                                   dx, dy, itot, jtot, ktot, zt, zm, &
                                   Ray_dir_u, Ray_dir_v, Ray_dir_w, Ray_dir_c, &
                                   stl_ground, diag_neighbs, periodic_x, periodic_y, &
-                                  n_threads, tol, counts)
+                                  n_threads, tol, .true., counts)
 
     open(unit=100,file='info_fort.txt')
         write(unit=100,fmt='(A)') 'nfcts  nsolpts_u  nsolpts_v  nsolpts_w  nsolpts_c  ' // &

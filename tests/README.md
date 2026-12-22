@@ -161,7 +161,7 @@ between multiple components rather than one isolated API.
 
 - `directshortwave/`: Python-driven preprocessing integration tests for direct
   shortwave on committed cases `100` and `525`
-- `ibm_sparse_input/`: MPI validation for `read_sparse_ijk()` using `runmode = 1004`
+- `ibm_sparse_input/`: MPI validation for `read_nc_sparse_ijk()` using `runmode = 1004`
 - `input/`: namelist input interface checks. `test_roundtrip_input.py` runs
   `u-dales`, writes the interpreted namelist state from the last rank, and
   compares input and output namelists with `f90nml`; `test_sourcecode.py`
@@ -185,6 +185,17 @@ between multiple components rather than one isolated API.
 - `lchem/`: the NO/NO2/O3 chemistry step of `lchem` must be carried into the
   next time step (issue #427); uniform scalars on the energy-balance case
   `064` against the implicit reaction map, single rank
+- `netcdf_inputs/` (issue #437, solver inputs as NetCDF; see its README):
+  `netcdf_inputs_roundtrip` (in `python-library`; every legacy case, REF text ->
+  converter -> NetCDF equals the independent legacy parse; and every committed
+  case validates and is current against its namoptions) and
+  `netcdf_inputs_dump` (`supported`, `supported-macos`; the solver's own input
+  arrays, `runmode = 1008`, against the NetCDF files it read, for the committed
+  cases at HEAD). Only the round-trip tests read the pre-NetCDF text of the
+  cases from commit `2a43b168` and skip on a shallow clone. The shared helpers
+  (`export_ref_case`, `patch_namoptions`, `restage_inputs`) are in
+  `tests/integration/ncinputs.py`. The one-off bit-for-bit campaign against the
+  text-input solver is not part of the repository.
 - `udbase_against_matlab/`: Python-vs-MATLAB parity checks on committed cases
 - `udprep/`: preprocessing integration checks on committed cases and binaries
 
@@ -296,8 +307,8 @@ and skips when the working tree has uncommitted changes; commit first to run it.
 - `300/`: small 16x16x32 case with a **stretched** vertical grid and
   `libm = .false.`, used by `integration/sgs_statistics/`. The non-uniform `zf`
   is the point of the fixture: on a uniform grid a `dzf`/`dzh` confusion in the
-  SGS stencils is invisible. It carries only `namoptions.300`, `prof.inp.300`
-  and `lscale.inp.300` — no IBM or facet input is needed.
+  SGS stencils is invisible. It carries only `namoptions.300`, `udales.nc.inp.300`
+  and `udales_forcing.nc.inp.300` (profiles and large-scale forcing) — no IBM or facet input is needed.
 
 To run the direct shortwave reference test:
 

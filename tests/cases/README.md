@@ -9,7 +9,24 @@ Current cases:
 - `525/`: flat-terrain tree case for direct shortwave integration checks
 - `526/`: reduced tree case for legacy vegetation regression against `v2.2.0`
 - `300/`: small 16x16x32 case with a stretched vertical grid and `libm = .false.`,
-  carrying only `namoptions.300`, `prof.inp.300` and `lscale.inp.300`
+  carrying only `namoptions.300` and the NetCDF files below
+
+Input files:
+
+- The in-scope solver inputs are committed as NetCDF-4, converted from the former text files with
+  `bin/ud_inp2nc --remove-text`: `udales.nc.inp.NNN` (profiles, scalars, IBM point lists and facet
+  sections), `udales_forcing.nc.inp.NNN` (large-scale forcing, time-dependent surface and nudging)
+  and, for the tree cases `525/` and `526/`, `veg.nc.inp.NNN` and `veg_forcing.nc.inp.NNN`.
+  They are binary: run `git config diff.ncdump.textconv "ncdump"` to see their contents in diffs.
+- Facet, SEB and shortwave inputs (`facets.inp.*`, `factypes.inp.*`, `vf.nc.inp.*`, `svf.*`, `netsw.*`,
+  `timedepsw`/`timedeplw`/`timedepsveg`, `trees.inp.*`) and STL files stay as they are (text, and the
+  existing `vf.nc.inp.*` NetCDF).
+- The deprecated point-count keys (`nsolpts_*`, `nbndpts_*`, `nfctsecs_*`, `ntrees`, `ntimedepsurf`,
+  `ntimedepnudge`) are no longer in the committed `namoptions.*`; the counts come from the NetCDF files.
+- The input signature in each file must match `namoptions`, so a test that changes the grid or `nsv`
+  of a case must regenerate its inputs: `tests/integration/ncinputs.py:restage_inputs` rewrites a
+  staged copy's files (optionally with edited arrays) against its edited namoptions; a test that needs
+  legacy text takes it from `REF_COMMIT` (`tools/python/tests/_common.py:legacy_case`).
 
 Current consumers:
 
@@ -25,7 +42,7 @@ Current consumers:
 - `integration/fielddump_diagnostics/test_fielddump_diagnostics.py`
   - `300/` on 2x2 ranks with every output-time fielddump diagnostic requested
 - `integration/ibm_sparse_input/run_test.sh`
-  - `101/` as the staged base case for the `read_sparse_ijk()` IBM test
+  - `101/` as the staged base case for the `read_nc_sparse_ijk()` IBM test
 - `integration/directshortwave/test_directshortwave.py`
   - `100/` for the legacy Fortran vs f2py vs Python no-tree reference test
   - `525/` for the tree-enabled `facsec` vs `moller` comparison

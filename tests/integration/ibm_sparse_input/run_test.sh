@@ -4,7 +4,7 @@
 # This script runs the sparse i,j,k coordinate file reading test
 # for the Immersed Boundary Method implementation.
 #
-# The test validates that read_sparse_ijk() correctly distributes
+# The test validates that read_nc_sparse_ijk() correctly distributes
 # solid and fluid boundary point data across MPI ranks.
 
 set -eu

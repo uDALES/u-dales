@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -20,6 +21,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REGRESSION_DIR = SCRIPT_DIR.parent
 TESTS_DIR = REGRESSION_DIR.parent
 REPO_ROOT = TESTS_DIR.parent
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
+sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
+from udbase_inputs.reader import CaseInputs  # noqa: E402
+import ncinputs as ref_inputs  # noqa: E402  (REF_COMMIT: the last commit whose cases carry text inputs)
 BUILD_SYSTEM = os.environ.get("UDALES_BUILD_SYSTEM", "icl")
 GIT = os.environ.get("UDALES_GIT", "/usr/bin/git")
 SUBMODULE_DIRS = ("2decomp-fft", "tools/View3D")
@@ -106,18 +111,14 @@ def _load_veg_mask(case_dir: Path) -> np.ndarray:
     jtot = _read_int_setting(namelist, "jtot")
     ktot = _read_int_setting(namelist, "ktot")
     mask = np.zeros((ktot, jtot, itot), dtype=bool)
-    with (case_dir / f"veg.inp.{CASE_ID}").open(encoding="utf-8") as handle:
-        for line in handle:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            i, j, k = (int(part) for part in stripped.split()[:3])
-            if not (1 <= i <= itot and 1 <= j <= jtot and 1 <= k <= ktot):
-                raise RuntimeError(
-                    f"Vegetation point ({i}, {j}, {k}) is outside "
-                    f"1..{itot}, 1..{jtot}, 1..{ktot}"
-                )
-            mask[k - 1, j - 1, i - 1] = True
+    # voxel indices (1-based) from veg.nc.inp
+    for i, j, k in CaseInputs(case_dir, str(CASE_ID)).veg()[0]:
+        if not (1 <= i <= itot and 1 <= j <= jtot and 1 <= k <= ktot):
+            raise RuntimeError(
+                f"Vegetation point ({i}, {j}, {k}) is outside "
+                f"1..{itot}, 1..{jtot}, 1..{ktot}"
+            )
+        mask[k - 1, j - 1, i - 1] = True
     return mask
 
 
@@ -492,6 +493,13 @@ def _build_current_workspace(build_type: str) -> Path:
     return _build_in_worktree(REPO_ROOT, "workspace", build_type)
 
 
+def _export_reference_case(tmp_root: Path) -> Path:
+    try:
+        return ref_inputs.export_ref_case(f"tests/cases/{CASE_ID}", tmp_root / "ref-text")
+    except unittest.SkipTest as exc:
+        raise RuntimeError(f"the v2.2.0 reference reads text inputs but {exc}") from exc
+
+
 def main(branch_a: str, branch_b: str, build_type: str, ci_mode: bool = False, keep_runs: bool = False) -> int:
     case_source = REPO_ROOT / "tests" / "cases" / str(CASE_ID)
     SCRATCH_ROOT.mkdir(parents=True, exist_ok=True)
@@ -512,7 +520,10 @@ def main(branch_a: str, branch_b: str, build_type: str, ci_mode: bool = False, k
             else:
                 current_exe = _build_current_workspace(build_type)
 
-            shutil.copytree(case_source, run_reference, dirs_exist_ok=True)
+            # v2.2.0 reads text inputs: its side gets the case as of REF_COMMIT (text), the
+            # current side the committed NetCDF case
+            reference_source = _export_reference_case(Path(worktree_tmp))
+            shutil.copytree(reference_source, run_reference, dirs_exist_ok=True)
             shutil.copytree(case_source, run_current, dirs_exist_ok=True)
             _copy_namelist(run_reference, "reference")
             _copy_namelist(run_current, "current")

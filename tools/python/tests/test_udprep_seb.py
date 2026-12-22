@@ -19,22 +19,40 @@ from _common import PYTHON_DIR  # noqa: F401  (kept for parity with sibling test
 
 from udprep.udprep_seb import SEBSection, SPEC, DEFAULTS, FIELDS  # noqa: E402
 from exceptions import DependencyError  # noqa: E402
+from udbase_inputs.ncio import read_input_file  # noqa: E402
+from udbase_inputs.schema import file_name, group_path, var_name  # noqa: E402
 
 
 def make_seb_section(workdir, *, expnr="777", nfcts=3, lEB=False,
                      iwallmom=1, iwalltemp=1, iwallmoist=1, ltempeq=True,
+                     facet_types=None, bldT=293.0, flrT=285.0, waterT=-1.0,
                      **field_overrides):
     """Build a SEBSection over a minimal stub sim.
 
     The SEB fields come from DEFAULTS (overridable); the run-condition gates
-    (lEB / iwallmom / iwalltemp / iwallmoist / ltempeq) and nfcts live on the
-    stub sim, mirroring how other sections populate them. ``ltempeq`` is read
-    only for the iwallmom==2 neutral-wall fallback (issue #316).
+    (lEB / iwallmom / iwalltemp / iwallmoist / ltempeq), nfcts, facet_types,
+    and boundary temperatures live on the stub sim, mirroring how other
+    sections populate them. ``ltempeq`` is read only for the iwallmom==2
+    neutral-wall fallback (issue #316).
     """
+    workdir = Path(workdir)
+    nm = workdir / f"namoptions.{expnr}"
+    if not nm.is_file():
+        nm.write_text(
+            f"&RUN\niexpnr = {int(expnr)}\n/\n"
+            "&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 16.0\nylen = 16.0\n/\n",
+            encoding="ascii",
+        )
+    if facet_types is None and nfcts > 0:
+        facet_types = np.ones(nfcts, dtype=np.int32)
     sim = SimpleNamespace(
-        path=Path(workdir),
+        path=workdir,
         expnr=expnr,
         nfcts=nfcts,
+        facet_types=facet_types,
+        bldT=bldT,
+        flrT=flrT,
+        waterT=waterT,
         lEB=lEB,
         iwallmom=iwallmom,
         iwalltemp=iwalltemp,
@@ -104,19 +122,58 @@ class TestWriteTfacinit(unittest.TestCase):
         self.workdir = Path(self.temp_dir.name)
 
     def test_writes_uniform_facet_temperature_file(self):
-        section, _ = make_seb_section(self.workdir, expnr="654", nfcts=4, facT=290.5)
+        # Mix building (>0), floor (-1), and water-body (-21) facets to verify
+        # linear outdoor-to-indoor/deep profile and water override.
+        facet_types = np.array([1, -1, -21, 2], dtype=np.int32)
+        section, _ = make_seb_section(
+            self.workdir,
+            expnr="654",
+            nfcts=4,
+            nfaclyrs=3,
+            facT=290.5,
+            facet_types=facet_types,
+            bldT=296.5,
+            flrT=284.5,
+            waterT=289.0,
+        )
         section.write_Tfacinit()
 
-        path = self.workdir / "Tfacinit.inp.654"
+        path = self.workdir / file_name("seb", "654")
         self.assertTrue(path.exists())
-        lines = path.read_text(encoding="ascii").splitlines()
-        self.assertTrue(lines[0].startswith("#"))
-        # header + one line per facet
-        self.assertEqual(len(lines), 1 + 4)
+        kind, data, _ = read_input_file(path)
+        self.assertEqual(kind, "seb")
+        g_init = group_path("seb", "init")
+        self.assertIn(g_init, data)
+        off = data[g_init][var_name("seb", "init", "facnode_offset")]
+        facT = data[g_init][var_name("seb", "init", "facT")]
+        np.testing.assert_array_equal(off, np.array([0, 4, 8, 12, 16], dtype=np.int32))
+        mat = facT.reshape(4, 4)
+        # Building (type 1, 2): linear from 290.5 to bldT=296.5 across 3 layers
+        np.testing.assert_allclose(mat[0], [290.5, 292.5, 294.5, 296.5])
+        np.testing.assert_allclose(mat[3], [290.5, 292.5, 294.5, 296.5])
+        # Floor (type -1): linear from 290.5 to flrT=284.5 across 3 layers
+        np.testing.assert_allclose(mat[1], [290.5, 288.5, 286.5, 284.5])
+        # Water body (type -21): uniform waterT=289.0 at all nodes
+        np.testing.assert_allclose(mat[2], [289.0, 289.0, 289.0, 289.0])
 
-        values = np.loadtxt(path)
-        self.assertEqual(values.shape, (4,))
-        np.testing.assert_allclose(values, np.full(4, 290.5))
+    def test_water_override_falls_back_to_flrT_when_waterT_negative(self):
+        facet_types = np.array([-21, 1], dtype=np.int32)
+        section, _ = make_seb_section(
+            self.workdir,
+            expnr="654",
+            nfcts=2,
+            nfaclyrs=2,
+            facT=292.0,
+            facet_types=facet_types,
+            bldT=296.0,
+            flrT=286.0,
+            waterT=-1.0,
+        )
+        section.write_Tfacinit()
+        data = read_input_file(self.workdir / file_name("seb", "654"))[1]
+        mat = data[group_path("seb", "init")][var_name("seb", "init", "facT")].reshape(2, 3)
+        np.testing.assert_allclose(mat[0], [286.0, 286.0, 286.0])
+        np.testing.assert_allclose(mat[1], [292.0, 294.0, 296.0])
 
     def test_nfcts_zero_raises(self):
         section, _ = make_seb_section(self.workdir, nfcts=0)
@@ -135,19 +192,25 @@ class TestRunAllGating(unittest.TestCase):
         self.addCleanup(self.temp_dir.cleanup)
         self.workdir = Path(self.temp_dir.name)
 
-    def _tfacinit(self, expnr="777"):
-        return self.workdir / f"Tfacinit.inp.{expnr}"
+    def _seb_nc(self, expnr="777"):
+        return self.workdir / file_name("seb", expnr)
+
+    def _has_seb_init(self, expnr="777"):
+        path = self._seb_nc(expnr)
+        if not path.is_file():
+            return False
+        return group_path("seb", "init") in read_input_file(path)[1]
 
     def test_skips_when_no_facet_temperature_needed(self):
         # lEB False and no iwall*==2 -> section is a no-op.
         section, _ = make_seb_section(self.workdir)
         section.run_all()
-        self.assertFalse(self._tfacinit().exists())
+        self.assertFalse(self._seb_nc().exists())
 
     def test_runs_when_lEB_enabled(self):
         section, _ = make_seb_section(self.workdir, lEB=True)
         section.run_all()
-        self.assertTrue(self._tfacinit().exists())
+        self.assertTrue(self._has_seb_init())
 
     def test_runs_when_iwallmom_is_2(self):
         # #316: iwallmom==2 needs a facet temperature only for a *valid* combo
@@ -159,17 +222,17 @@ class TestRunAllGating(unittest.TestCase):
             self.workdir, lEB=False, iwallmom=2, iwalltemp=3, ltempeq=True
         )
         section.run_all()
-        self.assertTrue(self._tfacinit().exists())
+        self.assertTrue(self._has_seb_init())
 
     def test_runs_when_iwalltemp_is_2(self):
         section, _ = make_seb_section(self.workdir, lEB=False, iwalltemp=2)
         section.run_all()
-        self.assertTrue(self._tfacinit().exists())
+        self.assertTrue(self._has_seb_init())
 
     def test_runs_when_iwallmoist_is_2(self):
         section, _ = make_seb_section(self.workdir, lEB=False, iwallmoist=2)
         section.run_all()
-        self.assertTrue(self._tfacinit().exists())
+        self.assertTrue(self._has_seb_init())
 
     def test_lfacTlyrs_dispatches_to_layers_writer(self):
         section, _ = make_seb_section(self.workdir, lEB=True, lfacTlyrs=True)
@@ -202,20 +265,40 @@ class TestWriteTfacinitLayers(unittest.TestCase):
     def test_writes_last_layer_temperatures(self):
         facT_path = self.workdir / "facT.nc"
         facT_path.write_bytes(b"placeholder")  # existence check only; Dataset mocked
+        facet_types = np.array([1, -21, -1], dtype=np.int32)
         section, _ = make_seb_section(
-            self.workdir, expnr="654", lfacTlyrs=True, facT_file="facT.nc"
+            self.workdir,
+            expnr="654",
+            nfcts=3,
+            nfaclyrs=3,
+            lfacTlyrs=True,
+            facT_file="facT.nc",
+            facet_types=facet_types,
+            bldT=295.0,
+            flrT=285.0,
+            waterT=288.5,
         )
-        # T shape (nfcts=2, ntimes=3, nlayers=4); writer takes the last layer.
-        Tfac = np.arange(24, dtype=float).reshape(2, 3, 4)
+        # T shape (nfcts=3, nlayers=3, ntimes=4); writer takes the last time slice Tfac[:, :, -1].
+        Tfac = np.arange(36, dtype=float).reshape(3, 3, 4) + 280.0
         fake = fake_netcdf_module({"T": Tfac})
         with mock.patch.dict(sys.modules, {"netCDF4": fake}):
             section.write_Tfacinit_layers()
 
-        out = self.workdir / "Tfacinit_layers.inp.654"
+        out = self.workdir / file_name("seb", "654")
         self.assertTrue(out.exists())
-        values = np.loadtxt(out)
-        self.assertEqual(values.shape, (2, 3))
-        np.testing.assert_allclose(values, Tfac[:, :, -1])
+        data = read_input_file(out)[1]
+        g_init = group_path("seb", "init")
+        off = data[g_init][var_name("seb", "init", "facnode_offset")]
+        facT = data[g_init][var_name("seb", "init", "facT")].reshape(3, 4)
+        np.testing.assert_array_equal(off, np.array([0, 4, 8, 12], dtype=np.int32))
+        # Building facet: layers from Tfac[:, :, -1], inner boundary bldT
+        np.testing.assert_allclose(facT[0, :3], Tfac[0, :, -1])
+        self.assertAlmostEqual(facT[0, 3], 295.0)
+        # Water facet (-21): all nodes overridden with waterT
+        np.testing.assert_allclose(facT[1], np.full(4, 288.5))
+        # Floor facet (-1): layers from Tfac[:, :, -1], deep boundary flrT
+        np.testing.assert_allclose(facT[2, :3], Tfac[2, :, -1])
+        self.assertAlmostEqual(facT[2, 3], 285.0)
 
     def test_missing_facT_file_field_raises(self):
         section, _ = make_seb_section(self.workdir, lfacTlyrs=True, facT_file="")

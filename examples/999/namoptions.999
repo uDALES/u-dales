@@ -39,6 +39,5 @@ z0h          = 0.00035
 /
 
 &WALLS
-nfcts = 0
 lbottom = .true.
 /

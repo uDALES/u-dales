@@ -1,10 +1,22 @@
 python module ibm_preproc_f2py
     interface
+        module ibm_preproc_mod
+            ! results of the last run, rows in the order of the text files; copy them,
+            ! then call free_ibm_outputs (an unallocated array reads as None)
+            integer, allocatable, dimension(:,:) :: out_solid_u, out_solid_v, out_solid_w, out_solid_c
+            integer, allocatable, dimension(:,:) :: out_fluid_boundary_u, out_fluid_boundary_v, out_fluid_boundary_w, out_fluid_boundary_c
+            integer, allocatable, dimension(:)   :: out_secfacids_u, out_secfacids_v, out_secfacids_w, out_secfacids_c
+            integer, allocatable, dimension(:)   :: out_secbndptids_u, out_secbndptids_v, out_secbndptids_w, out_secbndptids_c
+            real(kind=8), allocatable, dimension(:) :: out_secareas_u, out_secareas_v, out_secareas_w, out_secareas_c
+            real(kind=8), allocatable, dimension(:) :: out_bnddst_u, out_bnddst_v, out_bnddst_w, out_bnddst_c
+            subroutine free_ibm_outputs
+            end subroutine free_ibm_outputs
+        end module ibm_preproc_mod
         subroutine run_ibm_preproc_f2py(n_vert, n_fcts, vertices, facets, incenters, faceNormals, &
                                         dx, dy, itot, jtot, ktot, zt, zm, &
                                         Ray_dir_u, Ray_dir_v, Ray_dir_w, Ray_dir_c, &
                                         stl_ground, diag_neighbs, periodic_x, periodic_y, &
-                                        n_threads, tol, counts)
+                                        n_threads, tol, write_text, counts)
             integer, intent(in)                      :: n_vert, n_fcts
             real(kind=8), intent(in), dimension(n_vert,3) :: vertices
             integer, intent(in), dimension(n_fcts,3) :: facets
@@ -16,6 +28,8 @@ python module ibm_preproc_f2py
             logical, intent(in)                      :: stl_ground, diag_neighbs, periodic_x, periodic_y
             integer, intent(in)                      :: n_threads
             real(kind=8), intent(in)                      :: tol
+            ! optional arguments are reordered after the positional ones: pass write_text BY KEYWORD
+            logical, optional, intent(in)            :: write_text = 0
 
             integer, intent(out), dimension(13)      :: counts
         end subroutine run_ibm_preproc_f2py

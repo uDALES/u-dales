@@ -60,6 +60,10 @@ pushd $1
 
 popd
 
+# the source must hold NetCDF inputs (only those are copied), not just their text sources
+source "$(cd "$(dirname "$0")" && pwd)/check_nc_inputs.sh"
+check_nc_inputs "$DA_EXPDIR/$src" "$src" || { echo "... execution terminated"; exit 1; }
+
 tar=$(printf "%03.0f" $2)    # pad argument 2 (target simulation) with zeros
 start=${3:-c}                # default argument 3 to c (coldstart) if not provided
 case=1                       # default value 1 (target folder does not exist or overwrite, 2=only copy files that don't exist, 3=interactive)
@@ -94,7 +98,11 @@ if [ ! -d $DA_EXPDIR/$src ]; then
 fi
 
 # list of files to copy
-declare -a tocopy=("/namoptions." "/facetarea.inp." "/facets.inp." "/facets_unused." "/factypes.inp." "/heatpump.inp." "/lad.inp." "/lscale.inp." "/netsw.inp." "/probe.inp." "/prof.inp." "/purifs.inp." "/scalar.inp." "/scals.inp." "/sveg.inp." "/svf.inp." "/Tfacinit.inp." "/Tfacinit_layers.inp." "/timedeplw.inp." "/timedepnudge.inp." "/timedepsw.inp." "/trees.inp." "/veg.inp." "/veg_params.inp." "/vf.nc.inp." "/vfsparse.inp.")
+# The NetCDF inputs (prof, scalar, lscale, timedepsurf/nudge, solid_*, fluid_boundary_*,
+# facet_sections_*, veg, veg_params, sveg, facets, facetarea, svf, vfsparse, vf.nc,
+# factypes, Tfacinit*, netsw, timedepsw, timedeplw) live in the seven NetCDF files;
+# the legacy files they replace are no longer copied.
+declare -a tocopy=("/namoptions." "/udales.nc.inp." "/udales_forcing.nc.inp." "/veg.nc.inp." "/veg_forcing.nc.inp." "/geometry.nc.inp." "/seb.nc.inp." "/seb_forcing.nc.inp." "/facets_unused." "/heatpump.inp." "/lad.inp." "/probe.inp." "/purifs.inp." "/scals.inp." "/trees.inp.")
 
 # copy and rename files
 case $case in
@@ -205,7 +213,7 @@ elif [ $start == "w" ]; then
     ln -s $facetwarmstart $DA_EXPDIR/$tar/
   else
     echo "Info: no facet restart file $facetfilen.$src found in $DA_WORKDIR/$src."
-    echo "Info: facet temperatures will be re-initialised from Tfacinit.inp.$tar,"
+    echo "Info: facet temperatures will be re-initialised from seb.nc.inp.$tar,"
     echo "Info: so the surface energy balance will not continue across the restart."
   fi
 
@@ -232,12 +240,11 @@ fi
 cp $DA_EXPDIR/$src/config.sh $DA_EXPDIR/$tar
 
 # copy STL for execution
-stlfile=$(find $DA_EXPDIR/$src -iname "*.stl")
-if [ -f "$stlfile" ] ; then
-  cp "$stlfile" $DA_EXPDIR/$tar
-fi
+while IFS= read -r stlfile ; do
+  [ -f "$stlfile" ] && cp "$stlfile" "$DA_EXPDIR/$tar"
+done < <(find "$DA_EXPDIR/$src" -maxdepth 1 -iname "*.stl")
 
-# copy *.txt files for IBM implementation
+# copy other *.txt files (solid_*, fluid_boundary_*, facet_sections_* are now in udales.nc.inp)
 function copy_files() {
     local filename=$1
     filepath=$DA_EXPDIR/$src/$filename*".txt"
@@ -247,9 +254,6 @@ function copy_files() {
       fi
     done
 }
-copy_files "solid_"
-copy_files "facet_sections_"
-copy_files "fluid_boundary_"
 copy_files "info"
 copy_files "info_fort"
 

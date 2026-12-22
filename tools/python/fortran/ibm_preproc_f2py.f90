@@ -2,7 +2,7 @@ subroutine run_ibm_preproc_f2py(n_vert, n_fcts, vertices, facets, incenters, fac
                                 dx, dy, itot, jtot, ktot, zt, zm, &
                                 Ray_dir_u, Ray_dir_v, Ray_dir_w, Ray_dir_c, &
                                 stl_ground, diag_neighbs, periodic_x, periodic_y, &
-                                n_threads, tol, counts)
+                                n_threads, tol, write_text, counts)
     use ibm_preproc_mod, only: run_ibm_preproc_core
     implicit none
 
@@ -17,6 +17,7 @@ subroutine run_ibm_preproc_f2py(n_vert, n_fcts, vertices, facets, incenters, fac
     logical, intent(in)                      :: stl_ground, diag_neighbs, periodic_x, periodic_y
     integer, intent(in)                      :: n_threads
     real   , intent(in)                      :: tol
+    logical, intent(in)                      :: write_text
 
     integer, intent(out), dimension(13)      :: counts
 
@@ -24,5 +25,5 @@ subroutine run_ibm_preproc_f2py(n_vert, n_fcts, vertices, facets, incenters, fac
                               dx, dy, itot, jtot, ktot, zt, zm, &
                               Ray_dir_u, Ray_dir_v, Ray_dir_w, Ray_dir_c, &
                               stl_ground, diag_neighbs, periodic_x, periodic_y, &
-                              n_threads, tol, counts)
+                              n_threads, tol, write_text, counts)
 end subroutine run_ibm_preproc_f2py

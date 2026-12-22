@@ -32,9 +32,9 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | ---- | ------- | --------------- | ----------- | ---- |
 | iexpnr | 000 | Three digit integer. | Experiment case number | - |
 | lwarmstart | .false. | .true. or .false. | If .true. the simulation continues from the restart set named by `startfile`: the `initd` flow fields, and by default also the `inits` scalar fields (`lreadscal`) and the `initf` facet state (`lreadfacT`). | - |
-| lstratstart | .false. | .true. or .false. | Read the flow fields from the restart set named by `startfile` as for a warm start, then overwrite the temperature and humidity profiles from `prof.inp.<expnr>`. Scalar and facet restart files are not read: scalars start from `scalar.inp.<expnr>` and facets from `Tfacinit*.inp.<expnr>`. | - |
+| lstratstart | .false. | .true. or .false. | Read the flow fields from the restart set named by `startfile` as for a warm start, then overwrite the temperature and humidity profiles from `/init` in `udales.nc.inp.<expnr>`. Scalar and facet restart files are not read: scalars start from `/init/sv` in `udales.nc.inp.<expnr>` and facets from `/init` in `seb.nc.inp.<expnr>`. | - |
 | startfile | '' | 'initd00001234_xxx_xxx.000'| Name of restart file, the last three digits should match iexpnr. | - |
-| lreadfacT | .true. | .true. or .false. | On a warm start, read the facet state (wall temperatures, soil moisture, humidity, energy-balance interval) from the matching `initf<ntrun>.<expnr>` restart file; `Tfacinit.inp.<expnr>` is then not read, and a missing or mismatched file aborts the run. Set to .false. to re-seed the facet temperatures from `Tfacinit.inp.<expnr>` (or `Tfacinit_layers.inp.<expnr>` with `lfacTlyrs`) instead. | - |
+| lreadfacT | .true. | .true. or .false. | On a warm start, read the facet state (wall temperatures, soil moisture, humidity, energy-balance interval) from the matching `initf<ntrun>.<expnr>` restart file; `/init` in `seb.nc.inp.<expnr>` is then not read, and a missing or mismatched file aborts the run. Set to .false. to re-seed the facet temperatures from `/init` in `seb.nc.inp.<expnr>` instead. | - |
 | runtime | 300 | > 0 | Simulation time. | [s] |
 | trestart | 10000. | 0 < trestart < runtime | Time at which restart files are written, trestart > runtime will prevent restart files being written.  | [s] |
 | dtmax | 20 | > 0 | Maximum allowed numerical integration timestep. | [s] |
@@ -72,7 +72,7 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | ltempeq | .false. | .true. or .false. | Switch for solving temperature equation. | - |
 | lbuoyancy | .false. | .true. or .false. | Switch for buoyancy force in temperature equation. | - |
 | lmoist | .false. | .true. or .false. | Switch for solving moisture equation. | - |
-| lcoriol | .false. | .true. or .false. | Switch for including the Coriolis force and the balancing geostrophic pressure gradient from `ug`/`vg` in `lscale.inp`. Without it `ug`/`vg` exert no force; they act only as the target wind for `lprofforc` and `igrw_damp = 2`. | - |
+| lcoriol | .false. | .true. or .false. | Switch for including the Coriolis force and the balancing geostrophic pressure gradient from `ug`/`vg` in `/largescale` of `udales_forcing.nc.inp.<expnr>`. Without it `ug`/`vg` exert no force; they act only as the target wind for `lprofforc` and `igrw_damp = 2`. | - |
 | luoutflowr | .false. | .true. or .false. | Switch that determines whether u-velocity is corrected to get a fixed outflow rate. *Only functional when x-direction is not parellelised.* | |
 | lvoutflowr | .false. | .true. or .false. | Switch that determines whether u-velocity is corrected to get a fixed outflow rate. *Only functional when y-direction is not parellelised.* | |
 | luvolflowr | .false. | .true. or .false. | Switch that determines whether u-velocity is corrected to get a fixed volume flow rate. | - |
@@ -80,17 +80,17 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | uflowrate | 1. | `REAL` | U-velocity flow rate for out- or volume-flow forcing. | [m/s] |
 | vflowrate | 1. | `REAL` | V-velocity flow rate out- or volume-flow forcing. | [m/s] |
 | lprofforc | .false. | .true. or .false. | Switch for nudging flow to a profile (forcing). | - |
-| lnudge | .false. | .true. or .false. | Switch for nudging flow to profiles (in `prof.inp.xxx`). | - |
+| lnudge | .false. | .true. or .false. | Switch for nudging flow to profiles (`/init` in `udales.nc.inp.xxx`, or `/nudge` in `udales_forcing.nc.inp.xxx` with `ltimedepnudge`). | - |
 | nnudge | 0 | `INTEGER` | Number of points from bottom to nudge. | - |
 | tnudge | 60. | `REAL` | Time scale for nudging | - |
 | ltimedepsurf | .false. | .true. or .false. | Switch for time-dependent surface heat flux (`bctfz` etc - see BC section). | - |
-| ntimedepsurf | 0 | `REAL` | Number of time-dependent surface heat fluxes in file `timedepsurf.inp.xxx`. | - |
+| ntimedepsurf | -1 | `REAL` | Number of time-dependent surface heat fluxes in file `timedepsurf.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | ltimedepnudge | .false. | .true. or .false. | Switch for time-dependent profiles. When `lnudge = .true.`, then this switch causes the nudging profile to vary in time. If using inflow-outflow boundary conditions with inflow given by profile (`BCxm/BCxT/BCxq = 2`), then the inflow profile varies in time. | - |
-| ntimedepnudge | 0 | `REAL` | Number of time-dependent nudging profiles in file `timedepnudge.inp.xxx`. | - |
-| ltimedepsw | .false. | .true. or .false. | Time-dependent shortwave radiation on facets | - |
-| ntimedepsw | 0 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedepsw.inp.xxx`. | - |
-| ltimedeplw | .false. | .true. or .false. | Time-dependent longwave radiation on facets. | - |
-| ntimedeplw | 0 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedeplw.inp.xxx`. | - |
+| ntimedepnudge | -1 | `REAL` | Number of time-dependent nudging profiles in file `timedepnudge.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| ltimedepsw | .false. | .true. or .false. | Time-dependent shortwave radiation on facets (`/sw` in `seb_forcing.nc.inp.<expnr>`). | - |
+| ntimedepsw | -1 | `INTEGER` | Number of time-dependent shortwave radiative fluxes. **Deprecated and ignored** (-1 = not given): the count is taken from the `time_sw` dimension of `seb_forcing.nc.inp`. | - |
+| ltimedeplw | .false. | .true. or .false. | Time-dependent longwave radiation on facets (`/lw` in `seb_forcing.nc.inp.<expnr>`). | - |
+| ntimedeplw | -1 | `INTEGER` | Number of time-dependent longwave radiative fluxes. **Deprecated and ignored** (-1 = not given): the count is taken from the `time_lw` dimension of `seb_forcing.nc.inp`. | - |
 
 <!---
 | ifixuinf | 0 | 1, 2 | Choice for free stream forcing. (0 = nothing) | |
@@ -204,24 +204,24 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 
 | Name | Default | Possible values | Description | Unit |
 | ---- | ------- | --------------- | ----------- | ---- |
-| nfcts | -1 | `INTEGER` | Number of facets specified in `facets.inp`. | - |
+| nfcts | -1 | `INTEGER` | Number of facets. **Deprecated and ignored** (-1 = not given): the count is taken from the `nfcts` dimension of `geometry.nc.inp`. | - |
 | iwallmom | 2 | 1, 2, 3 (1 means zero flux) | Building wall momentum flux. | - |
 | iwalltemp | 1 | 1, 2 |  Building wall temperature flux. | - |
 | iwallmoist | 1 | 1, 2 |  Building wall moisture flux. | - |
 | iwallscal | 1 | 1, 2 | Building wall scalar flux | - |
 | lbottom | .false. | .true., .false. | Switch for using wall function as bottom BC. *Used only if no ground facets.* | - |
-| nsolpts_u | 0 | `INTEGER` | Number of solid points on u-grid. | - |
-| nsolpts_v | 0 | `INTEGER` | Number of solid points on v-grid. | - |
-| nsolpts_w | 0 | `INTEGER` | Number of solid points on w-grid. | - |
-| nsolpts_c | 0 | `INTEGER` | Number of solid points on c-grid. | - |
-| nbndpts_u | 0 | `INTEGER` | Number of fluid boundary points on u-grid. | - |
-| nbndpts_v | 0 | `INTEGER` | Number of fluid boundary points on v-grid. | - |
-| nbndpts_w | 0 | `INTEGER` | Number of fluid boundary points on w-grid. | - |
-| nbndpts_c | 0 | `INTEGER` | Number of fluid boundary points on c-grid. | - |
-| nfctsecs_u | 0 | `INTEGER` | Number of facet sections on u-grid. | - |
-| nfctsecs_v | 0 | `INTEGER` | Number of facet sections on v-grid. | - |
-| nfctsecs_w | 0 | `INTEGER` | Number of facet sections on w-grid. | - |
-| nfctsecs_c | 0 | `INTEGER` | Number of facet sections on c-grid. | - |
+| nsolpts_u | -1 | `INTEGER` | Number of solid points on u-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nsolpts_v | -1 | `INTEGER` | Number of solid points on v-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nsolpts_w | -1 | `INTEGER` | Number of solid points on w-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nsolpts_c | -1 | `INTEGER` | Number of solid points on c-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_u | -1 | `INTEGER` | Number of fluid boundary points on u-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_v | -1 | `INTEGER` | Number of fluid boundary points on v-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_w | -1 | `INTEGER` | Number of fluid boundary points on w-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nbndpts_c | -1 | `INTEGER` | Number of fluid boundary points on c-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_u | -1 | `INTEGER` | Number of facet sections on u-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_v | -1 | `INTEGER` | Number of facet sections on v-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_w | -1 | `INTEGER` | Number of facet sections on w-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
+| nfctsecs_c | -1 | `INTEGER` | Number of facet sections on c-grid. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | lnorec | .false. | .true. or .false. | Switch for not using reconstruction. | - |
 
 ## Namelist ENERGYBALANCE
@@ -232,9 +232,9 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | lwriteEBfiles | .false. | .true., .false. | Switch for writing facet temperatures and energy budget to file. | - |
 | lconstW | .false. | .true. or .false. | Switch whether soil moisture is assumed as constant in time (.true.) or the evaporated water is from the soil (.false.). | - |
 | dtEB | 10. | `REAL` | Time interval between calculations of facet energy balance. | s |
-| bldT | 0. | `REAL` | Internal temperature of the buildings. | [K] |
-| flrT | 0. | `REAL` | Internal temperature of the ground. | [K] |
-| waterT | -1. | `REAL` | Anchor (deep-layer) temperature of water-body facets (walltype in (-30,-20]); negative means: use flrT. | [K] |
+| bldT | 0. | `REAL` | Internal temperature of the buildings. Applied when building `seb.nc.inp /init` (`udprep` / `bin/ud_inp2nc`) and checked by the solver against `/init`'s `sig_bldT` attribute at startup; changing it requires rebuilding `seb.nc.inp /init`. | [K] |
+| flrT | 0. | `REAL` | Internal temperature of the ground. Applied when building `seb.nc.inp /init` (`udprep` / `bin/ud_inp2nc`) and checked by the solver against `/init`'s `sig_flrT` attribute at startup; changing it requires rebuilding `seb.nc.inp /init`. | [K] |
+| waterT | -1. | `REAL` | Anchor (deep-layer) temperature of water-body facets (walltype in (-30,-20]); negative means: use flrT. Applied when building `seb.nc.inp /init` (`udprep` / `bin/ud_inp2nc`) and checked by the solver against `/init`'s `sig_waterT` attribute at startup; changing it requires rebuilding `seb.nc.inp /init`. | [K] |
 | wsoil | 0. | `REAL` | Water content of soil. | [kg/m3] |
 | wgrmax | 450. | `REAL` | Maximum water content. | [kg/m3] |
 | wwilt | 171. | `REAL` | Water content at wilting point. | [kg/m3] |
@@ -242,10 +242,10 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | skyLW | 0. | `REAL` | Long-wave radiation from the sky. | [W/m2] |
 | GRLAI | 2. | `REAL` | Leaf area index of a green roof. | [m2/m2] |
 | rsmin | 110. | `REAL` | Minimum resistance of soil/plant. | [s/m] |
-| nfaclyrs | 3 | `INTEGER` | Number of layers making up each facet (nwalllayers in uDALES v1). | - |
-| lfacTlyrs | .false. | .true. or .false. | Initialise the temperature of every facet layer from `Tfacinit_layers.inp.<expnr>` (nfcts x nfaclyrs) instead of the surface value in `Tfacinit.inp.<expnr>` with a linear profile towards `bldT`/`flrT`. Applies to a cold start and to a warm start with `lreadfacT = .false.`; otherwise the facet state comes from the `initf` restart file and neither file is read. | - |
-| lvfsparse | .false. | .true. or .false. | Switch for view factors in sparse (text) format. | - |
-| nnz | 0 | `INTEGER` | Number of non-zero view factors (only used with sparse view factor format. | - |
+| nfaclyrs | -1 | `INTEGER` | Number of layers making up each facet (nwalllayers in uDALES v1). **Deprecated and ignored** (-1 = not given): taken from `nlayers` in `/materials` of `seb.nc.inp`. | - |
+| lfacTlyrs | .false. | .true. or .false. | Switch for per-layer initial facet temperatures. **Deprecated and ignored**: all initial facet node temperatures are read from `/init/facT` in `seb.nc.inp` (on a cold start or a warm start with `lreadfacT = .false.`; otherwise the facet state comes from the `initf` restart file). | - |
+| lvfsparse | .false. | .true. or .false. | Switch for view factors in sparse format. **Deprecated and ignored**: view factors are always read in sparse COO format from `/viewfactors` in `geometry.nc.inp`. | - |
+| nnz | -1 | `INTEGER` | Number of non-zero sparse view-factor entries. **Deprecated and ignored** (-1 = not given): the count is taken from the `nnz` dimension of `/viewfactors` in `geometry.nc.inp`. | - |
 | lperiodicEBcorr | .false. | .true. or .false. | Switch for preventing over-heating and moisture saturation in periodic simulations. Removes `fraction` of the surface flux as a volume sink above `sinkbase` and `(1 - fraction)` either in the top cell (default) or through the lid when a non-zero `wttop`/`wqtop` is active (`BCtopT = 1` / `BCtopq = 1`). | - |
 | sinkbase | 0 | `INTEGER` > 0  | k index above which the periodicEBcorr sink is applied (should be above height of tallest building). | - |
 | fraction | 1 | `REAL` >= 0  | Ratio of domain height to uncapped boundary layer height (`0` removes the entire flux through the top boundary). | - |
@@ -255,7 +255,7 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | Name | Default | Possible values | Description | Unit |
 | ---- | ------- | --------------- | ----------- | ---- |
 | nsv | 0 | `INTEGER` > 0 | Number of passive scalars. | - |
-| lreadscal | .true. | .true., .false. | On a warm start with nsv > 0, read the scalar fields from the matching `inits<ntrun>_<px>_<py>.<expnr>` restart files; a missing file aborts the run. Set to .false. to start the scalars from `scalar.inp.<expnr>` instead. Ignored on a cold start. | - |
+| lreadscal | .true. | .true., .false. | On a warm start with nsv > 0, read the scalar fields from the matching `inits<ntrun>_<px>_<py>.<expnr>` restart files; a missing file aborts the run. Set to .false. to start the scalars from `/init/sv` in `udales.nc.inp.<expnr>` instead. Ignored on a cold start. | - |
 | lscasrcr | .false. | .true., .false. |  Switch for 2-D network of point sources at lowest level as defined in scals.inp.xxx.  | - |
 | lscasrcl | .false. | .true., .false. |  Switch for passive scalar line source when using canyon geometry.  | - |
 | lscasrc | .false. | .true., .false. |  Switch for passive scalar point source defined by xS,yS,zS,SS,sigS. | - |

@@ -24,6 +24,10 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from udbase_inputs.ncio import read_input_file
+from udbase_inputs.schema import file_name, group_path, var_name
+
+from . import _netcdf_io as _nc
 from . import _radiation_compute
 from .radiation_timing import (
     ShortwaveTimingRecorder,
@@ -77,7 +81,7 @@ class NamelistRadiationConfig:
 
     runtime: float
     dtSP: float
-    ntimedepsw: int
+    ntimedepsw: int | None
     year: int
     month: int
     day: int
@@ -98,7 +102,7 @@ class NamelistLongwaveConfig:
 
     expnr: str
     runtime: float
-    ntimedeplw: int
+    ntimedeplw: int | None
     year: int
     month: int
     day: int
@@ -238,10 +242,12 @@ def radiation_config_from_case_dir(case_dir: Path) -> NamelistRadiationConfig:
     from udconfig import parse_namoptions
 
     values = parse_namoptions(find_namoptions(Path(case_dir)))
+    raw_nt = values.get("ntimedepsw")
+    ntimedepsw = int(raw_nt) if raw_nt is not None and int(raw_nt) > 0 else None
     return NamelistRadiationConfig(
         runtime=float(_required(values, "runtime")),
         dtSP=float(_required(values, "dtSP")),
-        ntimedepsw=int(_required(values, "ntimedepsw")),
+        ntimedepsw=ntimedepsw,
         year=int(_required(values, "year")),
         month=int(_required(values, "month")),
         day=int(_required(values, "day")),
@@ -263,10 +269,12 @@ def longwave_config_from_case_dir(case_dir: Path) -> NamelistLongwaveConfig:
 
     case_dir = Path(case_dir)
     values = parse_namoptions(find_namoptions(case_dir))
+    raw_nt = values.get("ntimedeplw")
+    ntimedeplw = int(raw_nt) if raw_nt is not None and int(raw_nt) > 0 else None
     return NamelistLongwaveConfig(
         expnr=case_dir.name,
         runtime=float(_required(values, "runtime")),
-        ntimedeplw=int(_required(values, "ntimedeplw")),
+        ntimedeplw=ntimedeplw,
         year=int(_required(values, "year")),
         month=int(_required(values, "month")),
         day=int(_required(values, "day")),
@@ -357,7 +365,7 @@ def format_forecast_offset(seconds: int) -> str:
 
 def make_model_times(runtime: float, dt: float, nt: int | None = None) -> np.ndarray:
     """Return uDALES radiation times, matching the existing dtSP convention."""
-    if nt is not None:
+    if nt is not None and int(nt) > 0:
         return np.arange(int(nt), dtype=np.float64) * float(dt)
     return np.arange(0.0, float(runtime) + 0.5 * float(dt), float(dt), dtype=float)
 
@@ -371,9 +379,14 @@ def nearest_common_interval(seconds: float) -> int:
 
 
 def make_longwave_times(
-    runtime: float, nt: int, output_interval_seconds: int | None = None
+    runtime: float, nt: int | None, output_interval_seconds: int | None = None
 ) -> np.ndarray:
-    """Return timedeplw timestamps, preserving the hourly case-300 convention."""
+    """Return longwave timestamps, preserving the hourly case-300 convention."""
+    if nt is None:
+        dt = float(output_interval_seconds if output_interval_seconds is not None else 3600)
+        if dt <= 0.0:
+            raise ValueError("output_interval_seconds must be positive")
+        return np.arange(0.0, float(runtime) + 0.5 * dt, dt, dtype=np.float64)
     if nt <= 0:
         raise ValueError("ntimedeplw must be positive")
     if output_interval_seconds is None:
@@ -758,7 +771,7 @@ def prepare_harmonie_strd_longwave(
 
     times = make_longwave_times(
         float(config.runtime),
-        int(config.ntimedeplw),
+        config.ntimedeplw,
         output_interval_seconds=output_interval_seconds,
     )
     end_offset_seconds = start_offset_seconds + int(round(float(times[-1])))
@@ -787,19 +800,63 @@ def prepare_harmonie_strd_longwave(
     return LongwaveSeries(times=times, lwsky=lwsky, mask_points=reader.mask_points)
 
 
-def write_timedepsw(path: Path, times: np.ndarray, knet: np.ndarray, *, overwrite: bool) -> None:
-    """Write the uDALES timedepsw format."""
+def _resolve_case_dir_expnr(path: Path, expnr: str | None = None) -> tuple[Path, str | None]:
+    """Return ``(case_dir, expnr)`` from either a case directory or a file inside it."""
     path = Path(path)
-    if path.exists() and not overwrite:
-        raise FileExistsError(f"{path} already exists. Pass --overwrite to replace it.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="ascii", newline="\n") as handle:
-        handle.write(
-            "# time-dependent net shortwave on facets [W/m2]. "
-            "First line: times (1 x nt), then netsw (nfcts x nt)\n"
+    if path.is_dir():
+        return path, expnr
+    case_dir = path.parent
+    if expnr is None and "." in path.name:
+        tail = path.name.rsplit(".", 1)[1]
+        if tail.isdigit():
+            expnr = tail
+    return case_dir, expnr
+
+
+def _check_seb_forcing_group_overwrite(target: Path, gpath: str, *, overwrite: bool) -> None:
+    """Raise ``FileExistsError`` when ``target`` already contains ``gpath`` and not ``overwrite``."""
+    if overwrite or not target.exists():
+        return
+    try:
+        _, data, _ = read_input_file(target, validate=False)
+    except ValueError:
+        raise FileExistsError(f"{target} already exists. Pass --overwrite to replace it.")
+    if gpath in data:
+        raise FileExistsError(
+            f"{target} already contains {gpath}. Pass --overwrite to replace it."
         )
-        np.savetxt(handle, times[None, :], fmt="%9.2f")
-        np.savetxt(handle, knet, fmt="%9.4f")
+
+
+def write_timedepsw(
+    path: Path,
+    times: np.ndarray,
+    knet: np.ndarray,
+    *,
+    expnr: str | None = None,
+    overwrite: bool = False,
+) -> Path:
+    """Write time-dependent net shortwave into ``seb_forcing.nc.inp /sw`` at full precision.
+
+    ``knet`` has shape ``(nfcts, nt)`` and is stored as ``(time_sw, nfcts)``.
+    """
+    import udbase
+
+    case_dir, resolved_expnr = _resolve_case_dir_expnr(Path(path), expnr)
+    g_sw = group_path("seb_forcing", "sw")
+    v_time_sw = var_name("seb_forcing", "sw", "time_sw")
+    v_netsw = var_name("seb_forcing", "sw", "netsw")
+    if resolved_expnr is not None:
+        _check_seb_forcing_group_overwrite(
+            case_dir / file_name("seb_forcing", resolved_expnr), g_sw, overwrite=overwrite
+        )
+    t_arr = np.ascontiguousarray(times, dtype=np.float64).reshape(-1)
+    netsw_arr = np.ascontiguousarray(np.asarray(knet, dtype=np.float64).T)
+    return udbase.write_input_groups(
+        case_dir,
+        "seb_forcing",
+        {g_sw: {v_time_sw: t_arr, v_netsw: netsw_arr}},
+        expnr=resolved_expnr,
+    )
 
 
 def write_timedepsveg(
@@ -819,42 +876,42 @@ def write_timedepsveg(
         np.savetxt(handle, sveg, fmt="%9.4f")
 
 
-def write_netsw(path: Path, netsw: np.ndarray, *, overwrite: bool) -> None:
-    """Write the static uDALES netsw startup file."""
-    path = Path(path)
-    if path.exists() and not overwrite:
-        raise FileExistsError(f"{path} already exists. Pass --overwrite to replace it.")
-    values = np.asarray(netsw, dtype=float)
-    if values.ndim != 1:
-        raise ValueError(f"netsw must be one-dimensional; got shape {values.shape}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="ascii", newline="\n") as handle:
-        handle.write(
-            "# net shortwave on facets [W/m2] "
-            "(initial column from timedepsw.inp)\n"
+def write_timedeplw(
+    path: Path,
+    times: np.ndarray,
+    lwsky: np.ndarray,
+    *,
+    expnr: str | None = None,
+    overwrite: bool = False,
+) -> Path:
+    """Write time-dependent sky longwave radiation into ``seb_forcing.nc.inp /lw``."""
+    import udbase
+
+    case_dir, resolved_expnr = _resolve_case_dir_expnr(Path(path), expnr)
+    g_lw = group_path("seb_forcing", "lw")
+    v_time_lw = var_name("seb_forcing", "lw", "time_lw")
+    v_skylw = var_name("seb_forcing", "lw", "skyLW")
+    if resolved_expnr is not None:
+        _check_seb_forcing_group_overwrite(
+            case_dir / file_name("seb_forcing", resolved_expnr), g_lw, overwrite=overwrite
         )
-        np.savetxt(handle, values, fmt="%6.4f")
-
-
-def write_timedeplw(path: Path, times: np.ndarray, lwsky: np.ndarray, *, overwrite: bool) -> None:
-    """Write the uDALES timedeplw format."""
-    path = Path(path)
-    if path.exists() and not overwrite:
-        raise FileExistsError(f"{path} already exists. Pass --overwrite to replace it.")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="ascii", newline="\n") as handle:
-        handle.write("Time-varying sky longwave flux from HARMONIE strd\n")
-        handle.write("time             LWsky\n")
-        for time_value, flux_value in zip(times, lwsky):
-            handle.write(f"{time_value:13.6f} {flux_value:12.6f}\n")
+    t_arr = np.ascontiguousarray(times, dtype=np.float64).reshape(-1)
+    lw_arr = np.ascontiguousarray(lwsky, dtype=np.float64).reshape(-1)
+    return udbase.write_input_groups(
+        case_dir,
+        "seb_forcing",
+        {g_lw: {v_time_lw: t_arr, v_skylw: lw_arr}},
+        expnr=resolved_expnr,
+    )
 
 
 def _default_case_output_paths(sim: Any) -> tuple[Path, Path, Path, Path]:
     out_dir = Path(sim.path)
     expnr = str(sim.expnr)
+    seb_forcing_path = out_dir / file_name("seb_forcing", expnr)
     return (
-        out_dir / f"timedepsw.inp.{expnr}",
-        out_dir / f"netsw.inp.{expnr}",
+        seb_forcing_path,
+        seb_forcing_path,
         out_dir / "Sdir.nc",
         out_dir / f"timedepsveg.inp.{expnr}",
     )
@@ -1470,11 +1527,14 @@ def _generate_timedepsw_from_harmonie(
     ) = _default_case_output_paths(prep.sim)
     if output is not None:
         timedepsw_path = Path(output).expanduser().resolve()
+        netsw_path = timedepsw_path
     if sdir_nc is not None:
         default_sdir_nc_path = Path(sdir_nc).expanduser().resolve()
     sdir_nc_path = default_sdir_nc_path if write_sdir_nc else None
     shortwave_forcing_path = case_dir / f"shortwave_forcing.{expnr}.nc"
-    paths_to_check = [timedepsw_path, netsw_path, shortwave_forcing_path]
+    g_sw = group_path("seb_forcing", "sw")
+    _check_seb_forcing_group_overwrite(timedepsw_path, g_sw, overwrite=overwrite)
+    paths_to_check = [shortwave_forcing_path]
     if sdir_nc_path is not None:
         paths_to_check.append(sdir_nc_path)
     _check_output_paths(paths_to_check, overwrite=overwrite)
@@ -1510,9 +1570,27 @@ def _generate_timedepsw_from_harmonie(
         )
 
     with timed_stage(timing, "write_timedepsw"):
-        write_timedepsw(timedepsw_path, atmosphere.times, knet, overwrite=overwrite)
-    with timed_stage(timing, "write_netsw"):
-        write_netsw(netsw_path, knet[:, 0], overwrite=overwrite)
+        if output is None:
+            written_sw = _nc.write(
+                prep.sim,
+                "seb_forcing",
+                {
+                    g_sw: {
+                        var_name("seb_forcing", "sw", "time_sw"): np.ascontiguousarray(
+                            atmosphere.times, dtype=np.float64
+                        ).reshape(-1),
+                        var_name("seb_forcing", "sw", "netsw"): np.ascontiguousarray(
+                            np.asarray(knet, dtype=np.float64).T
+                        ),
+                    }
+                },
+            )
+        else:
+            written_sw = write_timedepsw(
+                timedepsw_path, atmosphere.times, knet, expnr=expnr, overwrite=overwrite
+            )
+        timedepsw_path = written_sw
+        netsw_path = written_sw
     if sdir_nc_path is not None:
         with timed_stage(timing, "write_sdir_nc"):
             prep.radiation._write_sdir_nc(sdir_nc_path, atmosphere.times, sdir)
@@ -1552,16 +1630,16 @@ def generate_timedeplw_from_harmonie(
     difference_interval_seconds: int | None = None,
     verbose: bool = True,
 ) -> TimedepLongwaveResult:
-    """Generate ``timedeplw.inp.<expnr>`` from HARMONIE ``strd``."""
+    """Generate ``seb_forcing.nc.inp.<expnr> /lw`` from HARMONIE ``strd``."""
     case_dir = Path(case_dir).expanduser().resolve()
     config = longwave_config_from_case_dir(case_dir)
     output_path = (
         Path(output).expanduser().resolve()
         if output is not None
-        else case_dir / f"timedeplw.inp.{config.expnr}"
+        else case_dir / file_name("seb_forcing", config.expnr)
     )
-    if output_path.exists() and not overwrite:
-        raise FileExistsError(f"{output_path} already exists. Pass --overwrite to replace it.")
+    g_lw = group_path("seb_forcing", "lw")
+    _check_seb_forcing_group_overwrite(output_path, g_lw, overwrite=overwrite)
 
     series = prepare_harmonie_strd_longwave(
         config=config,
@@ -1581,10 +1659,12 @@ def generate_timedeplw_from_harmonie(
             f"to {float(series.lwsky.max()):.6f} W/m2"
         )
 
-    write_timedeplw(output_path, series.times, series.lwsky, overwrite=overwrite)
+    written = write_timedeplw(
+        output_path, series.times, series.lwsky, expnr=config.expnr, overwrite=overwrite
+    )
     return TimedepLongwaveResult(
         times=series.times,
         lwsky=series.lwsky,
-        timedeplw_path=output_path,
+        timedeplw_path=written,
         mask_points=series.mask_points,
     )

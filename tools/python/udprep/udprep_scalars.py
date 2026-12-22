@@ -1,6 +1,6 @@
 """Scalar field preprocessing for uDALES.
 
-Generates scalar.inp initial profiles and optional point/line scalar
+Generates the scalar initial profiles (``/init/sv`` of udales.nc.inp, formerly scalar.inp) and optional point/line scalar
 source files (scalarsources.inp) for passive or reactive tracer
 simulations.
 """
@@ -12,6 +12,9 @@ from typing import Any, Dict, List
 
 import numpy as np
 
+from udbase_inputs.schema import file_name, group_path, var_name
+
+from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("scalars", {})
@@ -49,23 +52,46 @@ class ScalarsSection(Section):
                     sc[:, idx] = float(getattr(self, name))
             self.sim.sc = sc
 
-    def write_scalar(self) -> None:
-        """Write scalar.inp file."""
+    def write_scalar(self, force: bool = False) -> None:
+        """Write the scalar profiles to ``/init/sv`` of udales.nc.inp.
+
+        An existing ``sv`` (custom ones from ``prep.forcing.set_profiles`` or a converted
+        scalar.inp) is kept with a warning unless ``force``; ``/init`` must also sit on the
+        case's vertical grid (a single stage refuses when it does not).
+
+        ``sv(nsv, zt)``, at full precision.  The other variables
+        of ``/init`` (the profiles written by the forcing stage) are kept, so that stage must
+        have run: the file and its ``/init`` group must exist.
+        """
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
-        
+
         if self.nsv > 0:
             if not hasattr(self.sim, "sc"):
                 self.generate_scalar()
 
-            path = Path(self.path) / f"scalar.inp.{self.expnr}"
-            with path.open("w", encoding="ascii", newline="\n") as f:
-                f.write("# SDBL flow\n")
-                f.write("# z scaN,  N=1,2...nsv\n")
-                for row in self.sc:
-                    values = [f"{row[0]:-20.15f}"]
-                    values.extend(f"{val:-14.10f}" for val in row[1:])
-                    f.write(" ".join(values) + "\n")
+            g_init = group_path("udales", "init")
+            v_sv = var_name("udales", "init", "sv")
+            ufname = file_name("udales", self.expnr)
+            existing, why = _nc.existing(self.sim, "udales")
+            init = None if existing is None else existing.get(g_init)
+            if init is None:
+                if existing is not None:
+                    why = f"{ufname} has no {g_init} group"
+                raise ValueError(
+                    f"cannot write the scalar profiles into {g_init} of {ufname} "
+                    f"in {self.path}: {why}; write the initial profiles first (forcing stage "
+                    "write_prof), or delete a stale file / rerun the preprocessing")
+            with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
+                if v_sv in init and not force:
+                    if _nc.keep_init(self.sim, init, "write_scalar") is not None:
+                        warnings.warn(f"{g_init}/{v_sv} of {ufname} in {self.path} "
+                                      "already exists; NOT overwriting (write_scalar(force=True) "
+                                      "replaces it).", stacklevel=1)
+                        return
+                sc = np.asarray(self.sc, dtype=float)
+                sv = sc[:, 1:].T
+                _nc.write(self.sim, "udales", {g_init: {**init, v_sv: np.ascontiguousarray(sv)}})
 
     def generate_scalarsources(self) -> None:
         """Generate scalar sources"""

@@ -25,8 +25,8 @@ the minimal teaching cases in `examples/`. Categories:
 - Each case directory contains the namoptions file, the geometry source
   (commit small STLs directly; large geometry ships as a deterministic
   generator script plus its exact invocation), and any case-specific notes.
-- Preprocessed IBM geometry (`solid_*`, `fluid_boundary_*`,
-  `facet_sections_*`, `facetarea.inp.*`) is NOT committed: it is derived
+- Preprocessed IBM geometry (`udales.nc.inp.*` with its `/ibm` groups,
+  `facetarea.inp.*`) is NOT committed: it is derived
   data, regenerated deterministically from the STL and the namoptions by the
   preprocessing (`tools/write_inputs.sh <case> c`). Generate it once per
   machine; where that is a heavyweight job (the large tier), archive the

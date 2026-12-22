@@ -347,9 +347,137 @@ contains
 
          call default_scalar_advection
 
+         call scan_deprecated_logical_keys(ifnamopt)
+
          close(ifnamopt)
       end if
    end subroutine read_namelist_inputs
+
+   !> Scan namoptions on rank 0 to detect deprecated logical keys (lvfsparse, lfacTlyrs)
+   !! even when explicitly set to .false., skipping comments, string literals, and &inps/&inp blocks.
+   subroutine scan_deprecated_logical_keys(iunit)
+      implicit none
+      integer, intent(in) :: iunit
+      character(len=512) :: line, clean, trimmed
+      character(len=1) :: ch
+      integer :: ierr, i, n
+      logical :: in_sq, in_dq, in_ignored_group
+
+      lvfsparse_given = .false.
+      lfacTlyrs_given = .false.
+      in_ignored_group = .false.
+
+      rewind(iunit)
+      do
+         read(iunit, '(A)', iostat=ierr) line
+         if (ierr /= 0) exit
+
+         ! Strip ! comments outside quotes, blank out quoted content, and lowercase ASCII A-Z.
+         clean = ''
+         n = 0
+         in_sq = .false.
+         in_dq = .false.
+         do i = 1, len_trim(line)
+            ch = line(i:i)
+            if (ch == "'" .and. .not. in_dq) then
+               in_sq = .not. in_sq
+               ch = ' '
+            else if (ch == '"' .and. .not. in_sq) then
+               in_dq = .not. in_dq
+               ch = ' '
+            else if (ch == '!' .and. .not. in_sq .and. .not. in_dq) then
+               exit
+            else if (in_sq .or. in_dq) then
+               ch = ' '
+            else if (iachar(ch) >= iachar('A') .and. iachar(ch) <= iachar('Z')) then
+               ch = achar(iachar(ch) + 32)
+            end if
+            n = n + 1
+            clean(n:n) = ch
+         end do
+
+         if (n == 0) cycle
+         trimmed = adjustl(clean(1:n))
+         if (len_trim(trimmed) == 0) cycle
+
+         if (trimmed(1:1) == '&') then
+            if (is_ignored_group(trimmed)) then
+               in_ignored_group = .true.
+               if (index(trimmed, '/') > 0) in_ignored_group = .false.
+               cycle
+            else
+               in_ignored_group = .false.
+            end if
+         end if
+
+         if (in_ignored_group) then
+            if (index(trimmed, '/') > 0) in_ignored_group = .false.
+            cycle
+         end if
+
+         if (line_has_nml_key(clean(1:n), 'lvfsparse')) lvfsparse_given = .true.
+         if (line_has_nml_key(clean(1:n), 'lfactlyrs')) lfacTlyrs_given = .true.
+      end do
+   end subroutine scan_deprecated_logical_keys
+
+   logical function is_ignored_group(trimmed)
+      implicit none
+      character(len=*), intent(in) :: trimmed
+      integer :: k, l
+      character(len=1) :: c
+
+      is_ignored_group = .false.
+      l = len_trim(trimmed)
+      if (l < 4) return
+      if (trimmed(1:4) /= '&inp') return
+      k = 5
+      if (l >= 5) then
+         if (trimmed(5:5) == 's') k = 6
+      end if
+      if (k > l) then
+         is_ignored_group = .true.
+      else
+         c = trimmed(k:k)
+         if (c == ' ' .or. c == achar(9) .or. c == ',' .or. c == '/') is_ignored_group = .true.
+      end if
+   end function is_ignored_group
+
+   logical function line_has_nml_key(s, key)
+      implicit none
+      character(len=*), intent(in) :: s, key
+      integer :: start, rel, pos, j, ls, lk
+      character(len=1) :: prev, c
+
+      line_has_nml_key = .false.
+      ls = len_trim(s)
+      lk = len(key)
+      start = 1
+      do while (start <= ls - lk + 1)
+         rel = index(s(start:ls), key)
+         if (rel == 0) exit
+         pos = start + rel - 1
+         if (pos == 1) then
+            prev = ' '
+         else
+            prev = s(pos-1:pos-1)
+         end if
+         if (prev == ' ' .or. prev == achar(9) .or. prev == ',') then
+            j = pos + lk
+            do while (j <= ls)
+               c = s(j:j)
+               if (c /= ' ' .and. c /= achar(9)) exit
+               j = j + 1
+            end do
+            if (j <= ls) then
+               if (s(j:j) == '=') then
+                  line_has_nml_key = .true.
+                  return
+               end if
+            end if
+         end if
+         start = pos + 1
+      end do
+   end function line_has_nml_key
 
    subroutine default_scalar_advection
       implicit none

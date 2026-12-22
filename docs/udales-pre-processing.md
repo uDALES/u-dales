@@ -104,30 +104,13 @@ Note: After editing or creating a `namoptions.###` file (use an existing templat
 
 uDALES requires a number of input files, all suffixed by the experiment number, which is omitted in the following documentation. The `namoptions.###` file contains a list of parameters for uDALES and the pre-processing routines, and the pre-processing is intended to run using solely this file (with some exceptions). The input files are:
 
-- `prof.inp`: initial profiles of flow variables (described in DALES documentation).
-- `lscale.inp`: large-scale forcings (described in DALES documentation).
+- `udales.nc.inp`, `udales_forcing.nc.inp`, `veg.nc.inp`, `veg_forcing.nc.inp`: NetCDF-4 files holding the initial profiles and scalar profiles, the IBM point lists, large-scale forcing, time-dependent surface fluxes and nudging, and vegetation (see [NetCDF input files](udales-input-files.md)). They replace `prof.inp`, `scalar.inp`, `lscale.inp`, `timedepsurf.inp`, `timedepnudge.inp`, the IBM point lists below, `veg.inp`, `veg_params.inp` and `sveg.inp`. The Python preprocessing writes them directly; the solver reads nothing else for these inputs. The legacy MATLAB route (`write_inputs.sh -m`) still writes text for them: convert its output with `bin/ud_inp2nc <case dir>`, as for any old case.
 - `facets.inp`: column of facet types and three columns (x,y,z) of surface normal components (nfcts x 4).
 - `Tfacinit.inp`: list of initial facet temperatures (nfcts x 1).
 - `Tfacinit_layers.inp`: initial temperature of every facet layer (nfcts x nfaclyrs); written and read only when `lfacTlyrs = .true.`.
 - `factypes.inp`: a description of the properties of different types of facet (described below). This is copied to the experiment directory automatically. Each row describes a wall type, with the first 6 columns being: wall type id, a boolean for whether it is a 'green' facet or not, momentum roughness length, heat roughness length, albedo, and emissivity. Assuming that each facet is composed of 3 layers, the next 3 columns give the thickness of each, the next 3 give the volumetric heat capacity, the next 3 give the heat conductivity, and the final 4 give the thermal diffusivity at each interface between the layers.
-- `scalar.inp`: if using scalars, the initial scalar profiles.
-- `timedepnudge.inp`: if using time-dependent nudging (described in DALES documentation).
-- `timedepsurf.inp`: if using time-dependent surface fluxes (described in DALES documentation).
 
-With the IBM, the following additional files are required:
-
-- `solid_u.txt`: Indices of solid points on u-grid (nsolpts_u x 3).
-- `solid_v.txt`: Indices of solid points on v-grid (nsolpts_v x 3).
-- `solid_w.txt`: Indices of solid points on w-grid (nsolpts_w x 3).
-- `solid_c.txt`: Indices of solid points on c-grid (nsolpts_c x 3).
-- `fluid_boundary_u.txt`: Indices of fluid boundary points on u-grid (nbndpts_u x 3).
-- `fluid_boundary_v.txt`: Indices of fluid boundary points on v-grid (nbndpts_v x 3).
-- `fluid_boundary_w.txt`: Indices of fluid boundary points on w-grid (nbndpts_w x 3).
-- `fluid_boundary_c.txt`: Indices of fluid boundary points on c-grid (nbndpts_c x 3).
-- `facet_sections_u.txt`: Indices of facet sections on u-grid (nfctsecs_u x 3).
-- `facet_sections_v.txt`: Indices of facet sections on v-grid (nfctsecs_v x 3).
-- `facet_sections_w.txt`: Indices of facet sections on w-grid (nfctsecs_w x 3).
-- `facet_sections_c.txt`: Indices of facet sections on c-grid (nfctsecs_c x 3).
+With the IBM, the point lists (solid points, fluid boundary points and facet sections on the u-, v-, w- and c-grids, 1-based indices) are the `/ibm/<grid>` groups of `udales.nc.inp`; the previous `solid_*.txt`, `fluid_boundary_*.txt` and `facet_sections_*.txt` files are no longer read by the solver.
 
 With the SEB, the following additional files are required:
 
@@ -155,6 +138,36 @@ overfull facets exceed 5% of total facet area, the correction removes more than
 1% of total surface exchange area, or the reciprocity L1 error exceeds 1%. Set
 `UDALES_VIEW_FACTOR_POLICY=strict` before `write_inputs.sh -p` to reject any
 material row-closure violation rather than repair it.
+
+## Supplying your own profiles, surface fluxes and nudging
+
+The solver reads its initial profiles from `/init` of `udales.nc.inp.###` and the time-dependent surface fluxes and nudging profiles from `/surf` and `/nudge` of `udales_forcing.nc.inp.###`. Instead of writing text files, build the arrays in Python and hand them to a `UDPrep` setter. The setter checks them against the case (`ktot`, `nsv`), converts them to float64, stores them as given (no rounding) and keeps every other group of the file. Errors name the argument and the shape expected.
+
+``` python
+import numpy as np
+from udprep import UDPrep
+
+prep = UDPrep("001", "experiments/001")
+ktot = prep.sim.ktot
+
+# Initial profiles on the full levels sim.zt: shape (ktot,); sv is (nsv, ktot), required if nsv > 0
+prep.forcing.set_profiles(thl=thl, qt=qt, u=u, v=v, tke=tke, sv=sv)
+
+# Surface heat fluxes, K m s-1: time (ntime,) strictly increasing, seconds; one value per time
+prep.timedep.set_surface_fluxes(time, bctfxm, bctfxp, bctfym, bctfyp, bctfz)
+
+# Nudging profiles: time (ntime,), the others (ntime, ktot)
+prep.timedep.set_nudging(time, thl, qt, u, v)
+```
+
+- A `time` of length 1 is valid and means a constant. Let longer series start at `t = 0` and span the run: the solver reads out of range before the first time (a pre-existing behaviour), so the setters warn when `time[0] > 0` and the series has more than one entry.
+- `set_profiles` stores `sv` too (required when `nsv > 0`). A later `prep.run_all()` with an unchanged case signature keeps your `/init` (including `sv`; `write_prof` and `write_scalar` only warn "NOT overwriting"), `/surf` and `/nudge`. `write_prof(force=True)` / `write_scalar(force=True)` replace them.
+- The vertical grid (`zsize`, stretching) is not part of the file signature, so `/init/zt` is also compared with the case's `zt`. If it differs, a full `run_all` replaces `/init` (custom profiles included) and removes `/nudge` (logged); a single stage refuses, and `set_profiles` / `set_nudging` must be called again on the new grid.
+- If the case changes (grid size, domain, `nsv`, ...) `run_all` deletes the stale NetCDF files and logs the groups lost; call the setters again afterwards.
+- With `ltimedepnudge = .true.`, `run_all` skips the update of the initial profiles from `profsourcefile` when `/nudge` already exists (it logs that it does so), so custom `/init` data are not replaced.
+- `set_surface_fluxes` and `set_nudging` need `udales.nc.inp.###`: run the forcing stage or `set_profiles` first.
+- The setters do not change `namoptions`. Set `ltimedepsurf = .true.` and/or `ltimedepnudge = .true.` yourself; the setters warn when the switch is off.
+- Converting old text files (`prof.inp`, `timedepsurf.inp`, `timedepnudge.inp`) is done with `ud_inp2nc` / `udbase.convert_legacy_inputs`. It refuses to write over a group that the setters (or an earlier conversion) already wrote and names the groups; `--force` (`force=True`) rewrites the whole file from the text and so drops the setter groups.
 
 ## Facet-size uniformisation
 
@@ -305,18 +318,7 @@ If either of these are true, then `Tfacinit.inp.xxx` is written using the value 
 The following parameters are generated by the pre-processing routines. The current MATLAB and Python preprocessing routes write the generated values back to `namoptions.###` when they are generated, so check the updated namelist after preprocessing completes.
 
 - `nfcts`: number of facets. If using `write_inputs.sh` (see below), this will write its value into namoptions. Equal to the number of (non-header) lines in `facets.inp.xxx`.
-- `nsolpts_u`: number of solid points on the u-grid. Equal to the number of (non-header) lines in `solid_u.txt`.
-- `nsolpts_v`: number of solid points on the v-grid. Equal to the number of (non-header) lines in `solid_v.txt`.
-- `nsolpts_w`: number of solid points on the w-grid. Equal to the number of (non-header) lines in `solid_w.txt`.
-- `nsolpts_c`: number of solid points on the c-grid. Equal to the number of (non-header) lines in `solid_c.txt`.
-- `nbndpts_u`: number of fluid boundary points on the u-grid. Equal to the number of (non-header) lines in `fluid_boundary_u.txt`.
-- `nbndpts_v`: number of fluid boundary points on the v-grid. Equal to the number of (non-header) lines in `fluid_boundary_v.txt`.
-- `nbndpts_w`: number of fluid boundary points on the w-grid. Equal to the number of (non-header) lines in `fluid_boundary_w.txt`.
-- `nbndpts_c`: number of fluid boundary points on the c-grid. Equal to the number of (non-header) lines in `fluid_boundary_c.txt`.
-- `nfctsecs_u`: number of facet sections on the u-grid. Equal to the number of (non-header) lines in `facet_sections_u.txt`.
-- `nfctsecs_v`: number of facet sections on the v-grid. Equal to the number of (non-header) lines in `facet_sections_v.txt`.
-- `nfctsecs_w`: number of facet sections on the w-grid. Equal to the number of (non-header) lines in `facet_sections_w.txt`.
-- `nfctsecs_c`: number of facet sections on the c-grid. Equal to the number of (non-header) lines in `facet_sections_c.txt`.
+- `nsolpts_{u,v,w,c}`, `nbndpts_{u,v,w,c}`, `nfctsecs_{u,v,w,c}`, `ntrees`: **deprecated and ignored.** The counts are the dimensions of the NetCDF input files. The Python preprocessing no longer writes them; if they are present in `namoptions` the solver accepts them and prints one warning line.
 
 ### `&PHYSICS`
 
@@ -324,7 +326,7 @@ The following parameters are generated by the pre-processing routines. The curre
 - `lvoutflowr`: switch that determines whether v-velocity is corrected to get a fixed outflow rate. Default: false.
 - `luvolflowr`: switch that determines whether u-velocity is corrected to get a fixed volume flow rate. Default: false.
 - `lvvolflowr`: switch that determines whether v-velocity is corrected to get a fixed volume flow rate. Default: false.
-- `lcoriol`: switch for the Coriolis force and the balancing geostrophic pressure gradient from `ug`/`vg` in `lscale.inp`. Without it `ug`/`vg` exert no force (they only serve as the target wind for `lprofforc` and `igrw_damp = 2`). Default: false.
+- `lcoriol`: switch for the Coriolis force and the balancing geostrophic pressure gradient from `ug`/`vg` in `/largescale` of `udales_forcing.nc.inp`. Without it `ug`/`vg` exert no force (they only serve as the target wind for `lprofforc` and `igrw_damp = 2`). Default: false.
 - `lprofforc`: switch for nudging flow to a profile. Default: false.
 
 Note only one forcing should be specified, i.e. one of `luoutflowr`/`lvoutflowr`,`luvolflowr`/`lvvolflowr`, `lprofforc`, or `lcoriol`.

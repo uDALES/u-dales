@@ -35,6 +35,8 @@ from typing import Dict, List, Tuple
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
+from ncinputs import read_input_file, restage_inputs  # noqa: E402
 TEST_DIR = Path(__file__).resolve().parent
 CASE_ID = 300
 CASE_DIR = REPO_ROOT / "tests" / "cases" / str(CASE_ID)
@@ -143,13 +145,9 @@ def _write_case(run_dir: Path, bctopm: int) -> None:
     text = text.rstrip("\n") + f"\n\n&BC\nBCtopm       = {bctopm}\n/\n"
     (run_dir / f"namoptions.{CASE_ID}").write_text(text, encoding="utf-8")
 
-    prof = run_dir / f"prof.inp.{CASE_ID}"
-    lines = prof.read_text(encoding="utf-8").splitlines()
-    body = [
-        "  ".join(cols[:5] + [f"{E12_INIT:.6f}"])
-        for cols in (line.split() for line in lines[2:] if line.strip())
-    ]
-    prof.write_text("\n".join(lines[:2] + body) + "\n", encoding="utf-8")
+    # Initial e12 profile: the tke column of /init in udales.nc.inp.
+    tke = np.full_like(read_input_file(run_dir / f"udales.nc.inp.{CASE_ID}")[1]["/init"]["tke"], E12_INIT)
+    restage_inputs(run_dir, CASE_ID, {"udales": {"/init": {"tke": tke}}})
 
 
 # --------------------------------------------------------------------------- #

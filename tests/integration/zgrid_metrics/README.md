@@ -14,8 +14,9 @@ Status:
 - Run mode: `1006`
 - MPI sizes: `1` (uniform, stretched, expected failure) and `4` (stretched, 2x2)
 - Shared case fixture: `tests/cases/100/`, with `prof_stretched.inp.100`
-  replacing the profile for the stretched modes (dzlin = 0.5 m up to
-  hlin = 32 m, exponential stretching to 100 m, spacing ratio 3.8)
+  replacing the profile for the stretched modes (merged into the staged copy's `/init` group by
+  `swap_profile.py`; dzlin = 0.5 m up to hlin = 32 m, exponential stretching to 100 m,
+  spacing ratio 3.8)
 
 Prerequisites:
 

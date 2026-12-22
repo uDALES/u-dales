@@ -78,12 +78,12 @@ Every example under `examples/<NNN>/` needs, at minimum:
 
 - `namoptions.<NNN>` — the namelist file; the last three digits of every filename in the case must match `iexpnr` in `&RUN`.
 - `config.sh` — sets `DA_EXPDIR`, `DA_TOOLSDIR`, `DA_BUILD`, `DA_WORKDIR`, `NCPU` (as absolute, user-specific paths — copy and edit one from an existing example, e.g. `examples/001/config.sh` or `examples/102/config.sh`, don't reuse it as-is).
-- Geometry/IBM inputs produced by pre-processing: `facets.inp.<NNN>`, `factypes.inp.<NNN>`, `facetarea.inp.<NNN>`, `facet_sections_{c,u,v,w}.txt`, `fluid_boundary_{c,u,v,w}.txt`, `solid_{c,u,v,w}.txt`, and either an `.stl` file (e.g. `examples/001/flat_ground.stl`, `examples/102/geom.102.STL`) or a MATLAB/Python-generated set from `stl_file` in `&INPS`. The corresponding facet/point counts (`nfcts`, `nsolpts_*`, `nbndpts_*`, `nfctsecs_*`) go in `&WALLS` in `namoptions.<NNN>` and are produced by the pre-processing tools, not hand-written.
-- `prof.inp.<NNN>` and `lscale.inp.<NNN>` — initial/forcing profiles, also pre-processing outputs.
+- Geometry inputs produced by pre-processing: `facets.inp.<NNN>`, `factypes.inp.<NNN>`, `facetarea.inp.<NNN>`, and either an `.stl` file (e.g. `examples/001/flat_ground.stl`, `examples/102/geom.102.STL`) or a MATLAB/Python-generated set from `stl_file` in `&INPS`. The facet count `nfcts` goes in `&WALLS` in `namoptions.<NNN>` and is produced by the pre-processing tools, not hand-written. The IBM point counts are no longer namelist input (`nsolpts_*`, `nbndpts_*`, `nfctsecs_*` are deprecated and ignored).
+- `udales.nc.inp.<NNN>` (initial profiles, IBM points) and `udales_forcing.nc.inp.<NNN>` (large-scale forcing) — NetCDF inputs, also pre-processing outputs; `veg.nc.inp.<NNN>` and `veg_forcing.nc.inp.<NNN>` with vegetation. See [NetCDF input files](udales-input-files.md).
 - `info.txt` — a short human-readable description of the case (see `examples/001/info.txt`, `examples/102/info.txt`).
-- Optional, case-specific inputs: `scalar.inp.<NNN>` and `scalarsourcep.inp.1.<NNN>` for scalar sources (as in `102`), `warmstart_files/` and restart files (`initd...`, matched by `startfile` in `&RUN`) for a warmstart (as in `102`), driver/`*driver*` files for driver-driven cases (as in `949`/`950`).
+- Optional, case-specific inputs: `scalarsourcep.inp.1.<NNN>` for scalar sources (as in `102`; the scalar profiles themselves are `/init/sv` in `udales.nc.inp`), `warmstart_files/` and restart files (`initd...`, matched by `startfile` in `&RUN`) for a warmstart (as in `102`), driver/`*driver*` files for driver-driven cases (as in `949`/`950`).
 
-Getting the geometry/IBM inputs, `prof.inp`, and `lscale.inp` right normally means running the pre-processing pipeline (see `docs/udales-pre-processing.md`) rather than writing them by hand.
+Getting the geometry/IBM inputs, the profiles and the large-scale forcing right normally means running the pre-processing pipeline (see `docs/udales-pre-processing.md`) rather than writing them by hand.
 
 To exercise a new example locally:
 
@@ -97,7 +97,7 @@ Checklist:
 
 - [ ] Create `examples/<NNN>/` with `namoptions.<NNN>` and `config.sh` (edit paths, don't commit real absolute paths pointing outside the repo if avoidable)
 - [ ] Generate geometry/IBM inputs via pre-processing (or copy+adapt from a similar example) and make sure `&WALLS` counts match
-- [ ] Add `prof.inp.<NNN>`, `lscale.inp.<NNN>`, and any case-specific `.inp` files
+- [ ] Add `udales.nc.inp.<NNN>`, `udales_forcing.nc.inp.<NNN>` (and `veg*.nc.inp.<NNN>`), and any case-specific `.inp` files
 - [ ] Add `info.txt` describing the case
 - [ ] Test with `./u-dales/tools/local_execute.sh examples/<NNN>`
 - [ ] Check the case runs with `tools/examples/run_examples.sh <NNN>` (it is included in the routine sweep automatically; add it to `EXCLUDED` there if it should not be)

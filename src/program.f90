@@ -27,7 +27,7 @@ program uDALES
   use mpi
   use modmpi,            only : initmpi,exitmpi,starttimer,myid
   use modglobal,         only : initglobal,rk3step,timeleft
-  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS,TEST_ZGRID_METRICS,TEST_SGS_STATS
+  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS,TEST_ZGRID_METRICS,TEST_SGS_STATS,TEST_DUMP_INPUTS
   use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
@@ -60,7 +60,8 @@ program uDALES
 !     0.2     USE STATEMENTS FOR TESTS
 !------------------------------------------------------------------------------
   use tests,             only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators
-  use tests,             only : init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics
+  use tests,             only : init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics,tests_dump_inputs
+  use readinputcounts,   only : read_input_counts
 
   implicit none
 
@@ -78,6 +79,10 @@ program uDALES
   ! TEST_ROUNDTRIP is dispatched before init2decomp because it manages its
   ! own decomposition setup and teardown in init_tests/exit_tests.
   call execute_early_runmode_actions
+
+  ! counts of the IBM points, vegetation points and time-dependent series come from the
+  ! dimensions of the NetCDF input files (also checks the files belong to this namoptions)
+  call read_input_counts
 
   call init2decomp
 
@@ -134,6 +139,16 @@ program uDALES
   call createpurifiers
 
   call init_heatpump
+
+  ! TEST_DUMP_INPUTS: all start-up reads are done; write what the solver holds and stop
+  if (runmode == TEST_DUMP_INPUTS) then
+    if (.not. tests_dump_inputs()) then
+      call exitmpi
+      stop 1
+    end if
+    call exitmpi
+    stop 0
+  end if
 
   call print_time('After initialization')
 
@@ -283,7 +298,7 @@ contains
     test_failed = .false.
     invalid_runmode = .false.
     select case (runmode)
-      case (RUN_COLDSTART, RUN_WARMSTART, RUN_DRIVER, RUN_STRATSTART)
+      case (RUN_COLDSTART, RUN_WARMSTART, RUN_DRIVER, RUN_STRATSTART, TEST_DUMP_INPUTS)
         return
         ! Normal execution mode, do nothing special here
       case (TEST_SPARSE_IJK)

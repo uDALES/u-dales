@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Compare MATLAB and Python preprocessing outputs for a case directory.
 
+MATLAB-vs-Python comparison; MATLAB preprocessing is obsolete and this tool is no longer
+maintained; Python now writes NetCDF inputs.
+
 This tool is reusable from both integration tests and exploratory runs on real
 experiment directories. It can either:
 

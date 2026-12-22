@@ -83,6 +83,11 @@ if [[ -z "$expnr" ]]; then
 fi
 
 preprocess_patterns=(
+  "udales.nc.inp.${expnr}"
+  "veg.nc.inp.${expnr}"
+  "veg_forcing.nc.inp.${expnr}"
+  "geometry.nc.inp.${expnr}"
+  "seb.nc.inp.${expnr}"
   "xgrid.inp.${expnr}"
   "zgrid.inp.${expnr}"
   "lscale.inp.${expnr}"
@@ -142,9 +147,63 @@ runtime_patterns=(
   "treedump*"
 )
 
+# Parse a Fortran logical namelist key (last uncommented assignment wins).
+# Strips comments and &group headers, splits on commas so multi-key lines match.
+_cleansim_nml_flag() {
+  local file="$1" key="$2" def="$3" val=""
+  if [[ ! -f "$file" ]]; then
+    echo "$def"
+    return
+  fi
+  val=$(sed -e 's/!.*//' "$file" | tr 'A-Z' 'a-z' | sed -E 's/&[a-z0-9_]+//g' \
+        | tr -d ' \t' | tr ',' '\n' | grep "^${key}=" | tail -n 1 || true)
+  if [[ -z "$val" ]]; then
+    echo "$def"
+  elif printf '%s\n' "$val" | grep -Eq "^${key}=\.?t"; then
+    echo 1
+  else
+    echo 0
+  fi
+}
+
+# udales_forcing.nc.inp.NNN is preprocessing output unless the case uses
+# ltimedepsurf / ltimedepnudge: then it may hold user-supplied /surf, /nudge data
+# that nothing regenerates, so it is kept.
+keep_forcing=0
+if [[ -n "$expnr" && -f "$case_dir/namoptions.${expnr}" ]]; then
+  if [[ "$(_cleansim_nml_flag "$case_dir/namoptions.${expnr}" ltimedepsurf 0)" = 1 ]] || \
+     [[ "$(_cleansim_nml_flag "$case_dir/namoptions.${expnr}" ltimedepnudge 0)" = 1 ]]; then
+    keep_forcing=1
+  fi
+fi
+
+# seb_forcing.nc.inp.NNN is preprocessing output unless the case uses ltimedeplw:
+# then it may hold user-supplied /lw data (set_sky_longwave / HARMONIE) that
+# udprep does not regenerate, so it is kept.
+keep_seb_forcing=0
+if [[ -n "$expnr" && -f "$case_dir/namoptions.${expnr}" ]]; then
+  if [[ "$(_cleansim_nml_flag "$case_dir/namoptions.${expnr}" ltimedeplw 0)" = 1 ]]; then
+    keep_seb_forcing=1
+  fi
+fi
+
 patterns=()
 if [[ $runtime_only -eq 0 ]]; then
   patterns+=( "${preprocess_patterns[@]}" )
+  if [[ $keep_forcing -eq 1 ]]; then
+    if [[ -e "$case_dir/udales_forcing.nc.inp.${expnr}" ]]; then
+      echo "kept udales_forcing.nc.inp.${expnr}: may hold user /surf, /nudge"
+    fi
+  else
+    patterns+=( "udales_forcing.nc.inp.${expnr}" )
+  fi
+  if [[ $keep_seb_forcing -eq 1 ]]; then
+    if [[ -e "$case_dir/seb_forcing.nc.inp.${expnr}" ]]; then
+      echo "kept seb_forcing.nc.inp.${expnr}: may hold user /lw"
+    fi
+  else
+    patterns+=( "seb_forcing.nc.inp.${expnr}" )
+  fi
 fi
 if [[ $preprocess_only -eq 0 ]]; then
   patterns+=( "${runtime_patterns[@]}" )

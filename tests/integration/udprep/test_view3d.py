@@ -5,10 +5,15 @@ import subprocess
 import unittest
 from pathlib import Path
 
+import netCDF4
+import numpy as np
+from scipy import sparse
+
 from tools.python.tests._common import REPO_ROOT, copy_case
+from udbase_inputs.ncio import read_input_file
+from udbase_inputs.schema import file_name, group_path, var_name
 from udprep import UDPrep
 from udgeom.view3d import (
-    count_sparse_entries,
     read_view3d_output,
     resolve_view3d_exe,
 )
@@ -37,6 +42,53 @@ class TestView3D(unittest.TestCase):
         else:
             os.environ["PREPROC_NCPU"] = self._old_preproc_ncpu
 
+    def _assert_geometry_nc_vf(self, geom_path: Path, vf, svf: np.ndarray) -> None:
+        g_fac = group_path("geometry", "facets")
+        g_vf = group_path("geometry", "viewfactors")
+        v_svf = var_name("geometry", "facets", "svf")
+        v_row = var_name("geometry", "viewfactors", "vf_row")
+        v_col = var_name("geometry", "viewfactors", "vf_col")
+        v_vf = var_name("geometry", "viewfactors", "vf")
+
+        kind, data, _ = read_input_file(geom_path)
+        self.assertEqual(kind, "geometry")
+        self.assertIn(g_fac, data)
+        self.assertIn(v_svf, data[g_fac])
+        self.assertTrue(np.array_equal(data[g_fac][v_svf], svf))
+
+        self.assertIn(g_vf, data)
+        rows = data[g_vf][v_row]
+        cols = data[g_vf][v_col]
+        vals = data[g_vf][v_vf]
+        self.assertEqual(len(rows), vf.nnz)
+        self.assertEqual(len(cols), vf.nnz)
+        self.assertEqual(len(vals), vf.nnz)
+        self.assertEqual(rows.dtype, np.int32)
+        self.assertEqual(cols.dtype, np.int32)
+        self.assertEqual(vals.dtype, np.float64)
+        self.assertGreaterEqual(int(rows.min()), 1)
+        self.assertLessEqual(int(rows.max()), vf.shape[0])
+        self.assertGreaterEqual(int(cols.min()), 1)
+        self.assertLessEqual(int(cols.max()), vf.shape[1])
+
+        order = np.lexsort((cols, rows))
+        self.assertTrue(np.array_equal(order, np.arange(len(rows))), "sparse COO must be sorted by (row, col)")
+        reconstructed = sparse.csr_matrix((vals, (rows - 1, cols - 1)), shape=vf.shape)
+        self.assertEqual((reconstructed - vf.tocsr()).nnz, 0)
+
+        with netCDF4.Dataset(geom_path, "r") as ds:
+            grp = ds
+            for part in g_vf.strip("/").split("/"):
+                grp = grp.groups[part]
+            for vname in (v_row, v_col, v_vf):
+                filters = grp.variables[vname].filters() or {}
+                self.assertTrue(filters.get("zlib", False), f"{g_vf}/{vname} must be zlib-compressed")
+
+    def _assert_no_legacy_vf_files(self) -> None:
+        for name in ("vf.nc.inp.101", "vfsparse.inp.101", "svf.inp.101", "vf.txt", "vf.bin"):
+            self.assertFalse((self.case_dir / name).exists(), f"legacy file {name} must not be written")
+        self.assertNotIn("nnz", (self.case_dir / "namoptions.101").read_text(encoding="ascii").lower())
+
     def test_calc_view_factors(self):
         prep = UDPrep("101", self.case_dir, load_geometry=True)
         prep.radiation.view3d_out = 0
@@ -51,26 +103,19 @@ class TestView3D(unittest.TestCase):
         self.assertEqual(vf.shape[0], vf.shape[1])
         self.assertEqual(svf.shape[0], vf.shape[0])
         self.assertEqual(paths["vs3"].name, "facets.101.vs3")
+        self.assertEqual(paths["geometry"].name, file_name("geometry", "101"))
         self.assertTrue(paths["vs3"].exists())
+        self.assertTrue(paths["geometry"].exists())
         self.assertFalse(legacy_vs3.exists())
-        self.assertFalse(paths["vf"].exists())
-        self.assertTrue(paths["vf_nc"].exists())
-        self.assertTrue(paths["svf"].exists())
-        self.assertIsNone(paths["vfsparse"])
         self.assertGreater(vf.nnz, 0)
-        self.assertNotIn("nnz", (self.case_dir / "namoptions.101").read_text(encoding="ascii").lower())
+        self._assert_geometry_nc_vf(paths["geometry"], vf, svf)
+        self._assert_no_legacy_vf_files()
         self.assertEqual(cached_paths["vs3"], paths["vs3"])
-        self.assertEqual(cached_paths["vf"], paths["vf"])
-        self.assertEqual(cached_paths["vf_nc"], paths["vf_nc"])
-        self.assertEqual(cached_paths["svf"], paths["svf"])
-        self.assertTrue(cached_paths["vs3"].exists())
-        self.assertFalse(cached_paths["vf"].exists())
-        self.assertTrue(cached_paths["vf_nc"].exists())
-        self.assertTrue(cached_paths["svf"].exists())
+        self.assertEqual(cached_paths["geometry"], paths["geometry"])
         self.assertIs(vf_cached, vf)
         self.assertIs(svf_cached, svf)
 
-    def test_calc_view_factors_direct_sparse_writes_nnz(self):
+    def test_calc_view_factors_direct_sparse(self):
         prep = UDPrep("101", self.case_dir, load_geometry=True)
         prep.radiation.view3d_out = 2
         prep.radiation.lvfsparse = True
@@ -82,20 +127,24 @@ class TestView3D(unittest.TestCase):
         self.assertEqual(vf.shape[0], vf.shape[1])
         self.assertEqual(svf.shape[0], vf.shape[0])
         self.assertEqual(paths["vs3"].name, "facets.101.vs3")
-        self.assertEqual(paths["vf"].name, "vfsparse.inp.101")
-        self.assertIsNone(paths["vf_nc"])
-        self.assertIsNone(paths["vfsparse"])
+        self.assertEqual(paths["geometry"].name, file_name("geometry", "101"))
         self.assertTrue(paths["vs3"].exists())
-        self.assertTrue(paths["vf"].exists())
-        self.assertTrue(paths["svf"].exists())
+        self.assertTrue(paths["geometry"].exists())
         self.assertGreater(vf.nnz, 0)
-        self.assertEqual(count_sparse_entries(paths["vf"]), vf.nnz)
-        self.assertIn(f"nnz = {vf.nnz}", (self.case_dir / "namoptions.101").read_text(encoding="ascii"))
+        self._assert_geometry_nc_vf(paths["geometry"], vf, svf)
+        self._assert_no_legacy_vf_files()
         self.assertEqual(cached_paths["vs3"], paths["vs3"])
-        self.assertEqual(cached_paths["vf"], paths["vf"])
-        self.assertEqual(cached_paths["svf"], paths["svf"])
+        self.assertEqual(cached_paths["geometry"], paths["geometry"])
         self.assertIs(vf_cached, vf)
         self.assertIs(svf_cached, svf)
+
+        # Fresh UDPrep instance reuses geometry.nc.inp without running View3D again
+        prep_reload = UDPrep("101", self.case_dir, load_geometry=True)
+        prep_reload.radiation.view3d_out = 2
+        vf_disk, svf_disk, disk_paths = prep_reload.radiation.calc_view_factors(maxD=100.0, force=False)
+        self.assertEqual(disk_paths["geometry"], paths["geometry"])
+        self.assertEqual((vf_disk.tocsr() - vf.tocsr()).nnz, 0)
+        self.assertTrue(np.array_equal(svf_disk, svf))
 
     def test_adjacent_obstructor_does_not_increase_view_factor(self):
         source = DATA_DIR / "view3d_adjacent_obstructor.vs3"

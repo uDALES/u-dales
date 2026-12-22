@@ -31,6 +31,8 @@ import udgrid
 from udgeom import UDGeom
 from udvis import UDVis, DEFAULT_BACKEND
 from exceptions import DependencyError, DataFormatError
+from udbase_inputs.reader import CaseInputs, COUNT_KEYS
+from udbase_inputs.schema import file_name as nc_input_name
 def _empty_2d(dtype: np.dtype) -> np.ndarray:
     return np.empty((0, 0), dtype=dtype)
 
@@ -126,6 +128,10 @@ class UDBase:
         if callable(path):
             path = path()
         self.path = Path(path).expanduser() if path else self.cpath
+
+        # NetCDF input files (udales.nc.inp, ...), read once; the loaders fall back to the
+        # legacy text inputs when the file holding their data is absent.
+        self._inputs = CaseInputs(self.path, self.expnr, self._warn_load)
 
         # Configurable filenames/prefixes that are ACTUALLY consumed to build
         # paths (by loaders here or by the udvis facade). The other "configurable
@@ -228,6 +234,40 @@ class UDBase:
         if hasattr(self, 'ylen') and hasattr(self, 'jtot'):
             self.dy = self.ylen / self.jtot
 
+        # Deprecated counts (nsolpts_*, nbndpts_*, nfctsecs_*, ntrees, ntimedepsurf,
+        # ntimedepnudge, nfcts, nnz, nfaclyrs, ntimedepsw, ntimedeplw) are no longer in
+        # namoptions: take them from the input files.
+        # Only the missing keys are computed; an unreadable source leaves its keys unset.
+        # A source that cannot be read fails for every count it holds: warn once per source
+        # and skip its remaining counts, but still take the counts of the other sources.
+        failed = set()
+        for key in COUNT_KEYS:
+            if hasattr(self, key):
+                continue
+            if key == "ntrees":
+                source = "veg"
+            elif key in ("nfcts", "nnz"):
+                source = "geometry"
+            elif key == "nfaclyrs":
+                source = "seb"
+            elif key in ("ntimedepsw", "ntimedeplw"):
+                source = "seb_forcing"
+            elif key.startswith("ntimedep"):
+                source = "udales_forcing"
+            else:
+                source = "udales"
+            if source in failed:
+                continue
+            try:
+                val = self._inputs.count(key, getattr(self, 'ktot', None))
+            except (OSError, ValueError, EOFError) as exc:
+                failed.add(source)
+                self._warn_load(f"Cannot derive {key} (and the other counts from the {source} "
+                                f"inputs) from the input files: {exc}")
+                continue
+            if val is not None:
+                setattr(self, key, val)
+
     @staticmethod
     def read_matrix(filename, skiprows=1):
         """
@@ -308,8 +348,15 @@ class UDBase:
         generates uniform grid based on domain size and number of cells.
         """
         prof_file = self.path / f"prof.inp.{self.expnr}"
-        
-        if prof_file.exists():
+        try:
+            nc_prof = self._inputs.prof()
+        except (OSError, ValueError, KeyError, EOFError) as e:
+            raise DataFormatError(
+                f"Error loading udales.nc.inp.{self.expnr}: {e}. The file is present "
+                f"but could not be read; it defines the stretched z-grid."
+            ) from e
+
+        if nc_prof is not None or prof_file.exists():
             # The file exists, so it is meant to define the grid. A parse or
             # grid-construction failure here would make every z-coordinate wrong;
             # raise instead of silently substituting a uniform grid. A genuinely
@@ -317,7 +364,7 @@ class UDBase:
             # the else branch below and keeps the warn-and-continue fallback.
             try:
                 # Load prof.inp - skip header lines
-                data = np.loadtxt(prof_file, skiprows=1)
+                data = nc_prof if nc_prof is not None else np.loadtxt(prof_file, skiprows=1)
 
                 self.zt = data[:, 0]  # cell centres
                 self.zm, self.dzt = udgrid.z_grid_from_profile(self.zt, self.zsize)
@@ -325,8 +372,9 @@ class UDBase:
             except (ValueError, IndexError, AttributeError) as e:
                 # ValueError: non-numeric content; IndexError: wrong shape (e.g. a
                 # single column/row); AttributeError: missing zsize on self.
+                src = f"udales.nc.inp.{self.expnr}" if nc_prof is not None else f"prof.inp.{self.expnr}"
                 raise DataFormatError(
-                    f"Error loading prof.inp.{self.expnr}: {e}. The file is present "
+                    f"Error loading {src}: {e}. The file is present "
                     f"but could not be parsed into a valid stretched z-grid."
                 ) from e
         else:
@@ -375,16 +423,25 @@ class UDBase:
         """Load solid point arrays for u, v, w, c grids."""
         for grid_type in ['u', 'v', 'w', 'c']:
             solid_file = self.path / f"solid_{grid_type}.txt"
-            
-            if solid_file.exists():
+            try:
+                ibm = self._inputs.ibm(grid_type)
+            except (OSError, ValueError, KeyError, EOFError) as exc:
+                self._warn_load(f"Cannot read /ibm/{grid_type} of udales.nc.inp.{self.expnr}: "
+                                f"{exc}. Solid mask not loaded.")
+                continue
+
+            if ibm is not None and "solid" in ibm or solid_file.exists():
                 try:
-                    indices = self._load_sparse_file(
-                        solid_file,
-                        skiprows=1,
-                        dtype=int,
-                        min_cols=3,
-                        zero_based_cols=[0, 1, 2],
-                    )
+                    if ibm is not None and "solid" in ibm:
+                        indices = ibm["solid"].astype(int) - 1
+                    else:
+                        indices = self._load_sparse_file(
+                            solid_file,
+                            skiprows=1,
+                            dtype=int,
+                            min_cols=3,
+                            zero_based_cols=[0, 1, 2],
+                        )
 
                     mask = np.zeros((self.itot, self.jtot, self.ktot), dtype=bool)
                     if indices.size:
@@ -403,17 +460,27 @@ class UDBase:
                 self._lfsolid = False
     
     def _load_facet_data(self):
-        """Load facet information if present."""
+        """Load facet information from NetCDF inputs if present, else legacy text files."""
         self.facs = {}
         self.factypes = {}
         self._lffacetarea = True
         self._lffacets = True
         self._lffactypes = True
         self._lffacet_sections = True
-        
+
+        nc_fac = None
+        nc_fac_failed = False
+        try:
+            nc_fac = self._inputs.facets()
+        except (OSError, ValueError, KeyError, EOFError) as exc:
+            self._warn_load(f"Cannot read {nc_input_name('geometry', self.expnr)}: {exc}.")
+            nc_fac_failed = True
+
         # Load facet areas
         facetarea_file = self.path / f"facetarea.inp.{self.expnr}"
-        if facetarea_file.exists():
+        if nc_fac is not None and "faca" in nc_fac:
+            self.facs['area'] = nc_fac["faca"].astype(float)
+        elif not nc_fac_failed and facetarea_file.exists():
             try:
                 # ndmin=1 keeps a single-facet file a 1-D (n_facets,) vector
                 # rather than a 0-D scalar (which breaks len()/indexing).
@@ -422,12 +489,16 @@ class UDBase:
                 warnings.warn(f"Error loading facetarea.inp.{self.expnr}: {e}")
                 self._lffacetarea = False
         else:
-            self._warn_load(f"facetarea.inp.{self.expnr} not found.")
+            if not nc_fac_failed:
+                self._warn_load(f"facetarea.inp.{self.expnr} not found.")
             self._lffacetarea = False
-        
-        # Load facet types
+
+        # Load facet types and normals
         facets_file = self.path / f"facets.inp.{self.expnr}"
-        if facets_file.exists():
+        if nc_fac is not None:
+            self.facs['typeid'] = nc_fac["facets"].astype(int)
+            self.facs['normals'] = nc_fac["facnorm"].astype(float)
+        elif not nc_fac_failed and facets_file.exists():
             try:
                 # ndmin=2 keeps a single-facet file a (1, ncols) matrix so the
                 # column indexing below works instead of raising IndexError.
@@ -438,12 +509,47 @@ class UDBase:
                 warnings.warn(f"Error loading facets.inp.{self.expnr}: {e}")
                 self._lffacets = False
         else:
-            self._warn_load(f"facets.inp.{self.expnr} not found.")
+            if not nc_fac_failed:
+                self._warn_load(f"facets.inp.{self.expnr} not found.")
             self._lffacets = False
-        
+
         # Load facet type properties
+        nc_mat = None
+        nc_mat_failed = False
+        try:
+            nc_mat = self._inputs.materials()
+        except (OSError, ValueError, KeyError, EOFError) as exc:
+            self._warn_load(f"Cannot read {nc_input_name('seb', self.expnr)}: {exc}.")
+            nc_mat_failed = True
+
         factypes_file = self.path / f"factypes.inp.{self.expnr}"
-        if factypes_file.exists():
+        if nc_mat is not None:
+            nlayers = nc_mat["nlayers"]
+            if len(nlayers) == 0:
+                raise DataFormatError(
+                    f"{nc_input_name('seb', self.expnr)} contains no material rows; "
+                    f"expected at least one wall-type definition."
+                )
+            L = int(nlayers[0])
+            if not np.all(nlayers == L):
+                raise DataFormatError(
+                    f"{nc_input_name('seb', self.expnr)} has non-uniform nlayers "
+                    f"{nlayers.tolist()}; uniform nlayers required."
+                )
+            self.nfaclyrs = L
+            n_mat = len(nlayers)
+            self.factypes['id'] = nc_mat["material_id"].astype(int)
+            self.factypes['lGR'] = nc_mat["faclGR"].astype(bool)
+            self.factypes['z0'] = nc_mat["facz0"].astype(float)
+            self.factypes['z0h'] = nc_mat["facz0h"].astype(float)
+            self.factypes['al'] = nc_mat["facalb"].astype(float)
+            self.factypes['em'] = nc_mat["facem"].astype(float)
+            self.factypes['d'] = nc_mat["facd"].astype(float).reshape(n_mat, L)
+            self.factypes['C'] = nc_mat["faccp"].astype(float).reshape(n_mat, L)
+            self.factypes['lam'] = nc_mat["faclam"].astype(float).reshape(n_mat, L)
+            self.factypes['k'] = nc_mat["fackappa"].astype(float).reshape(n_mat, L + 1)
+            self.factypes['name'] = list(nc_mat["material_name"])
+        elif not nc_mat_failed and factypes_file.exists():
             try:
                 # ndmin=2 keeps a single-walltype file a (1, ncols) matrix so the
                 # column indexing below works instead of raising IndexError.
@@ -493,7 +599,7 @@ class UDBase:
                 self.factypes['d'] = data[:, 6:6 + self.nfaclyrs]  # Layer thicknesses
                 self.factypes['C'] = data[:, 6 + self.nfaclyrs:6 + 2 * self.nfaclyrs]  # Heat capacity
                 self.factypes['lam'] = data[:, 6 + 2 * self.nfaclyrs:6 + 3 * self.nfaclyrs + 1]  # Conductivity
-                
+
                 # Add names for common wall types
                 wall_names = {
                     0: "Default dummy",
@@ -506,18 +612,34 @@ class UDBase:
                     11: "Green 1",
                     12: "Green 2"
                 }
-                
+
                 self.factypes['name'] = [
                     wall_names.get(int(id_), f"Custom walltype {int(id_)}")
                     for id_ in self.factypes['id']
                 ]
         else:
-            self._warn_load(f"factypes.inp.{self.expnr} not found.")
+            if not nc_mat_failed:
+                self._warn_load(f"factypes.inp.{self.expnr} not found.")
             self._lffactypes = False
-        
+
         # Load facet sections
         self._load_facet_sections()
     
+    def _facsec_arrays(self, grid_type):
+        """``(sections (n, 4) float, fluid boundary (m, 3) int 0-based)`` of one grid.
+
+        Read from udales.nc.inp /ibm/<x> when it holds them, else from the text files.
+        """
+        nc = self._inputs.sections(grid_type)
+        if nc is not None:
+            return nc[0], nc[1].astype(int) - 1
+        facsec = self._load_sparse_file(self.path / f"{self.ffacet_sections}_{grid_type}.txt",
+                                        skiprows=1, dtype=float, min_cols=4)
+        fluid = self._load_sparse_file(self.path / f"{self.ffluid_boundary}_{grid_type}.txt",
+                                       skiprows=1, dtype=int, min_cols=3,
+                                       zero_based_cols=[0, 1, 2])
+        return facsec, fluid
+
     def _load_facet_sections(self):
         """Load facet section information for u, v, w, c grids."""
         self.facsec = {}
@@ -525,22 +647,16 @@ class UDBase:
         for grid_type in ['u', 'v', 'w', 'c']:
             facsec_file = self.path / f"facet_sections_{grid_type}.txt"
             fluid_boundary_file = self.path / f"fluid_boundary_{grid_type}.txt"
-            
-            if facsec_file.exists() and fluid_boundary_file.exists():
+            try:
+                nc = self._inputs.sections(grid_type) is not None
+            except (OSError, ValueError, KeyError, EOFError) as exc:
+                self._warn_load(f"Cannot read /ibm/{grid_type} of udales.nc.inp.{self.expnr}: "
+                                f"{exc}. Facet sections not loaded.")
+                continue
+
+            if nc or (facsec_file.exists() and fluid_boundary_file.exists()):
                 try:
-                    facsec_data = self._load_sparse_file(
-                        facsec_file,
-                        skiprows=1,
-                        dtype=float,
-                        min_cols=4,
-                    )
-                    fluid_boundary = self._load_sparse_file(
-                        fluid_boundary_file,
-                        skiprows=1,
-                        dtype=int,
-                        min_cols=3,
-                        zero_based_cols=[0, 1, 2],
-                    )
+                    facsec_data, fluid_boundary = self._facsec_arrays(grid_type)
                     if facsec_data.size == 0:
                         # Empty file is valid — this grid type has no face intersections.
                         continue
@@ -607,7 +723,14 @@ class UDBase:
         points_path = self.path / f"veg.inp.{self.expnr}"
         params_path = self.path / f"veg_params.inp.{self.expnr}"
 
-        if not points_path.exists() or not params_path.exists():
+        try:
+            nc_veg = self._inputs.veg()
+        except (OSError, ValueError, KeyError, EOFError) as exc:
+            warnings.warn(f"Error loading vegetation data: veg.nc.inp.{self.expnr}: {exc}")
+            self.veg = None
+            return
+
+        if nc_veg is None and (not points_path.exists() or not params_path.exists()):
             self._warn_load(f"veg.inp.{self.expnr} or veg_params.inp.{self.expnr} not found. Vegetation not loaded.")
             self.veg = None
             return
@@ -619,7 +742,11 @@ class UDBase:
             self.veg = None
 
     def load_veg(self, *, zero_based: bool = True, cache: bool = True) -> Dict[str, Any]:
-        """Load vegetation sparse points and parameters."""
+        """Load vegetation sparse points and parameters.
+
+        ``cache=False`` skips the ``self.veg`` cache only; veg.nc.inp, once read, is not
+        re-read within this instance.
+        """
         # The cache stores a single variant keyed by the indexing convention it
         # was loaded with; a request for the other convention must not return
         # the cached one.
@@ -633,17 +760,27 @@ class UDBase:
         points_path = self.path / f"veg.inp.{self.expnr}"
         params_path = self.path / f"veg_params.inp.{self.expnr}"
         point_cols = [0, 1, 2] if zero_based else None
-        points = self._load_sparse_file(
-            points_path,
-            dtype=int,
-            min_cols=3,
-            zero_based_cols=point_cols,
-        )
-        params = self._load_sparse_file(
-            params_path,
-            dtype=float,
-            min_cols=7,
-        )
+        nc_veg = self._inputs.veg()
+        if nc_veg is not None:
+            points = nc_veg[0].astype(int)
+            if zero_based:
+                points -= 1
+            p = nc_veg[1]
+            params = np.column_stack([p[k] for k in p]).astype(float) if len(points) else _empty_2d(float)
+            if not len(points):
+                points = _empty_2d(int)
+        else:
+            points = self._load_sparse_file(
+                points_path,
+                dtype=int,
+                min_cols=3,
+                zero_based_cols=point_cols,
+            )
+            params = self._load_sparse_file(
+                params_path,
+                dtype=float,
+                min_cols=7,
+            )
 
         if points.size == 0 and params.size == 0:
             veg = {
@@ -795,7 +932,10 @@ class UDBase:
         --------
         >>> prof_data = sim.load_prof()
         """
-        fpath = self.path / f"{self.fprof}.{self.expnr}"      
+        nc_prof = self._inputs.prof()
+        if nc_prof is not None:
+            return nc_prof
+        fpath = self.path / f"{self.fprof}.{self.expnr}"
         if not fpath.exists():
             raise FileNotFoundError(f"Profile file not found: {fpath}") 
         return np.loadtxt(fpath, skiprows=2)
@@ -814,6 +954,13 @@ class UDBase:
         FileNotFoundError
             If lscale.inp file does not exist
         """
+        try:
+            zt = self.load_prof()[:, 0]
+        except FileNotFoundError:
+            zt = None
+        nc_lscale = self._inputs.lscale(zt)
+        if nc_lscale is not None:
+            return nc_lscale
         fpath = self.path / f"{self.flscale}.{self.expnr}"
         if not fpath.exists():
             raise FileNotFoundError(f"Large-scale forcing file not found: {fpath}")
@@ -1211,9 +1358,26 @@ class UDBase:
     ) -> Dict[str, np.ndarray]:
         """Read facet net shortwave forcing, optionally selecting facets and time.
 
-        The Paris file can exceed 1 GB. Selecting a timestamp keeps the returned
-        array small, but the text file still has to be scanned sequentially.
+        Prefers ``seb_forcing.nc.inp.<expnr>`` (using direct NetCDF slicing so a single
+        timestamp or facet subset is read without scanning the full series), falling back
+        to legacy ``timedepsw.inp.<expnr>`` when the NetCDF file or group is absent.
         """
+        nc = self._inputs.timedepsw(facet_indices=facet_indices, time_index=time_index)
+        if nc is not None:
+            nc_path = self.path / nc_input_name("seb_forcing", self.expnr)
+            times = nc["time"]
+            vals = nc["netsw"]
+            if time_index is None:
+                if times.size == 0 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+                    raise DataFormatError(f"Invalid time axis in {nc_path}")
+            elif not np.isfinite(times):
+                raise DataFormatError(f"Invalid time value in {nc_path}")
+            if not np.isfinite(vals).all():
+                raise DataFormatError(f"Non-finite netsw values in {nc_path}")
+            if facet_indices is None and hasattr(self, "nfcts") and vals.shape[0] != int(self.nfcts):
+                raise DataFormatError(f"timedepsw has {vals.shape[0]} facets; expected {self.nfcts}")
+            return nc
+
         path = self.path / f"timedepsw.inp.{self.expnr}"
         selected = None
         if facet_indices is not None:
@@ -1262,6 +1426,16 @@ class UDBase:
 
     def load_timedeplw(self) -> Dict[str, np.ndarray]:
         """Load the two-column sky-longwave forcing series (seconds, W m-2)."""
+        nc = self._inputs.timedeplw()
+        if nc is not None:
+            nc_path = self.path / nc_input_name("seb_forcing", self.expnr)
+            times, sky = nc["time"], nc["skyLW"]
+            if (times.size == 0 or times.shape != sky.shape
+                    or not np.isfinite(times).all() or not np.isfinite(sky).all()
+                    or np.any(np.diff(times) <= 0)):
+                raise DataFormatError(f"Invalid time/LWsky data in {nc_path}")
+            return {"time": times, "LWsky": sky}
+
         path = self.path / f"timedeplw.inp.{self.expnr}"
         data = np.loadtxt(path, skiprows=2, ndmin=2)
         if data.shape[1] != 2 or not np.isfinite(data).all() or np.any(np.diff(data[:, 0]) <= 0):
@@ -1822,25 +1996,16 @@ class UDBase:
         if var not in ('u', 'v', 'w', 'c'):
             raise ValueError("var must be 'u', 'v', 'w', or 'c'")
 
-        # Load facet section data
-        fname_sec = self.path / f"{self.ffacet_sections}_{var}.txt"
-        if not fname_sec.exists():
-            raise FileNotFoundError(f"Facet section file not found: {fname_sec}")
-        
-        facsecs = self._load_sparse_file(fname_sec, skiprows=1, dtype=float, min_cols=4)
-        
-        # Load fluid boundary points
-        fname_fluid = self.path / f"{self.ffluid_boundary}_{var}.txt"
-        if not fname_fluid.exists():
-            raise FileNotFoundError(f"Fluid boundary file not found: {fname_fluid}")
-        
-        fluid_boundary = self._load_sparse_file(
-            fname_fluid,
-            skiprows=1,
-            dtype=int,
-            min_cols=3,
-            zero_based_cols=[0, 1, 2],
-        )
+        # Load facet section data and fluid boundary points
+        if self._inputs.sections(var) is None:
+            for name, label in ((self.ffacet_sections, "Facet section"),
+                                (self.ffluid_boundary, "Fluid boundary")):
+                fname = self.path / f"{name}_{var}.txt"
+                if not fname.exists():
+                    raise FileNotFoundError(
+                        f"{label} file not found: {fname} (nor /ibm/{var} in "
+                        f"udales.nc.inp.{self.expnr})")
+        facsecs, fluid_boundary = self._facsec_arrays(var)
 
         # Create structure matching MATLAB
         data = {
@@ -1987,6 +2152,48 @@ class UDBase:
     def __str__(self):
         """User-friendly string representation."""
         return self.__repr__()
+
+
+from udbase_inputs.convert import ConvertRefused  # noqa: F401  (raised by convert_legacy_inputs)
+
+
+def convert_legacy_inputs(case_dir, expnr=None, kinds=None, force=False,
+                          remove_text=False) -> List[Path]:
+    """Convert a case's legacy text inputs into the NetCDF-4 input files.
+
+    Writes up to seven files next to ``namoptions.NNN``: ``udales.nc.inp.NNN`` (prof,
+    scalar, IBM), ``udales_forcing.nc.inp.NNN`` (lscale, timedepsurf, timedepnudge),
+    ``veg.nc.inp.NNN`` (veg, veg_params), ``veg_forcing.nc.inp.NNN`` (sveg),
+    ``geometry.nc.inp.NNN`` (facets, facetarea, svf, vfsparse / vf.nc.inp),
+    ``seb.nc.inp.NNN`` (factypes, Tfacinit / Tfacinit_layers), and
+    ``seb_forcing.nc.inp.NNN`` (netsw / timedepsw, timedeplw).  ``kinds`` restricts the
+    conversion to a subset of those seven file kinds.  Each file is verified bit-exactly
+    and returned.  Only ``timedepsveg.inp.NNN`` stays text (never converted and never
+    removed).  A group already in an existing file raises ``FileExistsError`` unless
+    ``force=True`` (rewrite the whole file); a stale signature raises ``ValueError``.
+    ``remove_text=True`` deletes the converted legacy files after the verified write.
+    namoptions is never edited.
+    """
+    from udbase_inputs.convert import convert_case
+    return convert_case(case_dir, expnr=expnr, kinds=kinds, force=force, verify=True,
+                        remove_text=remove_text)
+
+
+def write_input_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
+    """Merge ``groups`` into the ``kind`` NetCDF input file of the case; return its path.
+
+    Only the given groups (``{group path: {variable: array}}``, validated against
+    ``udbase_inputs.schema``) are replaced; the file's other groups stay, and the file is
+    replaced atomically.  The signature attributes come from the case's namoptions; a
+    forcing kind (``udales_forcing``, ``veg_forcing``, ``seb_forcing``) also records the
+    ``signature_id`` of the component file it drives and raises ``ValueError`` when that
+    file is missing (except ``seb_forcing`` with ``/lw`` only when ``seb.nc.inp`` is absent).
+    An existing file whose signature differs raises ``ValueError``: delete it or rerun the
+    preprocessing.  ``cfg`` (a ``udbase_inputs.legacy.CaseConfig``) replaces the values read
+    from namoptions, for a run whose parameters were set in Python.
+    """
+    from udbase_inputs.writer import write_groups
+    return write_groups(case_dir, kind, groups, expnr=expnr, cfg=cfg)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,6 @@ lvreman      = .true.
 /
 
 &WALLS
-nfcts        = 0
 /
 
 &INPS

@@ -249,23 +249,11 @@ The IBM must be turned on if buildings are included:
 libm         = .true.
 ```
 
-The corresponding number of facets, solid points (for the U, V, W and scalar grids), fluid boundary points and facet sections are automatically updated in `WALLS`  by the preprocessing routine:
+The number of facets is automatically updated in `WALLS` by the preprocessing routine; the solid points, fluid boundary points and facet sections (for the U, V, W and scalar grids) are stored in the NetCDF input file `udales.nc.inp.<expnr>` and their counts are taken from its dimensions:
 
 ```fortran
 &WALLS
 nfcts = 1024
-nsolpts_u = 17408
-nsolpts_v = 17408
-nsolpts_w = 20480
-nsolpts_c = 16384
-nbndpts_u = 8576
-nbndpts_v = 8576
-nbndpts_w = 8448
-nbndpts_c = 8448
-nfctsecs_u = 10815
-nfctsecs_v = 10811
-nfctsecs_w = 7168
-nfctsecs_c = 10720
 ```
 
 #### Output: space-time averaged profiles
@@ -433,7 +421,7 @@ startfile    = 'initd00000267_xxx_xxx.102'
 
 where the name of the `startfile` needs to match the name of the restart files (xxx instead of processor number).
 
-The scalar fields are continued from the `inits` restart files by default (`lreadscal = .true.` in `&SCALARS`); set `lreadscal = .false.` to start them from `scalar.inp.102` instead. Facet state, when a case has facets with an energy balance or wall functions, is continued from the `initf` restart file in the same way (`lreadfacT`).
+The scalar fields are continued from the `inits` restart files by default (`lreadscal = .true.` in `&SCALARS`); set `lreadscal = .false.` to start them from the `/init/sv` profile of `udales.nc.inp.102` instead. Facet state, when a case has facets with an energy balance or wall functions, is continued from the `initf` restart file in the same way (`lreadfacT`).
 
 #### Volume flow rate forcing in x
 
@@ -490,7 +478,7 @@ The scalar concentration is not determined by periodic boundary conditions like 
 BCxs         = 2
 ```
 
-The inlet profile is determined by the profile found in `scalar.inp.102` (defaults to 0. if unspecified)
+The inlet profile is determined by the profile found in `/init/sv` of `udales.nc.inp.102` (defaults to 0. if unspecified)
 
 <!---
 #### Coldstart

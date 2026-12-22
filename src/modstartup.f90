@@ -427,6 +427,7 @@ module modstartup
       use modinlet, only:readinletfile
       use moddriver, only: readdriverfile,initdriver,drivergen,readdriverfile_chunk
       use decomp_2d, only : exchange_halo_z, update_halo
+      use readncinit, only : read_profiles, read_scalar_profiles, read_forcing
 
       integer i, j, k, n
 
@@ -442,7 +443,6 @@ module modstartup
       real, dimension(kb:ke+kh)  :: u_init, v_init, thl_init, qt_init
       real ran, ran1
 
-      character(80) chmess
 
       allocate (height(kb:ke + kh))
       allocate (th0av(kb:ke + kh))
@@ -459,23 +459,9 @@ module modstartup
          svm = sv0
          e12m = e120
 
-         ! Overwrite thlm, thl0, qtm, qt0 from prof.inp.xxx
+         ! Overwrite thlm, thl0, qtm, qt0 from /init of udales.nc.inp.xxx
          if (myid == 0) then
-            open (ifinput, file='prof.inp.'//cexpnr)
-            read (ifinput, '(a80)') chmess
-            !write (*, '(a80)') chmess
-            read (ifinput, '(a80)') chmess
-
-            do k = kb, ke
-               read (ifinput, *) &
-                  height(k), &
-                  thlprof(k), &
-                  qtprof(k), &
-                  uprof(k), &
-                  vprof(k), &
-                  e12prof(k)
-            end do
-            close (ifinput)
+            call read_profiles(thlprof(kb:ke), qtprof(kb:ke), uprof(kb:ke), vprof(kb:ke), e12prof(kb:ke), height(kb:ke))
 
             ! write (*, *) 'height    thl     qt      u      v     e12'
             ! do k = ke, kb, -1
@@ -549,7 +535,7 @@ module modstartup
 
             !********************************************************************
 
-            !    1.0 prepare initial fields from files 'prof.inp' and 'scalar.inp'
+            !    1.0 prepare initial fields from /init of udales.nc.inp (formerly prof.inp and scalar.inp)
             !    ----------------------------------------------------------------
 
             !--------------------------------------------------------------------
@@ -559,20 +545,7 @@ module modstartup
             dt = dtmax/100.
             timee = 0.
             if (myid == 0) then
-               open (ifinput, file='prof.inp.'//cexpnr)
-               read (ifinput, '(a80)') chmess
-               !write (*, '(a80)') chmess
-               read (ifinput, '(a80)') chmess
-
-               do k = kb, ke
-                  read (ifinput, *) &
-                     height(k), &
-                     thlprof(k), &
-                     qtprof(k), &
-                     uprof(k), &
-                     vprof(k), &
-                     e12prof(k)
-               end do
+               call read_profiles(thlprof(kb:ke), qtprof(kb:ke), uprof(kb:ke), vprof(kb:ke), e12prof(kb:ke), height(kb:ke))
 
                ! Apply rotation in horizontal
                !write (6, *) 'iangle = ', iangle
@@ -582,7 +555,6 @@ module modstartup
                !uprof = uprofrot
                !vprof = vprofrot
 
-               close (ifinput)
                ! write (*, *) 'height    thl     qt      u      v     e12'
                ! do k = ke, kb, -1
                !    !write (*, '(f7.1,2f8.1,3f7.1)') &
@@ -598,7 +570,7 @@ module modstartup
 
                if (loneeqn) then
                  if (minval(e12prof(kb:ke)) < e12min) then
-                   write (*, *) 'e12 value is zero (or less) in prof.inp'
+                   write (*, *) 'e12 value is zero (or less) in /init/tke of udales.nc.inp'
                    do k = kb, ke
                      e12prof(k) = max(e12prof(k), e12min)
                    end do
@@ -998,15 +970,7 @@ module modstartup
 
               svprof = 0.
               if (myid == 0) then
-                open (ifinput, file='scalar.inp.'//cexpnr)
-                read (ifinput, '(a80)') chmess
-                read (ifinput, '(a80)') chmess
-                do k = kb, ke
-                   read (ifinput, *) &
-                      height(k), &
-                      (svprof(k, n), n=1, nsv)
-                end do
-                ! open (ifinput, file='scalar.inp.'//cexpnr)
+                call read_scalar_profiles(svprof(kb:ke, 1:nsv))
                 ! write (6, *) 'height   sv(1) --------- sv(nsv) '
                 ! do k = ke, kb, -1
                 !    write (6, *) &
@@ -1084,21 +1048,7 @@ module modstartup
 
             if (myid == 0) then
                ! Read profiles from file (potentially for forcing)
-               open (ifinput, file='prof.inp.'//cexpnr)
-               read (ifinput, '(a80)') chmess
-               !write (*, '(a80)') chmess
-               read (ifinput, '(a80)') chmess
-
-               do k = kb, ke
-                  read (ifinput, *) &
-                     height(k), &
-                     thlprof(k), &
-                     qtprof(k), &
-                     uprof(k), &
-                     vprof(k), &
-                     e12prof(k)
-               end do
-               close (ifinput)
+               call read_profiles(thlprof(kb:ke), qtprof(kb:ke), uprof(kb:ke), vprof(kb:ke), e12prof(kb:ke), height(kb:ke))
 
                ! Write initial profile
                open (ifinput, file='prof_restart.'//cexpnr)
@@ -1125,7 +1075,7 @@ module modstartup
 
                if (loneeqn) then
                  if (minval(e12prof(kb:ke)) < e12min) then
-                   write (*, *) 'e12 value is zero (or less) in prof.inp'
+                   write (*, *) 'e12 value is zero (or less) in /init/tke of udales.nc.inp'
                    do k = kb, ke
                      e12prof(k) = max(e12prof(k), e12min)
                    end do
@@ -1398,40 +1348,10 @@ module modstartup
 
             if (lper2inout) then ! if the restart starts from a periodic simulation to in/outflow, lper2inout should be set to .true.
                if (myid == 0) then
-                  write (6, *) 'per2inout=.true. -> reading inlet profile from prof.inp.XXX and scalar.inp.XXX'
-                  open (ifinput, file='prof.inp.'//cexpnr) !  read the inlet profile from prof.inp
-                  read (ifinput, '(a80)') chmess
-                  write (*, '(a80)') chmess
-                  read (ifinput, '(a80)') chmess
-
-                  do k = kb, ke
-                     read (ifinput, *) &
-                        height(k), &
-                        thlprof(k), &
-                        qtprof(k), &
-                        uprof(k), &
-                        vprof(k), &
-                        e12prof(k)
-                  end do
+                  write (6, *) 'per2inout=.true. -> reading inlet profile from udales.nc.inp (/init)'
+                  call read_profiles(thlprof(kb:ke), qtprof(kb:ke), uprof(kb:ke), vprof(kb:ke), e12prof(kb:ke), height(kb:ke))
                   svprof = 0.
-                  if (nsv > 0) then
-                     open (ifinput, file='scalar.inp.'//cexpnr)
-                     read (ifinput, '(a80)') chmess
-                     read (ifinput, '(a80)') chmess
-                     do k = kb, ke
-                        read (ifinput, *) &
-                           height(k), &
-                           (svprof(k, n), n=1, nsv)
-                     end do
-                     open (ifinput, file='scalar.inp.'//cexpnr)
-                     write (6, *) 'height   sv(1) --------- sv(nsv) '
-                     do k = ke, kb, -1
-                        write (6, *) &
-                           height(k), &
-                           (svprof(k, n), n=1, nsv)
-                     end do
-
-                  end if
+                  if (nsv > 0) call read_scalar_profiles(svprof(kb:ke, 1:nsv))
                end if ! end if myid==0
 
                ! MPI broadcast numbers reading
@@ -1471,15 +1391,7 @@ module modstartup
                 ! tg3315 read svprof (but do not use regardless of above...)
                 svprof = 0.
                 if (myid == 0) then
-                  open (ifinput, file='scalar.inp.'//cexpnr)
-                  read (ifinput, '(a80)') chmess
-                  read (ifinput, '(a80)') chmess
-                  do k = kb, ke
-                     read (ifinput, *) &
-                        height(k), &
-                        (svprof(k, n), n=1, nsv)
-                  end do
-                  open (ifinput, file='scalar.inp.'//cexpnr)
+                  call read_scalar_profiles(svprof(kb:ke, 1:nsv))
                   write (6, *) 'height   sv(1) --------- sv(nsv) '
                   do k = ke, kb, -1
                      write (6, *) &
@@ -1530,25 +1442,8 @@ module modstartup
       !-----------------------------------------------------------------
 
       if (myid == 0) then
-         open (ifinput, file='lscale.inp.'//cexpnr)
-         read (ifinput, '(a80)') chmess
-         read (ifinput, '(a80)') chmess
-         ! write (6, *) ' height  u_geo  v_geo  pgx  pgy  subs     ' &
-         !    , '   dqtdx      dqtdy        dqtdtls     thl_rad '
-         do k = kb, ke
-            read (ifinput, *) &
-               height(k), &
-               ug(k), &
-               vg(k), &
-               pgx(k), &
-               pgy(k), &
-               wfls(k), &
-               dqtdxls(k), &
-               dqtdyls(k), &
-               dqtdtls(k), &
-               thlpcar(k)
-         end do
-         close (ifinput)
+         call read_forcing(ug(kb:ke), vg(kb:ke), pgx(kb:ke), pgy(kb:ke), wfls(kb:ke), &
+                           dqtdxls(kb:ke), dqtdyls(kb:ke), dqtdtls(kb:ke), thlpcar(kb:ke))
 
          ! do k = ke, kb, -1
          !    write (6, '(3f7.1,5e12.4)') &
@@ -1707,7 +1602,7 @@ module modstartup
 
       ! Scalar fields. On a warm start they are read from the inits restart set by
       ! default (lreadscal); the file must exist, there is no fallback. With
-      ! lreadscal = .false. (or for lstratstart) sv0 keeps the scalar.inp profile that
+      ! lreadscal = .false. (or for lstratstart) sv0 keeps the /init/sv profile that
       ! readinitfiles assigned before calling this routine, i.e. the cold-start value.
       if ((nsv > 0) .and. (lwarmstart) .and. (lreadscal)) then
          name(5:5) = 's'
@@ -1717,7 +1612,7 @@ module modstartup
             ! and aborts itself (no barrier: the other ranks may not detect this).
             write (0, *) 'ERROR: scalar restart file ', trim(name), ' not found.'
             write (0, *) '       A warm start with nsv > 0 and lreadscal = .true. needs the inits files written with the initd set.'
-            write (0, *) '       Set lreadscal = .false. to start the scalars from scalar.inp.'//cexpnr//' instead.'
+            write (0, *) '       Set lreadscal = .false. to start the scalars from /init/sv of udales.nc.inp.'//cexpnr//' instead.'
             flush(0)
             call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if

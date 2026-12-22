@@ -13,6 +13,40 @@ that they are easy to find when upgrading.
 
 ### Breaking changes
 
+- **Solver inputs are NetCDF-4 (#437, #438).** Solver inputs are read from
+  seven NetCDF-4 files per case: `udales.nc.inp.NNN` (profiles, scalar
+  profiles, IBM points and facet sections), `udales_forcing.nc.inp.NNN`
+  (large-scale forcing, time-dependent surface fluxes and nudging),
+  `veg.nc.inp.NNN` and `veg_forcing.nc.inp.NNN` (vegetation),
+  `geometry.nc.inp.NNN` (facet types, outward normals, areas, sky view
+  factors, and zlib-compressed sparse COO view factors in `/viewfactors`),
+  `seb.nc.inp.NNN` (ragged material layer stacks in `/materials` and initial
+  facet node temperatures in `/init`), and `seb_forcing.nc.inp.NNN` (constant
+  or time-dependent facet net shortwave in `/sw` and time-dependent sky
+  longwave in `/lw`). They replace `prof.inp`, `scalar.inp`, `lscale.inp`,
+  `timedepsurf.inp`, `timedepnudge.inp`, `solid_*.txt`,
+  `fluid_boundary_*.txt`, `facet_sections_*.txt`, `veg.inp`, `veg_params.inp`,
+  `sveg.inp`, `facets.inp`, `facetarea.inp`, `svf.inp`, `vfsparse.inp`,
+  `vf.nc.inp`, `factypes.inp`, `Tfacinit.inp`, `Tfacinit_layers.inp`,
+  `netsw.inp`, `timedepsw.inp` and `timedeplw.inp`. The solver no longer reads
+  these legacy files and stops with the command that converts them. Convert
+  old cases with `bin/ud_inp2nc <case dir>` (bit-exact, read back and
+  checked); the Python preprocessing writes the files directly, at full
+  float64 precision (not rounded to the old text formats), and has setters
+  for your own profiles, fluxes, nudging and sky longwave
+  (`prep.forcing.set_profiles`, `prep.timedep.set_surface_fluxes`,
+  `prep.timedep.set_nudging`, `prep.timedep.set_sky_longwave`). Each file
+  carries a signature of the case; forcing files also name the component file
+  they drive (`udales_forcing` -> `udales`, `veg_forcing` -> `veg`,
+  `seb_forcing` -> `seb`), `/viewfactors` carries `geometry_signature_id`,
+  and the solver refuses mismatches. A full `UDPrep.run_all()` deletes stale
+  files, a single stage refuses. A time axis of length 1 means constant. The
+  namelist keys `nsolpts_*`, `nbndpts_*`, `nfctsecs_*`, `ntrees`,
+  `ntimedepsurf`, `ntimedepnudge`, `nfcts`, `nnz`, `nfaclyrs`, `lvfsparse`,
+  `lfacTlyrs`, `ntimedepsw` and `ntimedeplw` are deprecated: accepted,
+  ignored (counts and format come from the NetCDF files) and reported in one
+  warning. See [NetCDF input files](udales-input-files.md).
+
 - **Output files and variables renamed; output modules rewritten.** The
   statistics and instantaneous outputs are now written by `out_stats.f90`
   (time- and space-averaged statistics), `out_instants.f90` (fields, slices,
