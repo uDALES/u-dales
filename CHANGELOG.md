@@ -100,6 +100,11 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- The "Courant numbers" line logged by `calccourant` uses the absolute value
+  of each velocity component, i.e. the same L1 sum that limits the adaptive
+  time step in `tstep_update` (#408). It previously summed signed components,
+  so opposing components cancelled and the logged value underestimated the
+  Courant number. Diagnostic only; the solution is unchanged.
 - **Long `namoptions` paths no longer fail with "Namoptions does not exist"** (#396).
   `fname_options` and `startfile` were `character(90)`, so a path longer than
   90 characters was silently truncated. Both are now `character(len=512)`, the

@@ -77,7 +77,8 @@ contains
     ndt   = 0.
 
   end subroutine checksim
-!>      Calculates the courant number as in max(w)*deltat/deltaz
+!>      Calculates the courant number as max(|u|/dx + |v|/dy + |w|/dz)*dt, the same
+!>      L1 sum of absolute components that limits the time step in modtstep:tstep_update
   subroutine calccourant
     use modglobal, only : ib,ie,jb,je,kb,ke,dxhi,dyi,dzhi
     use modfields, only : um,vm,wm
@@ -93,7 +94,7 @@ contains
     do k=kb,ke
       do j=jb,je
         do i=ib,ie
-          courtotl = max(courtotl,(um(i,j,k)*dxhi(i) + vm(i,j,k)*dyi + wm(i,j,k)*dzhi(k))*dtmn)
+          courtotl = max(courtotl,(abs(um(i,j,k))*dxhi(i) + abs(vm(i,j,k))*dyi + abs(wm(i,j,k))*dzhi(k))*dtmn)
         end do
       end do
     end do
