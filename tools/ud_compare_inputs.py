@@ -288,6 +288,19 @@ def _attr_value(v):
     return v.tolist() if hasattr(v, "tolist") else v
 
 
+def _attr_equal(x, y):
+    """Attribute equality in which NaN equals NaN (a NaN ``_FillValue`` is the same attribute)."""
+    if x == y:
+        return True
+    if x is None or y is None:           # an attribute present on one side only
+        return False
+    try:
+        return bool(np.array_equal(np.asarray(x, dtype=float), np.asarray(y, dtype=float),
+                                   equal_nan=True))
+    except (TypeError, ValueError):      # strings and other non-numeric attributes
+        return False
+
+
 def _read_nc_attrs(path):
     """Return ({global attr: value}, {group/var: {attr: value}}) of a NetCDF file."""
     gattrs, vattrs = {}, {}
@@ -324,7 +337,7 @@ def _compare_attrs(filename, paths):
         if name not in g1 or name not in g2:
             print(f"[FAIL] {filename}: attribute {name} present in one file only")
             ok = False
-        elif g1[name] != g2[name]:
+        elif not _attr_equal(g1[name], g2[name]):
             print(f"[FAIL] {filename}: attribute {name} differs: {g1[name]!r} vs {g2[name]!r}")
             ok = False
     for var in sorted(set(va1) | set(va2)):
@@ -332,7 +345,7 @@ def _compare_attrs(filename, paths):
             continue  # reported by the data comparison
         for name in sorted(set(va1[var]) | set(va2[var])):
             x, y = va1[var].get(name), va2[var].get(name)
-            if x != y:
+            if not _attr_equal(x, y):
                 print(f"[FAIL] {filename} [{var}]: attribute {name} differs: {x!r} vs {y!r}")
                 ok = False
     return ok

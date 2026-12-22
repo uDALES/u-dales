@@ -181,5 +181,34 @@ class TestUDBaseCorruptInputs(unittest.TestCase):
         self.assertIsNone(sim._inputs.count("ntimedepsurf", 3))
 
 
+class TestToolNits(unittest.TestCase):
+    def test_ud_inp2nc_works_through_a_symlink(self):
+        with TemporaryDirectory() as t:
+            link = Path(t) / "ud_inp2nc"
+            link.symlink_to(REPO_ROOT / "bin" / "ud_inp2nc")
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+            r = subprocess.run([sys.executable, str(link), "--help"], capture_output=True,
+                               text=True, env=env, cwd=t)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("usage", r.stdout)
+
+    def test_nan_fill_value_attribute_compares_equal(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "ud_compare_inputs_nits", REPO_ROOT / "tools" / "ud_compare_inputs.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.try_import_netcdf()
+        with TemporaryDirectory() as t:
+            paths = []
+            for n, fill in (("a.nc", np.nan), ("b.nc", np.nan), ("c.nc", -1.0)):
+                with netCDF4.Dataset(Path(t) / n, "w") as ds:
+                    ds.createDimension("n", 2)
+                    ds.createVariable("x", "f8", ("n",), fill_value=fill)
+                paths.append(str(Path(t) / n))
+            self.assertTrue(mod._compare_attrs("x", paths[:2]))      # NaN == NaN
+            self.assertFalse(mod._compare_attrs("x", [paths[0], paths[2]]))   # a real difference
+
+
 if __name__ == "__main__":
     unittest.main()
