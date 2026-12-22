@@ -20,7 +20,7 @@ module tests
   implicit none
   save
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
-  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_tke_operators, tests_tke_pairform
+  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_tke_operators, tests_tke_pairform, tests_tke_sgsflux
 
 contains
 
@@ -972,6 +972,72 @@ contains
     tests_tke_pairform = ok
     if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_pairform'
   end function tests_tke_pairform
+
+  logical function tests_tke_sgsflux()
+    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, kh, dx, dy, dzf, zf, dzh
+    use modfields,    only : initfields
+    use modboundary,  only : initboundary
+    use modsubgrid,   only : initsubgrid, sgs_stress, sgs_div
+    use tkestats_ops, only : sgs_flux, div_centre, face_dot_centre, halo_xy
+    use decomp_2d,    only : alloc_z
+    use modmpi,       only : MY_REAL
+    use mpi
+    implicit none
+    real, allocatable :: u(:,:,:), v(:,:,:), w(:,:,:), nu(:,:,:), d(:,:,:)
+    real, allocatable :: t11(:,:,:), t22(:,:,:), t33(:,:,:), t12(:,:,:), t13(:,:,:), t23(:,:,:)
+    real, allocatable :: fx(:,:,:), fy(:,:,:), fz(:,:,:)
+    real :: vol(2), bnd(2), scale
+    logical :: ok, ok2
+    integer :: k
+    if (myid == 0) write(*,'(A)') 'tests_tke_sgsflux: SGS FLUX DIVERGENCE TELESCOPING TEST'
+    call initfields; call initboundary; call initsubgrid
+    call alloc_z(u); call alloc_z(v); call alloc_z(w); call alloc_z(nu); call alloc_z(d)
+    call alloc_z(t11); call alloc_z(t22); call alloc_z(t33); call alloc_z(t12); call alloc_z(t13); call alloc_z(t23)
+    call alloc_z(fx); call alloc_z(fy); call alloc_z(fz)
+    call random_number(u); call random_number(v); call random_number(w); call random_number(nu)
+    u = u-0.5; v = v-0.5; w = w-0.5; nu = 0.1*nu
+    w(:,:,kb) = 0.
+    call halo_xy(u); call halo_xy(v); call halo_xy(w); call halo_xy(nu)
+    call sgs_stress(u, v, w, nu, t11, t22, t33, t12, t13, t23)
+    call sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
+    call halo_xy(fx); call halo_xy(fy)
+    call div_centre(fx, fy, fz, d)
+    vol(1) = 0.
+    do k = kb, ke
+      vol(1) = vol(1) + sum(d(ib:ie,jb:je,k))*dzf(k)*dx*dy
+    end do
+    bnd(1) = sum(fz(ib:ie,jb:je,ke+1) - fz(ib:ie,jb:je,kb))*dx*dy
+    vol(2) = sum(abs(d(ib:ie,jb:je,kb:ke)))
+    call MPI_ALLREDUCE(MPI_IN_PLACE, vol, 2, MY_REAL, MPI_SUM, comm3d, mpierr)
+    call MPI_ALLREDUCE(MPI_IN_PLACE, bnd(1), 1, MY_REAL, MPI_SUM, comm3d, mpierr)
+    scale = vol(2)*dx*dy*maxval(dzf(kb:ke))
+    ok = abs(vol(1) - bnd(1)) <= 1.e-11*scale .and. vol(2) > 0.
+    if (.not. ok .and. myid == 0) write(*,*) 'FAIL telescoping: vol', vol(1), 'bnd', bnd(1), 'scale', scale
+
+    ! (b) manufactured: u = a*z, constant nu -> transport = nu*a^2, dissipation = -nu*a^2
+    ! zf is allocated from kb only: mirror the wall ghost level as tests_sgs_statistics does
+    u(:,:,kb-1) = 0.7*(zf(kb) - dzh(kb))
+    do k = kb, ke+1
+      u(:,:,k) = 0.7*zf(k)
+    end do
+    v = 0.; w = 0.; nu = 0.13
+    call sgs_stress(u, v, w, nu, t11, t22, t33, t12, t13, t23)
+    call sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
+    call halo_xy(fx); call halo_xy(fy)
+    call div_centre(fx, fy, fz, d)
+    ok2 = maxval(abs(d(ib:ie,jb:je,kb+1:ke-1) - 0.13*0.7**2)) <= 1.e-11
+    fx = 0.; fy = 0.; fz = 0.
+    call sgs_div(t11, t22, t33, t12, t13, t23, fx(:,:,kb:), fy(:,:,kb:), fz(:,:,kb:))
+    ! u.D(u) on faces, then to centres: must be zero; so dissipation = -transport
+    call halo_xy(fx); call halo_xy(fy)
+    call face_dot_centre(u, fx, v, fy, w, fz, d)
+    ok2 = ok2 .and. maxval(abs(d(ib:ie,jb:je,kb+1:ke-1))) <= 1.e-11
+    if (.not. ok2 .and. myid == 0) write(*,*) 'FAIL manufactured SGS flux location'
+    ok = ok .and. ok2
+    call MPI_ALLREDUCE(MPI_IN_PLACE, ok, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
+    tests_tke_sgsflux = ok
+    if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_sgsflux'
+  end function tests_tke_sgsflux
 
   !> Shared comparators. Report the largest absolute deviation and where it is.
   logical function compare_real_1d(label, got, exp, tol)

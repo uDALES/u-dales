@@ -52,6 +52,10 @@ module tkestats
   real, allocatable :: wprev_u(:,:,:), wprev_v(:,:,:), wprev_w(:,:,:)
   real, allocatable :: wu(:,:,:), wv(:,:,:), ww(:,:,:), wc(:,:,:)
   real, allocatable :: gu(:,:,:), gv(:,:,:), gw(:,:,:)   ! up-shape scratch for pres0_tend
+  ! SGS window sums: <tau> (6 fields) and <F> (3 face fluxes); wt** hold tau during sampling/dump
+  real, allocatable :: st11(:,:,:), st22(:,:,:), st33(:,:,:), st12(:,:,:), st13(:,:,:), st23(:,:,:)
+  real, allocatable :: sfx(:,:,:), sfy(:,:,:), sfz(:,:,:)
+  real, allocatable :: wt11(:,:,:), wt22(:,:,:), wt33(:,:,:), wt12(:,:,:), wt13(:,:,:), wt23(:,:,:)
 
   ! output
   integer :: ncid = 0, nrec = 0, nvar = 0
@@ -107,6 +111,14 @@ contains
     allocate(wprev_u(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
     allocate(wprev_v, wprev_w, gu, gv, gw, mold=wprev_u)
     wprev_u = 0.; wprev_v = 0.; wprev_w = 0.; gu = 0.; gv = 0.; gw = 0.
+    call alloc_z(st11); call alloc_z(st22); call alloc_z(st33)
+    call alloc_z(st12); call alloc_z(st13); call alloc_z(st23)
+    call alloc_z(sfx); call alloc_z(sfy); call alloc_z(sfz)
+    call alloc_z(wt11); call alloc_z(wt22); call alloc_z(wt33)
+    call alloc_z(wt12); call alloc_z(wt13); call alloc_z(wt23)
+    st11 = 0.; st22 = 0.; st33 = 0.; st12 = 0.; st13 = 0.; st23 = 0.
+    sfx = 0.; sfy = 0.; sfz = 0.
+    wt11 = 0.; wt22 = 0.; wt33 = 0.; wt12 = 0.; wt13 = 0.; wt23 = 0.
     tsamplep = tsample            ! first eligible stage-3 step samples
     call tkestats_define_output
   end subroutine tkestats_init
@@ -217,9 +229,24 @@ contains
     acc(term)%tw = acc(term)%tw + ww
   end subroutine accumulate
 
+  !> Right after the subgrid capture: ekm is the stage-3 value from closure. The sampled
+  !! velocities are the snapshot us0/vs0/ws0 (u0/w0 may be overwritten mid-step).
   subroutine tkestats_sample_sgs
+    use modglobal,  only : lles, numol
+    use modsubgrid, only : sgs_stress
+    use modsubgriddata, only : ekm
+    use tkestats_ops, only : sgs_flux
     if (.not. lsampling) return
-    ! Task 4 fills this in.
+    if (lles) then
+      call sgs_stress(us0, vs0, ws0, ekm, wt11, wt22, wt33, wt12, wt13, wt23)
+    else
+      wc = numol
+      call sgs_stress(us0, vs0, ws0, wc, wt11, wt22, wt33, wt12, wt13, wt23)
+    end if
+    st11 = st11 + wt11; st22 = st22 + wt22; st33 = st33 + wt33
+    st12 = st12 + wt12; st13 = st13 + wt13; st23 = st23 + wt23
+    call sgs_flux(us0, vs0, ws0, wt11, wt22, wt33, wt12, wt13, wt23, wu, wv, ww)
+    sfx = sfx + wu; sfy = sfy + wv; sfz = sfz + ww
   end subroutine tkestats_sample_sgs
 
   !> Called where stats_main is (after the step). Advances the clock; dumps.
@@ -251,12 +278,16 @@ contains
       acc(n)%c = 0.; acc(n)%tu = 0.; acc(n)%tv = 0.; acc(n)%tw = 0.
     end do
     puu = 0.; pvv = 0.; pww = 0.; puv = 0.; puw = 0.; pvw = 0.
-    ! Task 4 resets its own sums here.
+    st11 = 0.; st22 = 0.; st33 = 0.; st12 = 0.; st13 = 0.; st23 = 0.
+    sfx = 0.; sfy = 0.; sfz = 0.
   end subroutine reset_window
 
   subroutine tkestats_dump
     use modglobal, only : ltkeclosure
-    use tkestats_ops, only : face_dot_centre, face_to_centre, pair_u, pair_v, pair_w
+    use modglobal, only : kb, ke, kh
+    use modsubgrid, only : sgs_div
+    use tkestats_ops, only : face_dot_centre, face_to_centre, pair_u, pair_v, pair_w, sgs_flux, div_centre
+    real, allocatable :: fbx(:,:,:), fby(:,:,:), fbz(:,:,:), t_sgs(:,:,:), t_sgstr(:,:,:), t_sgsds(:,:,:)
     real, allocatable :: fu_m(:,:,:), fv_m(:,:,:), fw_m(:,:,:), fu_p(:,:,:), fv_p(:,:,:), fw_p(:,:,:)
     real, allocatable :: wu_s(:,:,:), wv_s(:,:,:), ww_s(:,:,:), t_madv(:,:,:), t_prod(:,:,:), t_ttr(:,:,:)
     real, allocatable :: ub(:,:,:), vb(:,:,:), wb(:,:,:), tk(:,:,:), mk(:,:,:), tsum(:,:,:), msum(:,:,:)
@@ -271,6 +302,8 @@ contains
     call alloc_z(fu_p); call alloc_z(fv_p); call alloc_z(fw_p)
     call alloc_z(wu_s); call alloc_z(wv_s); call alloc_z(ww_s)
     call alloc_z(t_madv); call alloc_z(t_prod); call alloc_z(t_ttr)
+    call alloc_z(fbx); call alloc_z(fby); call alloc_z(fbz)
+    call alloc_z(t_sgs); call alloc_z(t_sgstr); call alloc_z(t_sgsds)
     ub = su*rn; vb = sv*rn; wb = sw*rn
     ! tke = 1/2 sum_i face-avg(<u_i'^2>), mke = 1/2 sum_i face-avg(ub_i^2)
     wu_s = suu*rn - ub*ub; wv_s = svv*rn - vb*vb; ww_s = sww*rn - wb*wb
@@ -288,7 +321,28 @@ contains
         cycle
       end if
       call put_var('tke_'//trim(tname(n)), tk); call put_var('mke_'//trim(tname(n)), mk)
-      if (n == TKE_ADV) then
+      if (n == TKE_SGS) then
+        t_sgs = tk
+        ! F-bar from ub and <tau>
+        wt11 = st11*rn; wt22 = st22*rn; wt33 = st33*rn; wt12 = st12*rn; wt13 = st13*rn; wt23 = st23*rn
+        call sgs_flux(ub, vb, wb, wt11, wt22, wt33, wt12, wt13, wt23, fbx, fby, fbz)
+        ! turbulent flux <F> - F-bar
+        wu = sfx*rn - fbx; wv = sfy*rn - fby; ww = sfz*rn - fbz
+        call halo_xy(wu); call halo_xy(wv)
+        call div_centre(wu, wv, ww, t_sgstr)
+        t_sgsds = t_sgs - t_sgstr
+        call put_var('tke_sgstr', t_sgstr); call put_var('tke_sgsds', t_sgsds)
+        ! independent check: sgs_div(<tau>) == captured <T_SGS> face by face
+        if (ltkeclosure) then
+          gu = 0.; gv = 0.; gw = 0.
+          call sgs_div(wt11, wt22, wt33, wt12, wt13, wt23, gu, gv, gw)
+          wu = 0.; wu(:,:,kb:ke+kh) = gu
+          call report_check('sgs_resample', wu, acc(TKE_SGS)%tu*rn)
+          wu = 0.; wu(:,:,kb:ke+kh) = gw
+          call report_check('sgs_resample_w', wu, acc(TKE_SGS)%tw*rn)
+        end if
+        tsum = tsum + t_sgstr + t_sgsds
+      else if (n == TKE_ADV) then
         ! pair-form split of the total advection tk (tk_adv): mean advection + production + transport
         call covariances(ub, vb, wb, rn)    ! overwrites puu..pvw by covariances; reset_window follows
         call pair_u(ub, vb, wb, wu_s, puu, puv, puw, fu_m, fu_p)
@@ -306,13 +360,14 @@ contains
       end if
       msum = msum + mk
     end do
-    ! Tasks 4-5 replace sgs in the sums by its split (sum unchanged by construction).
+    ! Task 5 uses fbx/fby/fbz and wt** for the MKE SGS split.
     call put_var('tke_sum', tsum); call put_var('mke_sum', msum)
     if (ltkeclosure) then
       call report_check('tke_closure', tsum, tclos)
       call report_check('mke_closure', msum, mclos)
     end if
     deallocate(ub, vb, wb, tk, mk, tsum, msum, tclos, mclos)
+    deallocate(fbx, fby, fbz, t_sgs, t_sgstr, t_sgsds)
     deallocate(fu_m, fv_m, fw_m, fu_p, fv_p, fw_p, wu_s, wv_s, ww_s, t_madv, t_prod, t_ttr)
   end subroutine tkestats_dump
 
@@ -415,7 +470,9 @@ contains
     call add_var('tke_madv', 'TKE budget: advection of TKE by the mean flow', 'm^2/s^3')
     call add_var('tke_prod', 'TKE budget: shear production', 'm^2/s^3')
     call add_var('tke_ttr',  'TKE budget: turbulent transport (remainder)', 'm^2/s^3')
-    ! Tasks 4-5 add their variables here, before the sums.
+    call add_var('tke_sgstr', 'TKE budget: SGS flux transport', 'm^2/s^3')
+    call add_var('tke_sgsds', 'TKE budget: SGS dissipation', 'm^2/s^3')
+    ! Task 5 adds its variables here, before the sums.
     call add_var('tke_sum', 'TKE budget: sum of all terms', 'm^2/s^3')
     call add_var('mke_sum', 'MKE budget: sum of all terms', 'm^2/s^3')
     filename = 'tke_t.xxx.xxx.nc'
@@ -474,6 +531,8 @@ contains
       if (allocated(acc(n)%c)) deallocate(acc(n)%c, acc(n)%tu, acc(n)%tv, acc(n)%tw)
     end do
     deallocate(puu, pvv, pww, puv, puw, pvw, us0, vs0, ws0)
+    deallocate(st11, st22, st33, st12, st13, st23, sfx, sfy, sfz)
+    deallocate(wt11, wt22, wt33, wt12, wt13, wt23)
     deallocate(su, sv, sw, suu, svv, sww, wu, wv, ww, wc, wprev_u, wprev_v, wprev_w, gu, gv, gw)
   end subroutine tkestats_exit
 

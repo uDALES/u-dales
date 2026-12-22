@@ -161,6 +161,15 @@ class TkestatsTest(unittest.TestCase):
         self.assertGreaterEqual(np.nanmin(tke), -1e-14)
         self.assertGreater(np.nanmax(tke), 1e-8, "no fluctuations: randu not applied?")
 
+    def test_sgs_resampled_matches_captured(self) -> None:
+        # Non-trivial: div<tau> from the tau re-sampled after subgrid must equal the
+        # captured <T_SGS> on every face (same ekm, same fields). Checked in Fortran.
+        self._check("sgs_resample")
+        self._check("sgs_resample_w")
+
+    def test_sgs_dissipation_negative_on_average(self) -> None:
+        self.assertLess(np.nanmean(self.f1["tke_sgsds"]), 0.0)
+
     def test_production_present(self) -> None:
         # madv+prod+ttr == adv holds by construction (ttr is the remainder), so it is
         # not tested; the pair form itself is pinned by runmode 1009.

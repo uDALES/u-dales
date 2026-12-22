@@ -98,7 +98,7 @@ run_mode() {
     fi
 }
 
-for rm in ${RUNMODES:-1008 1009}; do
+for rm in ${RUNMODES:-1008 1009 1010}; do
   RUNMODE=$rm
   case $rm in
     1008) PASS=tests_tke_operators ;;

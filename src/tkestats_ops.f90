@@ -4,7 +4,7 @@ module tkestats_ops
   implicit none
   private
   public :: pres0_tend, halo_xy, face_dot_centre, face_to_centre, &
-            raw_products, pair_u, pair_v, pair_w
+            raw_products, pair_u, pair_v, pair_w, sgs_flux, div_centre
 contains
 
   !> exchange_halo_z plus the periodic wrap that 2decomp skips when a direction has
@@ -242,5 +242,61 @@ contains
     end do
   end subroutine pair_w
 
+
+  !> SGS energy flux F_j (spec 4.2): fx on u-faces, fy on v-faces, fz on w-faces kb:ke+1;
+  !! everything else 0. Products are formed on the face, edge values averaged onto it.
+  subroutine sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, dzf, dzhi
+    real, intent(in),  dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh) :: u, v, w, t11, t22, t33, t12, t13, t23
+    real, intent(out), dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh) :: fx, fy, fz
+    integer :: i, j, k
+    real :: a
+    fx = 0.; fy = 0.; fz = 0.
+    do k = kb, ke
+      do j = jb, je
+        do i = ib, ie
+          fx(i,j,k) = u(i,j,k)*0.5*(t11(i-1,j,k) + t11(i,j,k)) &
+            + 0.5*( 0.5*(v(i-1,j,k)   + v(i,j,k))  *t12(i,j,k) &
+                  + 0.5*(v(i-1,j+1,k) + v(i,j+1,k))*t12(i,j+1,k) ) &
+            + 0.5*( 0.5*(w(i-1,j,k)   + w(i,j,k))  *t13(i,j,k) &
+                  + 0.5*(w(i-1,j,k+1) + w(i,j,k+1))*t13(i,j,k+1) )
+          fy(i,j,k) = v(i,j,k)*0.5*(t22(i,j-1,k) + t22(i,j,k)) &
+            + 0.5*( 0.5*(u(i,j-1,k)   + u(i,j,k))  *t12(i,j,k) &
+                  + 0.5*(u(i+1,j-1,k) + u(i+1,j,k))*t12(i+1,j,k) ) &
+            + 0.5*( 0.5*(w(i,j-1,k)   + w(i,j,k))  *t23(i,j,k) &
+                  + 0.5*(w(i,j-1,k+1) + w(i,j,k+1))*t23(i,j,k+1) )
+        end do
+      end do
+    end do
+    do k = kb, ke+1
+      do j = jb, je
+        do i = ib, ie
+          a = 0.5*dzhi(k)
+          fz(i,j,k) = w(i,j,k)*(t33(i,j,k-1)*dzf(k) + t33(i,j,k)*dzf(k-1))*a &
+            + 0.5*( (u(i,j,k-1)*dzf(k)   + u(i,j,k)*dzf(k-1))  *a*t13(i,j,k) &
+                  + (u(i+1,j,k-1)*dzf(k) + u(i+1,j,k)*dzf(k-1))*a*t13(i+1,j,k) ) &
+            + 0.5*( (v(i,j,k-1)*dzf(k)   + v(i,j,k)*dzf(k-1))  *a*t23(i,j,k) &
+                  + (v(i,j+1,k-1)*dzf(k) + v(i,j+1,k)*dzf(k-1))*a*t23(i,j+1,k) )
+        end do
+      end do
+    end do
+  end subroutine sgs_flux
+
+  !> d = divergence of a face flux at cell centres (interior only). Needs fx(ie+1), fy(je+1).
+  subroutine div_centre(fx, fy, fz, d)
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, dxi, dyi, dzfi
+    real, intent(in),  dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh) :: fx, fy, fz
+    real, intent(out), dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh) :: d
+    integer :: i, j, k
+    d = 0.
+    do k = kb, ke
+      do j = jb, je
+        do i = ib, ie
+          d(i,j,k) = (fx(i+1,j,k) - fx(i,j,k))*dxi + (fy(i,j+1,k) - fy(i,j,k))*dyi &
+                   + (fz(i,j,k+1) - fz(i,j,k))*dzfi(k)
+        end do
+      end do
+    end do
+  end subroutine div_centre
 
 end module tkestats_ops
