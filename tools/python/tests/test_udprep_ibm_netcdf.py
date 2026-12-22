@@ -173,6 +173,7 @@ class TestIbmNetcdf(unittest.TestCase):
         after = read_input_file(d / file_name("udales", "001"))[1]
         assert_same_groups(self, {"/init": before}, {"/init": after["/init"]})
         assert_same_groups(self, ibm_groups(ref), ibm_groups(d))
+        self.assertEqual(sorted(p.name for p in d.glob("*.txt")), [])    # no legacy text left behind
 
     def _copy_case(self, name, source):
         d = self.case(name)

@@ -180,5 +180,32 @@ class TestDropNudgeIsAtomic(Base):
         self.assertFalse(self.fpath.exists())
 
 
+class TestLegacyIbmCleanup(Base):
+    TEXT = [f"{stem}_{x}.txt" for stem in ("solid", "fluid_boundary", "facet_sections")
+            for x in "uvwc"]
+
+    def _run(self, fail=False):
+        ibm = self.prep.ibm
+        def fake_legacy():
+            for n in self.TEXT + ["info_fort.txt"]:
+                (self.case / n).write_text("x\n")
+        with mock.patch.object(ibm, "_write_ibm_input_files"), \
+                mock.patch.object(ibm, "_run_ibm_via_legacy", side_effect=fake_legacy), \
+                mock.patch.object(ibm, "_update_counts_from_info_fort"), \
+                mock.patch.object(ibm, "_write_ibm_from_text",
+                                  side_effect=OSError("boom") if fail else None), \
+                mock.patch.object(ibm, "_reload_ibm_outputs"):
+            ibm.run_ibm(backend="legacy")
+
+    def test_legacy_backend_removes_the_twelve_text_files(self):
+        self._run()
+        self.assertEqual([n for n in self.TEXT + ["info_fort.txt"] if (self.case / n).exists()], [])
+
+    def test_text_files_stay_when_the_conversion_fails(self):
+        with self.assertRaises(OSError):
+            self._run(fail=True)
+        self.assertTrue((self.case / "solid_u.txt").exists())     # kept to diagnose the failure
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -539,6 +539,9 @@ class IBMSection(Section):
             # only clean them up there. Deleting them unconditionally would
             # clobber unrelated user files of the same name on the f2py path,
             # which never creates them (P23).
+            # The 12 solid_/fluid_boundary_/facet_sections_ text files hold what
+            # _write_ibm_from_text has just put into /ibm of udales.nc.inp; left behind
+            # they would be a second, stale-prone copy next to it.
             for name in (
                 "inmypoly_inp_info.txt",
                 "faces.txt",
@@ -546,6 +549,8 @@ class IBMSection(Section):
                 "zfgrid.txt",
                 "zhgrid.txt",
                 "info_fort.txt",
+                *(f"{stem}_{x}.txt" for stem in ("solid", "fluid_boundary", "facet_sections")
+                  for x in "uvwc"),
             ):
                 path = Path(sim.path) / name
                 if path.exists():
