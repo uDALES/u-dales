@@ -60,18 +60,24 @@ contains
   !! sections kb:ke of the solver's profile history; their size(.,1) is ktot = zt.
   subroutine read_timedep_nudge(time, thl, qt, u, v)
     real, intent(out) :: time(:), thl(:,:), qt(:,:), u(:,:), v(:,:)
-    integer :: ncid, grp, t, n
+    integer :: ncid, grp, t, n, nz, id_thl, id_qt, id_u, id_v
     character(len=256) :: fname
 
     n = size(time)
+    nz = size(thl, 1)
     call nc_open_input(STEM_UDALES_FORCING, ncid, fname)
     grp = nc_group(ncid, '/nudge', fname, .true.)
     call nc_read(grp, 'time_nudge', fname, time, 'time_nudge')
+    ! check the four variables once, also when the series is empty
+    id_thl = nc_varid_r2(grp, 'thl', fname, n, nz, 'time_nudge,zt')
+    id_qt  = nc_varid_r2(grp, 'qt',  fname, n, nz, 'time_nudge,zt')
+    id_u   = nc_varid_r2(grp, 'u',   fname, n, nz, 'time_nudge,zt')
+    id_v   = nc_varid_r2(grp, 'v',   fname, n, nz, 'time_nudge,zt')
     do t = 1, n
-      call nc_read_r2_row(grp, 'thl', fname, t, n, thl(:, t), 'time_nudge,zt')
-      call nc_read_r2_row(grp, 'qt',  fname, t, n, qt(:, t),  'time_nudge,zt')
-      call nc_read_r2_row(grp, 'u',   fname, t, n, u(:, t),   'time_nudge,zt')
-      call nc_read_r2_row(grp, 'v',   fname, t, n, v(:, t),   'time_nudge,zt')
+      call nc_read_r2_row(grp, id_thl, 'thl', fname, t, thl(:, t))
+      call nc_read_r2_row(grp, id_qt,  'qt',  fname, t, qt(:, t))
+      call nc_read_r2_row(grp, id_u,   'u',   fname, t, u(:, t))
+      call nc_read_r2_row(grp, id_v,   'v',   fname, t, v(:, t))
     end do
     call nc_close_input(ncid, fname)
   end subroutine read_timedep_nudge

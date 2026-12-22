@@ -43,7 +43,8 @@
 module readncinputs
   use netcdf
   use mpi
-  use modmpi, only : comm3d, mpierr
+  use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
+  use modmpi, only : comm3d
   implicit none
   private
 
@@ -58,7 +59,7 @@ module readncinputs
   character(len=*), parameter, public :: STEM_VEG_FORCING = 'veg_forcing.nc.inp.'
 
   public :: nc_set_expnr, nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, &
-            nc_has_var, nc_read, nc_read_r2, nc_read_i2_cols, nc_read_r2_col, nc_read_r2_row, nc_var_dimlen, &
+            nc_has_var, nc_read, nc_read_r2, nc_read_i2_cols, nc_read_r2_col, nc_read_r2_row, nc_varid_r2, nc_var_dimlen, &
             nc_case_dir, nc_input_name, nc_group_path, nc_input_exists, nc_get_str_att, nc_cmp_att_int, nc_cmp_att_dbl
 
   !> Generic reader of 1-d variables (2-d readers are explicit, see 'Dimension order' below).
@@ -78,11 +79,13 @@ contains
     if (present(status)) then
       if (status /= nf90_noerr) then
         write(0, '(3A)') 'ERROR: ', trim(fname)//' ', trim(what)//' ('//trim(nf90_strerror(status))//')'
+        flush(0)
         call MPI_ABORT(comm3d, 1, ierr)
         stop 1
       end if
     end if
     write(0, '(3A)') 'ERROR: ', trim(fname)//' ', trim(what)
+    flush(0)
     call MPI_ABORT(comm3d, 1, ierr)
     stop 1
   end subroutine nc_fail
@@ -314,8 +317,12 @@ contains
     if (st /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key, st)
     write(a, fmt) real(have)
     a = adjustl(a)
-    if (.not. (abs(have - real(want, 8)) <= rtol*max(abs(have), abs(real(want, 8))))) &
+    ! A non-finite value must not reach the ordered comparison: it signals under -ffpe-trap=invalid / -fpe0.
+    if (.not. ieee_is_finite(have) .or. .not. ieee_is_finite(real(want, 8))) then
       diff = key//' file='//trim(a)//' '//who//'='//trim(b)
+    else if (.not. (abs(have - real(want, 8)) <= rtol*max(abs(have), abs(real(want, 8))))) then
+      diff = key//' file='//trim(a)//' '//who//'='//trim(b)
+    end if
   end subroutine nc_cmp_att_dbl
 
   logical function nc_has_var(grpid, name)
@@ -507,13 +514,20 @@ contains
 
   !> One row r (of nrows) of a Python (nrows, n) double variable into a(n); `pydims` = 'nrows_name,n_name'.
   !! (Python (time_nudge, zt), row = one time level -> a(zt).)
-  subroutine nc_read_r2_row(grpid, name, fname, r, nrows, a, pydims)
-    integer, intent(in)          :: grpid, r, nrows
+  !! `nc_varid_r2` checks the variable (type, shape, dimension names) once and returns its id,
+  !! also when nrows or n is 0; `nc_read_r2_row` then reads one row of the checked variable.
+  integer function nc_varid_r2(grpid, name, fname, nrows, n, pydims)
+    integer, intent(in)          :: grpid, nrows, n
     character(len=*), intent(in) :: name, fname, pydims
+    nc_varid_r2 = checked_varid(grpid, name, fname, nf90_double, (/ n, nrows /), pydims)
+  end function nc_varid_r2
+
+  subroutine nc_read_r2_row(grpid, varid, name, fname, r, a)
+    integer, intent(in)          :: grpid, varid, r
+    character(len=*), intent(in) :: name, fname
     real, intent(out)            :: a(:)
-    integer :: varid, status, n
+    integer :: status, n
     n = size(a)
-    varid = checked_varid(grpid, name, fname, nf90_double, (/ n, nrows /), pydims)
     if (n == 0) return
     status = nf90_get_var(grpid, varid, a, start=(/ 1, r /), count=(/ n, 1 /))
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
