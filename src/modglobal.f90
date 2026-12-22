@@ -248,6 +248,7 @@ module modglobal
    logical :: ltdump       = .false.  !<  switch to output time-averaged statistics every tstatsdump
    logical :: lmintdump    = .false.  !<  switch to output prognostic statistics every tstatsdump
    logical :: ltkedump     = .false.  !tg3315
+   logical :: ltkeclosure  = .false.  !< tkestats: also accumulate the closure check (test/debug)
    
    real    :: tstatstart   = 0.       !< Starting time of statistic computation
    real    :: tstatsdump   = 10000.   !< Time step for statistics outputs

@@ -382,6 +382,16 @@ groups:
         command:
           - "bash"
           - "{tests_dir}/integration/tke_operators/run_test.sh"
+      - label: "experimental: tkestats integration"
+        class: experimental
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/tkestats/test_tkestats.py"
       - label: "experimental: mpi averaging regression"
         class: experimental
         kind: regression

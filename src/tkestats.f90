@@ -1,0 +1,393 @@
+!> Exact 3-D TKE and MKE budgets (see docs/udales-tkestats.md).
+!! Samples are the stage-3 input fields; fluctuations are about the per-point
+!! window mean. Every product is formed on the face where both factors live and
+!! only then averaged to the cell centre.
+module tkestats
+  use decomp_2d,    only : alloc_z
+  use tkestats_ops, only : halo_xy
+  implicit none
+  private
+  public :: tkestats_init, tkestats_start_sample, tkestats_capture, tkestats_sample_sgs, &
+            tkestats_main, tkestats_exit
+  public :: TKE_ADV, TKE_SPBC, TKE_SGS, TKE_WBOT, TKE_COR, TKE_BUOY, TKE_LST, TKE_NUDGE, &
+            TKE_WIBM, TKE_MCOR, TKE_IBMN, TKE_HPUMP, TKE_VEG, TKE_DAMP, TKE_PRES, TKE_PURIF, &
+            TKE_TOTAL
+
+  integer, parameter :: TKE_ADV = 1, TKE_SPBC = 2, TKE_SGS = 3, TKE_WBOT = 4, TKE_COR = 5, &
+                        TKE_BUOY = 6, TKE_LST = 7, TKE_NUDGE = 8, TKE_WIBM = 9, TKE_MCOR = 10, &
+                        TKE_IBMN = 11, TKE_HPUMP = 12, TKE_VEG = 13, TKE_DAMP = 14, &
+                        TKE_PRES = 15, TKE_PURIF = 16, TKE_TOTAL = 17
+  integer, parameter :: NTERM = 17
+  character(len=8), parameter :: tname(NTERM) = [character(len=8) :: &
+       'adv', 'spbc', 'sgs', 'wbot', 'cor', 'buoy', 'lst', 'nudge', 'wibm', 'mcor', &
+       'ibmn', 'hpump', 'veg', 'damp', 'pres', 'purif', 'closure']
+  character(len=48), parameter :: tlong(NTERM) = [character(len=48) :: &
+       'advection (total)', 'shifted periodic BCs', 'SGS diffusion (total)', &
+       'bottom wall function', 'Coriolis', 'buoyancy and uniform forcing', &
+       'large-scale tendencies', 'nudging', 'IBM wall function', &
+       'mass-flow and free-stream corrections', 'IBM normal forcing', 'heat pump', &
+       'vegetation drag', 'gravity-wave damping', 'pressure', 'purifiers', &
+       'closure check: total stage-3 tendency']
+
+  type term_acc
+    logical :: active = .false.
+    real, allocatable :: c(:,:,:)            !< <sum_i face-avg(u_i*T_i)> at centres
+    real, allocatable :: tu(:,:,:), tv(:,:,:), tw(:,:,:)   !< <T_i> on faces
+  end type term_acc
+  type(term_acc) :: acc(NTERM)
+
+  logical :: lsampling = .false.
+  integer :: nsamp = 0
+  real    :: tsamplep = 0., tstatsdumpp = 0.
+
+  ! window sums (halo-inclusive box ib-1:ie+1, jb-1:je+1, kb-1:ke+1)
+  real, allocatable :: su(:,:,:), sv(:,:,:), sw(:,:,:)
+  real, allocatable :: suu(:,:,:), svv(:,:,:), sww(:,:,:)
+  ! work: previous tendencies (up shape) and alloc_z scratch
+  real, allocatable :: wprev_u(:,:,:), wprev_v(:,:,:), wprev_w(:,:,:)
+  real, allocatable :: wu(:,:,:), wv(:,:,:), ww(:,:,:), wc(:,:,:)
+  real, allocatable :: gu(:,:,:), gv(:,:,:), gw(:,:,:)   ! up-shape scratch for pres0_tend
+
+  ! output
+  integer :: ncid = 0, nrec = 0, nvar = 0
+  integer, parameter :: MAXVAR = 80
+  character(len=80) :: vars(MAXVAR, 4)
+  character(len=80) :: filename
+
+contains
+
+  subroutine tkestats_init
+    use modglobal, only : ltkedump, ltkeclosure, tstatsgap, ds, lcoriol, lnudge, libm, &
+                          luoutflowr, lvoutflowr, luvolflowr, lvvolflowr, ifixuinf, &
+                          lheatpump, ltempeq, ltrees, igrw_damp, lpurif, tsample, &
+                          ib, ie, ih, jb, je, jh, kb, ke, kh
+    use modmpi,    only : myid
+    integer :: n
+    if (.not. ltkedump) return
+    if (tstatsgap > 0.) then
+      if (myid == 0) write(0,*) 'ERROR: ltkedump does not support tstatsgap > 0 (tkestats v1)'
+      stop 1
+    end if
+    acc(:)%active = .true.
+    acc(TKE_SPBC)%active  = (ds > 0.)
+    acc(TKE_COR)%active   = lcoriol
+    acc(TKE_NUDGE)%active = lnudge
+    acc(TKE_WIBM)%active  = libm
+    acc(TKE_IBMN)%active  = libm
+    ! masscorr writes up/vp under luoutflowr/luvolflowr (u) and lvoutflowr/lvvolflowr (v)
+    acc(TKE_MCOR)%active  = luoutflowr .or. lvoutflowr .or. luvolflowr .or. lvvolflowr .or. (ifixuinf > 0)
+    acc(TKE_HPUMP)%active = lheatpump .and. ltempeq
+    acc(TKE_VEG)%active   = ltrees
+    acc(TKE_DAMP)%active  = (igrw_damp /= 0)
+    acc(TKE_PURIF)%active = lpurif
+    acc(TKE_TOTAL)%active = ltkeclosure
+    do n = 1, NTERM
+      if (.not. acc(n)%active) cycle
+      call alloc_z(acc(n)%c);  acc(n)%c  = 0.
+      call alloc_z(acc(n)%tu); acc(n)%tu = 0.
+      call alloc_z(acc(n)%tv); acc(n)%tv = 0.
+      call alloc_z(acc(n)%tw); acc(n)%tw = 0.
+    end do
+    call alloc_z(su);  su = 0.;  call alloc_z(sv);  sv = 0.;  call alloc_z(sw);  sw = 0.
+    call alloc_z(suu); suu = 0.; call alloc_z(svv); svv = 0.; call alloc_z(sww); sww = 0.
+    call alloc_z(wu); call alloc_z(wv); call alloc_z(ww); call alloc_z(wc)
+    wu = 0.; wv = 0.; ww = 0.; wc = 0.
+    allocate(wprev_u(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
+    allocate(wprev_v, wprev_w, gu, gv, gw, mold=wprev_u)
+    wprev_u = 0.; wprev_v = 0.; wprev_w = 0.; gu = 0.; gv = 0.; gw = 0.
+    tsamplep = tsample            ! first eligible stage-3 step samples
+    call tkestats_define_output
+  end subroutine tkestats_init
+
+  !> Called right after tstep_update. Decides whether this stage-3 is sampled and,
+  !! if so, accumulates means and products of the stage-3 input fields.
+  subroutine tkestats_start_sample
+    use modglobal, only : ltkedump, rk3step, timee, tstatstart, tsample
+    use modfields, only : up, vp, wp
+    lsampling = .false.
+    if (.not. ltkedump) return
+    if (rk3step /= 3 .or. timee < tstatstart) return
+    if (tsamplep < tsample) return
+    lsampling = .true.
+    wprev_u = up; wprev_v = vp; wprev_w = wp
+    call sample_fields
+  end subroutine tkestats_start_sample
+
+  subroutine sample_fields
+    use modglobal, only : ib, ie, jb, je, kb, ke
+    use modfields, only : u0, v0, w0
+    integer :: i, j, k
+    do k = kb-1, ke+1
+      do j = jb-1, je+1
+        do i = ib-1, ie+1
+          su(i,j,k)  = su(i,j,k)  + u0(i,j,k)
+          sv(i,j,k)  = sv(i,j,k)  + v0(i,j,k)
+          sw(i,j,k)  = sw(i,j,k)  + w0(i,j,k)
+          suu(i,j,k) = suu(i,j,k) + u0(i,j,k)*u0(i,j,k)
+          svv(i,j,k) = svv(i,j,k) + v0(i,j,k)*v0(i,j,k)
+          sww(i,j,k) = sww(i,j,k) + w0(i,j,k)*w0(i,j,k)
+        end do
+      end do
+    end do
+    ! Task 3 adds the neighbour products here.
+  end subroutine sample_fields
+
+  !> Delta = up - up_prev is the tendency added by the process that just ran.
+  !! On TKE_ADV the pres0 gradient is moved to TKE_PRES; TKE_TOTAL uses up itself.
+  subroutine tkestats_capture(term)
+    use mpi
+    use modglobal, only : ib, ie, jb, je, kb, ke, kh
+    use modfields, only : up, vp, wp, pres0
+    use tkestats_ops, only : pres0_tend
+    integer, intent(in) :: term
+    integer :: ierr
+    if (.not. lsampling) return
+    if (term == TKE_TOTAL) then
+      if (.not. acc(TKE_TOTAL)%active) return
+      call load_delta(up, vp, wp, .false.)
+      call accumulate(TKE_TOTAL)
+      return
+    end if
+    call load_delta(up, vp, wp, .true.)
+    if (.not. acc(term)%active) then
+      if (maxval(abs(wu(ib:ie,jb:je,kb:ke))) + maxval(abs(wv(ib:ie,jb:je,kb:ke))) &
+          + maxval(abs(ww(ib:ie,jb:je,kb:ke+kh))) > 0.) then
+        write(0,*) 'ERROR: tkestats term ', trim(tname(term)), &
+                   ' is marked inactive but changed up/vp/wp; fix the activity table in tkestats_init'
+        call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)   ! not abort_all_ranks: it barriers, and only this rank is here
+      end if
+    else if (term == TKE_ADV) then
+      ! advec?_2nd also add -grad(pres0): move it to TKE_PRES.
+      call pres0_tend(pres0, gu, gv, gw)
+      wu(:,:,kb:ke+kh) = wu(:,:,kb:ke+kh) - gu
+      wv(:,:,kb:ke+kh) = wv(:,:,kb:ke+kh) - gv
+      ww(:,:,kb:ke+kh) = ww(:,:,kb:ke+kh) - gw
+      call halo_xy(wu); call halo_xy(wv)        ! gu/gv have zero halos: refill
+      call accumulate(TKE_ADV)
+      wu = 0.; wv = 0.; ww = 0.
+      wu(:,:,kb:ke+kh) = gu; wv(:,:,kb:ke+kh) = gv; ww(:,:,kb:ke+kh) = gw
+      call halo_xy(wu); call halo_xy(wv)
+      call accumulate(TKE_PRES)
+    else
+      call accumulate(term)
+    end if
+    wprev_u = up; wprev_v = vp; wprev_w = wp
+  end subroutine tkestats_capture
+
+  !> wu,wv,ww (alloc_z) := up - prev (or up itself), zero outside kb:ke+kh, x/y halos exchanged.
+  subroutine load_delta(tu, tv, tw, ldiff)
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+    real, intent(in) :: tu(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh), tv(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh), &
+                        tw(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh)
+    logical, intent(in) :: ldiff
+    wu = 0.; wv = 0.; ww = 0.
+    if (ldiff) then
+      wu(:,:,kb:ke+kh) = tu - wprev_u; wv(:,:,kb:ke+kh) = tv - wprev_v; ww(:,:,kb:ke+kh) = tw - wprev_w
+    else
+      wu(:,:,kb:ke+kh) = tu; wv(:,:,kb:ke+kh) = tv; ww(:,:,kb:ke+kh) = tw
+    end if
+    ! halo values of up/vp are not tendencies: rebuild them from the neighbours
+    wu(ib-ih:ib-1,:,:) = 0.; wu(ie+1:ie+ih,:,:) = 0.; wu(:,jb-jh:jb-1,:) = 0.; wu(:,je+1:je+jh,:) = 0.
+    wv(ib-ih:ib-1,:,:) = 0.; wv(ie+1:ie+ih,:,:) = 0.; wv(:,jb-jh:jb-1,:) = 0.; wv(:,je+1:je+jh,:) = 0.
+    call halo_xy(wu); call halo_xy(wv)
+  end subroutine load_delta
+
+  !> <u.T> on faces -> centre (product on the face first), and <T> on faces.
+  subroutine accumulate(term)
+    use modfields, only : u0, v0, w0
+    use tkestats_ops, only : face_dot_centre
+    integer, intent(in) :: term
+    call face_dot_centre(u0, wu, v0, wv, w0, ww, wc)
+    acc(term)%c  = acc(term)%c  + wc
+    acc(term)%tu = acc(term)%tu + wu
+    acc(term)%tv = acc(term)%tv + wv
+    acc(term)%tw = acc(term)%tw + ww
+  end subroutine accumulate
+
+  subroutine tkestats_sample_sgs
+    if (.not. lsampling) return
+    ! Task 4 fills this in.
+  end subroutine tkestats_sample_sgs
+
+  !> Called where stats_main is (after the step). Advances the clock; dumps.
+  subroutine tkestats_main
+    use modglobal, only : ltkedump, rk3step, timee, tstatstart, dt, tstatsdump
+    if (.not. ltkedump) return
+    if (rk3step /= 3 .or. timee < tstatstart) return
+    if (lsampling) then
+      nsamp = nsamp + 1
+      tsamplep = dt
+    else
+      tsamplep = tsamplep + dt
+    end if
+    lsampling = .false.
+    tstatsdumpp = tstatsdumpp + dt
+    if (tstatsdumpp >= tstatsdump .and. nsamp > 0) then
+      call tkestats_dump
+      call reset_window
+      tstatsdumpp = 0.
+    end if
+  end subroutine tkestats_main
+
+  subroutine reset_window
+    integer :: n
+    nsamp = 0
+    su = 0.; sv = 0.; sw = 0.; suu = 0.; svv = 0.; sww = 0.
+    do n = 1, NTERM
+      if (.not. acc(n)%active) cycle
+      acc(n)%c = 0.; acc(n)%tu = 0.; acc(n)%tv = 0.; acc(n)%tw = 0.
+    end do
+    ! Tasks 3 and 4 reset their own sums here.
+  end subroutine reset_window
+
+  subroutine tkestats_dump
+    use modglobal, only : ltkeclosure
+    use tkestats_ops, only : face_dot_centre, face_to_centre
+    real, allocatable :: ub(:,:,:), vb(:,:,:), wb(:,:,:), tk(:,:,:), mk(:,:,:), tsum(:,:,:), msum(:,:,:)
+    real, allocatable :: tclos(:,:,:), mclos(:,:,:)
+    real :: rn
+    integer :: n
+    rn = 1./real(nsamp)
+    call alloc_z(ub); call alloc_z(vb); call alloc_z(wb)
+    call alloc_z(tk); call alloc_z(mk); call alloc_z(tsum); call alloc_z(msum)
+    call alloc_z(tclos); tclos = 0.; call alloc_z(mclos); mclos = 0.
+    ub = su*rn; vb = sv*rn; wb = sw*rn
+    ! tke = 1/2 sum_i face-avg(<u_i'^2>), mke = 1/2 sum_i face-avg(ub_i^2)
+    wu = suu*rn - ub*ub; wv = svv*rn - vb*vb; ww = sww*rn - wb*wb
+    call face_to_centre(wu, wv, ww, tk); tk = 0.5*tk
+    call face_dot_centre(ub, ub, vb, vb, wb, wb, mk); mk = 0.5*mk
+    call begin_record
+    call put_var('tke', tk); call put_var('mke', mk)
+    tsum = 0.; msum = 0.
+    do n = 1, NTERM
+      if (.not. acc(n)%active) cycle
+      call process_term(n, ub, vb, wb, rn, tk, mk)      ! tk,mk reused as outputs
+      if (n == TKE_TOTAL) then
+        call put_var('tke_closure', tk); call put_var('mke_closure', mk)
+        tclos = tk; mclos = mk
+        cycle
+      end if
+      call put_var('tke_'//trim(tname(n)), tk); call put_var('mke_'//trim(tname(n)), mk)
+      tsum = tsum + tk; msum = msum + mk
+    end do
+    ! Tasks 3-5 replace adv/sgs in the sums by their splits (sum unchanged by construction).
+    call put_var('tke_sum', tsum); call put_var('mke_sum', msum)
+    if (ltkeclosure) then
+      call report_check('tke_closure', tsum, tclos)
+      call report_check('mke_closure', msum, mclos)
+    end if
+    deallocate(ub, vb, wb, tk, mk, tsum, msum, tclos, mclos)
+  end subroutine tkestats_dump
+
+  !> Rank 0 prints "TKECHECK <label> <max|a-b| / max|b|>" over interior fluid cells.
+  !! Used by the integration tests: NetCDF output is single precision.
+  subroutine report_check(label, a, b)
+    use mpi
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+    use modfields, only : IIc
+    use modmpi,    only : myid, comm3d, mpierr, MY_REAL
+    character(*), intent(in) :: label
+    real, intent(in), dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh) :: a, b
+    real :: v(2)
+    v(1) = maxval(abs(a(ib:ie,jb:je,kb:ke) - b(ib:ie,jb:je,kb:ke)), mask=IIc(ib:ie,jb:je,kb:ke) == 1)
+    v(2) = maxval(abs(b(ib:ie,jb:je,kb:ke)), mask=IIc(ib:ie,jb:je,kb:ke) == 1)
+    v = max(v, 0.)          ! maxval over an empty mask is -huge
+    call MPI_ALLREDUCE(MPI_IN_PLACE, v, 2, MY_REAL, MPI_MAX, comm3d, mpierr)
+    if (myid == 0) write(*,'(A,1X,A,1X,ES12.4)') 'TKECHECK', trim(label), v(1)/max(v(2), tiny(1.))
+  end subroutine report_check
+
+  !> tke_p = <u.T>/N - sum_i face-avg(ub_i <T_i>);  mke_p = sum_i face-avg(ub_i <T_i>).
+  subroutine process_term(n, ub, vb, wb, rn, tk, mk)
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+    use tkestats_ops, only : face_dot_centre
+    integer, intent(in) :: n
+    real, intent(in), dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh) :: ub, vb, wb
+    real, intent(in) :: rn
+    real, intent(inout), dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh) :: tk, mk
+    wu = acc(n)%tu*rn; wv = acc(n)%tv*rn; ww = acc(n)%tw*rn
+    call halo_xy(wu); call halo_xy(wv)
+    call face_dot_centre(ub, wu, vb, wv, wb, ww, mk)
+    tk = acc(n)%c*rn - mk
+  end subroutine process_term
+
+  subroutine tkestats_define_output
+    use modglobal, only : cexpnr, ie, ib, jtot, ke, kb
+    use modmpi,    only : cmyidx, myidy
+    use modstat_nc, only : ncinfo, open_nc, define_nc, writestat_dims_nc
+    integer :: n
+    character(80) :: tvar(1,4)
+    nvar = 0
+    call add_var('tke', 'turbulent kinetic energy', 'm^2/s^2')
+    call add_var('mke', 'mean kinetic energy', 'm^2/s^2')
+    do n = 1, NTERM
+      if (.not. acc(n)%active) cycle
+      if (n == TKE_TOTAL) then
+        call add_var('tke_closure', 'TKE closure check: <u''.(total tendency)>', 'm^2/s^3')
+        call add_var('mke_closure', 'MKE closure check', 'm^2/s^3')
+      else
+        call add_var('tke_'//trim(tname(n)), 'TKE budget: '//trim(tlong(n)), 'm^2/s^3')
+        call add_var('mke_'//trim(tname(n)), 'MKE budget: '//trim(tlong(n)), 'm^2/s^3')
+      end if
+    end do
+    ! Tasks 3-5 add their variables here, before the sums.
+    call add_var('tke_sum', 'TKE budget: sum of all terms', 'm^2/s^3')
+    call add_var('mke_sum', 'MKE budget: sum of all terms', 'm^2/s^3')
+    filename = 'tke_t.xxx.xxx.nc'
+    filename(7:9)   = cmyidx
+    filename(11:13) = cexpnr
+    nrec = 0
+    if (myidy == 0) then
+      call open_nc(filename, ncid, nrec, n1=ie-ib+1, n2=jtot, n3=ke-kb+1)
+      if (nrec == 0) then
+        call ncinfo(tvar(1,:), 'time', 'Time', 's', 'time')
+        call define_nc(ncid, 1, tvar)
+        call writestat_dims_nc(ncid)
+      end if
+      call define_nc(ncid, nvar, vars(1:nvar,:))
+    end if
+  end subroutine tkestats_define_output
+
+  subroutine add_var(name, longname, units)
+    use modstat_nc, only : ncinfo
+    character(*), intent(in) :: name, longname, units
+    nvar = nvar + 1
+    if (nvar > MAXVAR) stop 'tkestats: increase MAXVAR'
+    call ncinfo(vars(nvar,:), name, longname, units, 'tttt')
+  end subroutine add_var
+
+  subroutine begin_record
+    use modglobal, only : timee
+    use modmpi,    only : myidy
+    use modstat_nc, only : writestat_nc
+    if (myidy == 0) call writestat_nc(ncid, 'time', timee, nrec, .true.)
+  end subroutine begin_record
+
+  !> Solid cells (IIc = 0) get the fill value, as in stats_t.
+  subroutine put_var(name, f)
+    use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+    use modfields, only : IIc
+    use modstat_nc, only : writeoffset, nc_fillvalue
+    character(*), intent(in) :: name
+    real, intent(in) :: f(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh)   ! explicit shape: keeps the alloc_z indices
+    real, allocatable :: g(:,:,:)
+    allocate(g(ib:ie,jb:je,kb:ke))
+    g = f(ib:ie,jb:je,kb:ke)
+    where (IIc(ib:ie,jb:je,kb:ke) == 0) g = real(nc_fillvalue)
+    call writeoffset(ncid, name, g, nrec, ie-ib+1, je-jb+1, ke-kb+1)
+    deallocate(g)
+  end subroutine put_var
+
+  subroutine tkestats_exit
+    use modglobal, only : ltkedump
+    use modmpi,    only : myidy
+    use modstat_nc, only : exitstat_nc
+    integer :: n
+    if (.not. ltkedump) return
+    if (myidy == 0) call exitstat_nc(ncid)
+    do n = 1, NTERM
+      if (allocated(acc(n)%c)) deallocate(acc(n)%c, acc(n)%tu, acc(n)%tv, acc(n)%tw)
+    end do
+    deallocate(su, sv, sw, suu, svv, sww, wu, wv, ww, wc, wprev_u, wprev_v, wprev_w, gu, gv, gw)
+  end subroutine tkestats_exit
+
+end module tkestats

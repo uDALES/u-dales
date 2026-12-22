@@ -110,7 +110,13 @@ for rm in ${RUNMODES:-1008}; do
       "${SCRIPT_DIR}/namoptions.tke" > "${ROOT_RUN_DIR}/nam.$rm.serial"
   sed "s/^runmode .*/runmode      = $rm/; s/^nprocx .*/nprocx       = 2/; s/^nprocy .*/nprocy       = 2/" \
       "${SCRIPT_DIR}/namoptions.tke" > "${ROOT_RUN_DIR}/nam.$rm.xysplit"
+  sed "s/^runmode .*/runmode      = $rm/; s/^nprocx .*/nprocx       = 2/; s/^nprocy .*/nprocy       = 1/" \
+      "${SCRIPT_DIR}/namoptions.tke" > "${ROOT_RUN_DIR}/nam.$rm.xonly"
+  sed "s/^runmode .*/runmode      = $rm/; s/^nprocx .*/nprocx       = 1/; s/^nprocy .*/nprocy       = 2/" \
+      "${SCRIPT_DIR}/namoptions.tke" > "${ROOT_RUN_DIR}/nam.$rm.yonly"
   run_mode "$rm-serial"  1 1 1 "${ROOT_RUN_DIR}/nam.$rm.serial"
+  run_mode "$rm-xonly"   2 1 2 "${ROOT_RUN_DIR}/nam.$rm.xonly"
+  run_mode "$rm-yonly"   1 2 2 "${ROOT_RUN_DIR}/nam.$rm.yonly"
   run_mode "$rm-xysplit" 2 2 4 "${ROOT_RUN_DIR}/nam.$rm.xysplit"
 done
 

@@ -27,7 +27,7 @@
 module modstatsdump
 
   use mpi
-  use modglobal, only : dt,ltkedump,lmintdump
+  use modglobal, only : dt,lmintdump
   implicit none
   private
   PUBLIC :: initstatsdump,statsdump,exitstatsdump
@@ -52,22 +52,6 @@ module modstatsdump
     use modstat_nc, only : ncinfo,open_nc,define_nc,writestat_dims_nc
     use modfields,  only : ncstattke,ncstatmint
     implicit none
-
-    !> The TKE-budget output has been non-functional for years: genstats is not
-    !  called in statsdump and nusgsav/disssgsav are never accumulated, so tkedump
-    !  would be written full of zeros. Abort rather than emit a plausible-looking
-    !  but meaningless file. See issue #352 for the repair.
-    if (ltkedump) then
-      if (myid == 0) then
-        write(0, *) 'ERROR: ltkedump is disabled'
-        write(0, *) 'The TKE-budget statistics path is not operational: genstats is'
-        write(0, *) 'not called and nusgsav/disssgsav are never accumulated, so'
-        write(0, *) 'tkedump.'//cexpnr//'.nc would contain zeros only.'
-        write(0, *) 'Set ltkedump = .false. See uDALES issue #352.'
-      end if
-      call MPI_FINALIZE(mpierr)
-      stop 1
-    end if
 
     allocate(ncstattke(nstattke,4))
     allocate(ncstatmint(nstatmint,4))
@@ -96,7 +80,7 @@ module modstatsdump
     end if
 
     !> Generate time, y and x averaged NetCDF for tke budget: tkedump.xxx.nc
-    if (ltkedump) then
+    if (.false.) then ! legacy tkestatsdump, removed in Task 6
       tkename(9:11) = cexpnr
       call ncinfo(tncstattke(1,:),'time' ,'Time'                                 ,'s'       ,'time')
       call ncinfo(ncstattke( 1,:),'p_b'  ,'p_bant production or consumption term', 'm^2/s^3','tt'  )
@@ -144,7 +128,7 @@ module modstatsdump
 
     if (timee < tstatstart) return
 
-    if (.not.(lmintdump .or. ltkedump)) return
+    if (.not.(lmintdump .or. .false.)) return ! legacy tkestatsdump (ltkedump), removed in Task 6
 
     if (.not. rk3step==3)  return
 
@@ -200,7 +184,7 @@ module modstatsdump
         deallocate(varsmint)
       end if !lmintdump
 
-      if (ltkedump) then
+      if (.false.) then ! legacy tkestatsdump, removed in Task 6
         call tkestatsdump
         if (myid == 0) then
           call writestat_nc(ncidtke,1,tncstattke,(/timee/),nrectke,.true.)
@@ -590,7 +574,7 @@ module modstatsdump
   subroutine exitstatsdump
     ! use modstat_nc, only : exitstat_nc
     implicit none
-    ! if (ltkedump) then
+    ! if (.false.) then ! legacy tkestatsdump, removed in Task 6
     !   call exitstat_nc(ncidtke)
     ! endif
   end subroutine exitstatsdump

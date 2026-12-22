@@ -468,7 +468,7 @@ contains
           scar=0.;scarl=0.
     end if
 
-    if (ltkedump) then ! disabled: initstatsdump aborts on ltkedump, see issue #352
+    if (.false.) then ! legacy tkestatsdump, removed in Task 6
       ! allocate averaged variables
       allocate(uav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
       allocate(vav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
