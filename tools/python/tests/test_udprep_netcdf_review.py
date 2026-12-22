@@ -73,9 +73,8 @@ class TestZtTolerance(Base):
 class TestVegZt(Base):
     def setUp(self):
         super().setUp()
-        v = np.zeros(KTOT)
-        self.prep.forcing.set_profiles(v, v, v, v, v, sv=np.zeros((2, KTOT)))
-        self.veg()
+        self.prep.forcing.write_prof()
+        self.veg()          # puts sim.zt on the levels of the profiles
         self.prep.vegetation.save()
         self.prep.radiation.write_netsw(np.zeros(2), s_veg=np.ones(3))
         self.fpath = self.case / file_name("veg_forcing", "001")

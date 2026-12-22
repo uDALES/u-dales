@@ -131,6 +131,7 @@ class Base(unittest.TestCase):
         self.sim.pr, self.sim.ls, self.sim.sc = PR.copy(), LS.copy(), SC.copy()
 
     def veg(self, shift=0, n=3):
+        self.sim.zt = PR[:, 0].copy()    # the voxels sit on the levels of the profiles in /init
         pts = np.array([[1, 1, 1], [2, 1, 1], [2, 2, 2]])[:n] + 0
         pts[:, 0] = np.minimum(pts[:, 0] + shift, 4)
         self.sim.veg = {"points": pts - 1, "params": {
@@ -377,6 +378,7 @@ class TestUnknownDigestIsNotStale(Base):
         (self.case / "trees.inp.001").write_text("1 2 1 1 1 1\n")
         self.prep.forcing.write_prof()
         self.prep.forcing.write_lscale()
+        self.sim.zt = PR[:, 0].copy()    # the voxels sit on the levels of the profiles in /init
         self.prep.vegetation.run_all()
         self.prep.radiation.write_netsw(np.zeros(2), s_veg=np.ones(2))
         before = {k: nc(self.case, k)[2]["signature_id"] for k in
