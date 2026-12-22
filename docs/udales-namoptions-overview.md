@@ -155,7 +155,8 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | bcqfz | 0 | `REAL` | Moisture flux on facets with surface normal in +z direction. | [m/s] |
 | thl_top | -1. | `REAL` >= 0 | Temperature at the top boundary. | [K] |
 | qt_top | -1. | `REAL` >= 0| Humidity at the top boundary. | [kg/kg] |
-| wttop | 0. | `REAL` | Temperature flux at the top boundary. | [Km/s] |
+| wttop | 0. | `REAL` | Temperature flux at the top boundary (used when `BCtopT = 1`). When non-zero with `lperiodicEBcorr = .true.` and `BCtopT = 1`, replaces the top-cell volume heat sink in `periodicEBcorr`. | [Km/s] |
+| wqtop | 0. | `REAL` | Moisture flux at the top boundary (used when `BCtopq = 1`). When non-zero with `lperiodicEBcorr = .true.` and `BCtopq = 1`, replaces the top-cell volume moisture sink in `periodicEBcorr`. | [kg/kg m/s] |
 | BCbotm | 2 | 1,2,3 | Boundary condition for momentum at domain bottom (if `lbottom = .true.`). | - |
 | BCbotT | 1 | 1,2 | Boundary condition for temperature at domain bottom (if `lbottom = .true.`). | - |
 | BCbotq | 1 | 1 | Boundary condition for humidity at domain bottom (if `lbottom = .true.`). | - |
@@ -245,9 +246,9 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | lfacTlyrs | .false. | .true. or .false. | Initialise the temperature of every facet layer from `Tfacinit_layers.inp.<expnr>` (nfcts x nfaclyrs) instead of the surface value in `Tfacinit.inp.<expnr>` with a linear profile towards `bldT`/`flrT`. Applies to a cold start and to a warm start with `lreadfacT = .false.`; otherwise the facet state comes from the `initf` restart file and neither file is read. | - |
 | lvfsparse | .false. | .true. or .false. | Switch for view factors in sparse (text) format. | - |
 | nnz | 0 | `INTEGER` | Number of non-zero view factors (only used with sparse view factor format. | - |
-| lperiodicEBcorr | .false. | .true. or .false. | Switch for preventing over-heating and moisture saturation in periodic simualtions. | - |
+| lperiodicEBcorr | .false. | .true. or .false. | Switch for preventing over-heating and moisture saturation in periodic simulations. Removes `fraction` of the surface flux as a volume sink above `sinkbase` and `(1 - fraction)` either in the top cell (default) or through the lid when a non-zero `wttop`/`wqtop` is active (`BCtopT = 1` / `BCtopq = 1`). | - |
 | sinkbase | 0 | `INTEGER` > 0  | k index above which the periodicEBcorr sink is applied (should be above height of tallest building). | - |
-| fraction | 1 | `REAL` > 0  | Ratio of domain height to uncapped boundary layer height. | - |
+| fraction | 1 | `REAL` >= 0  | Ratio of domain height to uncapped boundary layer height (`0` removes the entire flux through the top boundary). | - |
 
 ## Namelist SCALARS
 
