@@ -74,8 +74,36 @@ fi
 
 if [ "$case" == 1 ]; then
 
+	## resolve FFTW3 include and library flags (gfortran needs -I explicitly for INCLUDE 'fftw3.f')
+	fftw_cflags=()
+	fftw_libs=()
+	if [ -n "${EBROOTFFTW:-}" ]; then
+		fftw_cflags=("-I${EBROOTFFTW}/include")
+		fftw_libs=("-L${EBROOTFFTW}/lib" "-Wl,-rpath,${EBROOTFFTW}/lib" "-lfftw3")
+	elif [ -n "${FFTW_ROOT:-}" ]; then
+		fftw_cflags=("-I${FFTW_ROOT}/include")
+		fftw_libs=("-L${FFTW_ROOT}/lib" "-Wl,-rpath,${FFTW_ROOT}/lib" "-lfftw3")
+	elif command -v pkg-config >/dev/null 2>&1 && pkg-config --exists fftw3; then
+		fftw_inc="$(pkg-config --variable=includedir fftw3)"
+		if [ -n "$fftw_inc" ]; then
+			fftw_cflags=("-I${fftw_inc}")
+		fi
+		read -r -a fftw_libs <<< "$(pkg-config --libs fftw3)"
+	elif command -v brew >/dev/null 2>&1 && brew --prefix fftw >/dev/null 2>&1; then
+		fftw_prefix="$(brew --prefix fftw)"
+		fftw_cflags=("-I${fftw_prefix}/include")
+		fftw_libs=("-L${fftw_prefix}/lib" "-lfftw3")
+	else
+		if [ -f /usr/include/fftw3.f ]; then
+			fftw_cflags=("-I/usr/include")
+		elif [ -f /usr/local/include/fftw3.f ]; then
+			fftw_cflags=("-I/usr/local/include")
+		fi
+		fftw_libs=("-lfftw3")
+	fi
+
 	## compiling synthetic inflow generator source code
-	gfortran -O2 -fopenmp $DA_TOOLSDIR/syntheticInflow/modSyntheticInflow.f90 -o synInflow_executable
+	gfortran -O2 -fopenmp "${fftw_cflags[@]}" "$DA_TOOLSDIR/syntheticInflow/modSyntheticInflow.f90" -o synInflow_executable "${fftw_libs[@]}"
 
 	## copying syntheticInfow inputs to the work directory   (may be modified later)
 	cp $DA_EXPDIR/$exp/syntheticInflow_inputs/*.txt .
