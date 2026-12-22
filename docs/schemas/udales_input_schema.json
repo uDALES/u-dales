@@ -1142,14 +1142,12 @@
         "nfaclyrs": {
           "type": "integer",
           "default": -1,
-          "description": "Number of facet thermal layers (preprocessing setting; ignored by the solver, -1 = not given: solver reads nlayers from seb.nc.inp /materials)",
-          "deprecated": true
+          "description": "Number of facet thermal layers (preprocessing setting; ignored by the solver, -1 = not given: solver reads nlayers from seb.nc.inp /materials)"
         },
         "lfactlyrs": {
           "type": "boolean",
           "default": false,
-          "description": "Switch for per-layer initial facet temperatures (preprocessing setting; ignored by the solver: solver reads all initial node temperatures from seb.nc.inp /init/facT)",
-          "deprecated": true
+          "description": "Switch for per-layer initial facet temperatures (preprocessing setting; ignored by the solver: solver reads all initial node temperatures from seb.nc.inp /init/facT)"
         },
         "lvfsparse": {
           "type": "boolean",

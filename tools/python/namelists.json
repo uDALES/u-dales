@@ -544,13 +544,11 @@
     "z0h": "BC"
   },
   "deprecated": [
-    "lfactlyrs",
     "lvfsparse",
     "nbndpts_c",
     "nbndpts_u",
     "nbndpts_v",
     "nbndpts_w",
-    "nfaclyrs",
     "nfcts",
     "nfctsecs_c",
     "nfctsecs_u",

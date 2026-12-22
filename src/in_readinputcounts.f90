@@ -462,14 +462,16 @@ contains
       write(*, '(A)') 'WARNING: namoptions key nnz: deprecated and ignored; taken from '// &
                       trim(stem_label(STEM_GEOMETRY))//' group '//GRP_GEOMETRY_VIEWFACTORS//' dimension '//DIM_NNZ//'.'
     if (nfaclyrs /= -1) &
-      write(*, '(A)') 'WARNING: namoptions key nfaclyrs: deprecated and ignored; taken from '// &
-                      trim(stem_label(STEM_SEB))//' group '//GRP_SEB_MATERIALS//' variable '//VAR_SEB_MATERIALS_NLAYERS//'.'
+      write(*, '(A)') 'WARNING: namoptions key nfaclyrs: preprocessing setting for udprep, ignored by the solver; '// &
+                      'taken from '//trim(stem_label(STEM_SEB))//' group '//GRP_SEB_MATERIALS// &
+                      ' variable '//VAR_SEB_MATERIALS_NLAYERS//'.'
     if (lvfsparse_given) &
       write(*, '(A)') 'WARNING: namoptions key lvfsparse: deprecated and ignored; view factors are always read '// &
                       'in sparse form from '//trim(stem_label(STEM_GEOMETRY))//' group '//GRP_GEOMETRY_VIEWFACTORS//'.'
     if (lfacTlyrs_given) &
-      write(*, '(A)') 'WARNING: namoptions key lfacTlyrs: deprecated and ignored; initial facet node temperatures '// &
-                      'are always read from '//trim(stem_label(STEM_SEB))//' group '//GRP_SEB_INIT//'.'
+      write(*, '(A)') 'WARNING: namoptions key lfacTlyrs: preprocessing setting for udprep, ignored by the solver; '// &
+                      'initial facet node temperatures are always read from '//trim(stem_label(STEM_SEB))// &
+                      ' group '//GRP_SEB_INIT//'.'
   contains
     subroutine add(key, val)
       character(len=*), intent(in) :: key
