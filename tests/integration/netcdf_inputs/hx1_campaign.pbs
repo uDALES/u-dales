@@ -5,12 +5,12 @@
 #   cd ~/tmp/nc437/bitwise-all && qsub tests/integration/netcdf_inputs/hx1_campaign.pbs
 #
 # The three configurations run side by side (campaign.sh, at most 4 MPI ranks each, no core pinning), so
-# ncpus=12 is the peak. Output: ${SNAP}-out/out-<job id>/<config>/{summary.txt,build.log,bitwise.log,
+# ncpus=12 is the peak; mpiprocs=12 gives Open MPI (GNU) the slots it needs, Intel MPI ignores it. Output: ${SNAP}-out/out-<job id>/<config>/{summary.txt,build.log,bitwise.log,
 # lstratstart.log,dump.log} and the run directories under <config>/work. Everything is read from the
 # snapshot (SOURCE_STATE.txt names the commit); nothing is written into any repository.
 #
 #PBS -N nc437_bitwise
-#PBS -l select=1:ncpus=12:mem=96gb
+#PBS -l select=1:ncpus=12:mpiprocs=12:mem=96gb
 #PBS -l walltime=03:00:00
 #PBS -j oe
 set -u
