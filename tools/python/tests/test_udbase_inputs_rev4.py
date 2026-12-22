@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from _common import REPO_ROOT, copy_case
+from _common import REPO_ROOT, LegacyTree, copy_case
 from udbase_inputs import convert
 from udbase_inputs.convert import ConvertRefused
 from udbase_inputs.legacy import load_case_config
@@ -19,7 +19,7 @@ from udbase_inputs.ncio import (check_component_signature, check_nvegpts_files, 
 from udbase_inputs.schema import FILES, file_name, schema_markdown, signature_id
 from udbase_inputs.signature import build_signature
 
-CASES = REPO_ROOT / "tests" / "cases"
+CASES = LegacyTree("tests/cases")        # text inputs as of REF (see _common.legacy_case)
 NZ = 4
 
 

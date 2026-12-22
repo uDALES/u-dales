@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,6 +17,8 @@ from netCDF4 import Dataset
 
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tests" / "integration"))
+from ncinputs import read_input_file, restage_inputs  # noqa: E402
 CASE = 994
 FIXTURE = ROOT / "tests" / "system" / "experiments" / str(CASE)
 EXECUTABLE = Path(os.environ.get("UDALES_EXE", ROOT / "bin" / "u-dales")).resolve()
@@ -84,10 +87,9 @@ class AirTemperatureOutputTest(unittest.TestCase):
         namelist.write(case_dir / f"namoptions.{CASE}", force=True)
         (case_dir / f"probe.inp.{CASE}").write_text("# i j k\n32 16 12\n", encoding="ascii")
 
-        profile_path = case_dir / f"prof.inp.{CASE}"
-        profile = np.loadtxt(profile_path, comments="#")
-        profile[:, 2] = 0.012
-        np.savetxt(profile_path, profile, header="SDBL flow\nz thl qt u v tke", comments="# ")
+        # qt = 0.012 at every level: /init/qt of the NetCDF initial profile that preprocessing wrote.
+        qt = read_input_file(case_dir / f"udales.nc.inp.{CASE}")[1]["/init"]["qt"]
+        restage_inputs(case_dir, CASE, {"udales": {"/init": {"qt": np.full_like(qt, 0.012)}}})
 
         version = subprocess.run([mpiexec, "--version"], capture_output=True, text=True, check=False).stdout
         command = [mpiexec]

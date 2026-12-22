@@ -5,7 +5,7 @@ exponentially stretched vertical grid and then run for a few time steps. No
 other committed case uses ``lzstretch``, so this is the test that exercises the
 stretched-grid code paths end to end:
 
-* the grid generator and the profile written to ``prof.inp``;
+* the grid generator and the profile written to ``/init`` of ``udales.nc.inp``;
 * the IBM preprocessing, whose facet sections must cover every facet exactly
   once whatever the vertical spacing of the cells they are cut by;
 * the solver start-up (wall-function reconstruction points, Poisson guard) and
@@ -53,7 +53,7 @@ NAMELIST_OVERRIDES = (
     ("INP", "hlin", str(HLIN)),
     ("INP", "ishortwave", "1"),
 )
-# facet_sections_*.txt carry four decimals per section; a facet is cut into up
+# the facet sections carry four decimals (the f10.4 of the text they replace) per section; a facet is cut into up
 # to a few hundred sections, so sums agree to a few 1e-3 m2 at best.
 AREA_ATOL = 5.0e-3
 
@@ -79,8 +79,8 @@ def _set_namoption(path: Path, block: str, key: str, value: str) -> None:
 
 
 def _facet_section_sums(case_dir: Path, grid: str, nfcts: int) -> np.ndarray:
-    """Total section area per facet from ``facet_sections_<grid>.txt``."""
-    data = np.loadtxt(case_dir / f"facet_sections_{grid}.txt", comments="#", ndmin=2)
+    """Total section area per facet from ``/ibm/<grid>/sections`` of ``udales.nc.inp``."""
+    data = CaseInputs(case_dir, CASE_ID).ibm(grid)["sections"]   # (n, 4): facet id, area, ...
     sums = np.zeros(nfcts)
     np.add.at(sums, data[:, 0].astype(int) - 1, data[:, 1])
     return sums
@@ -89,6 +89,9 @@ def _facet_section_sums(case_dir: Path, grid: str, nfcts: int) -> np.ndarray:
 # launcher resolution and the one-rank-per-CPU pre-flight check shared by the runners
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
 import mpi_env  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
+from udbase_inputs.reader import CaseInputs  # noqa: E402
 
 _mpi_exec_and_args = mpi_env.mpi_exec_and_args
 
@@ -162,7 +165,7 @@ class TestStretchedGrid(unittest.TestCase):
             cls.workdir.cleanup()
 
     def test_profile_describes_the_requested_stretched_grid(self) -> None:
-        zf = np.loadtxt(self.case_dir / f"prof.inp.{CASE_ID}", skiprows=2)[:, 0]
+        zf = CaseInputs(self.case_dir, CASE_ID).prof()[:, 0]
         zh = np.zeros(zf.size + 1)
         for k, centre in enumerate(zf):  # the solver's face recursion
             zh[k + 1] = 2.0 * centre - zh[k]

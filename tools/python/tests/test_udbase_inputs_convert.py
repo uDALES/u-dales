@@ -13,15 +13,15 @@ from unittest import mock
 import numpy as np
 
 import udbase
-from _common import REPO_ROOT, copy_case
+from _common import REPO_ROOT, LegacyTree, copy_case
 from udbase_inputs import convert, legacy
 from udbase_inputs.convert import ConvertRefused
 from udbase_inputs.legacy import load_case_config
 from udbase_inputs.ncio import read_input_file
 from udbase_inputs.signature import build_signature
 
-CASES = REPO_ROOT / "tests" / "cases"
-EXAMPLES = REPO_ROOT / "examples"
+CASES = LegacyTree("tests/cases")        # text inputs as of REF (see _common.legacy_case)
+EXAMPLES = LegacyTree("examples")
 CLI = REPO_ROOT / "bin" / "ud_inp2nc"
 PY = sys.executable
 

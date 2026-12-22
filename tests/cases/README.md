@@ -24,7 +24,9 @@ Input files:
 - The deprecated point-count keys (`nsolpts_*`, `nbndpts_*`, `nfctsecs_*`, `ntrees`, `ntimedepsurf`,
   `ntimedepnudge`) are no longer in the committed `namoptions.*`; the counts come from the NetCDF files.
 - The input signature in each file must match `namoptions`, so a test that changes the grid or `nsv`
-  of a case must regenerate its inputs (see `udbase_inputs`).
+  of a case must regenerate its inputs: `tests/integration/ncinputs.py:restage_inputs` rewrites a
+  staged copy's files (optionally with edited arrays) against its edited namoptions; a test that needs
+  legacy text takes it from `REF_COMMIT` (`tools/python/tests/_common.py:legacy_case`).
 
 Current consumers:
 

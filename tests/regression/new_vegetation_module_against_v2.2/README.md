@@ -13,7 +13,8 @@ used during local development before changes are committed. In `--ci` mode, the
 current side is built from a clean detached worktree so the result is fully
 reproducible from Git state.
 
-Then it stages case `526` twice, forces `itree_mode = 99` on the current branch copy, runs both executables, and compares the
+Then it stages case `526` twice (the `v2.2.0` side with the text inputs the case had at `REF_COMMIT`, the
+current side with the committed NetCDF inputs), forces `itree_mode = 99` on the current branch copy, runs both executables, and compares the
 legacy reference `treedump.*.*.526.nc` outputs with the current `stats_tree.*.526.nc` outputs after reconstructing both to global fields.
 
 The temporary namelist rewrite also keeps `randu` very small (`1.0e-6`).

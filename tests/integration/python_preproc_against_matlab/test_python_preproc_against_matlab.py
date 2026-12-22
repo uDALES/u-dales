@@ -147,7 +147,11 @@ def _set_namoption(path, key, value, block="INP"):
 
 
 class TestPythonPreprocAgainstMatlab(unittest.TestCase):
-    """Compare Python preprocessing against committed MATLAB reference outputs."""
+    """Compare Python preprocessing against the committed MATLAB-derived reference inputs.
+
+    The reference is the committed text (facets, view factors, ...) or, for the inputs that moved
+    to NetCDF (prof, lscale, IBM point lists), the committed ``udales.nc.inp`` / ``udales_forcing.nc.inp``.
+    """
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -200,7 +204,12 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                     for relpath in outputs:
                         reference = case_source / relpath
                         regenerated = temp_case / relpath
-                        if not reference.exists():
+                        # the committed reference of a moved output is its NetCDF table
+                        ref_nc = _regenerated_table(case_source, relpath)
+                        if ref_nc is None and relpath.startswith(MOVED_TO_NETCDF):
+                            mismatches.append(f"{relpath}: not in the committed NetCDF reference")
+                            continue
+                        if ref_nc is None and not reference.exists():
                             mismatches.append(f"{relpath}: missing committed reference output")
                             continue
                         gen_data = _regenerated_table(temp_case, relpath)
@@ -216,7 +225,7 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                         elif regenerated.exists():
                             mismatches.append(f"{relpath}: regenerated as text, expected NetCDF")
                             continue
-                        ref_data = self._load_numeric_table(reference)
+                        ref_data = ref_nc if ref_nc is not None else self._load_numeric_table(reference)
                         if ref_data.shape != gen_data.shape:
                             mismatches.append(
                                 f"{relpath}: shape mismatch reference {ref_data.shape} vs regenerated {gen_data.shape}"

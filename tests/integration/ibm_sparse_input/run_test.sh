@@ -77,16 +77,6 @@ cp "$NAMELIST_SOURCE" "$RUN_DIR/$NAMELIST"
 cp "$SCRIPT_DIR"/solid_*_[0-9]_[0-9].txt "$RUN_DIR"/
 cp "$SCRIPT_DIR"/fluid_boundary_*_[0-9]_[0-9].txt "$RUN_DIR"/
 
-# The solver reads the IBM points from udales.nc.inp (issue #437): convert the staged copy of
-# the case (the committed text stays untouched).  --force rewrites a NetCDF file the case
-# may already carry.
-UD_PYTHON="${UD_PYTHON:-$REPO_ROOT/tools/python/.venv/bin/python}"
-[ -x "$UD_PYTHON" ] || UD_PYTHON=python3
-env -u PYTHONPATH "$UD_PYTHON" "$REPO_ROOT/bin/ud_inp2nc" --force "$RUN_DIR" || {
-    echo "ERROR: bin/ud_inp2nc failed on the staged case"
-    exit 1
-}
-
 cd "$RUN_DIR" || exit 1
 
 echo "=========================================="

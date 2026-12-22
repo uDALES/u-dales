@@ -296,8 +296,8 @@ and skips when the working tree has uncommitted changes; commit first to run it.
 - `300/`: small 16x16x32 case with a **stretched** vertical grid and
   `libm = .false.`, used by `integration/sgs_statistics/`. The non-uniform `zf`
   is the point of the fixture: on a uniform grid a `dzf`/`dzh` confusion in the
-  SGS stencils is invisible. It carries only `namoptions.300`, `prof.inp.300`
-  and `lscale.inp.300` — no IBM or facet input is needed.
+  SGS stencils is invisible. It carries only `namoptions.300`, `udales.nc.inp.300`
+  and `udales_forcing.nc.inp.300` (profiles and large-scale forcing) — no IBM or facet input is needed.
 
 To run the direct shortwave reference test:
 

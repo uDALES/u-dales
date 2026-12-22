@@ -7,13 +7,13 @@ from pathlib import Path
 
 import numpy as np
 
-from _common import REPO_ROOT, copy_case
+from _common import REPO_ROOT, LegacyTree, copy_case
 from udbase_inputs import legacy
 from udbase_inputs.legacy import load_case_config
 from udbase_inputs.schema import ATTR_TYPES, FILES
 from udbase_inputs.signature import build_signature, compare_signature
 
-CASES = REPO_ROOT / "tests" / "cases"
+CASES = LegacyTree("tests/cases")        # text inputs as of REF (see _common.legacy_case)
 _TMP = tempfile.TemporaryDirectory()
 
 

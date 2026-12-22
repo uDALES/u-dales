@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unittest
 from dataclasses import dataclass
 from pathlib import Path
 from shlex import quote as shlex_quote
@@ -64,6 +65,10 @@ class CaseSpec:
     abs_tol: float
 
     @property
+    def case_name_dir(self) -> str:
+        return self.source_dir.name
+
+    @property
     def case_name(self) -> str:
         return f"{self.case_id:03d}"
 
@@ -102,7 +107,9 @@ def _read_int_setting(namelist: Path, key: str) -> int:
 
 def _namelist_path(spec: CaseSpec, label: str, mode: str) -> Path:
     if spec.case_id == 100:
-        return NAMELIST_DIR / "namoptions.100.serial"
+        # the .reference twin keeps the deprecated count keys that a pre-NetCDF solver needs
+        return NAMELIST_DIR / ("namoptions.100.serial.reference" if mode == "reference"
+                               else "namoptions.100.serial")
     if spec.case_id == 526:
         return NAMELIST_DIR / f"namoptions.526.serial.{mode}"
     raise ValueError(f"Unsupported case id for namelist templates: {spec.case_id}")
@@ -127,13 +134,9 @@ def _load_veg_mask(case_dir: Path, case_id: int) -> np.ndarray:
     jtot = _read_int_setting(namelist, "jtot")
     ktot = _read_int_setting(namelist, "ktot")
     mask = np.zeros((ktot, jtot, itot), dtype=bool)
-    with (case_dir / f"veg.inp.{case_id}").open(encoding="utf-8") as handle:
-        for line in handle:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            i, j, k = (int(part) for part in stripped.split()[:3])
-            mask[k - 1, j - 1, i - 1] = True
+    # voxel indices (1-based) from veg.nc.inp
+    for i, j, k in CaseInputs(case_dir, str(case_id)).veg()[0]:
+        mask[k - 1, j - 1, i - 1] = True
     return mask
 
 
@@ -224,6 +227,32 @@ def _load_global_fields(run_dir: Path, spec: CaseSpec, target_time: float) -> Di
 # launcher resolution and the one-rank-per-CPU pre-flight check shared by the runners
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
 import mpi_env  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
+from udbase_inputs.reader import CaseInputs  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "tests" / "integration" / "netcdf_inputs"))
+import ref as ref_inputs  # noqa: E402  (REF_COMMIT: the last commit whose cases carry text inputs)
+
+
+def _reference_reads_text(branch_a: str) -> bool:
+    """True when ``branch_a`` predates the NetCDF solver inputs (#437): it reads text.
+
+    Such a reference solver is given the case as it was at REF_COMMIT (text inputs); a
+    reference that already reads NetCDF gets the committed case like the current build.
+    """
+    probe = subprocess.run([GIT, "cat-file", "-e", f"{branch_a}:tools/python/udbase_inputs/ncio.py"],
+                           cwd=REPO_ROOT, capture_output=True)
+    return probe.returncode != 0
+
+
+def _reference_case_source(spec: "CaseSpec", branch_a: str, tmp_root: Path) -> Path:
+    if not _reference_reads_text(branch_a):
+        return spec.source_dir
+    try:
+        return ref_inputs.export_ref_case(f"tests/cases/{spec.case_name_dir}", tmp_root / "ref-text")
+    except unittest.SkipTest as exc:
+        raise RuntimeError(f"the reference {branch_a} reads text inputs but {exc}") from exc
 
 _mpi_exec_and_args = mpi_env.mpi_exec_and_args
 
@@ -504,6 +533,7 @@ def _run_case_matrix(
     reference_exe: Path,
     current_exe: Path,
     case_source: Path,
+    reference_source: Path,
     tmp_root: Path,
     spec: CaseSpec,
     compare_logs: bool,
@@ -515,7 +545,7 @@ def _run_case_matrix(
         nprocx, nprocy = CONFIGS[label]
         run_reference = tmp_root / "reference" / spec.case_name / label
         run_current = tmp_root / "current" / spec.case_name / label
-        shutil.copytree(case_source, run_reference)
+        shutil.copytree(reference_source, run_reference)
         shutil.copytree(case_source, run_current)
         _copy_namelist(run_reference, spec, label, "reference")
         _copy_namelist(run_current, spec, label, "current")
@@ -607,7 +637,9 @@ def main(
                 case_source = spec.source_dir
                 if not case_source.is_dir():
                     raise RuntimeError(f"Missing case source: {case_source}")
-                _run_case_matrix(reference_exe, current_exe, case_source, run_root, spec, compare_logs, selected_configs)
+                reference_source = _reference_case_source(spec, branch_a, run_root)
+                _run_case_matrix(reference_exe, current_exe, case_source, reference_source, run_root, spec,
+                                 compare_logs, selected_configs)
         finally:
             _remove_worktree(current_worktree)
             _remove_worktree(reference_worktree)

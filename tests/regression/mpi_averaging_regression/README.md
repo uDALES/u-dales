@@ -28,6 +28,11 @@ On this branch, the direct companion coverage is:
 Keep this regression as well, because a new runmode cannot be assumed to exist
 in older reference commits.
 
+Inputs: the current side runs the committed NetCDF case. When the reference ref predates the
+NetCDF solver inputs (#437; it has no `tools/python/udbase_inputs/ncio.py`), the reference side is
+given the case as it was at `REF_COMMIT` (`tests/integration/netcdf_inputs/ref.py`), with its text
+inputs, and the `*.reference` namelists (which keep the deprecated count keys such a solver needs).
+
 Typical usage:
 
 ```bash

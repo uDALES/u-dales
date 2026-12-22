@@ -68,6 +68,7 @@ MOLAR_MASS = np.array([30.006, 46.005, 47.997])
 SCALARS = ["s1", "s2", "s3"]
 
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
+from ncinputs import read_input_file, restage_inputs  # noqa: E402
 import mpi_env  # noqa: E402
 
 
@@ -138,16 +139,11 @@ def _write_case(run_dir: Path, lchem: bool) -> None:
     )
     path.write_text(text, encoding="utf-8")
 
-    levels = []
-    with (run_dir / f"prof.inp.{CASE_ID}").open(encoding="utf-8") as stream:
-        for line in stream:
-            if line.strip() and not line.lstrip().startswith("#"):
-                levels.append(float(line.split()[0]))
-    with (run_dir / f"scalar.inp.{CASE_ID}").open("w", encoding="utf-8") as stream:
-        stream.write("# uniform NO, NO2, O3 for the lchem regression test\n")
-        stream.write("# z sv1 sv2 sv3\n")
-        for z in levels:
-            stream.write(f"{z:20.12f} {INITIAL[0]:12.6f} {INITIAL[1]:12.6f} {INITIAL[2]:12.6f}\n")
+    # Uniform NO, NO2, O3: /init/sv (nsv, zt) of udales.nc.inp. nsv is part of the signature,
+    # so the NetCDF inputs are rebuilt against the namoptions edited above.
+    zt = read_input_file(run_dir / f"udales.nc.inp.{CASE_ID}")[1]["/init"]["zt"]
+    sv = np.repeat(np.asarray(INITIAL, dtype=np.float64)[:, None], len(zt), axis=1)
+    restage_inputs(run_dir, CASE_ID, {"udales": {"/init": {"sv": sv}}})
 
 
 def _last_record(run_dir: Path) -> tuple[float, np.ndarray, np.ndarray]:

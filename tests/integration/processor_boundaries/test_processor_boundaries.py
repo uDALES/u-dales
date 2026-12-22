@@ -81,33 +81,16 @@ def _copy_namelist(run_dir: Path, case_id: int, label: str, nprocx: int, nprocy:
     target.write_text(text, encoding="utf-8")
 
 
-def _convert_inputs(run_dir: Path) -> None:
-    """The solver reads the non-facet inputs from NetCDF (issue #437): convert the STAGED copy of
-    the case with bin/ud_inp2nc (the committed text stays untouched).  --force rewrites a NetCDF
-    file the case may already carry."""
-    python = os.environ.get("UD_PYTHON", str(REPO_ROOT / "tools" / "python" / ".venv" / "bin" / "python"))
-    if not Path(python).is_file():
-        python = sys.executable
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    result = subprocess.run([python, str(REPO_ROOT / "bin" / "ud_inp2nc"), "--force", str(run_dir)],
-                            env=env, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise RuntimeError(f"bin/ud_inp2nc failed on {run_dir}:\n{result.stdout}{result.stderr}")
-
-
 def _load_veg_mask(case_dir: Path, case_id: int) -> np.ndarray:
     namelist = case_dir / f"namoptions.{case_id}"
     itot = _read_int_setting(namelist, "itot")
     jtot = _read_int_setting(namelist, "jtot")
     ktot = _read_int_setting(namelist, "ktot")
     mask = np.zeros((ktot, jtot, itot), dtype=bool)
-    with (case_dir / f"veg.inp.{case_id}").open(encoding="utf-8") as handle:
-        for line in handle:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            i, j, k = (int(part) for part in stripped.split()[:3])
-            mask[k - 1, j - 1, i - 1] = True
+    # voxel indices (1-based) from veg.nc.inp
+    points = CaseInputs(case_dir, str(case_id)).veg()[0]
+    for i, j, k in points:
+        mask[k - 1, j - 1, i - 1] = True
     return mask
 
 
@@ -192,6 +175,9 @@ def _load_xyt_profiles(run_dir: Path, case_id: int, fields: Iterable[str]) -> Di
 # launcher resolution and the one-rank-per-CPU pre-flight check shared by the runners
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
 import mpi_env  # noqa: E402
+
+sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
+from udbase_inputs.reader import CaseInputs  # noqa: E402
 
 _mpi_exec_and_args = mpi_env.mpi_exec_and_args
 
@@ -324,7 +310,6 @@ class _BaseProcessorBoundaryParity(unittest.TestCase):
             run_dir = Path(cls.workdir.name) / label
             shutil.copytree(cls.case_source, run_dir)
             _copy_namelist(run_dir, cls.CASE_ID, label, nprocx, nprocy)
-            _convert_inputs(run_dir)
             _run_case(UDALES_BUILD, run_dir, cls.CASE_ID, nprocx * nprocy)
             cls.run_dirs[label] = run_dir
             cls.outputs[label] = _load_global_fields(run_dir, cls.CASE_ID, cls.PREFIX, cls.FIELDS)

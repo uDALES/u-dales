@@ -13,11 +13,12 @@ from pathlib import Path
 
 import numpy as np
 
+from _common import LegacyTree, legacy_case
 import udbase as udbase_mod
 from udbase import UDBase
 
 ROOT = Path(__file__).resolve().parents[3]
-CASES = ROOT / "tests" / "cases"
+CASES = LegacyTree("tests/cases")        # text inputs as of REF (see _common.legacy_case)
 FIXTURES = ROOT / "tests" / "integration" / "netcdf_inputs" / "fixtures"
 COUNT_KEYS = re.compile(r"^\s*(nsolpts_[uvwc]|nbndpts_[uvwc]|nfctsecs_[uvwc]|ntrees|"
                         r"ntimedepsurf|ntimedepnudge)\s*=", re.I)
@@ -29,7 +30,7 @@ def make_case(name, workdir):
     dst = Path(workdir) / name
     if src.is_dir():
         base = (src / "BASE").read_text().strip()
-        shutil.copytree(ROOT / base, dst)
+        shutil.copytree(legacy_case(base), dst)
         for f in src.iterdir():
             if f.name not in ("BASE", "harness.json"):
                 shutil.copy(f, dst / f.name)
