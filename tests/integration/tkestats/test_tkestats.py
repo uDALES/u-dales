@@ -14,7 +14,6 @@ Environment:
   UDALES_RUNTIME_MODULES  module stack loaded before the run
   MPIEXEC                 MPI launcher
   TMPDIR_PARENT           parent directory for the run directories
-  UDALES_SLOW_TESTS       set to run the 4-rank IBM (case 101) closure test
 """
 
 from __future__ import annotations
@@ -165,6 +164,7 @@ class TkestatsTest(unittest.TestCase):
         # Non-trivial: div<tau> from the tau re-sampled after subgrid must equal the
         # captured <T_SGS> on every face (same ekm, same fields). Checked in Fortran.
         self._check("sgs_resample")
+        self._check("sgs_resample_v")
         self._check("sgs_resample_w")
 
     def test_sgs_dissipation_negative_on_average(self) -> None:
@@ -219,7 +219,6 @@ class TkestatsTest(unittest.TestCase):
 class TkestatsIbmTest(unittest.TestCase):
     """Closure with immersed boundaries (case 101, 2x2 ranks): ibmwallfun, ibmnorm, masscorr..."""
 
-    @unittest.skipUnless(os.environ.get("UDALES_SLOW_TESTS"), "slow: set UDALES_SLOW_TESTS=1")
     def test_tke_closure_ibm(self) -> None:
         if not UDALES_BUILD.is_file():
             self.skipTest(f"u-dales not built: {UDALES_BUILD}")
@@ -234,6 +233,54 @@ class TkestatsIbmTest(unittest.TestCase):
             for label in ("tke_closure", "mke_closure"):
                 self.assertIn(label, checks, f"no TKECHECK {label} in the log")
                 self.assertLess(checks[label], 1e-10, f"{label}: relative max error {checks[label]:.3e}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TkestatsDnsTest(unittest.TestCase):
+    """DNS (lles = .false.): the SGS stress uses the molecular viscosity numol in
+    tkestats_sample_sgs, a path the LES runs do not take."""
+
+    @staticmethod
+    def _set(path: Path, **kv: str) -> None:
+        text = path.read_text(encoding="utf-8")
+        for key, value in kv.items():
+            text, n = re.subn(rf"(?m)^(\s*{key}\s*=\s*).*$", lambda m: m.group(1) + value, text)
+            if n == 0:
+                text = re.sub(r"(?m)^&RUN\s*$", f"&RUN\n{key:<12} = {value}", text, count=1)
+        path.write_text(text, encoding="utf-8")
+
+    def test_closure_dns(self) -> None:
+        if not UDALES_BUILD.is_file():
+            self.skipTest(f"u-dales not built: {UDALES_BUILD}")
+        tmp = Path(tempfile.mkdtemp(prefix="tkestats-dns-", dir=os.environ.get("TMPDIR_PARENT")))
+        try:
+            # lrandomize is refused with lles = .false., so the turbulent initial field comes
+            # from a short LES run (ltkedump off: only its restart file is used) that the DNS
+            # warm-starts from. Without fluctuations the covariances lose all their digits.
+            les = tmp / "les"
+            _write_case(les, runtime=4.0)
+            self._set(les / "namoptions.300", ltkedump=".false.", ltkeclosure=".false.")
+            proc = _run(les, nproc=1)
+            if proc.returncode != 0:
+                raise RuntimeError(proc.stdout[-4000:] + proc.stderr[-4000:])
+            starts = sorted(f.name for f in les.glob("initd*_000_000.300"))
+            self.assertEqual(len(starts), 1, f"expected one restart file, found {starts}")
+            dns = tmp / "dns"
+            _write_case(dns, runtime=10.0)
+            shutil.copy(les / starts[0], dns / starts[0])
+            # the clock continues from the restart (t = 4): sample from t = 5 for 4 s
+            self._set(dns / "namoptions.300", lles=".false.", lrandomize=".false.", lwarmstart=".true.",
+                      startfile=f"'{starts[0]}'", tstatstart="5.", tstatsdump="4.")
+            proc = _run(dns, nproc=1)
+            if proc.returncode != 0:
+                raise RuntimeError(proc.stdout[-4000:] + proc.stderr[-4000:])
+            checks = _checks(proc.stdout)
+            for label in ("tke_closure", "mke_closure", "sgs_resample", "sgs_resample_v",
+                          "sgs_resample_w", "mke_sgs_split"):
+                self.assertIn(label, checks, f"no TKECHECK {label} in the log")
+                self.assertLess(checks[label], 1e-10, f"{label}: relative max error {checks[label]:.3e}")
+            self.assertGreater(np.nanmax(_read_tke(dns)["tke"]), 1e-8, "DNS run has no fluctuations")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
