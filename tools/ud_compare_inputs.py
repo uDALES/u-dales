@@ -294,6 +294,8 @@ def _attr_equal(x, y):
         return True
     if x is None or y is None:           # an attribute present on one side only
         return False
+    if isinstance(x, (str, bytes, bool)) or isinstance(y, (str, bytes, bool)):
+        return False                     # no coercion: "1" is not 1, "1.0" is not 1.0
     try:
         return bool(np.array_equal(np.asarray(x, dtype=float), np.asarray(y, dtype=float),
                                    equal_nan=True))

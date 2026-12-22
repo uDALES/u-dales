@@ -211,6 +211,46 @@ class TestToolNits(unittest.TestCase):
             self.assertTrue(mod._compare_attrs("x", paths[:2]))      # NaN == NaN
             self.assertFalse(mod._compare_attrs("x", [paths[0], paths[2]]))   # a real difference
 
+    def test_string_and_number_attributes_are_not_coerced(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "ud_compare_inputs_types", REPO_ROOT / "tools" / "ud_compare_inputs.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.try_import_netcdf()
+        self.assertFalse(mod._attr_equal("1", 1))
+        self.assertFalse(mod._attr_equal(1.0, "1.0"))
+        self.assertFalse(mod._attr_equal(b"1", 1))
+        self.assertTrue(mod._attr_equal(1, 1.0))
+        self.assertTrue(mod._attr_equal("abc", "abc"))
+        self.assertTrue(mod._attr_equal([float("nan"), 1.0], [float("nan"), 1.0]))   # as _attr_value passes them
+
+
+class TestCountSources(unittest.TestCase):
+    """An unreadable count source skips only its own counts, with one warning per source."""
+
+    def test_other_sources_still_give_their_counts(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        case, prep = make_case(tmp.name)
+        prep.sim.pr = PR.copy()
+        prep.forcing.write_prof()
+
+        def count(_self, key, ktot=None):
+            if key == "ntrees" or key.startswith("ntimedep"):
+                return 7
+            raise OSError("udales.nc.inp.001 is unreadable")
+
+        with mock.patch("udbase_inputs.reader.CaseInputs.count", count), \
+                warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            sim = UDBase("1", case, load_geometry=False)
+        self.assertEqual((sim.ntrees, sim.ntimedepsurf, sim.ntimedepnudge), (7, 7, 7))
+        self.assertFalse(hasattr(sim, "nsolpts_u"))
+        msgs = [str(x.message) for x in w if "Cannot derive" in str(x.message)]
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("udales inputs", msgs[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -235,17 +235,24 @@ class UDBase:
 
         # Deprecated counts (nsolpts_*, nbndpts_*, nfctsecs_*, ntrees, ntimedepsurf,
         # ntimedepnudge) are no longer in namoptions: take them from the input files.
-        # Only the missing keys are computed; an unreadable source leaves its key unset.
+        # Only the missing keys are computed; an unreadable source leaves its keys unset.
+        # A source that cannot be read fails for every count it holds: warn once per source
+        # and skip its remaining counts, but still take the counts of the other sources.
+        failed = set()
         for key in COUNT_KEYS:
             if hasattr(self, key):
+                continue
+            source = ("veg" if key == "ntrees"
+                      else "udales_forcing" if key.startswith("ntimedep") else "udales")
+            if source in failed:
                 continue
             try:
                 val = self._inputs.count(key, getattr(self, 'ktot', None))
             except (OSError, ValueError, EOFError) as exc:
-                # a source that cannot be read fails for every count: say so once
-                self._warn_load(f"Cannot derive {key} (and the counts after it) from the input "
-                                f"files: {exc}")
-                break
+                failed.add(source)
+                self._warn_load(f"Cannot derive {key} (and the other counts from the {source} "
+                                f"inputs) from the input files: {exc}")
+                continue
             if val is not None:
                 setattr(self, key, val)
 
