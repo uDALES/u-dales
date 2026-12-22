@@ -23,7 +23,8 @@ that they are easy to find when upgrading.
   and `sveg.inp`. The solver no longer reads these text files and stops with
   the command that converts them. Convert old cases with
   `bin/ud_inp2nc <case dir>` (bit-exact, read back and checked); the Python
-  preprocessing writes the files directly and has setters for your own
+  preprocessing writes the files directly, at full float64 precision (not
+  rounded to the old text formats), and has setters for your own
   profiles, fluxes and nudging (`prep.forcing.set_profiles`,
   `prep.timedep.set_surface_fluxes`, `prep.timedep.set_nudging`). Each file
   carries a signature of the case; a forcing file also names the component

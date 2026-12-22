@@ -1,8 +1,9 @@
-"""udprep stages write the solver's NetCDF inputs; values are quantised as the old text was.
+"""udprep stages write the solver's NetCDF inputs at full float64 precision.
 
 Each writer is checked against the legacy text parse: the test reimplements the old text
 format, writes it, parses it with ``udbase_inputs.legacy`` and compares with the group the
-stage wrote (bit for bit: dtype, shape and ``tobytes``).
+stage wrote.  The text holds the values rounded to its format, so the comparison is to half a
+unit in the last printed digit; the NetCDF values themselves are not rounded.
 """
 import logging
 import sys
@@ -19,7 +20,6 @@ import udbase  # noqa: E402
 from udbase import UDBase  # noqa: E402
 from udbase_inputs import legacy  # noqa: E402
 from udbase_inputs.ncio import read_input_file, update_input_file  # noqa: E402
-from udbase_inputs.quantize import quantize  # noqa: E402
 from udbase_inputs.schema import file_name  # noqa: E402
 from udprep.udprep import UDPrep  # noqa: E402
 
@@ -111,6 +111,13 @@ def same(a, b):
     return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
 
 
+def close(a, b, prec):
+    """``a`` (full precision) is ``b`` (the same values printed with ``prec`` decimals)."""
+    a, b = np.asarray(a), np.asarray(b)
+    return (a.dtype == b.dtype and a.shape == b.shape
+            and bool(np.all(np.abs(a - b) <= 0.5 * 10.0 ** -prec * (1 + 1e-9))))
+
+
 def nc(case, kind):
     return read_input_file(case / file_name(kind, "001"))
 
@@ -133,29 +140,20 @@ class Base(unittest.TestCase):
         return pts
 
 
-class TestQuantize(unittest.TestCase):
-    def test_matches_format(self):
-        v = np.array([[0.1234565, -3.0000005], [1e-9, 2.5]])
-        out = quantize(v, "%12.6f")
-        self.assertEqual(out.dtype, np.float64)
-        self.assertTrue(same(out, np.array([[float(f"{x:12.6f}") for x in r] for r in v])))
-
-    def test_overflow_raises_unless_free_format(self):
-        with self.assertRaises(ValueError):
-            quantize([1e5], "%10.4f")
-        self.assertEqual(quantize([1e5], "%10.4f", fixed_width=False)[0], 1e5)
-        with self.assertRaises(ValueError):
-            quantize([float("nan")], "%10.4f", fixed_width=False)
-
-
 class TestWritersMatchLegacyParse(Base):
+    def test_values_are_not_rounded(self):
+        self.prep.forcing.write_prof()
+        init = nc(self.case, "udales")[1]["/init"]
+        self.assertTrue(same(init["zt"], PR[:, 0]))
+        self.assertTrue(same(init["thl"], PR[:, 1]))
+
     def test_prof(self):
         self.prep.forcing.write_prof()
         old_prof(self.case / "p.txt", PR)
         want = legacy.read_prof(self.case / "p.txt", KTOT)
         init = nc(self.case, "udales")[1]["/init"]
         for k, v in want.items():
-            self.assertTrue(same(init[k], v), k)
+            self.assertTrue(close(init[k], v, 15 if k == "zt" else 6), k)
 
     def test_lscale(self):
         self.prep.forcing.write_prof()
@@ -164,10 +162,12 @@ class TestWritersMatchLegacyParse(Base):
         want = legacy.read_lscale(self.case / "l.txt", KTOT)
         g = nc(self.case, "udales_forcing")[1]["/largescale"]
         self.assertEqual(g["time_largescale"].tolist(), [0.0])
+        from udprep.udprep_forcing import _LSCALE_FORMATS
+        prec = {n: int(f.split(".")[1][:-1]) for n, f in _LSCALE_FORMATS}
         for k, v in want.items():
             if k != "height":
                 self.assertEqual(g[k].shape, (1, KTOT))
-                self.assertTrue(same(g[k][0], v), k)
+                self.assertTrue(close(g[k][0], v, prec[k]), k)
 
     def test_scalar(self):
         self.prep.forcing.write_prof()
@@ -175,8 +175,8 @@ class TestWritersMatchLegacyParse(Base):
         old_scalar(self.case / "s.txt", SC)
         _, sv = legacy.read_scalar_with_height(self.case / "s.txt", KTOT, 2)
         init = nc(self.case, "udales")[1]["/init"]
-        self.assertTrue(same(init["sv"], sv))
-        self.assertTrue(same(init["zt"], quantize(PR[:, 0], "%20.15f")))
+        self.assertTrue(close(init["sv"], sv, 10))
+        self.assertTrue(same(init["zt"], PR[:, 0]))
 
     def test_veg(self):
         self.prep.forcing.write_prof()
@@ -191,7 +191,7 @@ class TestWritersMatchLegacyParse(Base):
         for m, c in enumerate("ijk"):
             self.assertTrue(same(g[c], i3[:, m]))
         for k, v in want.items():
-            self.assertTrue(same(g[k], v), k)
+            self.assertTrue(close(g[k], v, 6), k)
         self.assertTrue(same(g["zt"], nc(self.case, "udales")[1]["/init"]["zt"]))
         self.assertEqual(attrs["grid_itot"], 4)
 
@@ -204,7 +204,8 @@ class TestWritersMatchLegacyParse(Base):
         old_sveg(self.case / "sv.txt", s)
         want = legacy.read_sveg(self.case / "sv.txt", 3)
         _, data, attrs = nc(self.case, "veg_forcing")
-        self.assertTrue(same(data["/sw"]["sw"][0], want))
+        self.assertTrue(close(data["/sw"]["sw"][0], want, 4))
+        self.assertTrue(same(data["/sw"]["sw"][0], s))
         self.assertEqual(data["/sw"]["time_sw"].tolist(), [0.0])
         self.assertEqual(attrs["component_signature_id"], nc(self.case, "veg")[2]["signature_id"])
 

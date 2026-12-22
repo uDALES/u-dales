@@ -2,7 +2,7 @@
 
 Every setter converts to float64, checks the shape against the case and that every value is
 finite; errors name the offending argument and its expected shape.  Values are stored as given
-(there is no legacy text format to match, so nothing is quantised).
+(nothing is rounded to a legacy text format).
 """
 from __future__ import annotations
 

@@ -18,7 +18,6 @@ import numpy as np
 from udbase_inputs import writer
 from udbase_inputs.convert import COMPONENT
 from udbase_inputs.ncio import read_input_file
-from udbase_inputs.quantize import quantize
 from udbase_inputs.schema import FILES, file_name
 
 logger = logging.getLogger(__name__)
@@ -122,9 +121,16 @@ def write_veg(sim, groups) -> Path:
     return path
 
 
+def same_levels(a, b) -> bool:
+    """Whether two full-level height arrays are the same grid (relative 1e-9, as the solver checks)."""
+    a = np.asarray(a, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    return a.shape == b.shape and bool(np.allclose(a, b, rtol=1e-9, atol=0.0))
+
+
 def init_zt(sim) -> np.ndarray:
-    """The ``/init/zt`` the stages write for ``sim``: ``sim.zt`` rounded as prof.inp was (``%20.15f``)."""
-    return quantize(np.asarray(sim.zt, dtype=float), "%20.15f", fixed_width=False)
+    """The ``/init/zt`` the stages write for ``sim``: ``sim.zt`` at full precision."""
+    return np.asarray(sim.zt, dtype=np.float64).copy()
 
 
 def drop_nudge(sim, why: str) -> bool:
@@ -173,7 +179,7 @@ def keep_init(sim, old_init, what: str, zt=None):
         return None
     zt = init_zt(sim) if zt is None else zt
     old = np.asarray(old_init["zt"])
-    if old.shape == zt.shape and old.tobytes() == zt.tobytes():
+    if same_levels(old, zt):
         return old_init
     msg = (f"/init/zt of udales.nc.inp.{sim.expnr} differs from the case's vertical grid "
            f"(sim.zt: zsize or stretching changed)")

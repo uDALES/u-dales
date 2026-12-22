@@ -11,7 +11,6 @@ from pathlib import Path
 import numpy as np
 
 from exceptions import DependencyError
-from udbase_inputs.quantize import quantize
 from . import _netcdf_io as _nc
 from . import _radiation_compute
 from ._section import Section, SectionSpec
@@ -1084,8 +1083,8 @@ class RadiationSection(Section):
             np.savetxt(f, knet, fmt="%6.4f")
         if s_veg is not None and s_veg.size > 0:
             # veg_forcing.nc.inp /sw: absorbed shortwave per voxel [W m-3], one constant time
-            # (time_sw = 0), rounded as sveg.inp was written (np.savetxt %6.4f)
-            sw = quantize(np.asarray(s_veg, dtype=float).reshape(-1), "%6.4f", fixed_width=False)
+            # (time_sw = 0), at full precision
+            sw = np.asarray(s_veg, dtype=float).reshape(-1)
             _nc.write(sim, "veg_forcing",
                       {"/sw": {"time_sw": np.zeros(1), "sw": sw.reshape(1, -1)}})
 

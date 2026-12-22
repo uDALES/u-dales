@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple, TYPE_CHECKING
 import warnings
 
-from udbase_inputs.quantize import quantize
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 
@@ -67,21 +66,20 @@ class VegetationSection(Section):
         lsize = _coerce_scalar("lsize")
         r_s = _coerce_scalar("r_s")
 
-        # veg.nc.inp: 1-based indices, values rounded as veg_params.inp was written (%12.6f)
+        # veg.nc.inp: 1-based indices, values at full precision
         points_1based = points + 1
         n = len(points_1based)
         group = {c: np.ascontiguousarray(points_1based[:, m], dtype=np.int32)
                  for m, c in enumerate(("i", "j", "k"))}
         group["id"] = ids.astype(np.int32)
-        group["lad"] = quantize(lad_values, "%12.6f", fixed_width=False)
+        group["lad"] = np.asarray(lad_values, dtype=np.float64)
         for name, value in (("cd", cd), ("ud", ud), ("dec", dec), ("lsize", lsize), ("r_s", r_s)):
-            group[name] = np.full(n, quantize(value, "%12.6f", fixed_width=False))
+            group[name] = np.full(n, float(value))
         # the full-level heights the voxel k index refers to: /init/zt of udales.nc.inp, else
-        # zt rounded as prof.inp wrote it
+        # sim.zt
         init = (_nc.existing(self.sim, "udales")[0] or {}).get("/init")
         group["zt"] = (init["zt"].copy() if init is not None and "zt" in init
-                       else quantize(np.asarray(self.sim.zt, dtype=float), "%20.15f",
-                                     fixed_width=False))
+                       else np.asarray(self.sim.zt, dtype=np.float64).copy())
         _nc.write_veg(self.sim, {"/": group})
 
     def vegetation_block_to_veg(self, filename: str | Path | None = None):

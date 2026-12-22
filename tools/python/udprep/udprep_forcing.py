@@ -15,7 +15,6 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 from scipy.interpolate import CubicSpline
-from udbase_inputs.quantize import quantize
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 from ._user_arrays import as_array
@@ -271,7 +270,7 @@ class ForcingSection(Section):
     def write_prof(self, force: bool = False) -> None:
         """Write the initial profiles to ``/init`` of udales.nc.inp.
 
-        The values are rounded as prof.inp was written (zt ``%20.15f``, the others ``%12.6f``).
+        The values are written at full precision.
         An existing ``/init`` of a file whose signature matches the case is kept unless
         ``force``; the scalar profiles ``/init/sv`` of such a file survive a rewrite.
         """
@@ -281,7 +280,7 @@ class ForcingSection(Section):
         existing, why = _nc.existing(self.sim, "udales")
         old_init = None if existing is None else existing.get("/init")
         if not force:
-            pr0 = quantize(np.asarray(self.pr, dtype=float)[:, 0], "%20.15f", fixed_width=False)
+            pr0 = np.asarray(self.pr, dtype=float)[:, 0]
             old_init = _nc.keep_init(self.sim, old_init, "write_prof", zt=pr0)
         if old_init is not None and not force:
             warnings.warn(
@@ -295,12 +294,12 @@ class ForcingSection(Section):
                 "convert the text (ud_inp2nc / udbase.convert_legacy_inputs) or set the "
                 "profiles with prep.forcing.set_profiles.", stacklevel=1)
         pr = np.asarray(self.pr, dtype=float)
-        init = {"zt": quantize(pr[:, 0], "%20.15f", fixed_width=False)}
-        same_grid = old_init is not None and np.array_equal(old_init["zt"], init["zt"])
+        init = {"zt": pr[:, 0].copy()}
+        same_grid = old_init is not None and _nc.same_levels(old_init["zt"], init["zt"])
         if force and old_init is not None and not same_grid:
             _nc.drop_nudge(self.sim, "the vertical grid changed")
         for col, name in enumerate(("thl", "qt", "u", "v", "tke"), start=1):
-            init[name] = quantize(pr[:, col], "%12.6f", fixed_width=False)
+            init[name] = pr[:, col].copy()
         if old_init is not None and "sv" in old_init and same_grid:
             init["sv"] = old_init["sv"]
         _nc.write(self.sim, "udales", {"/init": init})
@@ -310,8 +309,7 @@ class ForcingSection(Section):
 
         ``thl``, ``qt``, ``u``, ``v``, ``tke`` are 1-D arrays of shape ``(ktot,)`` on the case's
         full levels ``zt``; ``sv`` has shape ``(nsv, ktot)`` and is required when ``nsv > 0``.
-        Values are stored as given (float64, no rounding); ``zt`` is ``sim.zt`` rounded as
-        ``write_prof`` rounds it.  If the vertical grid changed, an existing ``/nudge`` is
+        Values are stored as given (float64, no rounding); ``zt`` is ``sim.zt``.  If the vertical grid changed, an existing ``/nudge`` is
         removed.  A later ``write_prof`` (or a full ``run_all`` with an unchanged signature and
         vertical grid) keeps these profiles; ``write_prof(force=True)`` replaces them.  The file's other groups (e.g. ``/ibm``) stay.
         """
@@ -382,7 +380,7 @@ class ForcingSection(Section):
     def write_lscale(self) -> None:
         """Write the large-scale forcing to ``/largescale`` of udales_forcing.nc.inp.
 
-        A length-1 series on ``time_largescale``, rounded as lscale.inp was written.  The file
+        A length-1 series on ``time_largescale``, at full precision.  The file
         records the ``signature_id`` of udales.nc.inp, which must exist (``write_prof``).
         """
         if self.sim is None:
@@ -393,8 +391,8 @@ class ForcingSection(Section):
 
         ls = np.asarray(self.ls, dtype=float)
         group = {"time_largescale": np.zeros(1)}
-        for col, (name, fmt) in enumerate(_LSCALE_FORMATS, start=1):
-            group[name] = quantize(ls[:, col], fmt, fixed_width=False).reshape(1, -1)
+        for col, (name, _fmt) in enumerate(_LSCALE_FORMATS, start=1):
+            group[name] = ls[:, col].reshape(1, -1).copy()
         _nc.write(self.sim, "udales_forcing", {"/largescale": group})
 
 

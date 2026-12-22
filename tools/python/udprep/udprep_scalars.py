@@ -12,7 +12,6 @@ from typing import Any, Dict, List
 
 import numpy as np
 
-from udbase_inputs.quantize import quantize
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 
@@ -58,7 +57,7 @@ class ScalarsSection(Section):
         scalar.inp) is kept with a warning unless ``force``; ``/init`` must also sit on the
         case's vertical grid (a single stage refuses when it does not).
 
-        ``sv(nsv, zt)``, rounded as scalar.inp was written (``%14.10f``).  The other variables
+        ``sv(nsv, zt)``, at full precision.  The other variables
         of ``/init`` (the profiles written by the forcing stage) are kept, so that stage must
         have run: the file and its ``/init`` group must exist.
         """
@@ -85,7 +84,7 @@ class ScalarsSection(Section):
                                   "replaces it).", stacklevel=1)
                     return
             sc = np.asarray(self.sc, dtype=float)
-            sv = quantize(sc[:, 1:].T, "%14.10f", fixed_width=False)
+            sv = sc[:, 1:].T
             _nc.write(self.sim, "udales", {"/init": {**init, "sv": np.ascontiguousarray(sv)}})
 
     def generate_scalarsources(self) -> None:

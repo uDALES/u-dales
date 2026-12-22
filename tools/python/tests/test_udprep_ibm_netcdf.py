@@ -1,8 +1,10 @@
 """IBM preprocessing returns its point lists and udprep writes /ibm of udales.nc.inp (issue #437).
 
 A small box STL case is run through the real f2py module.  The groups written directly are
-compared bit for bit (dtype, shape, ``tobytes``) with the groups the converter builds from the
-text the same Fortran run writes with ``write_text=True``.
+compared with the groups the converter builds from the text the same Fortran run writes with
+``write_text=True``: bit for bit (dtype, shape, ``tobytes``) except the section areas and boundary
+distances, which udprep keeps at full precision and the text holds to ``f10.4`` / ``f9.4`` (half a
+unit in the last digit).
 """
 import shutil
 import unittest
@@ -83,6 +85,9 @@ def ibm_groups(d):
             if g.startswith("/ibm/")}
 
 
+SECTION_TEXT_ATOL = 0.5e-4 * (1 + 1e-9)    # f10.4 areas, f9.4 distances: half a unit of the last digit
+
+
 def assert_same_groups(tc, a, b):
     tc.assertEqual(sorted(a), sorted(b))
     for g in a:
@@ -90,7 +95,16 @@ def assert_same_groups(tc, a, b):
         for name in a[g]:
             x, y = a[g][name], b[g][name]
             tc.assertEqual((g, name, x.dtype, x.shape), (g, name, y.dtype, y.shape))
-            tc.assertEqual(x.tobytes(), y.tobytes(), f"{g}/{name}")
+            if name == "sections":
+                # columns: facet id, area, boundary point id, distance
+                for col in (0, 2):
+                    tc.assertEqual(x[:, col].tobytes(), y[:, col].tobytes(), f"{g}/{name}[{col}]")
+                for col in (1, 3):
+                    err = np.abs(x[:, col] - y[:, col])
+                    tc.assertTrue(bool(np.all(err <= SECTION_TEXT_ATOL)),
+                                  f"{g}/{name}[{col}] max diff {err.max() if err.size else 0}")
+            else:
+                tc.assertEqual(x.tobytes(), y.tobytes(), f"{g}/{name}")
 
 
 @unittest.skipUnless(HAVE_F2PY, "ibm_preproc_f2py is not built")

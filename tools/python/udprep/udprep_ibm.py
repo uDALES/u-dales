@@ -22,7 +22,6 @@ import numpy as np
 from udbase_inputs import legacy, writer
 from udbase_inputs.convert import _build_ibm, ibm_group
 from udbase_inputs.ncio import read_input_file
-from udbase_inputs.quantize import quantize
 from udbase_inputs.schema import file_name
 from udbase_inputs.signature import build_signature, compare_signature
 
@@ -632,8 +631,7 @@ class IBMSection(Section):
         """Copy the module's result arrays into ``/ibm/<x>`` groups, then free them.
 
         The arrays are views of Fortran module memory; an unallocated one arrives as ``None``.
-        Areas and distances are rounded to the text formats (``f10.4``, ``f9.4``) the solver
-        used to read, and raise when a value overflows its fixed-width field.
+        Areas and distances are kept at full float64 precision.
         """
         m = mod.ibm_preproc_mod
 
@@ -649,8 +647,8 @@ class IBMSection(Section):
         try:
             groups = {}
             for x in "uvwc":
-                areas = quantize(reals(f"out_secareas_{x}"), "%10.4f", fixed_width=True)
-                dist = quantize(reals(f"out_bnddst_{x}"), "%9.4f", fixed_width=True)
+                areas = reals(f"out_secareas_{x}")
+                dist = reals(f"out_bnddst_{x}")
                 groups[f"/ibm/{x}"] = ibm_group(
                     ints(f"out_solid_{x}", 3), ints(f"out_fluid_boundary_{x}", 3),
                     (ints(f"out_secfacids_{x}", 0), areas, ints(f"out_secbndptids_{x}", 0), dist))
