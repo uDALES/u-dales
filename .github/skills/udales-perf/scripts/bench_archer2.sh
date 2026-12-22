@@ -79,6 +79,8 @@ if [ ! -f $RESULTS ]; then
 fi
 
 # ---- submit reps ------------------------------------------------------------
+# refuse a case whose NetCDF inputs are missing before any run directory is made
+source "$REPO/tools/check_nc_inputs.sh"; check_nc_inputs "$EXPDIR" 900 || exit 1
 cd $LOGDIR   # sbatch cwd: any stray spool files land here, never in the repo
 for rep in $(seq $REP_START $(( REP_START + NREPS - 1 ))); do
     rundir=$RUNROOT/${TAG}_rep${rep}
@@ -86,7 +88,6 @@ for rep in $(seq $REP_START $(( REP_START + NREPS - 1 ))); do
 
     # snapshot inputs + binary NOW: later rebuilds/edits cannot affect this job
     mkdir -p $rundir
-    source "$REPO/tools/check_nc_inputs.sh"; check_nc_inputs "$EXPDIR" 900 || exit 1
     cp $EXPDIR/namoptions.900 $EXPDIR/*.inp.900 $rundir/
     # udales.nc.inp.900 (solid, boundary, sections, profiles) is copied by *.inp.900 above; leftover in-scope text in that glob is harmless
     cp $BUILD $rundir/u-dales.bench
