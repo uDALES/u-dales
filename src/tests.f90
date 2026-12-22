@@ -20,7 +20,7 @@ module tests
   implicit none
   save
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
-  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics
+  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_tke_operators, tests_tke_pairform, tests_tke_sgsflux
 
 contains
 
@@ -810,6 +810,306 @@ contains
     tests_sgs_statistics = all_passed
 
   end function tests_sgs_statistics
+
+  logical function tests_tke_operators()
+    !! Runmode 1008. Pins the diagnostic operator entry points to the solver:
+    !! (a) advec?_2nd with explicit u0,v0,w0,pres0 is bit-identical to the default call;
+    !! (b) advec?_2nd with pp = 0 differs from the default by exactly the pres0 gradient
+    !!     returned by pres0_tend (round-off);
+    !! (c) sgs_stress + sgs_div reproduce diffu/diffv/diffw for LES (random ekm) and DNS.
+    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, kh, lles, numol
+    use modfields,    only : initfields, u0, v0, w0, pres0
+    use modsubgrid,   only : initsubgrid, diffu, diffv, diffw, sgs_stress, sgs_div
+    use modsubgriddata, only : ekm
+    use modboundary,  only : initboundary
+    use modadvection, only : advecu_2nd, advecv_2nd, advecw_2nd
+    use tkestats_ops, only : pres0_tend
+    use tkestats_ops, only : halo_xy
+    use decomp_2d,    only : alloc_z
+    use mpi
+    implicit none
+    real, allocatable :: a(:,:,:), b(:,:,:), c(:,:,:), zero(:,:,:), nu(:,:,:)
+    real, allocatable :: t11(:,:,:), t22(:,:,:), t33(:,:,:), t12(:,:,:), t13(:,:,:), t23(:,:,:)
+    real, allocatable :: ru(:,:,:), rv(:,:,:), rw(:,:,:), su(:,:,:), sv(:,:,:), sw(:,:,:)
+    logical :: ok, lles_save
+    real :: tol
+
+    if (myid == 0) write(*,'(A)') 'tests_tke_operators: TKE OPERATOR ACCESS TEST'
+    call initfields
+    call initboundary
+    call initsubgrid
+
+    call random_number(u0); call random_number(v0); call random_number(w0)
+    call random_number(pres0); call random_number(ekm)
+    u0 = u0 - 0.5; v0 = v0 - 0.5; w0 = w0 - 0.5; ekm = 0.1*ekm
+    call halo_xy(u0); call halo_xy(v0); call halo_xy(w0)
+    call halo_xy(pres0); call halo_xy(ekm)
+
+    allocate(a(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
+    allocate(b, c, ru, rv, rw, su, sv, sw, mold=a)
+    call alloc_z(zero); zero = 0.
+    call alloc_z(nu); call alloc_z(t11); call alloc_z(t22); call alloc_z(t33)
+    call alloc_z(t12); call alloc_z(t13); call alloc_z(t23)
+    ok = .true.
+
+    ! (a) bit-identical
+    a = 0.; b = 0.
+    call advecu_2nd(u0, a); call advecu_2nd(u0, b, u0, v0, w0, pres0)
+    if (.not. compare_real_3d('advecu explicit', a, b, 0.)) ok = .false.
+    a = 0.; b = 0.
+    call advecv_2nd(v0, a); call advecv_2nd(v0, b, u0, v0, w0, pres0)
+    if (.not. compare_real_3d('advecv explicit', a, b, 0.)) ok = .false.
+    a = 0.; b = 0.
+    call advecw_2nd(w0, a); call advecw_2nd(w0, b, u0, v0, w0, pres0)
+    if (.not. compare_real_3d('advecw explicit', a, b, 0.)) ok = .false.
+
+    ! (b) pressure part
+    call pres0_tend(pres0, ru, rv, rw)
+    tol = 1.e-12 * maxval(abs(pres0)) * 1.e3
+    a = 0.; b = 0.
+    call advecu_2nd(u0, a); call advecu_2nd(u0, b, pp=zero)
+    c = a - b
+    if (.not. compare_real_3d('advecu pres part', c(ib:ie,jb:je,kb:ke), ru(ib:ie,jb:je,kb:ke), tol)) ok = .false.
+    a = 0.; b = 0.
+    call advecv_2nd(v0, a); call advecv_2nd(v0, b, pp=zero)
+    c = a - b
+    if (.not. compare_real_3d('advecv pres part', c(ib:ie,jb:je,kb:ke), rv(ib:ie,jb:je,kb:ke), tol)) ok = .false.
+    a = 0.; b = 0.
+    call advecw_2nd(w0, a); call advecw_2nd(w0, b, pp=zero)
+    c = a - b
+    if (.not. compare_real_3d('advecw pres part', c(ib:ie,jb:je,kb+1:ke), rw(ib:ie,jb:je,kb+1:ke), tol)) ok = .false.
+
+    ! (c) SGS, LES then DNS
+    lles_save = lles
+    lles = .true.; nu = ekm
+    call check_sgs('LES')
+    lles = .false.; nu = numol
+    call check_sgs('DNS')
+    lles = lles_save
+
+    call MPI_ALLREDUCE(MPI_IN_PLACE, ok, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
+    tests_tke_operators = ok
+    if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_operators'
+  contains
+    subroutine check_sgs(tag)
+      character(*), intent(in) :: tag
+      real :: s
+      ru = 0.; rv = 0.; rw = 0.; su = 0.; sv = 0.; sw = 0.
+      call diffu(ru); call diffv(rv); call diffw(rw)
+      call sgs_stress(u0, v0, w0, nu, t11, t22, t33, t12, t13, t23)
+      call sgs_div(t11, t22, t33, t12, t13, t23, su, sv, sw)
+      s = 1.e-12 * max(maxval(abs(ru)), maxval(abs(rv)), maxval(abs(rw)), 1.)
+      if (.not. compare_real_3d('sgs u '//tag, su(ib:ie,jb:je,kb:ke), ru(ib:ie,jb:je,kb:ke), s)) ok = .false.
+      if (.not. compare_real_3d('sgs v '//tag, sv(ib:ie,jb:je,kb:ke), rv(ib:ie,jb:je,kb:ke), s)) ok = .false.
+      if (.not. compare_real_3d('sgs w '//tag, sw(ib:ie,jb:je,kb+1:ke), rw(ib:ie,jb:je,kb+1:ke), s)) ok = .false.
+    end subroutine check_sgs
+  end function tests_tke_operators
+
+  logical function tests_tke_pairform()
+    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, kh
+    use modfields,    only : initfields
+    use modboundary,  only : initboundary
+    use modadvection, only : advecu_2nd, advecv_2nd, advecw_2nd
+    use tkestats_ops, only : pair_u, pair_v, pair_w, raw_products, halo_xy
+    use decomp_2d,    only : alloc_z
+    use mpi
+    implicit none
+    real, allocatable :: qu(:,:,:), qv(:,:,:), qw(:,:,:), mu(:,:,:), mv(:,:,:), mw(:,:,:), zero(:,:,:)
+    real, allocatable :: s(:,:,:), madv(:,:,:), prod(:,:,:), ref(:,:,:), got(:,:,:)
+    real, allocatable :: cuu(:,:,:,:), cvv(:,:,:,:), cww(:,:,:,:), cuv(:,:,:,:), cuw(:,:,:,:), cvw(:,:,:,:)
+    logical :: ok
+
+    if (myid == 0) write(*,'(A)') 'tests_tke_pairform: PAIR-FORM ADVECTION PIN TEST'
+    call initfields
+    call initboundary
+    call alloc_z(qu); call alloc_z(qv); call alloc_z(qw)
+    call alloc_z(mu); call alloc_z(mv); call alloc_z(mw); call alloc_z(zero); zero = 0.
+    call alloc_z(s); call alloc_z(madv); call alloc_z(prod)
+    allocate(ref(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh), got(ib:ie,jb:je,kb:ke))
+    call random_number(qu); call random_number(qv); call random_number(qw)
+    call random_number(mu); call random_number(mv); call random_number(mw)
+    qu = qu-0.5; qv = qv-0.5; qw = qw-0.5; mu = mu+0.5; mv = mv-0.5; mw = 0.3*(mw-0.5)
+    call halo_xy(qu); call halo_xy(qv); call halo_xy(qw)
+    call halo_xy(mu); call halo_xy(mv); call halo_xy(mw)
+
+    allocate(cuu(lbound(qu,1):ubound(qu,1), lbound(qu,2):ubound(qu,2), lbound(qu,3):ubound(qu,3), 3))
+    allocate(cvv, cww, mold=cuu)
+    allocate(cuv(lbound(qu,1):ubound(qu,1), lbound(qu,2):ubound(qu,2), lbound(qu,3):ubound(qu,3), 4))
+    allocate(cuw, cvw, mold=cuv)
+    cuu = 0.; cvv = 0.; cww = 0.; cuv = 0.; cuw = 0.; cvw = 0.
+    call raw_products(qu, qv, qw, cuu, cvv, cww, cuv, cuw, cvw)
+    ok = .true.
+
+    ! u
+    s = qu*qu
+    call pair_u(mu, mv, mw, s, cuu, cuv, cuw, madv, prod)
+    ref = 0.; call advecu_2nd(qu, ref, mu, mv, mw, zero)
+    got = qu(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('madv_u', madv(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ref = 0.; call advecu_2nd(mu, ref, qu, qv, qw, zero)
+    got = qu(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('prod_u', prod(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ! v
+    s = qv*qv
+    call pair_v(mu, mv, mw, s, cvv, cuv, cvw, madv, prod)
+    ref = 0.; call advecv_2nd(qv, ref, mu, mv, mw, zero)
+    got = qv(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('madv_v', madv(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ref = 0.; call advecv_2nd(mv, ref, qu, qv, qw, zero)
+    got = qv(ib:ie,jb:je,kb:ke)*ref(ib:ie,jb:je,kb:ke)
+    ok = ok .and. compare_real_3d('prod_v', prod(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ! w (interior w-levels kb+1:ke)
+    s = qw*qw
+    call pair_w(mu, mv, mw, s, cww, cuw, cvw, madv, prod)
+    ref = 0.; call advecw_2nd(qw, ref, mu, mv, mw, zero)
+    got = 0.; got(:,:,kb+1:ke) = qw(ib:ie,jb:je,kb+1:ke)*ref(ib:ie,jb:je,kb+1:ke)
+    ok = ok .and. compare_real_3d('madv_w', madv(ib:ie,jb:je,kb:ke), got, 1.e-12)
+    ref = 0.; call advecw_2nd(mw, ref, qu, qv, qw, zero)
+    got = 0.; got(:,:,kb+1:ke) = qw(ib:ie,jb:je,kb+1:ke)*ref(ib:ie,jb:je,kb+1:ke)
+    ok = ok .and. compare_real_3d('prod_w', prod(ib:ie,jb:je,kb:ke), got, 1.e-12)
+
+    call MPI_ALLREDUCE(MPI_IN_PLACE, ok, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
+    tests_tke_pairform = ok
+    if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_pairform'
+  end function tests_tke_pairform
+
+  logical function tests_tke_sgsflux()
+    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, dx, dy, dzf, zf, dzh
+    use modfields,    only : initfields
+    use modboundary,  only : initboundary
+    use modsubgrid,   only : initsubgrid, sgs_stress, sgs_div
+    use tkestats_ops, only : sgs_flux, div_centre, face_dot_centre, halo_xy
+    use decomp_2d,    only : alloc_z
+    use mpi
+    implicit none
+    real, allocatable :: u(:,:,:), v(:,:,:), w(:,:,:), nu(:,:,:), d(:,:,:)
+    real, allocatable :: t11(:,:,:), t22(:,:,:), t33(:,:,:), t12(:,:,:), t13(:,:,:), t23(:,:,:)
+    real, allocatable :: fx(:,:,:), fy(:,:,:), fz(:,:,:), vol_d(:,:,:)
+    real :: vol(2), bnd(2), scale
+    logical :: ok, ok2
+    integer :: k
+    if (myid == 0) write(*,'(A)') 'tests_tke_sgsflux: SGS FLUX DIVERGENCE TELESCOPING TEST'
+    call initfields; call initboundary; call initsubgrid
+    call alloc_z(u); call alloc_z(v); call alloc_z(w); call alloc_z(nu); call alloc_z(d)
+    call alloc_z(t11); call alloc_z(t22); call alloc_z(t33); call alloc_z(t12); call alloc_z(t13); call alloc_z(t23)
+    call alloc_z(fx); call alloc_z(fy); call alloc_z(fz); call alloc_z(vol_d)
+    call random_number(u); call random_number(v); call random_number(w); call random_number(nu)
+    u = u-0.5; v = v-0.5; w = w-0.5; nu = 0.1*nu
+    w(:,:,kb) = 0.
+    call halo_xy(u); call halo_xy(v); call halo_xy(w); call halo_xy(nu)
+    call sgs_stress(u, v, w, nu, t11, t22, t33, t12, t13, t23)
+    call sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
+    call halo_xy(fx); call halo_xy(fy)
+    call div_centre(fx, fy, fz, d)
+    vol(1) = 0.
+    do k = kb, ke
+      vol(1) = vol(1) + sum(d(ib:ie,jb:je,k))*dzf(k)*dx*dy
+    end do
+    bnd(1) = sum(fz(ib:ie,jb:je,ke+1) - fz(ib:ie,jb:je,kb))*dx*dy
+    vol(2) = sum(abs(d(ib:ie,jb:je,kb:ke)))
+    call MPI_ALLREDUCE(MPI_IN_PLACE, vol, 2, MY_REAL, MPI_SUM, comm3d, mpierr)
+    call MPI_ALLREDUCE(MPI_IN_PLACE, bnd(1), 1, MY_REAL, MPI_SUM, comm3d, mpierr)
+    scale = vol(2)*dx*dy*maxval(dzf(kb:ke))
+    ok = abs(vol(1) - bnd(1)) <= 1.e-11*scale .and. vol(2) > 0.
+    if (.not. ok .and. myid == 0) write(*,*) 'FAIL telescoping: vol', vol(1), 'bnd', bnd(1), 'scale', scale
+
+    ! (b) manufactured: u = a*z, constant nu -> transport = nu*a^2, dissipation = -nu*a^2
+    ! zf is allocated from kb only: mirror the wall ghost level as tests_sgs_statistics does
+    u(:,:,kb-1) = 0.7*(zf(kb) - dzh(kb))
+    do k = kb, ke+1
+      u(:,:,k) = 0.7*zf(k)
+    end do
+    v = 0.; w = 0.; nu = 0.13
+    call sgs_stress(u, v, w, nu, t11, t22, t33, t12, t13, t23)
+    call sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
+    call halo_xy(fx); call halo_xy(fy)
+    call div_centre(fx, fy, fz, d)
+    ok2 = maxval(abs(d(ib:ie,jb:je,kb+1:ke-1) - 0.13*0.7**2)) <= 1.e-11
+    fx = 0.; fy = 0.; fz = 0.
+    call sgs_div(t11, t22, t33, t12, t13, t23, fx(:,:,kb:), fy(:,:,kb:), fz(:,:,kb:))
+    ! u.D(u) on faces, then to centres: must be zero; so dissipation = -transport
+    call halo_xy(fx); call halo_xy(fy)
+    call face_dot_centre(u, fx, v, fy, w, fz, d)
+    ok2 = ok2 .and. maxval(abs(d(ib:ie,jb:je,kb+1:ke-1))) <= 1.e-11
+    if (.not. ok2 .and. myid == 0) write(*,*) 'FAIL manufactured SGS flux location'
+    ok = ok .and. ok2
+
+    ! (c) the other linear fields. These pin which stress component feeds which face and the
+    ! gradient stencils. Only the stretched-z cases pin a flux location; the uniform x/y grids
+    ! cannot. Constant nu, one nonzero component, tau a single uniform
+    ! off-diagonal entry nu*c, so from the stencils: the flux is nu*c^2 times the coordinate of
+    ! the face it lives on, div(F) = nu*c^2 exactly, and D(u) = 0 so u.D(u) = 0:
+    !   u = c*y : fy = nu c^2 yh(j)  (average of u at yf(j-1), yf(j) = c*yh)
+    !   v = c*x : fx = nu c^2 xh(i)
+    !   w = c*x : fx = nu c^2 xh(i)  (t13 = nu c: the dzf-weights of t13 sum to 2*dzh)
+    !   v = c*z : fz = nu c^2 zh(k)  (the dzf-weighted z interpolation is exact for linear fields)
+    ! Checked on cells >= 2 from the global x/y edges (the periodic wrap makes the field jump)
+    ! and on kb+1:ke-1 as in (b).
+    call check_linear(1, ok2); ok = ok .and. ok2
+    call check_linear(2, ok2); ok = ok .and. ok2
+    call check_linear(3, ok2); ok = ok .and. ok2
+    call check_linear(4, ok2); ok = ok .and. ok2
+
+    call MPI_ALLREDUCE(MPI_IN_PLACE, ok, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
+    tests_tke_sgsflux = ok
+    if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_sgsflux'
+
+  contains
+
+    !> icase 1: u = c*y, 2: v = c*x, 3: w = c*x, 4: v = c*z (global coordinates of each staggered point)
+    subroutine check_linear(icase, pass)
+      use modglobal, only : itot, jtot
+      integer, intent(in)  :: icase
+      logical, intent(out) :: pass
+      real, parameter :: c = 0.7, nuc = 0.13
+      real :: e1, e2
+      integer :: i, j, k, gi, gj
+      u = 0.; v = 0.; w = 0.; nu = nuc
+      do k = kb-1, ke+1
+        do j = jb-jh, je+jh
+          do i = ib-ih, ie+ih
+            gi = zstart(1) + i - ib
+            gj = zstart(2) + j - jb
+            select case (icase)
+            case (1); u(i,j,k) = c*(gj - 0.5)*dy
+            case (2); v(i,j,k) = c*(gi - 0.5)*dx
+            case (3); w(i,j,k) = c*(gi - 0.5)*dx
+            case (4)
+              if (k == kb-1) then
+                v(i,j,k) = c*(zf(kb) - dzh(kb))
+              else
+                v(i,j,k) = c*zf(k)
+              end if
+            end select
+          end do
+        end do
+      end do
+      call halo_xy(u); call halo_xy(v); call halo_xy(w)     ! periodic wrap: the field jumps at the global edges
+      call sgs_stress(u, v, w, nu, t11, t22, t33, t12, t13, t23)
+      call sgs_flux(u, v, w, t11, t22, t33, t12, t13, t23, fx, fy, fz)
+      call halo_xy(fx); call halo_xy(fy)
+      call div_centre(fx, fy, fz, d)
+      fx = 0.; fy = 0.; fz = 0.
+      call sgs_div(t11, t22, t33, t12, t13, t23, fx(:,:,kb:), fy(:,:,kb:), fz(:,:,kb:))
+      call halo_xy(fx); call halo_xy(fy)
+      call face_dot_centre(u, fx, v, fy, w, fz, vol_d)
+      e1 = 0.; e2 = 0.
+      do k = kb+1, ke-1
+        do j = jb, je
+          do i = ib, ie
+            gi = zstart(1) + i - ib
+            gj = zstart(2) + j - jb
+            if (gi < 3 .or. gi > itot-2 .or. gj < 3 .or. gj > jtot-2) cycle
+            e1 = max(e1, abs(d(i,j,k) - nuc*c**2))
+            e2 = max(e2, abs(vol_d(i,j,k)))
+          end do
+        end do
+      end do
+      pass = e1 <= 1.e-11 .and. e2 <= 1.e-11
+      if (.not. pass) write(*,'(A,I0,A,I0,2(A,ES10.3))') 'FAIL linear case ', icase, ' rank ', myid, &
+                                                       ': div(F) err ', e1, ' u.D(u) ', e2
+    end subroutine check_linear
+  end function tests_tke_sgsflux
 
   !> Shared comparators. Report the largest absolute deviation and where it is.
   logical function compare_real_1d(label, got, exp, tol)

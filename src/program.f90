@@ -27,7 +27,7 @@ program uDALES
   use mpi
   use modmpi,            only : initmpi,exitmpi,starttimer,myid
   use modglobal,         only : initglobal,rk3step,timeleft
-  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS,TEST_ZGRID_METRICS,TEST_SGS_STATS
+  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS,TEST_ZGRID_METRICS,TEST_SGS_STATS,TEST_TKE_OPERATORS,TEST_TKE_PAIRFORM,TEST_TKE_SGSFLUX
   use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
@@ -54,13 +54,16 @@ program uDALES
 !------------------------------------------------------------------------------
   use modstatsdump,      only : initstatsdump,statsdump,exitstatsdump    !tg3315
   use stats,             only : stats_init,stats_main,stats_exit
+  use tkestats,          only : tkestats_init,tkestats_start_sample,tkestats_capture,tkestats_sample_sgs,tkestats_main,tkestats_exit, &
+                                TKE_ADV,TKE_SPBC,TKE_SGS,TKE_WBOT,TKE_COR,TKE_BUOY,TKE_LST,TKE_NUDGE,TKE_WIBM,TKE_MCOR,TKE_IBMN, &
+                                TKE_HPUMP,TKE_VEG,TKE_DAMP,TKE_PRES,TKE_PURIF,TKE_TOTAL
   use instant,           only : instant_init,instant_main,instant_exit
   
 !------------------------------------------------------------------------------
 !     0.2     USE STATEMENTS FOR TESTS
 !------------------------------------------------------------------------------
   use tests,             only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators
-  use tests,             only : init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics
+  use tests,             only : init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics,tests_tke_operators,tests_tke_pairform,tests_tke_sgsflux
 
   implicit none
 
@@ -121,6 +124,7 @@ program uDALES
 
   call initstatsdump
   call stats_init
+  call tkestats_init                       ! after stats_init
   call instant_init
 
   call initEB
@@ -143,7 +147,40 @@ program uDALES
   call starttimer
   do while ((timeleft>0) .or. (rk3step < 3))
 
+!-----------------------------------------------------------------------
+!   tkestats hooks: for every call between tstep_update and
+!   tstep_integrate, checked by reading its body for assignments to up/vp/wp (or
+!   to an actual argument aliased to them). "writes" = changes up/vp/wp.
+!     timedep            writes up/vp/wp: no   (surface/nudge/lw/sw profiles only)
+!     advection          writes up/vp/wp: yes  -> TKE_ADV (advec?_2nd also add -grad pres0;
+!                                                 the capture moves that part to TKE_PRES)
+!     shiftedPBCs        writes up/vp/wp: yes  -> TKE_SPBC
+!     subgrid            writes up/vp/wp: yes  -> TKE_SGS (diffu/v/w)
+!     bottom             writes up/vp/wp: yes  -> TKE_WBOT (wfuno/wfmneutral on up,vp)
+!     coriolis           writes up/vp/wp: yes  -> TKE_COR
+!     forces             writes up/vp/wp: yes  -> TKE_BUOY (dpdx, buoyancy)
+!     lstend             writes up/vp/wp: yes  -> TKE_LST
+!     nudge              writes up/vp/wp: yes  -> TKE_NUDGE
+!     ibmwallfun         writes up/vp/wp: yes  -> TKE_WIBM (wallfunmom)
+!     periodicEBcorr     writes up/vp/wp: no   (thlp/qtp only)
+!     masscorr           writes up/vp/wp: yes  -> TKE_MCOR (luoutflowr/luvolflowr, lvoutflowr/lvvolflowr)
+!     ibmnorm            writes up/vp/wp: yes  -> TKE_IBMN (solid(): normal-velocity forcing)
+!     EB                 writes up/vp/wp: no   (facet energy balance, thlp/qtp only)
+!     vegetation_forcing writes up/vp/wp: yes  -> TKE_VEG
+!     heatpump           writes up/vp/wp: yes  -> TKE_HPUMP (wp(k+1)=0 at the fan face; it
+!                                                 sets wm/w0 there, which the capture does not see; lfan_hp only)
+!     scalsource         writes up/vp/wp: no   (svp only)
+!     fixuinf2           writes up/vp/wp: no   (only freestreamav/dgdt; hooked with TKE_MCOR, a no-op)
+!     fixuinf1           writes up/vp/wp: yes  -> TKE_MCOR (ifixuinf==1)
+!     grwdamp            writes up/vp/wp: yes  -> TKE_DAMP
+!     poisson            writes up/vp/wp: yes  -> TKE_PRES (up -= dp/dx ..., wp(ke+1))
+!     purifiers          writes up/vp/wp: yes  -> TKE_PURIF (sets the purifier cells to 0)
+!   TKE_TOTAL (closure check only) uses up itself after the last hook.
+!   Activity flags that must cover these writers are in tkestats_init; a hook for a
+!   term marked inactive aborts the run if it sees a nonzero change.
+!-----------------------------------------------------
     call tstep_update
+    call tkestats_start_sample             ! right after tstep_update
 
     call timedep
 
@@ -152,41 +189,55 @@ program uDALES
 !-----------------------------------------------------
 
     call advection ! includes predicted pressure gradient term
+    call tkestats_capture(TKE_ADV)
 
     call shiftedPBCs
+    call tkestats_capture(TKE_SPBC)
 
     call subgrid
+    call tkestats_capture(TKE_SGS)
+    call tkestats_sample_sgs
 
 !-----------------------------------------------------
 !   3.3   THE SURFACE LAYER
 !-----------------------------------------------------
 
     call bottom
+    call tkestats_capture(TKE_WBOT)
 
 !-----------------------------------------------------
 !   3.4   REMAINING TERMS
 !-----------------------------------------------------
 
     call coriolis       !remaining terms of ns equation
+    call tkestats_capture(TKE_COR)
 
     call forces         !remaining terms of ns equation
+    call tkestats_capture(TKE_BUOY)
 
     call lstend         !large scale forcings
+    call tkestats_capture(TKE_LST)
 
     call nudge          ! nudge top cells of fields to enforce steady-state
+    call tkestats_capture(TKE_NUDGE)
 
     call ibmwallfun     ! immersed boundary forcing: only shear forces.
+    call tkestats_capture(TKE_WIBM)
     call periodicEBcorr
 
     call masscorr       ! correct pred. velocity pup to get correct mass flow
+    call tkestats_capture(TKE_MCOR)
 
     call ibmnorm        ! immersed boundary forcing: set normal velocities to zero
+    call tkestats_capture(TKE_IBMN)
 
     call EB
 
     call vegetation_forcing
+    call tkestats_capture(TKE_VEG)
 
     call heatpump
+    call tkestats_capture(TKE_HPUMP)
 
     call scalsource     ! adds continuous forces in specified region of domain
 
@@ -194,17 +245,23 @@ program uDALES
 !   3.4   EXECUTE ADD ONS
 !------------------------------------------------------
     call fixuinf2
+    call tkestats_capture(TKE_MCOR)
 
     call fixuinf1
+    call tkestats_capture(TKE_MCOR)
 
 !-----------------------------------------------------------------------
 !   3.5  PRESSURE FLUCTUATIONS, TIME INTEGRATION AND BOUNDARY CONDITIONS
 !-----------------------------------------------------------------------
     call grwdamp        !damping at top of the model
+    call tkestats_capture(TKE_DAMP)
 
     call poisson
+    call tkestats_capture(TKE_PRES)
 
     call purifiers      !placing of purifiers here may need to be checked
+    call tkestats_capture(TKE_PURIF)
+    call tkestats_capture(TKE_TOTAL)
 
     call tstep_integrate
 
@@ -212,8 +269,9 @@ program uDALES
 
     call checksim
 
-    call statsdump     ! will depricate soon; contains tke budget only(not working)
+    call statsdump     ! lmintdump only
     call stats_main
+    call tkestats_main                     ! right after stats_main
     call instant_main
 
     call boundary
@@ -242,6 +300,7 @@ program uDALES
   call exitstatsdump     !tg3315
   call exit_heatpump
   call stats_exit
+  call tkestats_exit
   call instant_exit
   !call exitmodules
   !call exittest
@@ -295,6 +354,12 @@ contains
         test_failed = .not. tests_zgrid_metrics()
       case (TEST_SGS_STATS)
         test_failed = .not. tests_sgs_statistics()
+      case (TEST_TKE_OPERATORS)
+        test_failed = .not. tests_tke_operators()
+      case (TEST_TKE_PAIRFORM)
+        test_failed = .not. tests_tke_pairform()
+      case (TEST_TKE_SGSFLUX)
+        test_failed = .not. tests_tke_sgsflux()
       case (TEST_2DCOMP_INIT_EXIT)
         call tests_2decomp_init_exit
       case (TEST_IO)

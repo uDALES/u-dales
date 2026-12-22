@@ -68,7 +68,8 @@ Everything in `src/` compiles into a single executable whose entry point is `pro
 - `out_instants.f90` (module `instant`) — instantaneous output: 3-D fields (`ins_field`), slices (`ins_islice`, `ins_jslice`, `ins_kslice`) and point probes (`ins_probe`), all on the `tinstantstart + n*tinstantdump` schedule.
 - `out_stats.f90` (module `stats`) — time- and space-averaged statistics (`stats_t`, `stats_xyt`, `stats_xy`, `stats_yt`, `stats_y`, `stats_tree`, `stats_t?slice`): sampling every `tsample`, one record per `tstatsdump` window.
 - `out_write_nc.f90` — low-level NetCDF writing routines used by the output modules.
-- `modstatsdump.f90` — legacy paths only: `mintdump` and the disabled TKE budget (`ltkedump`).
+- `tkestats.f90` (module `tkestats`) and `tkestats_ops.f90` (module `tkestats_ops`) — exact 3-D TKE and MKE budgets (`ltkedump`): hooks around every call that changes `up/vp/wp`, window accumulators, `tke_t` and `tke_xyt` output. See [TKE and MKE budgets](udales-tkestats.md).
+- `modstatsdump.f90` — legacy `mintdump` only (`lmintdump`).
 - `modchecksim.f90` — monitors Courant/Péclet numbers and divergence during the run.
 - `tests.f90` — in-solver test routines dispatched via special `runmode` values.
 

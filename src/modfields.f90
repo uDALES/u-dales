@@ -116,88 +116,6 @@ module modfields
   real, allocatable :: scar(:,:)
   real, allocatable :: scarl(:,:)
 
-  real, allocatable :: uav(:,:,:)       !<   time-averaged u-velocity
-  real, allocatable :: vav(:,:,:)       !<   time-averaged u-velocity
-  real, allocatable :: wav(:,:,:)       !<   time-averaged u-velocity
-  real, allocatable :: thlav(:,:,:)     !<   time-averaged liquid temperature
-  real, allocatable :: qtav(:,:,:)      !<   time-averaged specific humidity
-  real, allocatable :: qlav(:,:,:)      !<   time-averaged liquid water
-  real, allocatable :: presav(:,:,:)    !<   time-averaged pressure
-  real, allocatable :: svav(:,:,:,:)    !<   time-averaged scalar concentration
-  real, allocatable :: viscratioav(:,:,:)    !<   time-averaged viscosity ratio; turb viscosity / molecular viscosity
-  real, allocatable :: thl2av(:,:,:)    !<   time-average: liquid temperature squared
-  real, allocatable :: sv2av(:,:,:,:)   !<   time-average: scalar concentration squared
-  real, allocatable :: uuav(:,:,:)      !<   time-average: u-velocity squared
-  real, allocatable :: vvav(:,:,:)      !<   time-average: v-velocity squared
-  real, allocatable :: wwav(:,:,:)      !<   time-average: w-velocity squared
-  real, allocatable :: uvav(:,:,:)      !<   time-average: u-velocity times v-velocity
-  real, allocatable :: uwav(:,:,:)      !<   time-average: u-velocity times fluctuation
-  real, allocatable :: vwav(:,:,:)      !<   time-average: v-velocity times w-velocity
-  real, allocatable :: thluav(:,:,:)    !<   time-average: thl times u-velocity
-  real, allocatable :: thlvav(:,:,:)    !<   time-average: thl times v-velocity
-  real, allocatable :: thlwav(:,:,:)    !<   time-average: thl times w-velocity
-  real, allocatable :: svuav(:,:,:,:)   !<   time-average: sv times u-velocity
-  real, allocatable :: svvav(:,:,:,:)   !<   time-average: sv times v-velocity
-  real, allocatable :: svwav(:,:,:,:)   !<   time-average: sv times w-velocity
-
-  real, allocatable :: upupav(:,:,:)    !<   time-average: u'u'
-  real, allocatable :: vpvpav(:,:,:)    !<   time-average: v'v'
-  real, allocatable :: wpwpav(:,:,:)    !<   time-average: w'w'
-  real, allocatable :: upvpav(:,:,:)    !<   time-average: u'v'
-  real, allocatable :: upwpav(:,:,:)    !<   time-average: u'w'
-  real, allocatable :: vpwpav(:,:,:)    !<   time-average: v'w'
-  real, allocatable :: thlpwpav(:,:,:)  !<   time-average: thl'w'
-
-! SGS fields
-  real, allocatable :: uusgsav(:,:,:)    !<   time-average subgrid contribution (estimate)
-  real, allocatable :: vvsgsav(:,:,:)    !<   time-average subgrid contribution (estimate)
-  real, allocatable :: wwsgsav(:,:,:)    !<   time-average subgrid contribution (estimate)
-  real, allocatable :: uwsgsav(:,:,:)    !<   time-average subgrid contribution (estimate)
-  real, allocatable :: thlusgsav(:,:,:)  !<   time-average subgrid contribution (estimate)
-  real, allocatable :: thlwsgsav(:,:,:)  !<   time-average subgrid contribution (estimate)
-  real, allocatable :: svusgsav(:,:,:,:) !<   time-average subgrid contribution (estimate)
-  real, allocatable :: svwsgsav(:,:,:,:) !<   time-average subgrid contribution (estimate)
-  real, allocatable :: tkesgsav(:,:,:)   !<   time-average subgrid turbulence kinetic energy
-  real, allocatable :: nusgsav(:,:,:)    !<   time-average subgrid viscosity
-
-! Resolved dissipation 'terms'
-  real, allocatable :: strain2av(:,:,:)  !<   <Sij*Sij> used to compute <Sij'*Sij'> = <Sij*Sij> - <S>ij*<S>ij
-  real, allocatable :: disssgsav(:,:,:)  !<   mean subgrid dissipation: <nu_sgs*2.*Sij*Sij>
-                                         !<   which is used for resolved dissipation = nu*2*<Sij'*Sij'>
-! TKE budget terms:
-  real, allocatable :: tvmx(:,:,:)        !<   needed for viscous transport: <u*d/dxj(2*nu*S1j)>
-  real, allocatable :: tvmy(:,:,:)        !<   needed for viscous transport: <v*d/dxj(2*nu*S2j)>
-  real, allocatable :: tvmz(:,:,:)        !<   needed for viscous transport: <w*d/dxj(2*nu*S3j)>
-  real, allocatable :: tpm (:,:,:)        !<   needed for transport by pressure fluctuations
-  real, allocatable :: ttmx(:,:,:)        !<   needed for transport by turb. vel. fluctuations
-  real, allocatable :: ttmy(:,:,:)        !<   needed for transport by turb. vel. fluctuations
-  real, allocatable :: ttmz(:,:,:)        !<   needed for transport by turb. vel. fluctuations
-  real, allocatable :: tsgsmx1(:,:,:)     !<   needed for transport by subgrid x = <u*d/dxj(2*nu_t*S1j)>
-  real, allocatable :: tsgsmy1(:,:,:)     !<   needed for transport by subgrid y = <v*d/dxj(2*nu_t*S2j)>
-  real, allocatable :: tsgsmz1(:,:,:)     !<   needed for transport by subgrid z = <w*d/dxj(2*nu_t*S3j)>
-  real, allocatable :: tsgsmx2(:,:,:)     !<   needed for transport by subgrid x = <d/dxj(2*nu_t*S1j)>
-  real, allocatable :: tsgsmy2(:,:,:)     !<   needed for transport by subgrid y = <d/dxj(2*nu_t*S2j)>
-  real, allocatable :: tsgsmz2(:,:,:)     !<   needed for transport by subgrid z = <d/dxj(2*nu_t*S3j)>
-! TKE budget results (written to files):
-  real, allocatable :: t_vav(:,:,:)        !<   viscous transport
-  real, allocatable :: t_sgsav(:,:,:)      !<   transport by subgrid
-  real, allocatable :: t_pav(:,:,:)        !<   transport by pressure fluctuations
-  real, allocatable :: t_tav(:,:,:)        !<   transport by by turb. vel. fluctuations
-  real, allocatable :: p_tav(:,:,:)        !<   production by shear
-  real, allocatable :: p_bav(:,:,:)        !<   production/destruction by buoyancy
-  real, allocatable :: d_sgsav(:,:,:)      !<   dissipation by subgrid
-  real, allocatable :: tkeadv(:,:,:)       !<   advection of tke
-
-! TKE budget results (written to tkedump): !tg3315
-  real, allocatable :: t_v(:)            !<   viscous transport
-  real, allocatable :: t_sgs(:)          !<   transport by subgrid
-  real, allocatable :: t_p(:)            !<   transport by pressurefluctuations
-  real, allocatable :: t_t(:)            !<   transport by by turb. vel. fluctuations
-  real, allocatable :: p_t(:)            !<   production by shear
-  real, allocatable :: p_b(:)            !<   production/destruction by buoyancy
-  real, allocatable :: d_sgs(:)          !<   dissipation by subgrid
-  real, allocatable :: adv(:)            !<   advection of tke
-
   real, allocatable, target :: ql0(:,:,:)       !<   liquid water content
 
   real, allocatable :: thv0h(:,:,:)     !<   theta_v at half level
@@ -274,7 +192,6 @@ module modfields
   character(80), allocatable :: ncname(:,:)
   character(80), allocatable :: ncname1(:,:)
   character(80), allocatable :: ncname2(:,:)
-  character(80), allocatable :: ncstattke(:,:)
   character(80), allocatable :: ncstatmint(:,:)
 
   integer, allocatable :: wall(:,:,:,:)             !< wall(ic,jc,kc,1-5) gives the global indices of the wall closest to cell center ic,jc,kc. The 4th and 5th integer gives the corresponding shear components
@@ -284,7 +201,7 @@ contains
   subroutine initfields
 
     use modglobal, only : ib,ie,jb,je,ih,jh,kb,ke,kh,jtot,nsv,&
-         ihc,jhc,khc,lmintdump,ltkedump,lscasrcr
+         ihc,jhc,khc,lmintdump,lscasrcr
     ! use modglobal, only : ltempeq, lmoist
     use decomp_2d, only : alloc_z
     ! Allocation of prognostic variables
@@ -422,7 +339,6 @@ contains
     !allocate(SW_dn_TOA(ib-ih:ie+ih,jb-jh:je+jh)); SW_dn_TOA = 0.
     !allocate(LW_up_TOA(ib-ih:ie+ih,jb-jh:je+jh)); LW_up_TOA = 0.
     !allocate(LW_dn_TOA(ib-ih:ie+ih,jb-jh:je+jh)); LW_dn_TOA = 0.
-    !allocate(viscratioav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)); viscratioav = 0.
     allocate(rhobf(kb:ke+kh)); rhobf = 1.
     allocate(rhobh(kb:ke+kh)); rhobh = 1.
 
@@ -466,102 +382,6 @@ contains
       allocate(scar(ib:ie,jb:jtot))
       allocate(scarl(ib:ie,jb:je))
           scar=0.;scarl=0.
-    end if
-
-    if (ltkedump) then ! disabled: initstatsdump aborts on ltkedump, see issue #352
-      ! allocate averaged variables
-      allocate(uav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(vav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(wav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(thlav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(qtav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(qlav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(presav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(svav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh,1:nsv))
-      allocate(uuav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(vvav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(wwav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(uvav(ib:ie+ih,jb:je+jh,kb:ke   ))
-      allocate(uwav(ib:ie+ih,jb:je   ,kb:ke+kh))
-      allocate(vwav(ib:ie   ,jb:je+jh,kb:ke+kh))
-      !TKE budget terms
-      allocate(tvmx  (ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(tvmy  (ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(tvmz  (ib:ie,jb:je,kb:ke+1))
-      allocate(tpm   (ib:ie,jb:je,kb:ke))
-      allocate(ttmx  (ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(ttmy  (ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(ttmz  (ib:ie,  jb:je,    kb:ke+1))
-      allocate(tsgsmx1(ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(tsgsmy1(ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(tsgsmz1(ib:ie,jb:je,kb:ke+1))
-      allocate(tsgsmx2(ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(tsgsmy2(ib-1:ie+1,jb-1:je+1,kb:ke))
-      allocate(tsgsmz2(ib:ie,jb:je,kb:ke+1))
-      allocate(t_pav  (ib:ie,jb:je,kb:ke))
-      allocate(t_vav  (ib:ie,jb:je,kb:ke))
-      allocate(t_tav  (ib:ie,jb:je,kb:ke))
-      allocate(t_sgsav(ib:ie,jb:je,kb:ke))
-      allocate(p_tav  (ib:ie,jb:je,kb:ke))
-      allocate(p_bav  (ib:ie,jb:je,kb:ke))
-      allocate(d_sgsav(ib:ie,jb:je,kb:ke))
-      allocate(tkeadv(ib:ie,jb:je,kb:ke))
-      allocate(t_p    (kb:ke))
-      allocate(t_v    (kb:ke))
-      allocate(t_t    (kb:ke))
-      allocate(t_sgs  (kb:ke))
-      allocate(p_t    (kb:ke))
-      allocate(p_b    (kb:ke))
-      allocate(d_sgs  (kb:ke))
-      allocate(adv    (kb:ke))
-
-      uav=0.;vav=0.;wav=0.;thlav=0.;qtav=0.;svav=0.;;uuav=0.;vvav=0.
-      wwav=0.;uvav=0.;uwav=0.;vwav=0.;presav=0.
-
-      t_vav=0.;tvmx=0.;tvmy=0.;tvmz=0.;tpm=0.;ttmx=0.;ttmy=0.;ttmz=0.;t_sgsav=0.;p_tav=0.
-      tsgsmx1=0.;tsgsmy1=0.;tsgsmz1=0.;tsgsmx2=0.;tsgsmy2=0.;tsgsmz2=0.
-      t_pav=0.;t_tav=0.;p_bav=0.;d_sgsav=0.;tkeadv=0.;t_p=0.;t_v=0.;t_t=0.;t_sgs=0.;p_t=0.;p_b=0.;d_sgs=0.;adv=0.
-
-      allocate(thl2av(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(sv2av(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh,1:nsv))
-      allocate(thluav(ib:ie+ih,jb:je   ,kb:ke   ))
-      allocate(thlvav(ib:ie   ,jb:je+jh,kb:ke   ))
-      allocate(thlwav(ib:ie   ,jb:je,   kb:ke+kh))
-      allocate(svuav (ib:ie+ih,jb:je   ,kb:ke   ,1:nsv))
-      allocate(svvav (ib:ie   ,jb:je+jh,kb:ke   ,1:nsv))
-      allocate(svwav (ib:ie   ,jb:je   ,kb:ke+kh,1:nsv))
-      thluav=0.;thlvav=0.;thlwav=0.;svuav=0.;svvav=0.;svwav=0.;sv2av=0.;thl2av=0.;
-
-      ! <x'x> ( = <xx> -<x><x> )
-      allocate(upupav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(vpvpav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(wpwpav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(upvpav(ib:ie+ih,jb:je+jh,kb:ke   ))
-      allocate(upwpav(ib:ie+ih,jb:je   ,kb:ke+kh))
-      allocate(vpwpav(ib:ie   ,jb:je+jh,kb:ke+kh))
-      allocate(thlpwpav(ib:ie   ,jb:je   ,kb:ke+kh))
-      upupav=0.;vpvpav=0.;wpwpav=0.;upvpav=0.;upwpav=0.;vpwpav=0.
-      thlpwpav=0.
-
-      ! Subgrid
-      allocate(uusgsav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(vvsgsav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(wwsgsav(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh))
-      allocate(uwsgsav(ib:ie+ih,jb:je   ,kb:ke+kh))
-      allocate(thlusgsav(ib:ie+ih,jb:je   ,kb:ke   ))
-      allocate(thlwsgsav(ib:ie   ,jb:je,   kb:ke+kh))
-      allocate(tkesgsav (ib:ie   ,jb:je   ,kb:ke   ))
-      allocate(svusgsav (ib:ie+ih,jb:je   ,kb:ke   ,1:nsv))
-      allocate(svwsgsav (ib:ie   ,jb:je   ,kb:ke+kh,1:nsv))
-      allocate(nusgsav  (ib:ie   ,jb:je   ,kb:ke   ))
-      uusgsav=0.;vvsgsav=0.;wwsgsav=0.;uwsgsav=0.;thlusgsav=0.;thlwsgsav=0.;
-      svusgsav=0.;svwsgsav=0.;tkesgsav=0.;nusgsav=0.
-
-      allocate(strain2av(ib:ie,jb:je,kb:ke))  ! resolved dissipation
-      allocate(disssgsav(ib:ie,jb:je,kb:ke)) ! Subgrid dissipation
-      strain2av=0.
-      disssgsav=0.
-
     end if
 
     ! allocate wall shear-stress terms (immersed boundaries)

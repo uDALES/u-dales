@@ -72,7 +72,7 @@ use mpi
       courant, diffnr, author, &
       libm, lles, &
       lper2inout, lwalldist, &
-      lreadmean, lreadfacT, &
+      lreadfacT, &
       nprocx, nprocy, &
       lrandomize, runmode
    namelist/DOMAIN/ &
@@ -123,7 +123,7 @@ use mpi
       lchem, k1, JNO2
    namelist/OUTPUT/ &
       lfielddump, fieldvars, &
-      ltdump, lydump, lytdump, lxydump, lxytdump, lmintdump, ltkedump, &
+      ltdump, lydump, lytdump, lxydump, lxytdump, lmintdump, ltkedump, ltkeclosure, &
       slicevars, lkslicedump, kslice, nkslice, lislicedump, islice, nislice, ljslicedump, jslice, njslice, &
       ltislicedump, ltjslicedump, ltkslicedump, &
       probevars, lprobedump, nprobe, &
@@ -464,7 +464,6 @@ contains
       call MPI_BCAST(lles, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lper2inout, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lwalldist, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(lreadmean, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(nprocx, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(nprocy, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(lrandomize, 1, MPI_LOGICAL, 0, comm3d, mpierr)
@@ -680,6 +679,7 @@ contains
       call MPI_BCAST(lmintdump, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(ltdump, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(ltkedump, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(ltkeclosure, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lxydump, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lxytdump, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lydump, 1, MPI_LOGICAL, 0, comm3d, mpierr)

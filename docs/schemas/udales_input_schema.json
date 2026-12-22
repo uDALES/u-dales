@@ -135,11 +135,6 @@
           "default": false,
           "description": "Switch for computing wall distances"
         },
-        "lreadmean": {
-          "type": "boolean",
-          "default": false,
-          "description": "Switch for reading mean variables from means files"
-        },
         "nprocx": {
           "type": "integer",
           "minimum": 1,
@@ -1313,7 +1308,12 @@
         "ltkedump": {
           "type": "boolean",
           "default": false,
-          "description": "Switch for writing TKE budget files"
+          "description": "Compute and write the exact 3-D TKE and MKE budgets (tke_t, tke_xyt)"
+        },
+        "ltkeclosure": {
+          "type": "boolean",
+          "default": false,
+          "description": "Debug: check the TKE/MKE budget closure in double precision (TKECHECK lines); requires ltkedump"
         }
       }
     },

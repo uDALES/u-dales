@@ -310,9 +310,8 @@ All output files are NetCDF; see [Output files](udales-output-files.md) for thei
 | receptor_heights | - | Positive, finite, strictly increasing list | Requested heights for `ws_local`; the first entry must equal `receptor_height`. With more than one height, `ws_local` gains a `receptor_height` dimension in `stats_t` and `stats_tkslice`. | [m] |
 | **Monitoring** | | | | |
 | tcheck | 0. | `REAL` >= 0 | Interval at which the Courant and diffusion numbers and the velocity divergence are written to the log; 0 writes them every time step. Raised to `dtmax` when `ladaptive = .false.`. | [s] |
-<!---
-| ltkedump | .false. | .true. or .false. | *Not supported in the current version.* Setting it aborts the run (issue #352). | - |
---->
+| ltkedump | .false. | .true. or .false. | Compute the exact 3-D TKE and MKE budgets over each `tstatsdump` window (clock `tsample`, `tstatsdump`, `tstatstart`; `tstatsgap > 0` is not supported). Writes `tke_t.<px>.<expnr>.nc` (3-D) and `tke_xyt.<expnr>.nc` (plane averages). See [TKE and MKE budgets](udales-tkestats.md). | - |
+| ltkeclosure | .false. | .true. or .false. | Debug switch for `ltkedump`: also accumulate the total stage-3 tendency and print `TKECHECK <label> <relative error>` lines on rank 0, comparing it with the sum of the budget terms. | - |
 
 ## Namelist INPS
 

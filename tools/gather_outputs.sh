@@ -167,8 +167,9 @@ for file in *dump.000.${expnr}.nc ; do
     fi
 done
 
-## call loop for stats_* (stats_tjslice is gathered along y above)
-for dumps in $(list_dump_types "stats_*") ; do
+## call loop for stats_* (stats_tjslice is gathered along y above) and tke_t
+## (3-D TKE/MKE budgets, one file per x-rank; all variables are cell-centred, so only xm itself)
+for dumps in $(list_dump_types "stats_*") $(list_dump_types "tke_t") ; do
     file=$(first_file_of $dumps)
     if [ -f "$file" ]; then
 

@@ -146,14 +146,15 @@ subroutine advecc_2nd(hi, hj, hk, putin, putout)
 end subroutine advecc_2nd
 
 !> Advection at the u point.
-subroutine advecu_2nd(putin, putout)
+subroutine advecu_2nd_k(putin, putout, au, av, aw, pp)
 
    use modglobal, only:ih, ib, ie, jb, je, jh, kb, ke, kh, dxi, dxiq, dyiq, dzf, dzfi5, dzhi
-   use modfields, only:u0, v0, w0, pres0
    implicit none
 
    real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh), intent(in)  :: putin !< Input: the u-field
    real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb:ke + kh), intent(inout) :: putout !< Output: the tendency
+
+   real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh), intent(in)  :: au, av, aw, pp !< advecting velocity and pressure
 
    integer :: i, j, k, ip, im, jp, jm, kp, km
 
@@ -170,35 +171,62 @@ subroutine advecu_2nd(putin, putout)
             ip = i + 1
             putout(i, j, k) = putout(i, j, k) - ( &
                               ( &
-                              (putin(i, j, k) + putin(ip, j, k))*(u0(i, j, k) + u0(ip, j, k)) &
-                            - (putin(i, j, k) + putin(im, j, k))*(u0(i, j, k) + u0(im, j, k)) & ! d(uu)/dx
+                              (putin(i, j, k) + putin(ip, j, k))*(au(i, j, k) + au(ip, j, k)) &
+                            - (putin(i, j, k) + putin(im, j, k))*(au(i, j, k) + au(im, j, k)) & ! d(uu)/dx
                               )*dxiq &
                             + ( &
-                              (putin(i, j, k) + putin(i, jp, k))*(v0(i, jp, k) + v0(im, jp, k)) &
-                            - (putin(i, j, k) + putin(i, jm, k))*(v0(i, j, k) +  v0(im, j, k)) & ! d(vu)/dy
+                              (putin(i, j, k) + putin(i, jp, k))*(av(i, jp, k) + av(im, jp, k)) &
+                            - (putin(i, j, k) + putin(i, jm, k))*(av(i, j, k) +  av(im, j, k)) & ! d(vu)/dy
                               )*dyiq) &
-                            - ((pres0(i, j, k) - pres0(i - 1, j, k))*dxi) ! - dp/dx
+                            - ((pp(i, j, k) - pp(i - 1, j, k))*dxi) ! - dp/dx
             putout(i, j, k) = putout(i, j, k) - ( &
                               (putin(i, j, kp)*dzf(k) + putin(i, j, k)*dzf(kp))*dzhi(kp) &
-                            * (w0(i, j, kp) + w0(im, j, kp)) &
+                            * (aw(i, j, kp) + aw(im, j, kp)) &
                             - (putin(i, j, k)*dzf(km) + putin(i, j, km)*dzf(k))*dzhi(k) &
-                            * (w0(i, j, k) + w0(im, j, k)) &
+                            * (aw(i, j, k) + aw(im, j, k)) &
                               )*0.5*dzfi5(k)
          end do
       end do
    end do
 
+end subroutine advecu_2nd_k
+
+!> Wrapper: optional advecting velocity (ua,va,wa) and pressure pp; default to u0,v0,w0,pres0.
+subroutine advecu_2nd(putin, putout, ua, va, wa, pp)
+   use modglobal, only : ih, ib, ie, jb, je, jh, kb, ke, kh
+   use modfields, only : u0, v0, w0, pres0
+   implicit none
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh), intent(in)    :: putin
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh),    intent(inout) :: putout
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh), intent(in), optional :: ua, va, wa, pp
+   if ((present(ua) .neqv. present(va)) .or. (present(ua) .neqv. present(wa))) then
+      write(0,*) 'advecu_2nd: ua, va, wa must be given together'; stop 1
+   end if
+   if (present(ua)) then
+      if (present(pp)) then
+         call advecu_2nd_k(putin, putout, ua, va, wa, pp)
+      else
+         call advecu_2nd_k(putin, putout, ua, va, wa, pres0)
+      end if
+   else
+      if (present(pp)) then
+         call advecu_2nd_k(putin, putout, u0, v0, w0, pp)
+      else
+         call advecu_2nd_k(putin, putout, u0, v0, w0, pres0)
+      end if
+   end if
 end subroutine advecu_2nd
 
 !> Advection at the v point.
-subroutine advecv_2nd(putin, putout)
+subroutine advecv_2nd_k(putin, putout, au, av, aw, pp)
 
    use modglobal, only:ih, ib, ie, jh, jb, je, kb, ke, kh, dxiq, dyiq, dzf, dzfi5, dzhi, dyi
-   use modfields, only:u0, v0, w0, pres0
    implicit none
 
    real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh), intent(in)  :: putin !< Input: the v-field
    real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb:ke + kh), intent(inout) :: putout !< Output: the tendency
+
+   real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh), intent(in)  :: au, av, aw, pp !< advecting velocity and pressure
 
    integer :: i, j, k, ip, im, jp, jm, kp, km
    do k = kb, ke
@@ -213,37 +241,64 @@ subroutine advecv_2nd(putin, putout)
 
             putout(i, j, k) = putout(i, j, k) - ( &
                               ( &
-                              (u0(ip, j, k) + u0(ip, jm, k))*(putin(i, j, k) + putin(ip, j, k)) &
-                            - (u0(i, j, k)  + u0(i, jm, k)) *(putin(i, j, k) + putin(im, j, k)) & ! d(uv)/dx
+                              (au(ip, j, k) + au(ip, jm, k))*(putin(i, j, k) + putin(ip, j, k)) &
+                            - (au(i, j, k)  + au(i, jm, k)) *(putin(i, j, k) + putin(im, j, k)) & ! d(uv)/dx
                               )*dxiq &
                             + ( &
-                              ( v0(i, jp, k) + v0(i, j, k))*(putin(i, j, k) + putin(i, jp, k)) &
-                            - (v0(i, jm, k) + v0(i, j, k))*(putin(i, j, k) + putin(i, jm, k)) & ! d(vv)/dy
+                              ( av(i, jp, k) + av(i, j, k))*(putin(i, j, k) + putin(i, jp, k)) &
+                            - (av(i, jm, k) + av(i, j, k))*(putin(i, j, k) + putin(i, jm, k)) & ! d(vv)/dy
                               )*dyiq &
                               ) &
-                            - ((pres0(i, j, k) - pres0(i, jm, k))*dyi) ! - dp/dy
+                            - ((pp(i, j, k) - pp(i, jm, k))*dyi) ! - dp/dy
             putout(i, j, k) = putout(i, j, k) - ( &
-                              (w0(i, j, kp) + w0(i, jm, kp)) &
+                              (aw(i, j, kp) + aw(i, jm, kp)) &
                             * (putin(i, j, kp)*dzf(k) + putin(i, j, k)*dzf(kp))*dzhi(kp) &
-                            - (w0(i, j, k) + w0(i, jm, k)) &
+                            - (aw(i, j, k) + aw(i, jm, k)) &
                             * (putin(i, j, km)*dzf(k) + putin(i, j, k)*dzf(km))*dzhi(k) &
                               )*0.5*dzfi5(k)
          end do
       end do
    end do
 
+end subroutine advecv_2nd_k
+
+!> Wrapper: optional advecting velocity (ua,va,wa) and pressure pp; default to u0,v0,w0,pres0.
+subroutine advecv_2nd(putin, putout, ua, va, wa, pp)
+   use modglobal, only : ih, ib, ie, jb, je, jh, kb, ke, kh
+   use modfields, only : u0, v0, w0, pres0
+   implicit none
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh), intent(in)    :: putin
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh),    intent(inout) :: putout
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh), intent(in), optional :: ua, va, wa, pp
+   if ((present(ua) .neqv. present(va)) .or. (present(ua) .neqv. present(wa))) then
+      write(0,*) 'advecv_2nd: ua, va, wa must be given together'; stop 1
+   end if
+   if (present(ua)) then
+      if (present(pp)) then
+         call advecv_2nd_k(putin, putout, ua, va, wa, pp)
+      else
+         call advecv_2nd_k(putin, putout, ua, va, wa, pres0)
+      end if
+   else
+      if (present(pp)) then
+         call advecv_2nd_k(putin, putout, u0, v0, w0, pp)
+      else
+         call advecv_2nd_k(putin, putout, u0, v0, w0, pres0)
+      end if
+   end if
 end subroutine advecv_2nd
 
 !> Advection at the w point.
-subroutine advecw_2nd(putin, putout)
+subroutine advecw_2nd_k(putin, putout, au, av, aw, pp)
 
    use modglobal, only:ih, ib, ie, jh, jb, je, kb, ke, kh, dxiq, dyiq, dzf, dzhi, dzhiq
-   use modfields, only:u0, v0, w0, pres0
    ! use modmpi, only : myid
    implicit none
 
    real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh), intent(in)  :: putin !< Input: the w-field
    real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb:ke + kh), intent(inout) :: putout !< Output: the tendency
+
+   real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh), intent(in)  :: au, av, aw, pp !< advecting velocity and pressure
 
    integer :: i, j, k, ip, im, jp, jm, kp, km
 
@@ -259,23 +314,49 @@ subroutine advecw_2nd(putin, putout)
 
             putout(i, j, k) = putout(i, j, k) - ( &
                               ( &
-                              (putin(ip, j, k) + putin(i, j, k))*(dzf(km)*u0(ip, j, k) + dzf(k)*u0(ip, j, km)) &
-                            - (putin(i, j, k)  + putin(im, j, k))*(dzf(km)*u0(i, j, k) + dzf(k)*u0(i, j, km)) &
+                              (putin(ip, j, k) + putin(i, j, k))*(dzf(km)*au(ip, j, k) + dzf(k)*au(ip, j, km)) &
+                            - (putin(i, j, k)  + putin(im, j, k))*(dzf(km)*au(i, j, k) + dzf(k)*au(i, j, km)) &
                               )*dxiq*dzhi(k) & ! d(uw)/dx
                             + ( &
-                              (putin(i, jp, k) + putin(i, j, k))*(dzf(km)*v0(i, jp, k) + dzf(k)*v0(i, jp, km)) &
-                            - (putin(i, j, k) + putin(i, jm, k))*(dzf(km)*v0(i, j, k) + dzf(k)*v0(i, j, km)) &
+                              (putin(i, jp, k) + putin(i, j, k))*(dzf(km)*av(i, jp, k) + dzf(k)*av(i, jp, km)) &
+                            - (putin(i, j, k) + putin(i, jm, k))*(dzf(km)*av(i, j, k) + dzf(k)*av(i, j, km)) &
                               )*dyiq*dzhi(k) & ! d(vw)/dy
                             + ( &
-                              (putin(i, j, k) + putin(i, j, kp))*(w0(i, j, k) + w0(i, j, kp)) &
-                            - (putin(i, j, k) + putin(i, j, km))*(w0(i, j, k) + w0(i, j, km)) &
+                              (putin(i, j, k) + putin(i, j, kp))*(aw(i, j, k) + aw(i, j, kp)) &
+                            - (putin(i, j, k) + putin(i, j, km))*(aw(i, j, k) + aw(i, j, km)) &
                               )*dzhiq(k) & ! d(ww)/dz
                               ) &
-                            - ((pres0(i, j, k) - pres0(i, j, km))*dzhi(k)) ! - dp/dz
+                            - ((pp(i, j, k) - pp(i, j, km))*dzhi(k)) ! - dp/dz
 
          end do
       end do
    end do
+end subroutine advecw_2nd_k
+
+!> Wrapper: optional advecting velocity (ua,va,wa) and pressure pp; default to u0,v0,w0,pres0.
+subroutine advecw_2nd(putin, putout, ua, va, wa, pp)
+   use modglobal, only : ih, ib, ie, jb, je, jh, kb, ke, kh
+   use modfields, only : u0, v0, w0, pres0
+   implicit none
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh), intent(in)    :: putin
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh),    intent(inout) :: putout
+   real, dimension(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh), intent(in), optional :: ua, va, wa, pp
+   if ((present(ua) .neqv. present(va)) .or. (present(ua) .neqv. present(wa))) then
+      write(0,*) 'advecw_2nd: ua, va, wa must be given together'; stop 1
+   end if
+   if (present(ua)) then
+      if (present(pp)) then
+         call advecw_2nd_k(putin, putout, ua, va, wa, pp)
+      else
+         call advecw_2nd_k(putin, putout, ua, va, wa, pres0)
+      end if
+   else
+      if (present(pp)) then
+         call advecw_2nd_k(putin, putout, u0, v0, w0, pp)
+      else
+         call advecw_2nd_k(putin, putout, u0, v0, w0, pres0)
+      end if
+   end if
 end subroutine advecw_2nd
 
   subroutine advecc_kappa(hi, hj, hk, var, varp)

@@ -82,6 +82,9 @@ module modglobal
    integer, parameter :: TEST_MPI_OPERATORS = 1005
    integer, parameter :: TEST_ZGRID_METRICS = 1006
    integer, parameter :: TEST_SGS_STATS = 1007
+   integer, parameter :: TEST_TKE_OPERATORS = 1008
+   integer, parameter :: TEST_TKE_PAIRFORM  = 1009
+   integer, parameter :: TEST_TKE_SGSFLUX   = 1010
    integer :: runmode = RUN_COLDSTART
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start
@@ -216,7 +219,6 @@ module modglobal
    logical :: lvvolflowr = .false. !<  switch that determines whether u-velocity is corrected to get a fixed volume flow rate
    logical :: lstoreplane = .false. !<  switch that determines whether i-plane data is stored.
    logical :: lstorexy = .false. !xy files stored
-   logical :: lreadmean = .false. !<  switch that determines whether mean variables should be read from means#myid#.#expnr#
    logical :: lstat = .false.
    logical :: lEB = .false.
    logical :: lwriteEBfiles = .false.
@@ -245,6 +247,7 @@ module modglobal
    logical :: ltdump       = .false.  !<  switch to output time-averaged statistics every tstatsdump
    logical :: lmintdump    = .false.  !<  switch to output prognostic statistics every tstatsdump
    logical :: ltkedump     = .false.  !tg3315
+   logical :: ltkeclosure  = .false.  !< tkestats: also accumulate the closure check (test/debug)
    
    real    :: tstatstart   = 0.       !< Starting time of statistic computation
    real    :: tstatsdump   = 10000.   !< Time step for statistics outputs
@@ -452,7 +455,6 @@ module modglobal
    real    :: tscale !       timescale: domain height*Uinf/utau**2
    character(90) :: startfile = '' !<    * name of the restart file
 
-   real :: totavtime = 0. !<    * the total time over which the values are averaged in meansXXX.XXX
    real :: dtEB = 10. !time interval between calculations of facet energy balance
    real :: tEB = 0. !time of last calculation of facet energy balance
    real :: tnextEB = 0. !time for next calculation of facet energy balance

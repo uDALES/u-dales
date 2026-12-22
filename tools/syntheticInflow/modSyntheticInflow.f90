@@ -117,7 +117,7 @@ PROGRAM synInflowGen
 
     !! ################################################################################
 
-    LOGICAL :: lwarmstart, lstratstart, ladaptive, libm, lles, lper2inout, lwalldist, lreadmean, &
+    LOGICAL :: lwarmstart, lstratstart, ladaptive, libm, lles, lper2inout, lwalldist, &
                lrandomize, lcoriol, lbuoyancy, lprofforc, lvinf, luoutflowr, lvoutflowr, luvolflowr, &
                lvvolflowr, lnudge, ltimedepsurf, ltimedepnudge, ltimedeplw, ltimedepsw, lqlnr
     CHARACTER(90) :: startfile, author
@@ -180,7 +180,6 @@ PROGRAM synInflowGen
             courant, diffnr, author, &
             libm, lles, &
             lper2inout, lwalldist, &
-            lreadmean, &
             nprocx, nprocy, &
             lrandomize
 

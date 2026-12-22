@@ -227,6 +227,28 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/kslice_receptor_levels/test_kslice_receptor_levels.py"
+      - label: "supported: tke operator pins"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "bash"
+          - "{tests_dir}/integration/tke_operators/run_test.sh"
+      - label: "supported: tkestats integration"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        # On HX1, MPIEXEC must point to the Intel MPI mpiexec (and UDALES_RUNTIME_MODULES
+        # to the build-matching modules), otherwise the multi-rank cases cannot launch.
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/tkestats/test_tkestats.py"
 
   supported-macos:
     includes:
