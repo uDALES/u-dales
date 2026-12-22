@@ -51,7 +51,6 @@ lvreman      = .true.
 /
 
 &WALLS
-nfcts = 2885
 iwalltemp = 1
 /
 

@@ -35,7 +35,6 @@ lvreman      = .true.
 /
 
 &WALLS
-nfcts = 1024
 /
 
 &OUTPUT

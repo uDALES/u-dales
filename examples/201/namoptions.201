@@ -53,7 +53,6 @@ lvreman      = .true.
 /
 
 &WALLS
-nfcts = 994
 iwalltemp    = 2
 iwallmoist   = 2
 /
@@ -71,7 +70,6 @@ wfc          = 314.0
 skyLW        = 395.0
 GRLAI        = 2.1
 rsmin        = 200.0
-nfaclyrs     = 5 
 /
 
 &OUTPUT

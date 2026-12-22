@@ -35,5 +35,4 @@ stl_file     = flat_ground.stl
 
 
 &WALLS
-nfcts = 128
 /

@@ -39,7 +39,6 @@ lvreman      = .true.
 /
 
 &WALLS
-nfcts = 22881
 /
 
 &DRIVER

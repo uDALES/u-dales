@@ -28,8 +28,6 @@ ylen         = 160
 /
 
 &WALLS
-nfaclyrs     = 3
-nfcts = 1102
 /
 
 &INPS

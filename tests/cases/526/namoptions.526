@@ -55,7 +55,6 @@ z0h          = 0.000067
 /
 
 &WALLS
-nfcts = 3382
 /
 
 &DRIVER

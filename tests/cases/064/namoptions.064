@@ -60,14 +60,12 @@ z0h          = 0.000067
 /
 
 &WALLS
-nfcts = 140
 iwalltemp = 2
 iwallmoist = 2
 /
 
 &ENERGYBALANCE 
 lEB          = .true.
-lvfsparse    = .true.
 lconstW      = .true.
 lwriteEBfiles = .true.
 lperiodicEBcorr = .true.
@@ -82,7 +80,6 @@ wfc          = 314.0
 skyLW        = 395.0
 GRLAI        = 2.1
 rsmin        = 200.0
-nfaclyrs     = 5
 fraction     = 0.5
 /
 
