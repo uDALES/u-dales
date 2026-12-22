@@ -45,7 +45,10 @@ def compare_signature(file_attrs: dict, expected: dict) -> list[str]:
     """Mismatches between a file's attributes and the case, e.g. ``sig_itot: file 64, namoptions 128``.
 
     Only keys of ``expected`` are checked.  The geometry and tree-source digests are compared only when both
-    sides know them (non-empty), as an absent STL cannot disagree.
+    sides know them (non-empty), as an absent STL cannot disagree.  The file *names*
+    (``sig_geometry_file``, ``sig_tree_source``) are always compared: a file built with none
+    is stale once ``stl_file`` / ``treesfile`` names one (and the reverse), else staleness
+    detection would stay off for the life of the file.
     """
     out = []
     for key, want in expected.items():
@@ -53,7 +56,7 @@ def compare_signature(file_attrs: dict, expected: dict) -> list[str]:
             out.append(f"{key}: missing in file, namoptions {want}")
             continue
         have = file_attrs[key]
-        if key.startswith(("sig_geometry", "sig_tree_source")) and (have == "" or want == ""):
+        if key.endswith("_sha256") and (have == "" or want == ""):
             continue
         if isinstance(want, float):
             same = (isinstance(have, (int, float)) and not isinstance(have, bool)
