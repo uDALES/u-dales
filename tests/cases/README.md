@@ -19,7 +19,8 @@ Input files:
   and, for the tree cases `525/` and `526/`, `veg.nc.inp.NNN` and `veg_forcing.nc.inp.NNN`.
   They are binary: run `git config diff.ncdump.textconv "ncdump"` to see their contents in diffs.
 - Facet, SEB and shortwave inputs (`facets.inp.*`, `factypes.inp.*`, `vf.nc.inp.*`, `svf.*`, `netsw.*`,
-  `timedepsw`/`timedeplw`/`timedepsveg`, `trees.inp.*`) and STL files stay text.
+  `timedepsw`/`timedeplw`/`timedepsveg`, `trees.inp.*`) and STL files stay as they are (text, and the
+  existing `vf.nc.inp.*` NetCDF).
 - The deprecated point-count keys (`nsolpts_*`, `nbndpts_*`, `nfctsecs_*`, `ntrees`, `ntimedepsurf`,
   `ntimedepnudge`) are no longer in the committed `namoptions.*`; the counts come from the NetCDF files.
 - The input signature in each file must match `namoptions`, so a test that changes the grid or `nsv`

@@ -7,7 +7,6 @@ The committed tests/cases/100 carries its profile in NetCDF; the stretched modes
 run_test.sh need a different vertical grid, kept as the small text file
 prof_stretched.inp.100 and merged in here (read with the solver's own text parser).
 """
-import os
 import sys
 from pathlib import Path
 
