@@ -242,8 +242,10 @@ class UDBase:
             try:
                 val = self._inputs.count(key, getattr(self, 'ktot', None))
             except (OSError, ValueError, EOFError) as exc:
-                self._warn_load(f"Cannot derive {key} from the input files: {exc}")
-                continue
+                # a source that cannot be read fails for every count: say so once
+                self._warn_load(f"Cannot derive {key} (and the counts after it) from the input "
+                                f"files: {exc}")
+                break
             if val is not None:
                 setattr(self, key, val)
 
@@ -327,7 +329,13 @@ class UDBase:
         generates uniform grid based on domain size and number of cells.
         """
         prof_file = self.path / f"prof.inp.{self.expnr}"
-        nc_prof = self._inputs.prof()
+        try:
+            nc_prof = self._inputs.prof()
+        except (OSError, ValueError, KeyError, EOFError) as e:
+            raise DataFormatError(
+                f"Error loading udales.nc.inp.{self.expnr}: {e}. The file is present "
+                f"but could not be read; it defines the stretched z-grid."
+            ) from e
 
         if nc_prof is not None or prof_file.exists():
             # The file exists, so it is meant to define the grid. A parse or
@@ -396,7 +404,12 @@ class UDBase:
         """Load solid point arrays for u, v, w, c grids."""
         for grid_type in ['u', 'v', 'w', 'c']:
             solid_file = self.path / f"solid_{grid_type}.txt"
-            ibm = self._inputs.ibm(grid_type)
+            try:
+                ibm = self._inputs.ibm(grid_type)
+            except (OSError, ValueError, KeyError, EOFError) as exc:
+                self._warn_load(f"Cannot read /ibm/{grid_type} of udales.nc.inp.{self.expnr}: "
+                                f"{exc}. Solid mask not loaded.")
+                continue
 
             if ibm is not None and "solid" in ibm or solid_file.exists():
                 try:
@@ -565,7 +578,12 @@ class UDBase:
         for grid_type in ['u', 'v', 'w', 'c']:
             facsec_file = self.path / f"facet_sections_{grid_type}.txt"
             fluid_boundary_file = self.path / f"fluid_boundary_{grid_type}.txt"
-            nc = self._inputs.sections(grid_type) is not None
+            try:
+                nc = self._inputs.sections(grid_type) is not None
+            except (OSError, ValueError, KeyError, EOFError) as exc:
+                self._warn_load(f"Cannot read /ibm/{grid_type} of udales.nc.inp.{self.expnr}: "
+                                f"{exc}. Facet sections not loaded.")
+                continue
 
             if nc or (facsec_file.exists() and fluid_boundary_file.exists()):
                 try:
@@ -636,7 +654,14 @@ class UDBase:
         points_path = self.path / f"veg.inp.{self.expnr}"
         params_path = self.path / f"veg_params.inp.{self.expnr}"
 
-        if self._inputs.veg() is None and (not points_path.exists() or not params_path.exists()):
+        try:
+            nc_veg = self._inputs.veg()
+        except (OSError, ValueError, KeyError, EOFError) as exc:
+            warnings.warn(f"Error loading vegetation data: veg.nc.inp.{self.expnr}: {exc}")
+            self.veg = None
+            return
+
+        if nc_veg is None and (not points_path.exists() or not params_path.exists()):
             self._warn_load(f"veg.inp.{self.expnr} or veg_params.inp.{self.expnr} not found. Vegetation not loaded.")
             self.veg = None
             return

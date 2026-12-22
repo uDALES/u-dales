@@ -7,6 +7,7 @@ import subprocess
 import sys
 import unittest
 import warnings
+from unittest import mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -104,6 +105,80 @@ class TestValidationGaps(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "'sw' in '/sw'"):
                     udbase.write_input_groups(self.case, "veg_forcing", {"/sw": sw}, expnr="001",
                                               cfg=writer.config_from_sim(self.sim))
+
+
+class TestUDBaseCorruptInputs(unittest.TestCase):
+    """A corrupt NetCDF input: DataFormatError for the grid, warnings for optional fields."""
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.case, self.prep = make_case(self.tmp.name)
+        self.prep.sim.pr = PR.copy()
+        self.prep.forcing.write_prof()
+
+    def open(self, **kw):
+        return UDBase("1", self.case, load_geometry=False, **kw)
+
+    def corrupt(self, kind):
+        (self.case / file_name(kind, "001")).write_bytes(b"this is not a netCDF file")
+
+    def test_corrupt_udales_file_gives_data_format_error_and_one_count_warning(self):
+        from exceptions import DataFormatError
+        self.corrupt("udales")
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            with self.assertRaisesRegex(DataFormatError, "udales.nc.inp.001"):
+                self.open()
+        counts = [str(x.message) for x in w if "Cannot derive" in str(x.message)]
+        self.assertEqual(len(counts), 1, counts)     # not one warning per count key
+
+    def test_invalid_attribute_gives_data_format_error(self):
+        from exceptions import DataFormatError
+        with netCDF4.Dataset(self.case / file_name("udales", "001"), "a") as ds:
+            ds.setncattr("signature_id", "xyz")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with self.assertRaises(DataFormatError):
+                self.open()
+
+    def test_corrupt_veg_file_warns_and_leaves_veg_unloaded(self):
+        self.corrupt("veg")
+        with self.assertWarnsRegex(UserWarning, "Error loading vegetation data"):
+            sim = self.open()
+        self.assertIsNone(sim.veg)
+
+    def test_unreadable_ibm_warns_and_leaves_masks_and_sections_unloaded(self):
+        from udbase_inputs.reader import CaseInputs
+        boom = ValueError("corrupt /ibm")
+        with mock.patch.object(CaseInputs, "ibm", side_effect=boom), \
+                mock.patch.object(CaseInputs, "sections", side_effect=boom):
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                sim = self.open()
+        msgs = " ".join(str(x.message) for x in w)
+        self.assertIn("Solid mask not loaded", msgs)
+        self.assertIn("Facet sections not loaded", msgs)
+        self.assertEqual(sim.facsec, {})
+
+    def test_counts_do_not_read_arrays_or_reopen_the_file(self):
+        from udbase_inputs import reader
+        sim = self.open(suppress_load_warnings=True)
+        with mock.patch.object(reader, "read_input_file") as rd, \
+                mock.patch.object(reader, "input_dim", wraps=reader.input_dim) as dim:
+            sim._inputs._cache.clear()
+            for key in reader.COUNT_KEYS:
+                sim._inputs.count(key, 3)
+        rd.assert_not_called()
+        self.assertGreater(dim.call_count, 0)
+
+    def test_counts_match_the_array_lengths(self):
+        self.prep.sim.zt = PR[:, 0].copy()
+        a = np.zeros((2, 3))
+        self.prep.timedep.set_nudging(np.arange(2.0), a, a, a, a)
+        sim = self.open(suppress_load_warnings=True)
+        self.assertEqual(sim._inputs.count("ntimedepnudge", 3), 2)
+        self.assertIsNone(sim._inputs.count("ntimedepsurf", 3))
 
 
 if __name__ == "__main__":

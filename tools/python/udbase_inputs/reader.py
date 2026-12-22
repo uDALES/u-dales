@@ -11,7 +11,7 @@ import numpy as np
 
 from . import legacy
 from .legacy import _LSCALE, _VEG_PARAMS
-from .ncio import read_input_file
+from .ncio import input_dim, read_input_file
 from .schema import file_name
 
 _PROF = ("zt", "thl", "qt", "u", "v", "tke")
@@ -35,14 +35,20 @@ class CaseInputs:
         """``{group path: {variable: array}}`` of the ``kind`` file, or ``None`` if absent."""
         if kind not in self._cache:
             p = self.path / file_name(kind, self.expnr)
-            self._cache[kind] = read_input_file(p)[1] if p.is_file() else None
-            if self._cache[kind] is not None and self._warn is not None:
+            try:
+                self._cache[kind] = read_input_file(p)[1] if p.is_file() else None
+            except ValueError as exc:
+                self._cache[kind] = exc       # an unreadable file is read (and fails) only once
+            if (self._cache[kind] is not None and not isinstance(self._cache[kind], Exception)
+                    and self._warn is not None):
                 newer = [t.name for pat in _TEXT[kind]
                          for t in self.path.glob(pat.format(self.expnr))
                          if t.stat().st_mtime > p.stat().st_mtime]
                 if newer:
                     self._warn(f"{p.name} is older than {', '.join(sorted(newer))}; the NetCDF "
                                f"file is used. Re-convert it, or remove it to use the text.")
+        if isinstance(self._cache[kind], Exception):
+            raise self._cache[kind]
         return self._cache[kind]
 
     def _group(self, kind, name):
@@ -88,31 +94,40 @@ class CaseInputs:
             return None
         return np.column_stack([g["i"], g["j"], g["k"]]), {k: g[k] for k in _VEG_PARAMS}
 
+    def _dim(self, kind, group, dim):
+        """Length of ``dim`` of ``group`` in the ``kind`` file, or ``None`` (file/group/dim absent).
+
+        Reads the dimension only, not the arrays; raises OSError on an unreadable file.
+        """
+        p = self.path / file_name(kind, self.expnr)
+        return input_dim(p, group, dim) if p.is_file() else None
+
     def count(self, key, ktot=None):
         """One deprecated namelist count from the NetCDF dims or the text rows, else ``None``.
 
-        May raise OSError/ValueError/EOFError on an unreadable source; the caller guards.
+        The NetCDF count is the length of the file's dimension (no array is read).  May raise
+        OSError/ValueError/EOFError on an unreadable source; the caller guards.
         """
         kind, _, x = key.partition("_")
         if x in tuple("uvwc") and kind in _IBM_COUNTS:
-            var, text = _IBM_COUNTS[kind]
-            g = self.ibm(x)
-            if g is not None and var in g:
-                return len(g[var])
+            text = _IBM_COUNTS[kind][1]
+            n = self._dim("udales", f"/ibm/{x}", kind)
+            if n is not None:
+                return n
             p = self.path / text.format(x)
             return legacy._nonblank_rows(p, 1) if p.is_file() else None
         if key == "ntrees":
-            veg = self.veg()
+            n = self._dim("veg", "/", "nvegpts")
+            if n is not None:
+                return n
             p = self.path / f"veg.inp.{self.expnr}"
-            if veg is not None:
-                return len(veg[0])
             return len(legacy.read_veg(p)) if p.is_file() else None
-        group, var, text, skip = {"ntimedepsurf": ("/surf", "time_surf", "timedepsurf.inp", 2),
+        group, dim, text, skip = {"ntimedepsurf": ("/surf", "time_surf", "timedepsurf.inp", 2),
                                   "ntimedepnudge": ("/nudge", "time_nudge", "timedepnudge.inp", 1)
                                   }[key]
-        g = self._group("udales_forcing", group)
-        if g is not None:
-            return len(g[var])
+        n = self._dim("udales_forcing", group, dim)
+        if n is not None:
+            return n
         p = self.path / f"{text}.{self.expnr}"
         if not p.is_file():
             return None
