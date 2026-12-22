@@ -78,8 +78,16 @@ class VegetationSection(Section):
         # the full-level heights the voxel k index refers to: /init/zt of udales.nc.inp, else
         # sim.zt
         init = (_nc.existing(self.sim, "udales")[0] or {}).get("/init")
-        group["zt"] = (init["zt"].copy() if init is not None and "zt" in init
-                       else np.asarray(self.sim.zt, dtype=np.float64).copy())
+        zt = _nc.init_zt(self.sim)
+        if init is not None and "zt" in init:
+            if not _nc.same_levels(init["zt"], zt):
+                raise ValueError(
+                    f"veg.nc.inp.{self.expnr}: the voxels were built on sim.zt, but /init/zt of "
+                    f"udales.nc.inp.{self.expnr} holds other levels (zsize or stretching "
+                    "changed); rerun the preprocessing (UDPrep.run_all) or the forcing stage "
+                    "(prep.forcing.run_all()) first, so that /init and veg sit on the same grid")
+            zt = init["zt"].copy()
+        group["zt"] = zt
         _nc.write_veg(self.sim, {"/": group})
 
     def vegetation_block_to_veg(self, filename: str | Path | None = None):

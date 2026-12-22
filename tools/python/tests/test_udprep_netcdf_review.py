@@ -70,5 +70,48 @@ class TestZtTolerance(Base):
         self.assertFalse((self.case / file_name("udales_forcing", "001")).exists())  # held only /nudge
 
 
+class TestVegZt(Base):
+    def setUp(self):
+        super().setUp()
+        v = np.zeros(KTOT)
+        self.prep.forcing.set_profiles(v, v, v, v, v, sv=np.zeros((2, KTOT)))
+        self.veg()
+        self.prep.vegetation.save()
+        self.prep.radiation.write_netsw(np.zeros(2), s_veg=np.ones(3))
+        self.fpath = self.case / file_name("veg_forcing", "001")
+        self.assertTrue(self.fpath.is_file())
+
+    def _groups(self, zt):
+        g = {k: v.copy() for k, v in nc(self.case, "veg")[1]["/"].items()}
+        g["zt"] = zt
+        return {"/": g}
+
+    def test_write_veg_zt_change_refused_in_single_stage_and_deletes_in_full_run(self):
+        new_zt = self.sim.zt * 1.1
+        with self.assertRaisesRegex(ValueError, "vertical grid.*delete"):
+            _nc.write_veg(self.sim, self._groups(new_zt))
+        self.assertTrue(self.fpath.is_file())
+        self.sim._udprep_full_run = True
+        with self.assertLogs("udprep._netcdf_io", logging.WARNING):
+            _nc.write_veg(self.sim, self._groups(new_zt))
+        self.sim._udprep_full_run = False
+        self.assertFalse(self.fpath.exists())
+
+    def test_write_veg_zt_float_noise_keeps_forcing(self):
+        _nc.write_veg(self.sim, self._groups(self.sim.zt * (1 + 1e-13)))
+        self.assertTrue(self.fpath.is_file())
+
+    def test_save_refuses_voxels_on_other_levels_than_init(self):
+        self.sim.zt = self.sim.zt * 1.1          # voxels now built on new levels, /init on old
+        with self.assertRaisesRegex(ValueError, "other levels"):
+            self.prep.vegetation.save()
+
+    def test_save_stamps_init_zt_when_grid_is_the_same(self):
+        self.sim.zt = self.sim.zt * (1 + 1e-13)
+        self.prep.vegetation.save()
+        init = nc(self.case, "udales")[1]["/init"]["zt"]
+        self.assertEqual(nc(self.case, "veg")[1]["/"]["zt"].tobytes(), init.tobytes())
+
+
 if __name__ == "__main__":
     unittest.main()

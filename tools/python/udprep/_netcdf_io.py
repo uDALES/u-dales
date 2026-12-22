@@ -100,7 +100,7 @@ def veg_forcing_current(sim) -> bool:
 
 
 def write_veg(sim, groups) -> Path:
-    """Write ``veg.nc.inp``; new voxels (``i``, ``j``, ``k``) or leaf area invalidate ``veg_forcing.nc.inp``.
+    """Write ``veg.nc.inp``; new voxels (``i``, ``j``, ``k``), leaf area or levels (``zt``) invalidate ``veg_forcing.nc.inp``.
 
     The absorbed shortwave in veg_forcing depends on both.  A full run deletes (and logs) the
     stale veg_forcing file after the write; a single stage raises ``ValueError`` before writing.
@@ -119,14 +119,17 @@ def write_veg(sim, groups) -> Path:
         same = lambda k: k in old and old[k].shape == new[k].shape  # noqa: E731
         changed = not (all(same(k) and np.array_equal(old[k], new[k]) for k in ("i", "j", "k"))
                        and same("lad")
-                       and np.allclose(old["lad"], new["lad"], rtol=1e-9, atol=0.5e-6 + 1e-12))
+                       and np.allclose(old["lad"], new["lad"], rtol=1e-9, atol=0.5e-6 + 1e-12)
+                       # the voxel k index refers to these heights: a new vertical grid
+                       # (zsize, stretching) moves the voxels and changes the absorbed shortwave
+                       and "zt" in old and same_levels(old["zt"], new["zt"]))
     if changed and not in_full_run(sim):
-        raise ValueError(f"{veg_path.name}: the vegetation voxels (i, j, k) or leaf area (lad) "
-                         f"change, but {forcing.name} was computed for the old ones; delete "
+        raise ValueError(f"{veg_path.name}: the vegetation voxels (i, j, k), leaf area (lad) or "
+                         f"vertical grid (zt) change, but {forcing.name} was computed for the old ones; delete "
                          f"{forcing} or rerun the preprocessing (UDPrep.run_all) to rebuild it")
     path = write(sim, "veg", groups)
     if changed:
-        logger.warning("deleting stale %s: the vegetation voxels or leaf area changed; the "
+        logger.warning("deleting stale %s: the vegetation voxels, leaf area or vertical grid changed; the "
                        "radiation stage rebuilds it", forcing)
         forcing.unlink()
         _invalidate(sim, "veg_forcing")
