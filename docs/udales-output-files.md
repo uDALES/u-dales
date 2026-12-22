@@ -15,7 +15,7 @@ All switches and frequency parameters below live in the `&OUTPUT`, `&TREES`, `&W
 | ---- | ---------- | --------- | -------- |
 | **Time-averaged statistics** | | | |
 | `stats_t.<px>.<expnr>.nc` | `ltdump` | `tstatsdump` | Time-averaged 3-D statistics: `u`, `v`, `w`, `p`, `pabs`; turbulent fluxes `upwp`, `vpwp`, `upvp`; variances `upup`, `vpvp`, `wpwp` and `tke`; SGS stresses `usgs`, `vsgs`, `wsgs`; with `ltempeq`: `thl`, `tha`, `upthlp`, `vpthlp`, `wpthlp`, `thlpthlp`, `thlsgs`; with `lmoist`: `qt`, `ql`, `wpqtp`, `qtpqtp`, `qtsgs`, and `rh` when also `ltempeq`; per scalar n: `sn`, `upsnp`, `vpsnp`, `wpsnp`, `snpsnp`, `snsgs`; `PSS` (photostationary-state defect, `lchem` with 3 scalars). Also the horizontal wind speed at the receptor height(s) (`ws_local`) and at z = 10 m (`ws_10`), masked where an interpolation level is solid. |
-| `stats_tislice.<px>.<expnr>.nc`, `stats_tjslice.<py>.<expnr>.nc`, `stats_tkslice.<px>.<expnr>.nc` | `ltislicedump`, `ltjslicedump`, `ltkslicedump` | `tstatsdump` | The `stats_t` variables on the planes `islice(1:nislice)`, `jslice(1:njslice)`, `kslice(1:nkslice)` only. Independent of `ltdump`. `stats_tkslice` also carries the full xy-planes of `ws_local` and `ws_10`. |
+| `stats_tislice.<px>.<expnr>.nc`, `stats_tjslice.<py>.<expnr>.nc`, `stats_tkslice.<px>.<expnr>.nc` | `ltislicedump`, `ltjslicedump`, `ltkslicedump` | `tstatsdump` | The `stats_t` variables on the planes `islice(1:nislice)`, `jslice(1:njslice)`, `kslice(1:nkslice)` only. Independent of `ltdump`. `stats_tkslice` also carries the full xy-planes of `ws_local` and `ws_10`. Without `ltdump`, `kslice` must include the scalar levels bracketing each receptor height; the solver checks this at startup. |
 | `stats_xyt.<expnr>.nc` | `lxytdump` | `tstatsdump` | x-, y- and time-averaged profiles: `u`, `v`, `w`, `p`, `pabs`; turbulent fluxes `upwp`, `vpwp`, `upvp`; dispersive fluxes `uw`, `vw`, `uv`; `uu`, `vv`, `ww`; variances `upup`, `vpvp`, `wpwp`, `tke`; `usgs`, `vsgs`, `wsgs`; `thl`, `tha`, `wpthlp`, `wthl`, `thlpthlp`, `thlsgs`; `qt`, `ql`, `wpqtp`, `wqt`, `qtpqtp`, `qtsgs`; `rh`. |
 | `stats_yt.<px>.<expnr>.nc` | `lytdump` | `tstatsdump` | y- and time-averaged (x, z) statistics: `u`, `v`, `w`, `p`, `pabs`, `upwp`, `uw`, `upup`, `vpvp`, `wpwp`, `usgs`, `wsgs`; `thl`, `tha`, `wpthlp`, `wthl`, `thlpthlp`, `thlsgs`; `qt`, `ql`, `wpqtp`, `wqt`, `qtpqtp`, `qtsgs`; `rh`; per scalar n: `sn`, `wpsnp`, `wsn`, `snpsnp`, `snsgs`. |
 | `stats_tree.<px>.<expnr>.nc` | `ltreedump` (`&TREES`) | `tstatsdump` | Time-averaged vegetation terms: drag `tr_u`, `tr_v`, `tr_w`; `tr_thl`; `tr_qt`, `tr_qtR`, `tr_qtA`, `tr_omega`; scalar source/sink terms. |
@@ -51,6 +51,13 @@ height, preserving the existing `(time, yt, xt)` `ws_local` layout. Set
 coordinate is one-dimensional. The first list entry must match the scalar
 `receptor_height`, which remains the single-height setting used by preprocessing.
 `ws_10` is always a `(time, yt, xt)` field fixed at 10 m.
+
+Only the wind speed is interpolated to the receptor heights inside the solver. Air
+temperature, humidity and pressure at a receptor height are reconstructed in
+postprocessing from the two scalar levels that bracket it (one level when the height
+coincides with a scalar level). With `ltdump` every level is saved; with `ltkslicedump`
+alone the planes `kslice(1:nkslice)` must include those bracketing levels, and the
+solver stops at startup naming the missing `k` indices when they are absent.
 
 ## Subgrid-scale (SGS) flux variables
 

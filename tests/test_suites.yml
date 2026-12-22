@@ -217,6 +217,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported: kslice must bracket the receptor heights without ltdump"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/kslice_receptor_levels/test_kslice_receptor_levels.py"
 
   supported-macos:
     includes:
@@ -242,6 +252,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported-macos: kslice must bracket the receptor heights without ltdump"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/kslice_receptor_levels/test_kslice_receptor_levels.py"
       - label: "supported-macos: execute scripts protect existing output directories"
         class: supported
         kind: integration
