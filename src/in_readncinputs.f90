@@ -4,14 +4,17 @@
 !>
 !! uDALES: Urbanized Dutch Atmospheric Large-Eddy Simulation
 !>
-!! The solver reads its non-facet inputs from up to four NetCDF-4 files, written by udprep or
-!! bin/ud_inp2nc (the format is defined in tools/python/udbase_inputs/schema.py).  The component
+!! The solver reads its inputs from up to seven NetCDF-4 files, written by udprep or
+!! bin/ud_inp2nc (the format is defined in docs/schemas/udales_input_schema.json).  The component
 !! file describes the thing, the forcing file the scenario that drives it:
 !!
 !!   udales.nc.inp.NNN          /init, /ibm/{u,v,w,c}
 !!   udales_forcing.nc.inp.NNN  /largescale, /surf, /nudge
 !!   veg.nc.inp.NNN             root group, dimension nvegpts (voxels and their properties)
 !!   veg_forcing.nc.inp.NNN     /sw (absorbed shortwave)
+!!   geometry.nc.inp.NNN        /facets, /viewfactors
+!!   seb.nc.inp.NNN             /materials, /init
+!!   seb_forcing.nc.inp.NNN     /sw, /lw
 !!
 !! This module holds the low-level routines only; it depends on nothing but modmpi, modglobal
 !! and netcdf, so that any reader (modibm, vegetation, modtimedep, ...) can use it.  The
@@ -45,6 +48,8 @@ module readncinputs
   use mpi
   use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
   use modmpi, only : comm3d
+  use ncinputschema, only : STEM_UDALES, STEM_UDALES_FORCING, STEM_VEG, STEM_VEG_FORCING, &
+                            STEM_GEOMETRY, STEM_SEB, STEM_SEB_FORCING
   implicit none
   private
 
@@ -53,14 +58,12 @@ module readncinputs
   !! nc_set_expnr (read_input_counts and initglobal do).
   integer, save :: nc_expnr = -1
 
-  character(len=*), parameter, public :: STEM_UDALES  = 'udales.nc.inp.'
-  character(len=*), parameter, public :: STEM_UDALES_FORCING = 'udales_forcing.nc.inp.'
-  character(len=*), parameter, public :: STEM_VEG     = 'veg.nc.inp.'
-  character(len=*), parameter, public :: STEM_VEG_FORCING = 'veg_forcing.nc.inp.'
-
+  public :: STEM_UDALES, STEM_UDALES_FORCING, STEM_VEG, STEM_VEG_FORCING, &
+            STEM_GEOMETRY, STEM_SEB, STEM_SEB_FORCING
   public :: nc_set_expnr, nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, &
-            nc_has_var, nc_read, nc_read_r2, nc_read_i2_cols, nc_read_r2_col, nc_read_r2_row, nc_varid_r2, nc_var_dimlen, &
-            nc_case_dir, nc_input_name, nc_group_path, nc_input_exists, nc_get_str_att, nc_cmp_att_int, nc_cmp_att_dbl
+            nc_has_var, nc_read, nc_read_r2, nc_read_i2_cols, nc_read_r2_cols, nc_read_r2_col, nc_read_r2_row, &
+            nc_varid_r2, nc_var_dimlen, nc_case_dir, nc_input_name, nc_group_path, nc_input_exists, &
+            nc_get_str_att, nc_get_grp_str_att, nc_cmp_att_int, nc_cmp_att_dbl
 
   !> Generic reader of 1-d variables (2-d readers are explicit, see 'Dimension order' below).
   !! A zero-length target is checked but not read.
@@ -130,8 +133,10 @@ contains
       call nc_fail(fname, 'global attribute '//key//' is '//trim(sn)//' characters long (more than the '// &
                    'accepted maximum); the file is corrupt')
     end if
-    status = nf90_get_att(ncid, nf90_global, key, val)
-    if (status /= nf90_noerr) call nc_fail(fname, 'cannot read global attribute '//key, status)
+    if (n > 0) then
+      status = nf90_get_att(ncid, nf90_global, key, val)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot read global attribute '//key, status)
+    end if
     if (present(sigid)) then
       if (sigid) then
         if (len_trim(val) /= 64) then
@@ -146,6 +151,46 @@ contains
       end if
     end if
   end function nc_get_str_att
+
+  !> Group-level string attribute `key` of an open group `grpid`.  Same checks as nc_get_str_att;
+  !! error messages name the group path.
+  function nc_get_grp_str_att(grpid, key, fname, sigid) result(val)
+    integer, intent(in)           :: grpid
+    character(len=*), intent(in)  :: key, fname
+    logical, intent(in), optional :: sigid
+    character(len=256)            :: val
+    integer :: status, xt, n, i
+    character(len=32)  :: sn
+    character(len=256) :: path
+
+    val = ''
+    path = nc_group_path(grpid)
+    status = nf90_inquire_attribute(grpid, nf90_global, key, xtype=xt, len=n)
+    if (status /= nf90_noerr) call nc_fail(fname, 'attribute '//key//' of group '//trim(path)//' is missing', status)
+    if (xt /= nf90_char) call nc_fail(fname, 'attribute '//key//' of group '//trim(path)//' is not a character string')
+    if (n > len(val)) then
+      write(sn, '(I0)') n
+      call nc_fail(fname, 'attribute '//key//' of group '//trim(path)//' is '//trim(sn)// &
+                   ' characters long (more than the accepted maximum); the file is corrupt')
+    end if
+    if (n > 0) then
+      status = nf90_get_att(grpid, nf90_global, key, val)
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key//' of group '//trim(path), status)
+    end if
+    if (present(sigid)) then
+      if (sigid) then
+        if (len_trim(val) /= 64) then
+          write(sn, '(I0)') len_trim(val)
+          call nc_fail(fname, 'attribute '//key//' of group '//trim(path)//' must be a 64-character signature id, found '// &
+                       trim(sn)//' characters; the file is corrupt or not made by uDALES')
+        end if
+        do i = 1, 64
+          if (index('0123456789abcdef', val(i:i)) == 0) &
+            call nc_fail(fname, 'attribute '//key//' of group '//trim(path)//' is not lowercase hexadecimal (a signature id)')
+        end do
+      end if
+    end if
+  end function nc_get_grp_str_att
 
   !> The directory the solver runs in (as the user would pass it to bin/ud_inp2nc).
   subroutine nc_case_dir(dir)
@@ -222,6 +267,16 @@ contains
     case (STEM_VEG_FORCING)
       cand(1) = 'sveg.inp.'//e
       n = 1
+    case (STEM_GEOMETRY)
+      cand(1) = 'facets.inp.'//e; cand(2) = 'facetarea.inp.'//e; cand(3) = 'svf.inp.'//e
+      cand(4) = 'vfsparse.inp.'//e; cand(5) = 'vf.nc.inp.'//e
+      n = 5
+    case (STEM_SEB)
+      cand(1) = 'factypes.inp.'//e; cand(2) = 'Tfacinit.inp.'//e; cand(3) = 'Tfacinit_layers.inp.'//e
+      n = 3
+    case (STEM_SEB_FORCING)
+      cand(1) = 'netsw.inp.'//e; cand(2) = 'timedepsw.inp.'//e; cand(3) = 'timedeplw.inp.'//e
+      n = 3
     end select
     list = ''
     do i = 1, n
@@ -546,5 +601,20 @@ contains
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
     end do
   end subroutine nc_read_i2_cols
+
+  !> Python (n, m) double variable into a(n, m), read column by column (no transposed temporary).
+  subroutine nc_read_r2_cols(grpid, name, fname, a, pydims)
+    integer, intent(in)          :: grpid
+    character(len=*), intent(in) :: name, fname, pydims
+    real, intent(out)            :: a(:,:)
+    integer :: varid, status, c, n, m
+    n = size(a, 1); m = size(a, 2)
+    varid = checked_varid(grpid, name, fname, nf90_double, (/ m, n /), pydims)
+    if (n == 0 .or. m == 0) return
+    do c = 1, m
+      status = nf90_get_var(grpid, varid, a(:, c), start=(/ c, 1 /), count=(/ 1, n /))
+      if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
+    end do
+  end subroutine nc_read_r2_cols
 
 end module readncinputs

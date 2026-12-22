@@ -63,6 +63,8 @@ contains
   subroutine check_veg_grid(ncid, fname)
     use modglobal, only : itot, jtot, ktot, dx, dy, zf, kb
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
+    use ncinputschema, only : ATT_GRID_ITOT, ATT_GRID_JTOT, ATT_GRID_KTOT, ATT_GRID_DX, ATT_GRID_DY, &
+                              VAR_VEG_ROOT_ZT, DIM_ZT
     use readncinputs, only : nc_fail, nc_read, nc_cmp_att_int, nc_cmp_att_dbl
     integer, intent(in)          :: ncid
     character(len=*), intent(in) :: fname
@@ -71,12 +73,12 @@ contains
     integer :: k
     logical :: bad
     msg = ''
-    call cmp_int('grid_itot', itot)
-    call cmp_int('grid_jtot', jtot)
-    call cmp_int('grid_ktot', ktot)
-    call cmp_dbl('grid_dx', dx)
-    call cmp_dbl('grid_dy', dy)
-    call nc_read(ncid, 'zt', fname, zt, 'zt')
+    call cmp_int(ATT_GRID_ITOT, itot)
+    call cmp_int(ATT_GRID_JTOT, jtot)
+    call cmp_int(ATT_GRID_KTOT, ktot)
+    call cmp_dbl(ATT_GRID_DX, dx)
+    call cmp_dbl(ATT_GRID_DY, dy)
+    call nc_read(ncid, VAR_VEG_ROOT_ZT, fname, zt, DIM_ZT)
     do k = 1, ktot
       ! non-finite first: an ordered comparison with NaN/Inf signals under the debug FPE traps
       bad = .not. (ieee_is_finite(zt(k)) .and. ieee_is_finite(zf(kb+k-1)))
@@ -132,6 +134,10 @@ contains
   subroutine init_vegetation
     use modglobal,  only : ltrees,ltreedump,itree_mode,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB,ib,ie,jb,je,kb,ke,ih,jh,kh,nsv,dzf,dzh,ntrees,runmode,TEST_DUMP_INPUTS
     use modmpi,     only : myid,comm3d,mpierr,MY_REAL
+    use ncinputschema, only : DIM_NVEGPTS, VAR_VEG_ROOT_I, VAR_VEG_ROOT_J, VAR_VEG_ROOT_K, &
+                              VAR_VEG_ROOT_ID, VAR_VEG_ROOT_LAD, VAR_VEG_ROOT_CD, VAR_VEG_ROOT_UD, &
+                              VAR_VEG_ROOT_DEC, VAR_VEG_ROOT_LSIZE, VAR_VEG_ROOT_R_S, &
+                              GRP_VEG_FORCING_SW, VAR_VEG_FORCING_SW_SW, DIMS_VEG_FORCING_SW_SW
     use readsparsefiles, only : read_nc_sparse_ijk_vars, distribute_sparse_real
     use readncinputs, only : STEM_VEG, STEM_VEG_FORCING, nc_open_input, nc_close_input, nc_read, nc_read_r2, &
                              nc_group, nc_input_exists, nc_input_name
@@ -177,13 +183,13 @@ contains
     sveg_exists = .false.
     if (myid == 0) then
       call nc_open_input(STEM_VEG, ncid, filename)
-      call nc_read(ncid, 'id',    filename, id_all,    'nvegpts')
-      call nc_read(ncid, 'lad',   filename, lad_all,   'nvegpts')
-      call nc_read(ncid, 'cd',    filename, cd_all,    'nvegpts')
-      call nc_read(ncid, 'ud',    filename, ud_all,    'nvegpts')
-      call nc_read(ncid, 'dec',   filename, dec_all,   'nvegpts')
-      call nc_read(ncid, 'lsize', filename, lsize_all, 'nvegpts')
-      call nc_read(ncid, 'r_s',   filename, rs_all,    'nvegpts')
+      call nc_read(ncid, VAR_VEG_ROOT_ID,    filename, id_all,    DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_LAD,   filename, lad_all,   DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_CD,    filename, cd_all,    DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_UD,    filename, ud_all,    DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_DEC,   filename, dec_all,   DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_LSIZE, filename, lsize_all, DIM_NVEGPTS)
+      call nc_read(ncid, VAR_VEG_ROOT_R_S,   filename, rs_all,    DIM_NVEGPTS)
 
       call check_veg_grid(ncid, filename)
       call nc_close_input(ncid, filename)
@@ -200,8 +206,8 @@ contains
       if (sveg_exists) then
         allocate(sveg_2d(npts, 1))
         call nc_open_input(STEM_VEG_FORCING, ncid, filename)
-        grp = nc_group(ncid, '/sw', filename, .true.)
-        call nc_read_r2(grp, 'sw', filename, sveg_2d, 'time_sw,nvegpts')   ! (nvegpts, time_sw = 1)
+        grp = nc_group(ncid, GRP_VEG_FORCING_SW, filename, .true.)
+        call nc_read_r2(grp, VAR_VEG_FORCING_SW_SW, filename, sveg_2d, DIMS_VEG_FORCING_SW_SW)   ! (nvegpts, time_sw = 1)
         sveg_all = sveg_2d(:,1)
         deallocate(sveg_2d)
         call nc_close_input(ncid, filename)
@@ -218,7 +224,8 @@ contains
     call MPI_BCAST(sveg_exists, 1, MPI_LOGICAL, 0, comm3d, mpierr)
 
     ! points i, j, k: rank 0 reads them into the global array, then every rank keeps its own
-    call read_nc_sparse_ijk_vars(STEM_VEG, 'i', 'j', 'k', 'nvegpts', npts, veg%npts, ids_loc, pts_in, pts_glob)
+    call read_nc_sparse_ijk_vars(STEM_VEG, VAR_VEG_ROOT_I, VAR_VEG_ROOT_J, VAR_VEG_ROOT_K, DIM_NVEGPTS, &
+                                 npts, veg%npts, ids_loc, pts_in, pts_glob)
     if (sveg_exists) call distribute_sparse_real(sveg_all, npts, ids_loc, sveg_loc)
 
     ! input dump test (runmode TEST_DUMP_INPUTS): keep the global arrays as read, on rank 0 only

@@ -33,6 +33,7 @@
 !
 module readncinit
   use netcdf
+  use ncinputschema
   use readncinputs
   implicit none
   private
@@ -47,7 +48,7 @@ contains
     integer :: ncid, grp
     character(len=256) :: fname
     call open_init(ncid, grp, fname)
-    call nc_read(grp, 'zt', fname, zf, 'zt')
+    call nc_read(grp, VAR_UDALES_INIT_ZT, fname, zf, DIM_ZT)
     call nc_close_input(ncid, fname)
   end subroutine read_zf
 
@@ -57,12 +58,12 @@ contains
     integer :: ncid, grp
     character(len=256) :: fname
     call open_init(ncid, grp, fname)
-    call nc_read(grp, 'zt',  fname, height, 'zt')
-    call nc_read(grp, 'thl', fname, thl, 'zt')
-    call nc_read(grp, 'qt',  fname, qt,  'zt')
-    call nc_read(grp, 'u',   fname, u,   'zt')
-    call nc_read(grp, 'v',   fname, v,   'zt')
-    call nc_read(grp, 'tke', fname, tke, 'zt')
+    call nc_read(grp, VAR_UDALES_INIT_ZT,  fname, height, DIM_ZT)
+    call nc_read(grp, VAR_UDALES_INIT_THL, fname, thl,    DIM_ZT)
+    call nc_read(grp, VAR_UDALES_INIT_QT,  fname, qt,     DIM_ZT)
+    call nc_read(grp, VAR_UDALES_INIT_U,   fname, u,      DIM_ZT)
+    call nc_read(grp, VAR_UDALES_INIT_V,   fname, v,      DIM_ZT)
+    call nc_read(grp, VAR_UDALES_INIT_TKE, fname, tke,    DIM_ZT)
     call nc_close_input(ncid, fname)
   end subroutine read_profiles
 
@@ -72,7 +73,7 @@ contains
     integer :: ncid, grp
     character(len=256) :: fname
     call open_init(ncid, grp, fname)
-    call nc_read_r2(grp, 'sv', fname, svprof, 'nsv,zt')
+    call nc_read_r2(grp, VAR_UDALES_INIT_SV, fname, svprof, DIMS_UDALES_INIT_SV)
     call nc_close_input(ncid, fname)
   end subroutine read_scalar_profiles
 
@@ -89,25 +90,29 @@ contains
     dqtdxls = 0.; dqtdyls = 0.; dqtdtls = 0.; thlpcar = 0.
 
     call nc_open_input(STEM_UDALES_FORCING, ncid, fname)
-    grp = nc_group(ncid, '/largescale', fname, .false.)
+    grp = nc_group(ncid, GRP_UDALES_FORCING_LARGESCALE, fname, .false.)
     if (grp >= 0) then
-      call opt_var('ug', ug);           call opt_var('vg', vg)
-      call opt_var('pgx', pgx);         call opt_var('pgy', pgy)
-      call opt_var('wfls', wfls)
-      call opt_var('dqtdxls', dqtdxls); call opt_var('dqtdyls', dqtdyls)
-      call opt_var('dqtdtls', dqtdtls); call opt_var('thlpcar', thlpcar)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_UG,      ug,      DIMS_UDALES_FORCING_LARGESCALE_UG)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_VG,      vg,      DIMS_UDALES_FORCING_LARGESCALE_VG)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_PGX,     pgx,     DIMS_UDALES_FORCING_LARGESCALE_PGX)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_PGY,     pgy,     DIMS_UDALES_FORCING_LARGESCALE_PGY)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_WFLS,    wfls,    DIMS_UDALES_FORCING_LARGESCALE_WFLS)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_DQTDXLS, dqtdxls, DIMS_UDALES_FORCING_LARGESCALE_DQTDXLS)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_DQTDYLS, dqtdyls, DIMS_UDALES_FORCING_LARGESCALE_DQTDYLS)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_DQTDTLS, dqtdtls, DIMS_UDALES_FORCING_LARGESCALE_DQTDTLS)
+      call opt_var(VAR_UDALES_FORCING_LARGESCALE_THLPCAR, thlpcar, DIMS_UDALES_FORCING_LARGESCALE_THLPCAR)
       call warn_unknown(grp)
     else
-      write(*, '(A)') 'INFO: no /largescale group in '//trim(fname)//': large-scale forcing is zero'
+      write(*, '(A)') 'INFO: no '//GRP_UDALES_FORCING_LARGESCALE//' group in '//trim(fname)//': large-scale forcing is zero'
     end if
     call nc_close_input(ncid, fname)
   contains
-    subroutine opt_var(name, a)
-      character(len=*), intent(in) :: name
+    subroutine opt_var(name, a, pydims)
+      character(len=*), intent(in) :: name, pydims
       real, intent(inout)          :: a(:)
       real :: t1(size(a), 1)    ! Fortran file shape (zt, time_largescale = 1)
       if (.not. nc_has_var(grp, name)) return
-      call nc_read_r2(grp, name, fname, t1, 'time_largescale,zt')
+      call nc_read_r2(grp, name, fname, t1, pydims)
       a = t1(:, 1)
     end subroutine opt_var
   end subroutine read_forcing
@@ -116,7 +121,12 @@ contains
   !! misspelt name); they are ignored.
   subroutine warn_unknown(grp)
     integer, intent(in) :: grp
-    character(len=*), parameter :: KNOWN = ' time_largescale ug vg pgx pgy wfls dqtdxls dqtdyls dqtdtls thlpcar '
+    character(len=*), parameter :: KNOWN = ' '//VAR_UDALES_FORCING_LARGESCALE_TIME_LARGESCALE//' '// &
+      VAR_UDALES_FORCING_LARGESCALE_UG//' '//VAR_UDALES_FORCING_LARGESCALE_VG//' '// &
+      VAR_UDALES_FORCING_LARGESCALE_PGX//' '//VAR_UDALES_FORCING_LARGESCALE_PGY//' '// &
+      VAR_UDALES_FORCING_LARGESCALE_WFLS//' '//VAR_UDALES_FORCING_LARGESCALE_DQTDXLS//' '// &
+      VAR_UDALES_FORCING_LARGESCALE_DQTDYLS//' '//VAR_UDALES_FORCING_LARGESCALE_DQTDTLS//' '// &
+      VAR_UDALES_FORCING_LARGESCALE_THLPCAR//' '
     character(len=NF90_MAX_NAME) :: vn
     character(len=1024) :: list
     integer :: nvar, i, status
@@ -135,16 +145,20 @@ contains
       end if
     end do
     if (len_trim(list) > 0) &
-      write(*, '(A)') 'WARNING: /largescale of '//trim(nc_input_name(STEM_UDALES_FORCING))// &
-                      ': unknown variable(s) '//trim(list)//' ignored (known: ug, vg, pgx, pgy, wfls, '// &
-                      'dqtdxls, dqtdyls, dqtdtls, thlpcar)'
+      write(*, '(A)') 'WARNING: '//GRP_UDALES_FORCING_LARGESCALE//' of '//trim(nc_input_name(STEM_UDALES_FORCING))// &
+                      ': unknown variable(s) '//trim(list)//' ignored (known: '// &
+                      VAR_UDALES_FORCING_LARGESCALE_UG//', '//VAR_UDALES_FORCING_LARGESCALE_VG//', '// &
+                      VAR_UDALES_FORCING_LARGESCALE_PGX//', '//VAR_UDALES_FORCING_LARGESCALE_PGY//', '// &
+                      VAR_UDALES_FORCING_LARGESCALE_WFLS//', '//VAR_UDALES_FORCING_LARGESCALE_DQTDXLS//', '// &
+                      VAR_UDALES_FORCING_LARGESCALE_DQTDYLS//', '//VAR_UDALES_FORCING_LARGESCALE_DQTDTLS//', '// &
+                      VAR_UDALES_FORCING_LARGESCALE_THLPCAR//')'
   end subroutine warn_unknown
 
   subroutine open_init(ncid, grp, fname)
     integer, intent(out)          :: ncid, grp
     character(len=*), intent(out) :: fname
     call nc_open_input(STEM_UDALES, ncid, fname)
-    grp = nc_group(ncid, '/init', fname, .true.)
+    grp = nc_group(ncid, GRP_UDALES_INIT, fname, .true.)
   end subroutine open_init
 
 end module readncinit

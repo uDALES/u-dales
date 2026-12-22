@@ -26,15 +26,16 @@
 !> Advection redirection function
    module initfac
       use mpi
-      use modglobal, only : ifinput, nfcts, cexpnr, libm, bldT, flrT, waterT, rsmin, wsoil, wfc, &
-                           nfaclyrs, lEB, lvfsparse, nnz, lfacTlyrs, lwritefac, lwarmstart, lreadfacT
-      use modmpi,   only : myid, comm3d, mpierr, MY_REAL, nprocs, cmyid
-      use netcdf
+      use modglobal, only : nfcts, libm, flrT, waterT, wsoil, wfc, &
+                            nfaclyrs, lEB, nnz, lwritefac, lwarmstart, lreadfacT
+      use modmpi,    only : myid, comm3d, mpierr, MY_REAL
+      use ncinputschema
+      use readncinputs, only : nc_open_input, nc_close_input, nc_group, nc_dimlen, &
+                               nc_read, nc_read_r2_cols, nc_varid_r2, nc_read_r2_row, nc_fail
       implicit none
       public :: readfacetfiles,qsat,dqsatdT,netsw
       save
 
-      !integer, allocatable :: block(:, :) !block coordinates and facet Nr corresponding to block faces
       !facet properties
       logical, allocatable :: faclGR(:) !logic array, is it a green (vegetated) facet?
       logical, allocatable :: facwater(:) !logic array, is it a water-body facet (walltype in (-30,-20])?
@@ -44,26 +45,19 @@
       real, allocatable    :: facem(:) !facet longwave emissivity of all 5 faces of the blocks
       real, allocatable    :: facd(:,:) !facet thickness
       real, allocatable    :: faccp(:, :) !facet specific heat capacity
-      real, allocatable    :: faclam(:, :) !inverse facet heat conductivity
+      real, allocatable    :: faclam(:, :) !facet heat conductivity
       real, allocatable    :: fackappa(:, :) !facet heat diffusivity (lambda/(rho cp))
       real, allocatable    :: faca(:) !facet area
-      !integer, allocatable :: facain(:) !facet area as sum of indeces
       integer, allocatable :: facets(:) !facet orientation, walltype, block and building Nr
       real, allocatable    :: facnorm(:,:)
-      real, allocatable    :: factypes(:, :) !the defined wall and rooftypes with properties
       !radiation
-      real, allocatable    :: vf(:, :) !viewfactors between facets
       real, allocatable    :: svf(:) !sky-viewfactor of facets
       real, allocatable    :: netsw(:) !net shortwave radiation on facets
       real, allocatable    :: facLWin(:) !incoming longwave on facets [W/m2]
       real, allocatable    :: vfsparse(:)
-      ! facet indices of the sparse view-factor entries: integer, matching the
-      ! `%d %d %.6f` layout written by the pre-processing.
       integer, allocatable :: ivfsparse(:)
       integer, allocatable :: jvfsparse(:)
       !temperature
-      real, allocatable    :: Tfacinit(:) !initial facet temperatures
-      real, allocatable    :: Tfacinit_layers(:,:) !initial facet temperatures
       real, allocatable    :: facT(:, :) !wall temperatures on surfaces and between layers (1=outdoors,end=indoors)
       real, allocatable    :: facTdash(:, :)!temperature gradient dT/dz
       !fluxes
@@ -80,34 +74,22 @@
       real, allocatable    :: faccth(:) !sum of all transfer coefficients of the facet, used in Penman Moneith, unused
       real, allocatable    :: facqsat(:) !saturation absoulute humidity at facet temperature
 
-      !misc
-      integer, allocatable :: typeloc(:) !array to match the walltype to sequential integers for indexing
-      integer              :: nfactypes = 0 !number of different factypes, will be determined automatically
-      character(80)        :: chmess !dummy character string
-      integer              :: nfacprops
-
     contains
 
       subroutine readfacetfiles
-        use modglobal, only: cexpnr, iwallmom, iwalltemp, iwallmoist
+        use modglobal, only: iwallmom, iwalltemp, iwallmoist
         implicit none
 
-        !use modglobal, only:block
-        !read initial&unchangeable facet values from files
-        !read blocks and facet Nr corresponding to block faces (Order: Top, West, East, North, South)
-        !define facets with properties and initial temperature
-        !read facets.inp.xxx facetarea.inp.xxx vf.inp.xxx factypes.inp.xxx
-        !read netsw.inp.xxx (if sun is not constant, K needs to be calculated at every EB-timestep)
-        !read tfacinit.inp.xxx
-        !use modglobal, only : nblocks, nfcts, cexpnr, ifinput
-        character (len = 13) :: FILE_VF = 'vf.nc.inp.xxx'
-        integer :: ncid, varid
-        integer :: n = 0, m = 0, i = 0, j = 0, io = 0
-        integer :: iret
+        integer :: ncid, grp, varid
+        integer :: n, i, j, off, nmat, nmat_layers, nmat_nodes, ntotal_nodes, nt_sw, idmin, idmax
+        character(len=256) :: fname
+        character(len=64)  :: a, b
+        integer, allocatable :: material_id(:), mat_lGR(:), mat_nlayers(:), matlyr_offset(:), matnode_offset(:)
+        integer, allocatable :: typeloc(:), facnode_offset(:)
+        real, allocatable    :: mat_z0(:), mat_z0h(:), mat_alb(:), mat_em(:)
+        real, allocatable    :: mat_d(:), mat_cp(:), mat_lam(:), mat_kappa(:), facT_flat(:)
 
         if (.not.(nfcts > 0)) return
-
-        nfacprops = 6 + 4*nfaclyrs+1
 
         ! used by LES solver - needed on every rank
         allocate (facets(nfcts)); facets = 0
@@ -120,24 +102,18 @@
 
         ! only used by SEB
         if (myid==0) then
-          !allocate (facalb(1:nfcts)); facalb = 0.
           allocate (facem(1:nfcts)); facem = 0.
           allocate (facd(1:nfcts, nfaclyrs)); facd = 0.
           allocate (faccp(1:nfcts, nfaclyrs)); faccp = 0.
           allocate (faclam(1:nfcts, nfaclyrs+1)); faclam = 0.
-          !allocate (fackappa(1:nfcts, nfaclyrs+1)); fackappa = 0.
         end if
 
         ! quantities needed when temperature/humidity of facets is specified
         if (lEB .or. iwallmom==2 .or. iwalltemp==2 .or. iwallmoist==2) then
            allocate (facT(1:nfcts, nfaclyrs+1)); facT = 0.
-           allocate (fachurel(1:nfcts)); fachurel = 0;
-           allocate (facqsat(1:nfcts)); facqsat = 0;
+           allocate (fachurel(1:nfcts)); fachurel = 0.
+           allocate (facqsat(1:nfcts)); facqsat = 0.
            allocate (facf(1:nfcts, 5)); facf = 0.; facf(:,4) = 200.; facf(:,5) = 50. ! standard plant & soil resistance for grass (Manickathan2018) in s/m
-           if (myid==0) then
-             allocate (Tfacinit(1:nfcts)); Tfacinit = 0.
-             allocate (Tfacinit_layers(1:nfcts, nfaclyrs))
-           end if
         end if
 
         ! quantities associated with surface energy balance
@@ -150,276 +126,224 @@
              allocate (facTdash(1:nfcts,nfaclyrs+1)); facTdash = 0.
              allocate (fachfi(1:nfcts)); fachfi = 0.
              allocate (facefi(1:nfcts)); facefi = 0.
-             allocate (facwsoil(1:nfcts)); facwsoil = 0;
+             allocate (facwsoil(1:nfcts)); facwsoil = 0.
              allocate (svf(1:nfcts)); svf = 0.
              allocate (netsw(1:nfcts)); netsw = 0.
              allocate (facLWin(1:nfcts)); facLWin = 0.
-             if (lvfsparse) then
-                allocate(ivfsparse(1:nnz)); ivfsparse = 0
-                allocate(jvfsparse(1:nnz)); jvfsparse = 0
-                allocate(vfsparse(1:nnz)); vfsparse = 0.
-             else
-                allocate (vf(1:nfcts, 1:nfcts)); vf = 0.
-             end if
+             allocate (ivfsparse(1:nnz)); ivfsparse = 0
+             allocate (jvfsparse(1:nnz)); jvfsparse = 0
+             allocate (vfsparse(1:nnz)); vfsparse = 0.
           end if
         end if
 
-        ! Read files
+        ! Read NetCDF inputs on rank 0
         if (myid == 0 .and. libm) then
-          nfactypes = -3 !3 lines as headers
-          open (ifinput, file='factypes.inp.'//cexpnr)
-          do
-            read (ifinput, *, iostat=io)
-            if (io /= 0) exit
-            nfactypes = nfactypes + 1
+          ! ---- geometry.nc.inp: /facets and (if lEB) /viewfactors
+          call nc_open_input(STEM_GEOMETRY, ncid, fname)
+          grp = nc_group(ncid, GRP_GEOMETRY_FACETS, fname, .true.)
+          call nc_read(grp, VAR_GEOMETRY_FACETS_FACETS, fname, facets, DIM_NFCTS)
+          call nc_read_r2_cols(grp, VAR_GEOMETRY_FACETS_FACNORM, fname, facnorm, DIMS_GEOMETRY_FACETS_FACNORM)
+          if (lEB .or. lwritefac) then
+            call nc_read(grp, VAR_GEOMETRY_FACETS_FACA, fname, faca, DIM_NFCTS)
+          end if
+          if (lEB) then
+            call nc_read(grp, VAR_GEOMETRY_FACETS_SVF, fname, svf, DIM_NFCTS)
+            grp = nc_group(ncid, GRP_GEOMETRY_VIEWFACTORS, fname, .true.)
+            call nc_read(grp, VAR_GEOMETRY_VIEWFACTORS_VF_ROW, fname, ivfsparse, DIM_NNZ)
+            call nc_read(grp, VAR_GEOMETRY_VIEWFACTORS_VF_COL, fname, jvfsparse, DIM_NNZ)
+            call nc_read(grp, VAR_GEOMETRY_VIEWFACTORS_VF,     fname, vfsparse,  DIM_NNZ)
+            do n = 1, nnz
+              if (ivfsparse(n) < 1 .or. ivfsparse(n) > nfcts .or. &
+                  jvfsparse(n) < 1 .or. jvfsparse(n) > nfcts) then
+                write(a, '(I0)') n
+                write(b, '(I0)') nfcts
+                call nc_fail(fname, 'group '//GRP_GEOMETRY_VIEWFACTORS//' entry '//trim(a)// &
+                             ': view factor index is outside 1..'//trim(b))
+              end if
+            end do
+          end if
+          call nc_close_input(ncid, fname)
+
+          ! ---- seb.nc.inp: /materials and (if needed and not warmstart+lreadfacT) /init
+          call nc_open_input(STEM_SEB, ncid, fname)
+          grp = nc_group(ncid, GRP_SEB_MATERIALS, fname, .true.)
+          nmat        = nc_dimlen(grp, DIM_NMATERIALS,  fname)
+          nmat_layers = nc_dimlen(grp, DIM_NMAT_LAYERS, fname)
+          nmat_nodes  = nc_dimlen(grp, DIM_NMAT_NODES,  fname)
+          allocate(material_id(nmat), mat_lGR(nmat), mat_nlayers(nmat), &
+                   matlyr_offset(nmat+1), matnode_offset(nmat+1), &
+                   mat_z0(nmat), mat_z0h(nmat), mat_alb(nmat), mat_em(nmat), &
+                   mat_d(nmat_layers), mat_cp(nmat_layers), mat_lam(nmat_layers), mat_kappa(nmat_nodes))
+          call nc_read(grp, VAR_SEB_MATERIALS_MATERIAL_ID,    fname, material_id,    DIM_NMATERIALS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACLGR,         fname, mat_lGR,        DIM_NMATERIALS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACZ0,          fname, mat_z0,         DIM_NMATERIALS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACZ0H,         fname, mat_z0h,        DIM_NMATERIALS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACALB,         fname, mat_alb,        DIM_NMATERIALS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACEM,          fname, mat_em,         DIM_NMATERIALS)
+          call nc_read(grp, VAR_SEB_MATERIALS_NLAYERS,        fname, mat_nlayers,    DIM_NMATERIALS)
+          call nc_read(grp, VAR_SEB_MATERIALS_MATLYR_OFFSET,  fname, matlyr_offset,  DIM_NMATERIALS_P1)
+          call nc_read(grp, VAR_SEB_MATERIALS_MATNODE_OFFSET, fname, matnode_offset, DIM_NMATERIALS_P1)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACD,           fname, mat_d,          DIM_NMAT_LAYERS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACCP,          fname, mat_cp,         DIM_NMAT_LAYERS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACLAM,         fname, mat_lam,        DIM_NMAT_LAYERS)
+          call nc_read(grp, VAR_SEB_MATERIALS_FACKAPPA,       fname, mat_kappa,      DIM_NMAT_NODES)
+
+          ! Validate CSR offsets
+          if (matlyr_offset(1) /= 0 .or. matlyr_offset(nmat+1) /= nmat_layers) &
+            call nc_fail(fname, 'group '//GRP_SEB_MATERIALS//' variable '//VAR_SEB_MATERIALS_MATLYR_OFFSET// &
+                         ' has invalid start/end offsets')
+          if (matnode_offset(1) /= 0 .or. matnode_offset(nmat+1) /= nmat_nodes) &
+            call nc_fail(fname, 'group '//GRP_SEB_MATERIALS//' variable '//VAR_SEB_MATERIALS_MATNODE_OFFSET// &
+                         ' has invalid start/end offsets')
+          do i = 1, nmat
+            if (mat_nlayers(i) /= nfaclyrs) then
+              write(a, '(I0)') i
+              call nc_fail(fname, 'group '//GRP_SEB_MATERIALS//' variable '//VAR_SEB_MATERIALS_NLAYERS// &
+                           ' mismatch at material '//trim(a))
+            end if
+            if (matlyr_offset(i+1) - matlyr_offset(i) /= mat_nlayers(i)) then
+              write(a, '(I0)') i
+              call nc_fail(fname, 'group '//GRP_SEB_MATERIALS//' variable '//VAR_SEB_MATERIALS_MATLYR_OFFSET// &
+                           ' mismatch at material '//trim(a))
+            end if
+            if (matnode_offset(i+1) - matnode_offset(i) /= mat_nlayers(i) + 1) then
+              write(a, '(I0)') i
+              call nc_fail(fname, 'group '//GRP_SEB_MATERIALS//' variable '//VAR_SEB_MATERIALS_MATNODE_OFFSET// &
+                           ' mismatch at material '//trim(a))
+            end if
           end do
-          close (ifinput)
-        end if
 
-        call MPI_BCAST(nfactypes, 1, MPI_Integer, 0, comm3d, mpierr)
-        allocate (factypes(1:nfactypes, nfacprops))
-
-        if (myid == 0 .and. libm) then
-          open (ifinput, file='factypes.inp.'//cexpnr)
-          read (ifinput, '(a80)') chmess
-          read (ifinput, '(a80)') chmess
-          read (ifinput, '(a80)') chmess
-
-          do n = 1, nfactypes
-            read (ifinput, *) (factypes(n, m), m=1,nfacprops)
-          end do
-          close (ifinput)
-
-        end if
-
-        call MPI_BCAST(factypes, nfacprops*nfactypes, MY_REAL, 0, comm3d, mpierr)
-
-        !create an array mapping factypes to sequential integers for indexing
-        !e.g. lets assume walltype -3,-1,1,2,3 and 5 are defined.
-        !index: [-3,-2,-1,0,1,2,3,4,5]  -> [-3,-2,-1,0,1,2,3,4,5]
-        !value: [ 0, 0, 0,0,0,0,0,0,0]  -> [ 1, 0, 2,0,3,4,5,0,6]
-        allocate (typeloc(int(minval(factypes(:, 1))):int(maxval(factypes(:, 1)))))
-
-        if (myid .eq. 0 .and. libm) then
+          ! Map material_id -> sequential index 1..nmat and unpack onto every facet
+          idmin = minval(material_id)
+          idmax = maxval(material_id)
+          allocate(typeloc(idmin:idmax))
           typeloc = 0
-            do n = 1, nfactypes
-              typeloc(int(factypes(n, 1))) = n
-              end do
+          do i = 1, nmat
+            typeloc(material_id(i)) = i
+          end do
 
-              open (ifinput, file='facets.inp.'//cexpnr)
-              read (ifinput, '(a80)') chmess
-              do n = 1, nfcts
-                read (ifinput, *) facets(n), facnorm(n,1), facnorm(n,2), facnorm(n,3)
-              end do
-              close (ifinput)
-
-              do n = 1, nfcts
-                i = typeloc(facets(n))
-                faclGR(n) = (abs(factypes(i, 2) - 1.00) < 1.0D-5) !logic for green surface, conversion from real to logical
-                facwater(n) = (facets(n) <= -20) .and. (facets(n) > -30) !water bodies: reserved walltype band
-                facz0(n) = factypes(i, 3)  !surface momentum roughness
-                facz0h(n) = factypes(i, 4) !surface heat & moisture roughness
-                !facalb(n) = factypes(i, 5) !surface shortwave albedo
-                facem(n) = factypes(i, 6)  !surface longwave emissivity
-
-                if (facets(n) < -100) then !it's a bounding wall, or more generally a facet for which we don't want to model SEB
-                  do j = 1, nfaclyrs
-                    facd(n,j) = 0.
-                    faclam(n, j) = 0.
-                    faccp(n, j) = 0.
-                  end do
-                else
-                  do j = 1, nfaclyrs !for all layers
-                    facd(n, j) = factypes(i, 6 + j) !facet thickness of layer j
-                    faccp(n, j) = factypes(i, 6 + nfaclyrs + j) !specific heat capacity of layer j
-                    !faclam(n, j) = factypes(i, 6 + 2 * nfaclyrs + j) !heat conductivity of layer j
-                  end do
-                  faclam(n, 1) = factypes(i, 6 + 2 * nfaclyrs + 1)
-                  do j = 2, nfaclyrs
-                    faclam(n, j) = (factypes(i, 6 + 2 * nfaclyrs + j - 1) + factypes(i, 6 + 2 * nfaclyrs + j))/2. !inverse of heat conductivity of layer j
-                  end do
-                end if
-                faclam(n, nfaclyrs+1) = faclam(n, nfaclyrs)
-
-                ! do j= 1,nfaclyrs+1
-                !   fackappa(n, j) = factypes(i, 6 + 3 * nfaclyrs + j) !heat diffusivity of layer 1
-                ! end do
-              end do
-
-              if (lEB .or. lwritefac) then
-                ! read facet areas
-                open (ifinput, file='facetarea.inp.'//cexpnr)
-                read (ifinput, '(a80)') chmess
-                do n = 1, nfcts
-                  read (ifinput, *) &
-                  faca(n)
-                end do
-                close (ifinput)
-             end if
-
-             if (lEB) then
-                if (lvfsparse) then
-                   open (ifinput, file='vfsparse.inp.'//cexpnr)
-                   do n = 1, nnz
-                     read (ifinput, *) ivfsparse(n), jvfsparse(n), vfsparse(n)
-                   end do
-                   close (ifinput)
-
-                else
-                  FILE_VF = 'vf.nc.inp.'//cexpnr
-                  iret = nf90_open(FILE_VF, NF90_NOWRITE, ncid) ! Get the varid of the data variable, based on its name.
-                  iret = nf90_inq_varid(ncid, "view factor", varid)
-                  ! Read the data.
-                  iret = nf90_get_var(ncid, varid, vf)
-                end if
-
-                ! read skyviewfactors
-                open (ifinput, file='svf.inp.'//cexpnr)
-                read (ifinput, '(a80)') chmess
-                do n = 1, nfcts
-                  read (ifinput, *) &
-                  svf(n)
-                end do
-                close (ifinput)
-
-                ! read net shortwave radiation
-                open (ifinput, file='netsw.inp.'//cexpnr)
-                read (ifinput, '(a80)') chmess
-                do n = 1, nfcts
-                  read (ifinput, *) &
-                  netsw(n)
-                end do
-                close (ifinput)
-
-                do n = 1,nfcts
-                   if (faclGR(n)) then
-                      facwsoil(n) = wsoil
-                   end if
-                end do
-
-              end if !lEB
-
-              if ((lEB) .or. (iwalltemp == 2) .or. (iwallmom == 2) .or. (iwallmoist==2)) then
-                if (lwarmstart .and. lreadfacT) then
-                 ! Warm start: the facet state (facT, facwsoil, facqsat, fachurel, facf) is
-                 ! restored from the initf restart file in readrestartfiles, so neither
-                 ! Tfacinit.inp nor Tfacinit_layers.inp is read and facT stays unset until
-                 ! then (it is not used in between). readrestartfiles aborts if the file is
-                 ! missing or unreadable; set lreadfacT = .false. to re-seed from Tfacinit*.inp.
-                 write(*,*) 'Warm start: facet state will be read from the initf restart file; Tfacinit*.inp not read'
-                else
-                ! initial facet temperatures
-                 if (lfacTlyrs) then
-                    open (ifinput, file='Tfacinit_layers.inp.'//cexpnr)
-                    read (ifinput, '(a80)') chmess
-                      do n = 1,nfcts
-                        read(ifinput, *) (Tfacinit_layers(n, j), j=1,nfaclyrs)
-                      end do
-                      close (ifinput)
-
-                      do n = 1,nfcts
-                        do j = 1,nfaclyrs
-                          facT(n, j) = Tfacinit_layers(n, j)
-                        end do
-                        if (facets(n) > 0) then ! Not a floor
-                          facT(n, nfaclyrs+1) = bldT
-                        else !floor
-                          facT(n, nfaclyrs+1) = flrT
-                        end if
-                      end do
-
-                  else
-                    open (ifinput, file='Tfacinit.inp.'//cexpnr)
-                    read (ifinput, '(a80)') chmess
-                    do n = 1, nfcts
-                      read (ifinput, *) &
-                        Tfacinit(n)
-                    end do
-                    close (ifinput)
-
-                    do n = 1, nfcts
-                      facT(n, 1) = Tfacinit(n) !building surfaces is given an initial temperature
-                      if (facets(n) > 0) then ! Not a floor
-                        facT(n, nfaclyrs+1) = bldT !inner most layer has the same temperature as the building interior
-                        do j = 2,nfaclyrs
-                          facT(n, j) = Tfacinit(n)-(Tfacinit(n)-bldT)/nfaclyrs*(j-1) !scale linearly inside the wall
-                        end do
-                      else !floor
-                        facT(n, nfaclyrs+1) = flrT !inner most layer has the same temperature as the ground
-                        do j = 2,nfaclyrs
-                          facT(n, j) = Tfacinit(n)-(Tfacinit(n)-flrT)/nfaclyrs*(j-1) !scale linearly inside the wall
-                        end do
-                      end if
-                    end do
-
-                 end if ! lfacTlyrs
-
-                 ! water columns start isothermal at the anchor temperature
-                 if (waterT < 0.) waterT = flrT
-                 do n = 1, nfcts
-                    if (facwater(n)) then
-                       facT(n, :) = waterT
-                    end if
-                 end do
-
-                 ! initial saturation humidity and (green roofs / water) relative humidity
-                 do n = 1, nfcts
-                    facqsat(n) = qsat(facT(n,1))
-                    if (faclGR(n)) then
-                       fachurel(n) = 0.5*(1. - cos(3.14159*wsoil/wfc))
-                    else if (facwater(n)) then
-                       fachurel(n) = 1. !open water: saturated surface
-                    end if
-                 end do
-                end if ! warm start with lreadfacT
-
-             end if !((lEB) .or. (iwalltemp == 2) .or. (iwallmoist==2))
-
-            end if !(myid .eq. 0)
-
-            call MPI_BCAST(facz0(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-            call MPI_BCAST(facz0h(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-            call MPI_BCAST(faca(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-            call MPI_BCAST(facets, nfcts, MPI_Integer, 0, comm3d, mpierr)
-            call MPI_BCAST(facnorm, nfcts*3, MY_REAL, 0, comm3d, mpierr)
-            call MPI_BCAST(faclGR(1:nfcts), nfcts, mpi_logical, 0, comm3d, mpierr)
-            call MPI_BCAST(facwater(1:nfcts), nfcts, mpi_logical, 0, comm3d, mpierr)
-
-            !call MPI_BCAST(facalb(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-            !call MPI_BCAST(facem(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-            !call MPI_BCAST(facd(1:nfcts,1:nfaclyrs),nfcts*nfaclyrs, MY_REAL, 0, comm3d, mpierr)
-            !call MPI_BCAST(faccp(1:nfcts, 1:nfaclyrs), nfcts*nfaclyrs, MY_REAL, 0, comm3d, mpierr)
-            !call MPI_BCAST(faclam(1:nfcts, 1:nfaclyrs), nfcts*nfaclyrs, MY_REAL, 0, comm3d, mpierr)
-            !call MPI_BCAST(fackappa(1:nfcts, 1:nfaclyrs+1), nfcts*(nfaclyrs+1), MY_REAL, 0, comm3d, mpierr)
-
-            if (lEB) then
-              ! no need to broadcast - only used by rank 0
-              !call MPI_BCAST(svf(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(netsw(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              ! no need to broadcast - not dependent on input files
-              !call MPI_BCAST(facTdash(1:nfcts, 1:nfaclyrs+1), (nfcts)*(nfaclyrs+1), MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(facef(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(facefi(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(facefsum(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(fachf(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(fachfi(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(fachfsum(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(facwsoil(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-              !call MPI_BCAST(facf(1:nfcts, 1:5), nfcts*5, MY_REAL, 0, comm3d, mpierr)
+          do n = 1, nfcts
+            if (facets(n) < idmin .or. facets(n) > idmax) then
+              write(a, '(I0)') n; write(b, '(I0)') facets(n)
+              call nc_fail(fname, 'facet '//trim(a)//' has material id '//trim(b)// &
+                           ' not found in '//GRP_SEB_MATERIALS//'/'//VAR_SEB_MATERIALS_MATERIAL_ID)
             end if
-
-            if ((lEB) .or. (iwalltemp == 2) .or. (iwallmom == 2) .or. (iwallmoist == 2)) then
-               call MPI_BCAST(facT(1:nfcts, 1:nfaclyrs+1), nfcts*(nfaclyrs+1), MY_REAL, 0, comm3d, mpierr)
-               !call MPI_BCAST(Tfacinit(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-               call MPI_BCAST(fachurel(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-               call MPI_BCAST(facqsat(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
-               if (myid==0) then
-                  deallocate(Tfacinit)
-                  deallocate(Tfacinit_layers)
-               end if
+            i = typeloc(facets(n))
+            if (i == 0) then
+              write(a, '(I0)') n; write(b, '(I0)') facets(n)
+              call nc_fail(fname, 'facet '//trim(a)//' has material id '//trim(b)// &
+                           ' not found in '//GRP_SEB_MATERIALS//'/'//VAR_SEB_MATERIALS_MATERIAL_ID)
             end if
+            faclGR(n)   = (mat_lGR(i) /= 0)
+            facwater(n) = (facets(n) <= -20) .and. (facets(n) > -30) !water bodies: reserved walltype band
+            facz0(n)    = mat_z0(i)  !surface momentum roughness
+            facz0h(n)   = mat_z0h(i) !surface heat & moisture roughness
+            facem(n)    = mat_em(i)  !surface longwave emissivity
 
-          end subroutine readfacetfiles
+            if (facets(n) < -100) then !it's a bounding wall, or more generally a facet for which we don't want to model SEB
+              do j = 1, nfaclyrs
+                facd(n, j)   = 0.
+                faclam(n, j) = 0.
+                faccp(n, j)  = 0.
+              end do
+            else
+              off = matlyr_offset(i)
+              do j = 1, nfaclyrs !for all layers
+                facd(n, j)  = mat_d(off + j)  !facet thickness of layer j
+                faccp(n, j) = mat_cp(off + j) !specific heat capacity of layer j
+              end do
+              faclam(n, 1) = mat_lam(off + 1)
+              do j = 2, nfaclyrs
+                faclam(n, j) = (mat_lam(off + j - 1) + mat_lam(off + j)) / 2.
+              end do
+            end if
+            faclam(n, nfaclyrs + 1) = faclam(n, nfaclyrs)
+          end do
+
+          deallocate(material_id, mat_lGR, mat_nlayers, matlyr_offset, matnode_offset, &
+                     mat_z0, mat_z0h, mat_alb, mat_em, mat_d, mat_cp, mat_lam, mat_kappa, typeloc)
+
+          if ((lEB) .or. (iwalltemp == 2) .or. (iwallmom == 2) .or. (iwallmoist == 2)) then
+            if (lwarmstart .and. lreadfacT) then
+              ! Warm start: the facet state (facT, facwsoil, facqsat, fachurel, facf) is
+              ! restored from the initf restart file in readrestartfiles, so seb.nc.inp /init
+              ! is not read and facT stays unset until then (it is not used in between).
+              write(*,*) 'Warm start: facet state will be read from the initf restart file; '// &
+                         STEM_SEB(1:len(STEM_SEB)-1)//' '//GRP_SEB_INIT//' not read'
+            else
+              grp = nc_group(ncid, GRP_SEB_INIT, fname, .true.)
+              ntotal_nodes = nc_dimlen(grp, DIM_NTOTAL_NODES, fname)
+              allocate(facnode_offset(nfcts + 1), facT_flat(ntotal_nodes))
+              call nc_read(grp, VAR_SEB_INIT_FACNODE_OFFSET, fname, facnode_offset, DIM_NFCTS_P1)
+              call nc_read(grp, VAR_SEB_INIT_FACT,           fname, facT_flat,      DIM_NTOTAL_NODES)
+              if (facnode_offset(1) /= 0 .or. facnode_offset(nfcts + 1) /= ntotal_nodes) &
+                call nc_fail(fname, 'group '//GRP_SEB_INIT//' variable '//VAR_SEB_INIT_FACNODE_OFFSET// &
+                             ' has invalid start/end offsets')
+              do n = 1, nfcts
+                if (facnode_offset(n + 1) - facnode_offset(n) /= nfaclyrs + 1) then
+                  write(a, '(I0)') n
+                  call nc_fail(fname, 'group '//GRP_SEB_INIT//' variable '//VAR_SEB_INIT_FACNODE_OFFSET// &
+                               ' mismatch at facet '//trim(a))
+                end if
+                facT(n, 1:nfaclyrs + 1) = facT_flat(facnode_offset(n) + 1 : facnode_offset(n + 1))
+              end do
+              deallocate(facnode_offset, facT_flat)
+
+              ! water columns start isothermal at the anchor temperature
+              if (waterT < 0.) waterT = flrT
+              do n = 1, nfcts
+                if (facwater(n)) then
+                  facT(n, :) = waterT
+                end if
+              end do
+
+              ! initial saturation humidity and (green roofs / water) relative humidity
+              do n = 1, nfcts
+                facqsat(n) = qsat(facT(n, 1))
+                if (faclGR(n)) then
+                  fachurel(n) = 0.5*(1. - cos(3.14159*wsoil/wfc))
+                else if (facwater(n)) then
+                  fachurel(n) = 1. !open water: saturated surface
+                end if
+              end do
+            end if ! warm start with lreadfacT
+          end if ! lEB .or. iwalltemp==2 .or. iwallmom==2 .or. iwallmoist==2
+          call nc_close_input(ncid, fname)
+
+          ! ---- seb_forcing.nc.inp: /sw (initial net shortwave when lEB)
+          if (lEB) then
+            call nc_open_input(STEM_SEB_FORCING, ncid, fname)
+            grp = nc_group(ncid, GRP_SEB_FORCING_SW, fname, .true.)
+            nt_sw = nc_dimlen(grp, DIM_TIME_SW, fname)
+            varid = nc_varid_r2(grp, VAR_SEB_FORCING_SW_NETSW, fname, nt_sw, nfcts, DIMS_SEB_FORCING_SW_NETSW)
+            if (nt_sw >= 1) then
+              call nc_read_r2_row(grp, varid, VAR_SEB_FORCING_SW_NETSW, fname, 1, netsw)
+            end if
+            call nc_close_input(ncid, fname)
+
+            do n = 1, nfcts
+              if (faclGR(n)) then
+                facwsoil(n) = wsoil
+              end if
+            end do
+          end if ! lEB
+        end if ! (myid == 0 .and. libm)
+
+        call MPI_BCAST(facz0(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
+        call MPI_BCAST(facz0h(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
+        call MPI_BCAST(faca(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
+        call MPI_BCAST(facets, nfcts, MPI_Integer, 0, comm3d, mpierr)
+        call MPI_BCAST(facnorm, nfcts*3, MY_REAL, 0, comm3d, mpierr)
+        call MPI_BCAST(faclGR(1:nfcts), nfcts, mpi_logical, 0, comm3d, mpierr)
+        call MPI_BCAST(facwater(1:nfcts), nfcts, mpi_logical, 0, comm3d, mpierr)
+
+        if ((lEB) .or. (iwalltemp == 2) .or. (iwallmom == 2) .or. (iwallmoist == 2)) then
+          call MPI_BCAST(facT(1:nfcts, 1:nfaclyrs+1), nfcts*(nfaclyrs+1), MY_REAL, 0, comm3d, mpierr)
+          call MPI_BCAST(fachurel(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
+          call MPI_BCAST(facqsat(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
+        end if
+
+      end subroutine readfacetfiles
 
       real function qsat(T)
          implicit none

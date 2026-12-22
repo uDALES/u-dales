@@ -229,10 +229,11 @@ module modglobal
    integer :: sinkbase = 0 ! This is the z index above which a sink is applied in periodicEBcorr scheme
    real    :: fraction = 1 ! Fraction of excess heat removed by volume sink in periodic energy balance correction.
 
-   logical :: lvfsparse = .false. !< whether to read in view factors in sparse format
-   integer :: nnz !< number of non-zero view factors
+   logical :: lvfsparse = .false. !< deprecated namelist key (ignored): view factors are always sparse in geometry.nc.inp
+   integer :: nnz = -1 !< deprecated namelist key (-1 = not given); set from geometry.nc.inp /viewfactors nnz by read_input_counts
    logical :: lconstW = .false.  ! The evaporated water can be removed from the soil (lconstW=false) or the soil moisture can be assumed as constant in time (lconstW=true)
-   logical :: lfacTlyrs = .false.
+   logical :: lfacTlyrs = .false. !< deprecated namelist key (ignored): initial node temperatures are always read from seb.nc.inp /init
+   logical :: lvfsparse_given = .false., lfacTlyrs_given = .false. !< rank-0 flags set when deprecated keys appear in namoptions
 !  logical :: ifixuinf   = .true. !dpdxl relaxed to have Uinf 1. dpdx = (1/dt)*(Uh-Uinf)2. d/dt(dpdx) = 1/tau*(Uh-Uinf)
    integer :: ifixuinf = 0
    logical :: lvinf = .false. !use Vinf instead of Uinf for the fixed velocity at infinity
@@ -522,7 +523,7 @@ module modglobal
    real :: dyi5 !<  1/(dy*2)
    real :: dy2i !<  (1/dy)**2
 
-   integer :: nfaclyrs = 3
+   integer :: nfaclyrs = -1 !< deprecated namelist key (-1 = not given); set from seb.nc.inp /materials nlayers (or 3) by read_input_counts
    real, allocatable   :: AM(:,:), BM(:,:), CM(:,:), DM(:,:), EM(:,:), FM(:,:), GM(:,:), HM(:,:), inAM(:,:),IDM(:,:) !matrices for the facet energy balance
    real, allocatable   :: bb(:),w(:),dumv(:),Tdash(:) !vector for the facet energy balance
 

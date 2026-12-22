@@ -262,6 +262,7 @@ module modibm
    !> Solid points of grid `grid` (u, v, w or c) from /ibm/<grid>/solid of udales.nc.inp
    subroutine initibmnorm(grid, solid_info)
      use modglobal, only : runmode, TEST_DUMP_INPUTS
+     use ncinputschema, only : DIM_NSOLPTS
      use readsparsefiles, only : read_nc_sparse_ijk
 
      character(len=1), intent(in) :: grid
@@ -269,15 +270,18 @@ module modibm
      type(solid_info_type), intent(inout) :: solid_info
 
      integer, allocatable :: ids_loc(:), pts_loc(:,:)
+     character(len=16) :: grp_path, solid_var
+
+     call ibm_grid_schema(grid, grp_path, v_solid=solid_var)
 
      ! Read and distribute the solid points; the global array is kept only for the input dump
      ! test (runmode TEST_DUMP_INPUTS), see tests_dump_inputs
      if (runmode == TEST_DUMP_INPUTS) then
-       call read_nc_sparse_ijk('/ibm/'//grid, 'solid', 'nsolpts', solid_info%nsolpts, solid_info%nsolptsrank, &
-                               ids_loc, pts_loc, dump_ibm(gridnum(grid))%solid)
+       call read_nc_sparse_ijk(trim(grp_path), trim(solid_var), DIM_NSOLPTS, solid_info%nsolpts, &
+                               solid_info%nsolptsrank, ids_loc, pts_loc, dump_ibm(gridnum(grid))%solid)
      else
-       call read_nc_sparse_ijk('/ibm/'//grid, 'solid', 'nsolpts', solid_info%nsolpts, solid_info%nsolptsrank, &
-                               ids_loc, pts_loc)
+       call read_nc_sparse_ijk(trim(grp_path), trim(solid_var), DIM_NSOLPTS, solid_info%nsolpts, &
+                               solid_info%nsolptsrank, ids_loc, pts_loc)
      end if
      
      ! Transfer ownership of arrays (no copying, no conversion needed)
@@ -297,6 +301,7 @@ module modibm
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
      use initfac,   only : facnorm, facz0
      use decomp_2d, only : zstart, zend
+     use ncinputschema, only : DIM_NBNDPTS
      use readsparsefiles, only : read_nc_sparse_ijk
      use readncinputs, only : STEM_UDALES, nc_open_input, nc_close_input, nc_group, nc_read_r2_col
 
@@ -322,14 +327,17 @@ module modibm
      integer n, m, norm_align, dir_align, pos, p, kc
      integer :: ncid, grp
      character(len=256) :: fname_sec
+     character(len=32)  :: grp_path, bnd_var, sec_var, sec_dims
      real, allocatable :: col(:)
 
      integer, dimension(:), allocatable :: ids_loc
      integer, dimension(:,:), allocatable :: pts_loc
 
+     call ibm_grid_schema(grid, grp_path, v_bnd=bnd_var, v_sec=sec_var, dims_sec=sec_dims)
+
      ! Read boundary points; request both local and global arrays since sections need global indices
-     call read_nc_sparse_ijk('/ibm/'//grid, 'boundary', 'nbndpts', bound_info%nbndpts, bound_info%nbndptsrank, &
-                             ids_loc, pts_loc, bound_info%bndpts)
+     call read_nc_sparse_ijk(trim(grp_path), trim(bnd_var), DIM_NBNDPTS, bound_info%nbndpts, &
+                             bound_info%nbndptsrank, ids_loc, pts_loc, bound_info%bndpts)
      if (runmode == TEST_DUMP_INPUTS .and. myid == 0) dump_ibm(gridnum(grid))%boundary = bound_info%bndpts
     
      ! Transfer ownership of local arrays (no copying, no conversion needed)
@@ -387,14 +395,14 @@ module modibm
        ! sections(nfctsecs, nsec): facet_id, area, boundary_point_id, distance; read column by
        ! column (no 2-d temporary); the ids are integers stored as doubles
        call nc_open_input(STEM_UDALES, ncid, fname_sec)
-       grp = nc_group(ncid, '/ibm/'//grid, fname_sec, .true.)
+       grp = nc_group(ncid, trim(grp_path), fname_sec, .true.)
        allocate(col(bound_info%nfctsecs))
-       call nc_read_r2_col(grp, 'sections', fname_sec, 1, 4, col, 'nfctsecs,nsec')
+       call nc_read_r2_col(grp, trim(sec_var), fname_sec, 1, 4, col, trim(sec_dims))
        call col_to_int(col, 'facet_id', bound_info%secfacids)
-       call nc_read_r2_col(grp, 'sections', fname_sec, 2, 4, bound_info%secareas, 'nfctsecs,nsec')
-       call nc_read_r2_col(grp, 'sections', fname_sec, 3, 4, col, 'nfctsecs,nsec')
+       call nc_read_r2_col(grp, trim(sec_var), fname_sec, 2, 4, bound_info%secareas, trim(sec_dims))
+       call nc_read_r2_col(grp, trim(sec_var), fname_sec, 3, 4, col, trim(sec_dims))
        call col_to_int(col, 'boundary_point_id', bound_info%secbndptids)
-       call nc_read_r2_col(grp, 'sections', fname_sec, 4, 4, bound_info%bnddst, 'nfctsecs,nsec')
+       call nc_read_r2_col(grp, trim(sec_var), fname_sec, 4, 4, bound_info%bnddst, trim(sec_dims))
        deallocate(col)
        call nc_close_input(ncid, fname_sec)
        if (runmode == TEST_DUMP_INPUTS) then   ! input dump test: keep the global sections (rank 0)
@@ -409,8 +417,8 @@ module modibm
        ! read out of bounds by the wall functions. Reject it here with a clear message.
        do n = 1, bound_info%nfctsecs
          if ((bound_info%secfacids(n) < 1) .or. (bound_info%secfacids(n) > ubound(facz0, 1))) then
-           write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections row ', n, ': facet id ', bound_info%secfacids(n), &
-             ' is outside 1..', ubound(facz0, 1)
+           write (0, *) 'ERROR: ', trim(fname_sec), ' '//trim(grp_path)//'/'//trim(sec_var)//' row ', n, &
+             ': facet id ', bound_info%secfacids(n), ' is outside 1..', ubound(facz0, 1)
            flush(0)
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if
@@ -738,13 +746,13 @@ module modibm
          bad = .not. ieee_is_finite(c(q))
          if (.not. bad) bad = abs(c(q)) > real(huge(1))
          if (bad) then
-           write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections column ', what, ' row ', q, &
+           write (0, *) 'ERROR: ', trim(fname_sec), ' '//trim(grp_path)//'/'//trim(sec_var)//' column ', what, ' row ', q, &
              ' is not an integer: ', c(q)
            flush(0)
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if
          if (c(q) /= real(nint(c(q)))) then
-           write (0, *) 'ERROR: ', trim(fname_sec), ' /ibm/'//grid//'/sections column ', what, ' row ', q, &
+           write (0, *) 'ERROR: ', trim(fname_sec), ' '//trim(grp_path)//'/'//trim(sec_var)//' column ', what, ' row ', q, &
              ' is not an integer: ', c(q)
            flush(0)
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
@@ -754,6 +762,55 @@ module modibm
      end subroutine col_to_int
 
    end subroutine initibmwallfun
+
+   !> Map IBM staggered grid letter ('u','v','w','c') to schema group/variable/dims constants.
+   subroutine ibm_grid_schema(grid, grp_path, v_solid, v_bnd, v_sec, dims_sec)
+     use ncinputschema, only : GRP_UDALES_IBM_U, GRP_UDALES_IBM_V, GRP_UDALES_IBM_W, GRP_UDALES_IBM_C, &
+                               VAR_UDALES_IBM_U_SOLID, VAR_UDALES_IBM_V_SOLID, &
+                               VAR_UDALES_IBM_W_SOLID, VAR_UDALES_IBM_C_SOLID, &
+                               VAR_UDALES_IBM_U_BOUNDARY, VAR_UDALES_IBM_V_BOUNDARY, &
+                               VAR_UDALES_IBM_W_BOUNDARY, VAR_UDALES_IBM_C_BOUNDARY, &
+                               VAR_UDALES_IBM_U_SECTIONS, VAR_UDALES_IBM_V_SECTIONS, &
+                               VAR_UDALES_IBM_W_SECTIONS, VAR_UDALES_IBM_C_SECTIONS, &
+                               DIMS_UDALES_IBM_U_SECTIONS, DIMS_UDALES_IBM_V_SECTIONS, &
+                               DIMS_UDALES_IBM_W_SECTIONS, DIMS_UDALES_IBM_C_SECTIONS
+     character(len=1), intent(in)            :: grid
+     character(len=*), intent(out)           :: grp_path
+     character(len=*), intent(out), optional :: v_solid, v_bnd, v_sec, dims_sec
+
+     select case (grid)
+     case ('u')
+       grp_path = GRP_UDALES_IBM_U
+       if (present(v_solid))  v_solid  = VAR_UDALES_IBM_U_SOLID
+       if (present(v_bnd))    v_bnd    = VAR_UDALES_IBM_U_BOUNDARY
+       if (present(v_sec))    v_sec    = VAR_UDALES_IBM_U_SECTIONS
+       if (present(dims_sec)) dims_sec = DIMS_UDALES_IBM_U_SECTIONS
+     case ('v')
+       grp_path = GRP_UDALES_IBM_V
+       if (present(v_solid))  v_solid  = VAR_UDALES_IBM_V_SOLID
+       if (present(v_bnd))    v_bnd    = VAR_UDALES_IBM_V_BOUNDARY
+       if (present(v_sec))    v_sec    = VAR_UDALES_IBM_V_SECTIONS
+       if (present(dims_sec)) dims_sec = DIMS_UDALES_IBM_V_SECTIONS
+     case ('w')
+       grp_path = GRP_UDALES_IBM_W
+       if (present(v_solid))  v_solid  = VAR_UDALES_IBM_W_SOLID
+       if (present(v_bnd))    v_bnd    = VAR_UDALES_IBM_W_BOUNDARY
+       if (present(v_sec))    v_sec    = VAR_UDALES_IBM_W_SECTIONS
+       if (present(dims_sec)) dims_sec = DIMS_UDALES_IBM_W_SECTIONS
+     case ('c')
+       grp_path = GRP_UDALES_IBM_C
+       if (present(v_solid))  v_solid  = VAR_UDALES_IBM_C_SOLID
+       if (present(v_bnd))    v_bnd    = VAR_UDALES_IBM_C_BOUNDARY
+       if (present(v_sec))    v_sec    = VAR_UDALES_IBM_C_SECTIONS
+       if (present(dims_sec)) dims_sec = DIMS_UDALES_IBM_C_SECTIONS
+     case default
+       grp_path = ''
+       if (present(v_solid))  v_solid  = ''
+       if (present(v_bnd))    v_bnd    = ''
+       if (present(v_sec))    v_sec    = ''
+       if (present(dims_sec)) dims_sec = ''
+     end select
+   end subroutine ibm_grid_schema
 
    !> Index 1-4 of the grid letter u, v, w, c
    integer function gridnum(grid)

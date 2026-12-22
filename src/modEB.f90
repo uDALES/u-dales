@@ -335,30 +335,15 @@ contains
   subroutine calclw
     !calculate the longwave exchange between facets
     use modglobal, only:nfcts, boltz, skyLW, nnz
-    use initfac, only:facem, vf, svf, facT, facLWin, vfsparse, ivfsparse, jvfsparse
-    integer :: n, m, i, j
-    real :: ltemp = 0.
+    use initfac, only:facem, svf, facT, facLWin, vfsparse, ivfsparse, jvfsparse
+    integer :: n, i, j
 
-    if (lvfsparse) then
-         facLWin = svf*skyLW*facem(1:nfcts)
-         do n=1,nnz
-            i = ivfsparse(n)
-            j = jvfsparse(n)
-            facLWin(i) = facLWin(i) + vfsparse(n)*facem(i)*facem(j)*boltz*facT(j,1)**4
-         end do
-
-      else
-         do n = 1, nfcts
-            !if (facets(n) < -100) cycle
-            ltemp = 0.
-            do m = 1, nfcts  !for n, sum over all other m facets
-               !ltemp = ltemp + vf(m, n)*faca(m)/faca(n)*facem(m)*boltz*facT(m, 1)**4 ![W/m2]
-               ltemp = ltemp + vf(n, m)*facem(m)*boltz*facT(m, 1)**4 ![W/m2]
-            end do
-            facLWin(n) = (ltemp + svf(n)*skyLW)*facem(n)
-
-         end do
-      end if
+    facLWin = svf*skyLW*facem(1:nfcts)
+    do n=1,nnz
+       i = ivfsparse(n)
+       j = jvfsparse(n)
+       facLWin(i) = facLWin(i) + vfsparse(n)*facem(i)*facem(j)*boltz*facT(j,1)**4
+    end do
 
   end subroutine calclw
 
