@@ -584,6 +584,7 @@ class IBMSection(Section):
                 "tools/build_preprocessing.sh."
             ) from exc
 
+        self._require_current_f2py(_ibm_mod)
         sim = self._require_sim()
         stl = sim.geom.stl
         vertices = self._as_fortran_real_input(stl.vertices)
@@ -625,6 +626,23 @@ class IBMSection(Section):
         groups = self._collect_f2py_groups(_ibm_mod)
         _netcdf_io.write(sim, "udales", groups)
         return counts
+
+    _REBUILD = "rebuild the preprocessing extension with tools/build_preprocessing.sh"
+
+    @classmethod
+    def _require_current_f2py(cls, mod) -> None:
+        """Raise ``RuntimeError`` telling the user to rebuild when ``mod`` predates #437.
+
+        An old ``ibm_preproc_f2py`` .so has no ``ibm_preproc_mod`` (the result arrays) and its
+        ``run_ibm_preproc_f2py`` lacks the ``write_text`` keyword; calling it would end in an
+        opaque f2py ``TypeError`` or ``AttributeError``.
+        """
+        func = getattr(mod, "run_ibm_preproc_f2py", None)
+        if (not hasattr(mod, "ibm_preproc_mod") or func is None
+                or "write_text" not in (getattr(func, "__doc__", None) or "")):
+            raise RuntimeError(f"the compiled ibm_preproc_f2py module is stale (it predates the "
+                               f"NetCDF inputs: no ibm_preproc_mod result arrays / write_text "
+                               f"keyword); {cls._REBUILD}")
 
     @staticmethod
     def _collect_f2py_groups(mod) -> Dict[str, Dict[str, np.ndarray]]:

@@ -112,5 +112,31 @@ class TestVegZt(Base):
         self.assertEqual(nc(self.case, "veg")[1]["/"]["zt"].tobytes(), init.tobytes())
 
 
+class TestStaleF2py(Base):
+    """An old compiled ibm_preproc_f2py gets a rebuild message, not an f2py TypeError."""
+
+    def _run_with(self, fake):
+        import udprep
+        with mock.patch.object(udprep, "ibm_preproc_f2py", fake, create=True):
+            return self.prep.ibm._run_ibm_via_f2py()
+
+    def test_module_without_result_arrays_or_write_text(self):
+        def old_run(*a):                      # before #437: no write_text keyword
+            raise AssertionError("must not be called")
+        old_run.__doc__ = "counts = run_ibm_preproc_f2py(vertices,facets,tol,[n_vert])"
+        fake = mock.Mock(spec=["run_ibm_preproc_f2py"], run_ibm_preproc_f2py=old_run)
+        with self.assertRaisesRegex(RuntimeError, "stale.*build_preprocessing.sh"):
+            self._run_with(fake)
+
+    def test_module_with_result_arrays_but_no_write_text(self):
+        def run(*a):
+            raise AssertionError("must not be called")
+        run.__doc__ = "counts = run_ibm_preproc_f2py(vertices,facets,tol,[n_vert])"
+        fake = mock.Mock(spec=["run_ibm_preproc_f2py", "ibm_preproc_mod"],
+                         run_ibm_preproc_f2py=run, ibm_preproc_mod=object())
+        with self.assertRaisesRegex(RuntimeError, "stale.*build_preprocessing.sh"):
+            self._run_with(fake)
+
+
 if __name__ == "__main__":
     unittest.main()
