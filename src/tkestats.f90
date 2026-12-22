@@ -74,14 +74,19 @@ contains
     use modglobal, only : ltkedump, ltkeclosure, tstatsgap, ds, lcoriol, lnudge, libm, &
                           luoutflowr, lvoutflowr, luvolflowr, lvvolflowr, ifixuinf, &
                           lheatpump, ltempeq, ltrees, igrw_damp, lpurif, tsample, &
-                          ib, ie, ih, jb, je, jh, kb, ke, kh
-    use modmpi,    only : myid
+                          ib, ie, ih, jb, je, jh, kb, ke, kh, BCxm, BCym, BCxm_periodic, BCym_periodic
+    use modmpi,    only : myid, abort_all_ranks
     integer :: n
     if (.not. ltkedump) return
     if (tstatsgap > 0.) then
+      ! every rank evaluates the same condition, so the barrier in abort_all_ranks is safe
       if (myid == 0) write(0,*) 'ERROR: ltkedump does not support tstatsgap > 0 (tkestats v1)'
-      stop 1
+      call abort_all_ranks(1)
     end if
+    if (myid == 0 .and. (BCxm /= BCxm_periodic .or. BCym /= BCym_periodic)) &
+      write(0,*) 'WARNING: ltkedump with non-periodic x/y boundaries: the budgets of the ', &
+                 'outermost cells are approximate (halos are not wrapped; inflow-face ', &
+                 'overwrites bypass up); see docs/udales-tkestats.md'
     acc(:)%active = .true.
     acc(TKE_SPBC)%active  = (ds > 0.)
     acc(TKE_COR)%active   = lcoriol
@@ -179,15 +184,17 @@ contains
       call accumulate(TKE_TOTAL)
       return
     end if
-    call load_delta(up, vp, wp, .true.)
     if (.not. acc(term)%active) then
-      if (maxval(abs(wu(ib:ie,jb:je,kb:ke))) + maxval(abs(wv(ib:ie,jb:je,kb:ke))) &
-          + maxval(abs(ww(ib:ie,jb:je,kb:ke+kh))) > 0.) then
+      ! guard only: the interior change is enough, no halo exchange needed
+      if (maxval(abs(up(ib:ie,jb:je,kb:ke) - wprev_u(ib:ie,jb:je,kb:ke))) &
+          + maxval(abs(vp(ib:ie,jb:je,kb:ke) - wprev_v(ib:ie,jb:je,kb:ke))) &
+          + maxval(abs(wp(ib:ie,jb:je,kb:ke+kh) - wprev_w(ib:ie,jb:je,kb:ke+kh))) > 0.) then
         write(0,*) 'ERROR: tkestats term ', trim(tname(term)), &
                    ' is marked inactive but changed up/vp/wp; fix the activity table in tkestats_init'
         call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)   ! not abort_all_ranks: it barriers, and only this rank is here
       end if
     else if (term == TKE_ADV) then
+      call load_delta(up, vp, wp, .true.)
       ! advec?_2nd also add -grad(pres0): move it to TKE_PRES.
       call pres0_tend(pres0, gu, gv, gw)
       wu(:,:,kb:ke+kh) = wu(:,:,kb:ke+kh) - gu
@@ -200,6 +207,7 @@ contains
       call halo_xy(wu); call halo_xy(wv)
       call accumulate(TKE_PRES)
     else
+      call load_delta(up, vp, wp, .true.)
       call accumulate(term)
     end if
     wprev_u = up; wprev_v = vp; wprev_w = wp
@@ -351,6 +359,8 @@ contains
           call sgs_div(wt11, wt22, wt33, wt12, wt13, wt23, gu, gv, gw)
           wu = 0.; wu(:,:,kb:ke+kh) = gu
           call report_check('sgs_resample', wu, acc(TKE_SGS)%tu*rn)
+          wu = 0.; wu(:,:,kb:ke+kh) = gv
+          call report_check('sgs_resample_v', wu, acc(TKE_SGS)%tv*rn)
           wu = 0.; wu(:,:,kb:ke+kh) = gw
           call report_check('sgs_resample_w', wu, acc(TKE_SGS)%tw*rn)
         end if
@@ -552,9 +562,13 @@ contains
 
   subroutine add_var(name, longname, units)
     use modstat_nc, only : ncinfo
+    use modmpi,     only : myid, abort_all_ranks
     character(*), intent(in) :: name, longname, units
     nvar = nvar + 1
-    if (nvar > MAXVAR) stop 'tkestats: increase MAXVAR'
+    if (nvar > MAXVAR) then     ! all ranks define the same variables: collective abort is safe
+      if (myid == 0) write(0,*) 'ERROR: tkestats: increase MAXVAR'
+      call abort_all_ranks(1)
+    end if
     call ncinfo(vars(nvar,:), name, longname, units, 'tttt')
     call ncinfo(varsxy(nvar,:), name, longname, units, 'tt')
   end subroutine add_var

@@ -974,7 +974,7 @@ contains
   end function tests_tke_pairform
 
   logical function tests_tke_sgsflux()
-    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, kh, dx, dy, dzf, zf, dzh
+    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, dx, dy, dzf, zf, dzh
     use modfields,    only : initfields
     use modboundary,  only : initboundary
     use modsubgrid,   only : initsubgrid, sgs_stress, sgs_div
