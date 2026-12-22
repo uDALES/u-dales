@@ -25,7 +25,7 @@ SKIP = object()
 
 logger = logging.getLogger(__name__)
 
-# Counts the solver now takes from the NetCDF input dimensions (issue #437, rev. 4): accepted in
+# Counts the solver now takes from the NetCDF input dimensions (issue #437): accepted in
 # namoptions but ignored, so the stages writing those inputs never add them.
 DEPRECATED_COUNT_KEYS = frozenset({
     "ntrees", "ntimedepsurf", "ntimedepnudge",

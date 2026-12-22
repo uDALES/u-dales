@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import tempfile
+import types
 import unittest
 import warnings
 from pathlib import Path
@@ -14,8 +15,7 @@ from _common import REPO_ROOT, LegacyTree, copy_case
 from udbase_inputs import convert
 from udbase_inputs.convert import ConvertRefused
 from udbase_inputs.legacy import load_case_config
-from udbase_inputs.ncio import (check_component_signature, check_nvegpts_files, check_zt_files,
-                                read_input_file, write_input_file)
+from udbase_inputs.ncio import read_input_file, write_input_file
 from udbase_inputs.schema import FILES, file_name, schema_markdown, signature_id
 from udbase_inputs.signature import build_signature
 
@@ -70,7 +70,7 @@ def _veg(n):
     return {"/": d}
 
 
-class TestSchemaRev4(unittest.TestCase):
+class TestSchema(unittest.TestCase):
     def test_kinds_and_file_names(self):
         self.assertEqual(set(FILES), {"udales", "udales_forcing", "veg", "veg_forcing"})
         self.assertEqual(file_name("udales_forcing", "101"), "udales_forcing.nc.inp.101")
@@ -165,7 +165,7 @@ class TestSignatureId(unittest.TestCase):
         self.assertNotIn("sig_nsv", build_signature(cfg, d, "udales_forcing"))
 
 
-class TestWriterRev4(unittest.TestCase):
+class TestWriter(unittest.TestCase):
     def setUp(self):
         self._td = tempfile.TemporaryDirectory()
         self.addCleanup(self._td.cleanup)
@@ -248,31 +248,40 @@ class TestWriterRev4(unittest.TestCase):
             write_input_file(self.p("veg"), "veg", _veg(1),
                              _attrs("veg", component_signature_id="0" * 64))
 
-    def test_cross_file_helpers_name_both_files(self):
+    def _cfg(self):
+        return types.SimpleNamespace(expnr="001")
+
+    def _pairs(self):
+        convert._check_pairs(Path(self.dir), self._cfg(), [])
+
+    def test_nvegpts_pair_check_names_both_files(self):
         write_input_file(self.p("veg"), "veg", _veg(5), _attrs("veg"))
         write_input_file(self.p("veg_forcing"), "veg_forcing",
                          {"/sw": {"time_sw": np.zeros(1), "sw": np.ones((1, 5))}},
                          _attrs("veg_forcing"))
-        check_nvegpts_files(self.p("veg_forcing"), self.p("veg"))
+        self._pairs()
         write_input_file(self.p("veg_forcing"), "veg_forcing",
                          {"/sw": {"time_sw": np.zeros(1), "sw": np.ones((1, 6))}},
                          _attrs("veg_forcing"))
         with self.assertRaises(ValueError) as cm:
-            check_nvegpts_files(self.p("veg_forcing"), self.p("veg"))
+            self._pairs()
         for part in (self.p("veg_forcing"), self.p("veg"), "nvegpts", "5", "6"):
             self.assertIn(part, str(cm.exception))
-        # zt
+
+    def test_zt_pair_check_names_both_files(self):
         ud = {"/init": {n: np.zeros(NZ) for n in ("zt", "thl", "qt", "u", "v", "tke")}}
         write_input_file(self.p("udales"), "udales", ud, _attrs("udales", sig_nsv=0))
         write_input_file(self.p("udales_forcing"), "udales_forcing",
                          {"/largescale": {"time_largescale": np.zeros(1)}},
                          _attrs("udales_forcing"))
-        check_zt_files(self.p("udales_forcing"), self.p("udales"))
+        self._pairs()
         write_input_file(self.p("udales_forcing"), "udales_forcing",
                          {"/largescale": {"time_largescale": np.zeros(1)}},
                          _attrs("udales_forcing", sig_ktot=NZ + 1))
-        with self.assertRaisesRegex(ValueError, "zt"):
-            check_zt_files(self.p("udales_forcing"), self.p("udales"))
+        with self.assertRaisesRegex(ValueError, "zt") as cm:
+            self._pairs()
+        for part in (self.p("udales_forcing"), self.p("udales")):
+            self.assertIn(part, str(cm.exception))
 
     def test_component_signature_check_names_both(self):
         write_input_file(self.p("veg"), "veg", _veg(2), _attrs("veg"))
@@ -280,17 +289,17 @@ class TestWriterRev4(unittest.TestCase):
         write_input_file(self.p("veg_forcing"), "veg_forcing",
                          {"/sw": {"time_sw": np.zeros(1), "sw": np.ones((1, 2))}},
                          _attrs("veg_forcing", component_signature_id=vid))
-        check_component_signature(self.p("veg_forcing"), self.p("veg"))
+        convert._check_stale_forcing(Path(self.dir), self._cfg(), [])
         write_input_file(self.p("veg_forcing"), "veg_forcing",
                          {"/sw": {"time_sw": np.zeros(1), "sw": np.ones((1, 2))}},
                          _attrs("veg_forcing"))
         with self.assertRaises(ValueError) as cm:
-            check_component_signature(self.p("veg_forcing"), self.p("veg"))
-        for part in (self.p("veg_forcing"), self.p("veg"), "component_signature_id"):
+            convert._check_stale_forcing(Path(self.dir), self._cfg(), [])
+        for part in (self.p("veg_forcing"), self.p("veg"), "signature_id"):
             self.assertIn(part, str(cm.exception))
 
 
-class TestConvertRev4(unittest.TestCase):
+class TestConvert(unittest.TestCase):
     def test_101_writes_udales_and_forcing(self):
         d = _case(self, CASES / "101")
         out = _convert(d)

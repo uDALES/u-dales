@@ -1,4 +1,4 @@
-"""udprep setters for user-supplied inputs (issue #437, Task 12c).
+"""udprep setters for user-supplied inputs (issue #437).
 
 ``prep.forcing.set_profiles``, ``prep.timedep.set_surface_fluxes`` and ``set_nudging`` validate
 arrays the user built in Python and write them to ``udales.nc.inp`` /init and

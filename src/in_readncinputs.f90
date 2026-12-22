@@ -57,9 +57,9 @@ module readncinputs
   character(len=*), parameter, public :: STEM_VEG     = 'veg.nc.inp.'
   character(len=*), parameter, public :: STEM_VEG_FORCING = 'veg_forcing.nc.inp.'
 
-  public :: nc_set_expnr, nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, nc_has_dim, &
-            nc_has_var, nc_read, nc_read_r2, nc_read_r2_cols, nc_read_i2_cols, nc_read_r2_col, nc_read_r2_row, nc_var_dimlen, &
-            nc_case_dir, nc_input_name, nc_group_path, nc_input_exists, nc_get_str_att
+  public :: nc_set_expnr, nc_fail, nc_open_input, nc_close_input, nc_group, nc_dimlen, &
+            nc_has_var, nc_read, nc_read_r2, nc_read_i2_cols, nc_read_r2_col, nc_read_r2_row, nc_var_dimlen, &
+            nc_case_dir, nc_input_name, nc_group_path, nc_input_exists, nc_get_str_att, nc_cmp_att_int, nc_cmp_att_dbl
 
   !> Generic reader of 1-d variables (2-d readers are explicit, see 'Dimension order' below).
   !! A zero-length target is checked but not read.
@@ -261,12 +261,62 @@ contains
     end if
   end function nc_group
 
-  logical function nc_has_dim(grpid, name)
-    integer, intent(in)          :: grpid
-    character(len=*), intent(in) :: name
-    integer :: dimid
-    nc_has_dim = nf90_inq_dimid(grpid, trim(name), dimid) == nf90_noerr
-  end function nc_has_dim
+  !> Compare the global integer attribute `key` of an open file with `want`.  `diff` is empty if
+  !! they agree, else one clause for a stale-input message: "<key> missing in file, <who>=<want>",
+  !! "<key><wrongtype>, <who>=<want>" (not one int) or "<key> file=<have> <who>=<want>".
+  subroutine nc_cmp_att_int(ncid, fname, key, want, who, wrongtype, diff)
+    integer, intent(in)           :: ncid, want
+    character(len=*), intent(in)  :: fname, key, who, wrongtype
+    character(len=*), intent(out) :: diff
+    integer :: have, st, t, n
+    character(len=64) :: a, b
+    diff = ''
+    write(b, '(I0)') want
+    st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t, len=n)
+    if (st /= nf90_noerr) then
+      diff = key//' missing in file, '//who//'='//trim(b)
+      return
+    end if
+    if (t /= nf90_int .or. n /= 1) then
+      diff = key//wrongtype//', '//who//'='//trim(b)
+      return
+    end if
+    st = nf90_get_att(ncid, nf90_global, key, have)
+    if (st /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key, st)
+    write(a, '(I0)') have
+    if (have /= want) diff = key//' file='//trim(a)//' '//who//'='//trim(b)
+  end subroutine nc_cmp_att_int
+
+  !> As nc_cmp_att_int for a double attribute.  Equal means |have-want| <= rtol*max(|have|,|want|)
+  !! (rtol = 0: exactly).  Numbers are written with format `fmt` (e.g. '(G0)'), left-adjusted.
+  subroutine nc_cmp_att_dbl(ncid, fname, key, want, rtol, fmt, who, wrongtype, diff)
+    integer, intent(in)           :: ncid
+    real, intent(in)              :: want
+    real(kind=8), intent(in)      :: rtol
+    character(len=*), intent(in)  :: fname, key, fmt, who, wrongtype
+    character(len=*), intent(out) :: diff
+    real(kind=8) :: have
+    integer :: st, t, n
+    character(len=64) :: a, b
+    diff = ''
+    write(b, fmt) want
+    b = adjustl(b)
+    st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t, len=n)
+    if (st /= nf90_noerr) then
+      diff = key//' missing in file, '//who//'='//trim(b)
+      return
+    end if
+    if (t /= nf90_double .or. n /= 1) then
+      diff = key//wrongtype//', '//who//'='//trim(b)
+      return
+    end if
+    st = nf90_get_att(ncid, nf90_global, key, have)
+    if (st /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key, st)
+    write(a, fmt) real(have)
+    a = adjustl(a)
+    if (.not. (abs(have - real(want, 8)) <= rtol*max(abs(have), abs(real(want, 8))))) &
+      diff = key//' file='//trim(a)//' '//who//'='//trim(b)
+  end subroutine nc_cmp_att_dbl
 
   logical function nc_has_var(grpid, name)
     integer, intent(in)          :: grpid
@@ -302,8 +352,8 @@ contains
   !   Python (n, m)  <->  Fortran file shape (m, n)
   !   nc_read_r2        whole variable; the target a has the FORTRAN file shape, a(m, n)
   !                     (Python (time_nudge, zt) -> a(zt, time))
-  !   nc_read_r2_cols   Python (n, m) variable into a(n, m): Python column c (all n rows) is
-  !   nc_read_i2_cols   read with start/count straight into a(:, c); no transposed temporary
+  !   nc_read_i2_cols   Python (n, m) variable into a(n, m): Python column c (all n rows) is
+  !                     read with start/count straight into a(:, c); no transposed temporary
   !                     (Python (nsolpts, ijk) -> pts(nsolpts, 3))
   ! The 1-d readers take the dimension name optionally.
 
@@ -441,21 +491,6 @@ contains
     status = nf90_get_var(grpid, varid, a)
     if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
   end subroutine nc_read_r2
-
-  !> Python (n, m) variable into a(n, m); `pydims` = 'n_name,m_name'.
-  subroutine nc_read_r2_cols(grpid, name, fname, a, pydims)
-    integer, intent(in)          :: grpid
-    character(len=*), intent(in) :: name, fname, pydims
-    real, intent(out)            :: a(:,:)
-    integer :: varid, status, c, n, m
-    n = size(a, 1); m = size(a, 2)
-    varid = checked_varid(grpid, name, fname, nf90_double, (/ m, n /), pydims)
-    if (n == 0 .or. m == 0) return
-    do c = 1, m
-      status = nf90_get_var(grpid, varid, a(:, c), start=(/ c, 1 /), count=(/ 1, n /))
-      if (status /= nf90_noerr) call nc_fail(fname, 'cannot read '//trim(name), status)
-    end do
-  end subroutine nc_read_r2_cols
 
   !> One column c (of ncols) of a Python (n, ncols) double variable into a(n); `pydims` = 'n_name,m_name'.
   subroutine nc_read_r2_col(grpid, name, fname, c, ncols, a, pydims)

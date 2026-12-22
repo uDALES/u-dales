@@ -413,31 +413,8 @@ def input_dim(path, group, dim):
         return len(grp.dimensions[dim]) if dim in grp.dimensions else None
 
 
-def check_nvegpts_files(veg_forcing_path, veg_path):
-    """:func:`check_nvegpts` on ``veg_forcing.nc.inp`` and ``veg.nc.inp`` on disk."""
-    check_nvegpts(input_dim(veg_forcing_path, "/", "nvegpts"), veg_forcing_path,
-                  input_dim(veg_path, "/", "nvegpts"), veg_path)
-
-
 def check_zt(forcing_n, forcing_name, component_n, component_name):
     """Raise ``ValueError`` naming both files when their ``zt`` dimensions differ."""
     if forcing_n is not None and component_n is not None and int(forcing_n) != int(component_n):
         raise ValueError(f"zt differs: {forcing_name} has zt = {forcing_n}, "
                          f"{component_name} has zt = {component_n}")
-
-
-def check_zt_files(forcing_path, component_path):
-    """:func:`check_zt` on a forcing file and the udales file it drives."""
-    check_zt(input_dim(forcing_path, "/", "zt"), forcing_path,
-             input_dim(component_path, "/", "zt"), component_path)
-
-
-def check_component_signature(forcing_path, component_path):
-    """The forcing file's ``component_signature_id`` must be the component's ``signature_id``."""
-    with netCDF4.Dataset(forcing_path, "r") as f, netCDF4.Dataset(component_path, "r") as c:
-        want = f.getncattr("component_signature_id") if "component_signature_id" in f.ncattrs() \
-            else None
-        have = c.getncattr("signature_id") if "signature_id" in c.ncattrs() else None
-    if want != have:
-        raise ValueError(f"{forcing_path}: component_signature_id {want!r} does not match "
-                         f"signature_id {have!r} of {component_path}")

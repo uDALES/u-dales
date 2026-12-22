@@ -12,7 +12,7 @@
 !!   ntrees                                                     (modglobal) veg.nc.inp nvegpts
 !!   ntimedep{surf,nudge}                                       (modtimedep) udales_forcing time_surf, time_nudge
 !!
-!! Files (rev. 4 layout): udales.nc.inp and udales_forcing.nc.inp always; veg.nc.inp iff ltrees;
+!! Files: udales.nc.inp and udales_forcing.nc.inp always; veg.nc.inp iff ltrees;
 !! veg_forcing.nc.inp iff ltrees and (itree_mode == TREE_MODE_SVEG or the file exists).  Each
 !! forcing file records the signature_id of the component file it drives
 !! (component_signature_id); a mismatch aborts naming both files.  zt (udales, udales_forcing)
@@ -308,44 +308,18 @@ contains
     subroutine cmp_int(key, want)
       character(len=*), intent(in) :: key
       integer, intent(in) :: want
-      integer :: have, st, t, n
-      character(len=64) :: a, b
-      write(b, '(I0)') want
-      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t, len=n)
-      if (st /= nf90_noerr) then
-        call append(key//' missing in file, namoptions='//trim(b))
-        return
-      end if
-      if (t /= nf90_int .or. n /= 1) then
-        call append(key//' has the wrong type in file (expected one int), namoptions='//trim(b))
-        return
-      end if
-      st = nf90_get_att(ncid, nf90_global, key, have)
-      if (st /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key, st)
-      write(a, '(I0)') have
-      if (have /= want) call append(key//' file='//trim(a)//' namoptions='//trim(b))
+      character(len=256) :: d
+      call nc_cmp_att_int(ncid, fname, key, want, 'namoptions', ' has the wrong type in file (expected one int)', d)
+      if (len_trim(d) > 0) call append(trim(d))
     end subroutine cmp_int
 
     subroutine cmp_dbl(key, want)
       character(len=*), intent(in) :: key
       real, intent(in) :: want
-      real(kind=8) :: have
-      integer :: st, t, n
-      character(len=64) :: a, b
-      write(b, '(G0)') want
-      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=t, len=n)
-      if (st /= nf90_noerr) then
-        call append(key//' missing in file, namoptions='//trim(b))
-        return
-      end if
-      if (t /= nf90_double .or. n /= 1) then
-        call append(key//' has the wrong type in file (expected one double), namoptions='//trim(b))
-        return
-      end if
-      st = nf90_get_att(ncid, nf90_global, key, have)
-      if (st /= nf90_noerr) call nc_fail(fname, 'cannot read attribute '//key, st)
-      write(a, '(G0)') have
-      if (have /= real(want, 8)) call append(key//' file='//trim(a)//' namoptions='//trim(b))
+      character(len=256) :: d
+      call nc_cmp_att_dbl(ncid, fname, key, want, 0.d0, '(G0)', 'namoptions', &
+                          ' has the wrong type in file (expected one double)', d)
+      if (len_trim(d) > 0) call append(trim(d))
     end subroutine cmp_dbl
   end subroutine check_signature
 
@@ -354,7 +328,8 @@ contains
     character(len=1100) :: h
     character(len=1024) :: dir
     call nc_case_dir(dir)
-    h = 'Rerun preprocessing or bin/ud_inp2nc --force '//trim(dir)//'.'
+    h = 'Rerun the preprocessing (udprep) for this case; if the old text inputs still exist, '// &
+        'bin/ud_inp2nc --force '//trim(dir)//' regenerates the NetCDF from them.'
   end function rerun_hint
 
   !> The vertical dimension must be ktot.

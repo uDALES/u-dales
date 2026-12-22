@@ -30,7 +30,8 @@ NREPS=${2:-3}
 BTYPE=${3:-release}
 REP_START=${BENCH_REP_START:-1}
 
-REPO=~/udales/u-dales
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 EXPDIR=~/udales/experiments/900
 RESULTS=$EXPDIR/results.csv
 LOGDIR=$EXPDIR/logs

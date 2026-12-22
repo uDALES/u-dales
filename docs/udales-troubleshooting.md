@@ -24,7 +24,7 @@ This page collects common problems and their fixes, grouped by the stage of the 
 
 **`file not found, but found legacy text inputs (...); convert them with: bin/ud_inp2nc <dir>`** / **`ERROR: case NNN has text inputs (...) but no udales.nc.inp.NNN. Convert them with: ...`** — the solver reads `udales.nc.inp`, `udales_forcing.nc.inp`, `veg.nc.inp` and `veg_forcing.nc.inp` only. Run the preprocessing again, or convert the old text files with `bin/ud_inp2nc <case dir>`; see [NetCDF input files](udales-input-files.md).
 
-**`<file>: does not match namoptions ...`** / **`component_signature_id ... does not match signature_id ...`** / **`dimension zt=... differs ...`** — a NetCDF input file was built for a different grid, domain, `nsv` or `libm`, or a forcing file drives another version of its component file. Rerun the preprocessing (`UDPrep.run_all()` deletes stale files), or delete the named file and regenerate it.
+**`<file>: does not match namoptions ...`** / **`component_signature_id ... does not match signature_id ...`** / **`dimension zt=... differs ...`** — a NetCDF input file was built for a different grid, domain, `nsv` or `libm`, or a forcing file drives another version of its component file. Rerun the preprocessing (`UDPrep.run_all()` deletes stale files), or delete the named file and regenerate it. If the old text inputs still exist, `bin/ud_inp2nc --force <case dir>` regenerates the NetCDF from them (on a NetCDF-only case it does nothing).
 
 **`WARNING: namoptions key(s) nsolpts_u, ... : deprecated and ignored`** — harmless. The counts come from the NetCDF dimensions; delete the keys from `namoptions` to silence it.
 

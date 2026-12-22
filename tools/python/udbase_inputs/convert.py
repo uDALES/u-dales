@@ -44,7 +44,7 @@ LEGACY_FILES: dict[str, list[str]] = {
     "veg": ["veg.inp.{expnr}", "veg_params.inp.{expnr}"],
     "veg_forcing": ["sveg.inp.{expnr}"],
 }
-# facet and SEB time series stay text: never converted, never removed (issue #437 rev. 4)
+# facet and SEB time series stay text: never converted, never removed (issue #437)
 STAYS_TEXT = ["timedepsw.inp.{expnr}", "timedeplw.inp.{expnr}", "timedepsveg.inp.{expnr}"]
 
 # the component file each forcing file drives

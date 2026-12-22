@@ -889,7 +889,7 @@ contains
   !! Issue #437: the counts (global attributes), zf, the initial profiles (thlprof, qtprof,
   !! uprof, vprof, e12prof, svprof) and the nine large-scale forcing arrays (ug, vg, pgx, pgy,
   !! wfls, dqtdxls, dqtdyls, dqtdtls, thlpcar), each named after its Fortran array and written
-  !! over kb:ke; Task 8 adds the IBM inputs (solid_X, boundary_X, sections_X per grid X); Task 9 the vegetation inputs as read on rank 0 (pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all and, when read, sveg_all); Task 10 adds the time-dependent inputs: the series timeflux, bctfxmt, bctfxpt, bctfymt, bctfypt, bctfzt (time_surf), timenudge (time_nudge) and thlproft, qtproft, uproft, vproft (zt, time_nudge) when their switch is on, and the surface fluxes bctfxm .. bctfz as set after start-up (global attributes; they show a length-1 series applied as a constant).
+  !! over kb:ke; the IBM inputs (solid_X, boundary_X, sections_X per grid X); the vegetation inputs as read on rank 0 (pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all, dec_all, lsize_all, rs_all and, when read, sveg_all); and the time-dependent inputs: the series timeflux, bctfxmt, bctfxpt, bctfymt, bctfypt, bctfzt (time_surf), timenudge (time_nudge) and thlproft, qtproft, uproft, vproft (zt, time_nudge) when their switch is on, and the surface fluxes bctfxm .. bctfz as set after start-up (global attributes; they show a length-1 series applied as a constant).
   !! The arrays are as the solver holds them after start-up: e12prof of a cold start with
   !! loneeqn is clipped to e12min on read (the dump of the other cases is exactly as read).
   logical function tests_dump_inputs()
@@ -952,7 +952,7 @@ contains
       status = nf90_def_var(ncid, 'svprof', nf90_double, (/ dimid, nsvdim /), v_sv)
       if (status /= nf90_noerr) call nc_fail(fname, 'cannot define svprof', status)
     end if
-    ! IBM (Task 8): the global arrays as read, per grid, named by grid (solid_u, boundary_u,
+    ! IBM: the global arrays as read, per grid, named by grid (solid_u, boundary_u,
     ! sections_u, ...).  Fortran file shape (ijk, n) / (nsec, n), which netCDF4-python shows as
     ! (n, ijk) / (n, nsec).  An empty array (a dimension of length 0 would be unlimited in
     ! the classic model) or a group the solver does not read is not written.
@@ -972,7 +972,7 @@ contains
         if (size(dump_ibm(g)%sections, 1) > 0) call defibm('sections_'//gl, 'nfctsecs_'//gl, secdim, size(dump_ibm(g)%sections, 1))
       end if
     end do
-    ! vegetation (Task 9): the global arrays as read; Fortran file shape (ijk, nvegpts)
+    ! vegetation: the global arrays as read; Fortran file shape (ijk, nvegpts)
     if (allocated(dump_veg%pts)) then
       if (size(dump_veg%pts, 1) > 0) then
         status = nf90_def_dim(ncid, 'nvegpts', size(dump_veg%pts, 1), vegdim)
@@ -991,7 +991,7 @@ contains
         end if
       end if
     end if
-    ! time-dependent inputs (Task 10): the series as the solver holds them (Fortran file shape
+    ! time-dependent inputs: the series as the solver holds them (Fortran file shape
     ! (zt, time_nudge) for the profile histories)
     if (ltimedepsurf) then
       status = nf90_def_dim(ncid, 'time_surf', ntimedepsurf, tsdim)

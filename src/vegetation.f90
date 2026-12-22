@@ -63,7 +63,7 @@ contains
   subroutine check_veg_grid(ncid, fname)
     use modglobal, only : itot, jtot, ktot, dx, dy, zf, kb
     use netcdf
-    use readncinputs, only : nc_fail, nc_read
+    use readncinputs, only : nc_fail, nc_read, nc_cmp_att_int, nc_cmp_att_dbl
     integer, intent(in)          :: ncid
     character(len=*), intent(in) :: fname
     character(len=1024) :: msg
@@ -84,7 +84,8 @@ contains
     end do
     if (len_trim(msg) > 0) &
       call nc_fail(fname, 'voxel grid does not match the solver grid: '//trim(msg)// &
-                   '. Rerun preprocessing or bin/ud_inp2nc --force for this case.')
+                   '. Rerun the preprocessing (udprep) for this case; if the old text inputs still exist, '// &
+                   'bin/ud_inp2nc --force <dir> regenerates the NetCDF from them.')
   contains
     function itoa(i) result(r)
       integer, intent(in) :: i
@@ -108,39 +109,16 @@ contains
     subroutine cmp_int(key, want)
       character(len=*), intent(in) :: key
       integer, intent(in) :: want
-      integer :: have, st, xt, n
-      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=xt, len=n)
-      if (st == nf90_noerr) then
-        if (xt /= nf90_int .or. n /= 1) then
-          call append(key//' is not a single int in file, solver='//trim(itoa(want)))
-          return
-        end if
-      end if
-      if (st == nf90_noerr) st = nf90_get_att(ncid, nf90_global, key, have)
-      if (st /= nf90_noerr) then
-        call append(key//' missing in file, solver='//trim(itoa(want)))
-      else if (have /= want) then
-        call append(key//' file='//trim(itoa(have))//' solver='//trim(itoa(want)))
-      end if
+      character(len=256) :: d
+      call nc_cmp_att_int(ncid, fname, key, want, 'solver', ' is not a single int in file', d)
+      if (len_trim(d) > 0) call append(trim(d))
     end subroutine cmp_int
     subroutine cmp_dbl(key, want)
       character(len=*), intent(in) :: key
       real, intent(in) :: want
-      real(kind=8) :: have
-      integer :: st, xt, n
-      st = nf90_inquire_attribute(ncid, nf90_global, key, xtype=xt, len=n)
-      if (st == nf90_noerr) then
-        if (xt /= nf90_double .or. n /= 1) then
-          call append(key//' is not a single double in file, solver='//trim(rtoa(want)))
-          return
-        end if
-      end if
-      if (st == nf90_noerr) st = nf90_get_att(ncid, nf90_global, key, have)
-      if (st /= nf90_noerr) then
-        call append(key//' missing in file, solver='//trim(rtoa(want)))
-      else if (.not. (abs(have - real(want, 8)) <= 1.d-9*max(abs(have), abs(real(want, 8))))) then
-        call append(key//' file='//trim(rtoa(real(have)))//' solver='//trim(rtoa(want)))
-      end if
+      character(len=256) :: d
+      call nc_cmp_att_dbl(ncid, fname, key, want, 1.d-9, '(ES23.15)', 'solver', ' is not a single double in file', d)
+      if (len_trim(d) > 0) call append(trim(d))
     end subroutine cmp_dbl
   end subroutine check_veg_grid
 

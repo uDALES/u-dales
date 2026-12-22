@@ -124,7 +124,7 @@ def make_stratstart(run: CaseRun, ref_exe: Path, workdir: Path, mpiexec: str,
 
 
 # In-scope text inputs (converted by ud_inp2nc): after a conversion that removes text none may remain.
-# (rev. 4: timedepsw/timedeplw/timedepsveg stay text, they belong to the SEB, #313)
+# (timedepsw/timedeplw/timedepsveg stay text, they belong to the SEB, #313)
 IN_SCOPE_TEXT = ("prof.inp.*", "lscale.inp.*", "scalar.inp.*", "timedepsurf.inp.*", "timedepnudge.inp.*",
                  "veg.inp.*", "veg_params.inp.*", "sveg.inp.*", "solid_?.txt", "fluid_boundary_?.txt",
                  "facet_sections_?.txt")
@@ -139,7 +139,7 @@ def remaining_text(case_dir: Path) -> List[str]:
 def convert_case(case_dir: Path, keep_text: bool, case: Optional[str] = None) -> None:
     """The B side: ``bin/ud_inp2nc`` (deleting the converted in-scope text unless keep_text).
 
-    The converter's stderr is printed. With ``keep_text=False`` it is asserted that the rev.-4 file
+    The converter's stderr is printed. With ``keep_text=False`` it is asserted that the NetCDF file
     set exists (``udales`` and ``udales_forcing`` always; ``veg`` and ``veg_forcing`` when the
     vegetation text existed), no in-scope text is left, and the out-of-scope text (timedepsw,
     timedeplw, timedepsveg) is still there.

@@ -7,17 +7,25 @@
 # udales_forcing.nc.inp.NNN, veg.nc.inp.NNN, veg_forcing.nc.inp.NNN). If a case
 # still has the text files that one of them replaces but not that NetCDF file,
 # print how to convert and return 1. Shell only, no Python needed.
-# Vegetation text (veg.inp, veg_params.inp, sveg.inp) blocks the run even when
-# ltrees is off, because the solver looks for veg.nc.inp.NNN whenever the text
-# exists; converting (bin/ud_inp2nc) resolves it.
+# The vegetation stems (veg, veg_forcing) are checked only when ltrees is on in the case's
+# namoptions.NNN, because the solver opens veg.nc.inp.NNN only under ltrees; leftover
+# vegetation text of a case with ltrees off does not block the run.
 # Keep the lists in step with legacy_names in src/in_readncinputs.f90.
 
 _check_nc_inputs_bin="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/bin/ud_inp2nc"
 
 check_nc_inputs() {
     local dir="$1" exp="$2" bad=0
-    local stem names f x
+    local stem names f x trees=0
+    # ltrees from namoptions.NNN (last uncommented assignment wins; .true./.t./T)
+    if [ -f "$dir/namoptions.$exp" ]; then
+        if sed -e 's/!.*//' "$dir/namoptions.$exp" | tr 'A-Z' 'a-z' | tr -d ' \t' \
+            | grep '^ltrees=' | tail -n 1 | grep -Eq '^ltrees=\.?t'; then
+            trees=1
+        fi
+    fi
     for stem in udales udales_forcing veg veg_forcing; do
+        case "$stem" in veg|veg_forcing) [ "$trees" = 1 ] || continue ;; esac
         names=()
         case "$stem" in
             udales)

@@ -80,7 +80,7 @@ MAPPINGS = [
 ] + [(k, (lambda k: lambda c, g: _lscale(c, g)[k])(k), False)
      for k in ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")]
 
-# ---- IBM (Task 8): the solver dumps, per grid X in u v w c, solid_X (nsolpts, 3), boundary_X
+# ---- IBM (IBM): the solver dumps, per grid X in u v w c, solid_X (nsolpts, 3), boundary_X
 # (nbndpts, 3) and sections_X (nfctsecs, 4: facet_id, area, boundary_point_id, distance); an
 # empty array or a group the solver does not read is not written.
 GRIDS = "uvwc"
@@ -111,7 +111,7 @@ def _ibm_expected(kind, grid):
 IBM_MAPPINGS = [(f"{kind}_{g}", kind, g, _ibm_expected(kind, g))
                 for g in GRIDS for kind in ("solid", "boundary", "sections")]
 
-# ---- vegetation (Task 9): the solver dumps pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all,
+# ---- vegetation (vegetation): the solver dumps pts_glob (nvegpts, 3), id_all, lad_all, cd_all, ud_all,
 # dec_all, lsize_all, rs_all and, when the file has it, sveg_all, as read on rank 0.  The expected
 # values are the legacy parses of the REF text: the point count is the rows of veg.inp, and a
 # longer sveg.inp (tests/cases/526 has 26325 rows for 1872 points) is cut to that count, as the
@@ -133,7 +133,7 @@ VEG_MAPPINGS = [("pts_glob", lambda c, g: _veg(c, g).reshape(-1, 3))] + \
      for p in ("id", "lad", "cd", "ud", "dec", "lsize", "r_s")] + \
     [("sveg_all", _sveg)]
 
-# ---- time-dependent inputs (Task 10): the solver dumps, when the switch is on, timeflux, bctfxmt,
+# ---- time-dependent inputs (time-dependent): the solver dumps, when the switch is on, timeflux, bctfxmt,
 # bctfxpt, bctfymt, bctfypt, bctfzt (time_surf) and timenudge (time_nudge), thlproft, qtproft, uproft,
 # vproft (Fortran (zt, time_nudge), shown by netCDF4-python as (time_nudge, zt) like the legacy parse).
 # The expected values are the legacy parses of timedepsurf.inp / timedepnudge.inp.
@@ -309,7 +309,7 @@ class InputDumpTest(unittest.TestCase):
         self.check_length_one(0.0)
 
     def check_length_one(self, t0):
-        """A series of length 1 is a constant (rev.-4 format rule).  REF's interpolation loop
+        """A series of length 1 is a constant (format rule).  REF's interpolation loop
         never applied a single row: it leaves t = n = 1 (or, with time(1) > timee = 0, takes t = 0
         and indexes element 0, out of range), so a length-1 case did not get the file's row; the
         solver now applies element 1.  The dump holds the fluxes and profiles AFTER the first

@@ -97,12 +97,12 @@ Unit tests: `env -u PYTHONPATH tools/python/.venv/bin/python -m unittest discove
 
 `run_pair(..., keep_text=False)` (the default, and `--no-keep-text` is the CLI default) runs the converter with
 `--remove-text`: the converted in-scope text is deleted so the solver runs on NetCDF only. The harness then
-asserts that the rev.-4 files exist (`udales.nc.inp.<expnr>` and `udales_forcing.nc.inp.<expnr>` always, `veg`
+asserts that the NetCDF files exist (`udales.nc.inp.<expnr>` and `udales_forcing.nc.inp.<expnr>` always, `veg`
 and `veg_forcing` when the vegetation text existed), that no in-scope text (prof, lscale, scalar, timedepsurf,
 timedepnudge, veg*, sveg, solid_*, fluid_boundary_*, facet_sections_*) remains, that the out-of-scope text
 (`timedepsw`, `timedeplw`, `timedepsveg`) is still there, and prints the converter's stderr. `keep_text=True`
 (`--keep-text`) keeps the text. When the HEAD-side executable is the REF solver (self-test) `keep_text` is
-forced to True (REF reads text). Every non-facet input is read from NetCDF since Task 10; a stale text copy is
+forced to True (REF reads text). Every non-facet input is read from NetCDF; a stale text copy is
 ignored. `--row-check` also runs with `keep_text=False`. `--row-check` on `timedep_300` covers the nudge rows only; the surf rows are proven live by `timedep_064` (sw and lw too).
 
 ## Dump tests
@@ -118,7 +118,7 @@ the REF text. It is skipped unless a solver is given:
 | `UDALES_MPIEXEC` | launcher, default `mpiexec` |
 | `UDALES_ENV_SCRIPT` | optional script sourced before the run (modules), e.g. `hx1_gnu.sh` |
 
-Task 10 adds the time-dependent inputs (`timeflux`, `bctfxmt`, `bctfxpt`, `bctfymt`, `bctfypt`, `bctfzt`,
+The dump also covers the time-dependent inputs (`timeflux`, `bctfxmt`, `bctfxpt`, `bctfymt`, `bctfypt`, `bctfzt`,
 `timenudge`, `thlproft`, `qtproft`, `uproft`, `vproft`, compared with the legacy parse of the fixtures'
 text) and `test_timedep_length_one_is_constant`: a `time_surf`/`time_nudge` series of length 1 must be applied
 as a constant (the dump holds `bctfxm .. bctfz` and `thlprof` etc. after the first `timedep` call; REF's
@@ -166,7 +166,7 @@ GNU debug, Intel debug and Intel release at once on one CPU node and records the
 per case. `tests/cases/100` cannot start at REF either (its namoptions has `nfaclyrs` in `&WALLS`) and
 `examples/024` is 1024^3 on 1024 ranks. Run the pieces on the login node at most with 4 ranks.
 
-Intel parse caveat (Task 6 review): ifort 2023 `-r8` can parse a token with more than 17 significant
+Intel parse caveat: ifort 2023 `-r8` can parse a token with more than 17 significant
 digits and an exponent 1 ulp from the correctly rounded value. At REF, no in-scope text file of any
 committed case (192 files incl. the fixtures) has such a token (the longest mantissa among exponent
 tokens has 10 digits), so every case must be byte-identical on Intel as on GNU.
