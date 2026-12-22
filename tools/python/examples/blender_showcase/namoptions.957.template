@@ -1,0 +1,117 @@
+&RUN
+iexpnr       = 957
+runtime      = 15.2
+trestart     = 10000.0
+dtmax        = 0.125
+lrandomize   = .false.
+irandom      = 42
+randu        = 0.01
+krand        = 120
+ladaptive    = .true.
+courant      = 0.75
+diffnr       = 0.20
+lwarmstart   = .true.
+startfile    = '__RFILE_SEG1__'
+nprocx       = 1
+nprocy       = 1
+libm         = .true.
+/
+
+&DOMAIN
+itot = 1024
+jtot = 512
+ktot = 192
+xlen = 256
+ylen = 128
+/
+
+&PHYSICS
+ps           = 101325.00
+igrw_damp    = 0
+luvolflowr   = .true.
+uflowrate    = 4.6194
+lvvolflowr   = .true.
+vflowrate    = 1.9134
+/
+
+&DYNAMICS
+ipoiss       = 3
+iadv_sv      = 7
+/
+
+&BC
+BCxm         = 1
+BCym         = 1
+BCxs         = 2
+BCys         = 2
+BCtopm       = 3
+BCbotm       = 3
+z0           = 0.02
+z0h          = 0.00035
+BCzp         = 1
+/
+
+&NAMSUBGRID
+lvreman      = .true.
+/
+
+&WALLS
+lbottom      = .true.
+lwritefac    = .true.
+dtfac        = 0.125
+  nfcts = 147016
+  nsolpts_u = 2393766
+  nsolpts_v = 2399187
+  nsolpts_w = 2419598
+  nsolpts_c = 2397663
+  nbndpts_u = 272586
+  nbndpts_v = 274280
+  nbndpts_w = 272170
+  nbndpts_c = 273387
+  nfctsecs_u = 729642
+  nfctsecs_v = 710601
+  nfctsecs_w = 897621
+  nfctsecs_c = 861257
+/
+
+&SCALARS
+nsv          = 1
+lreadscal    = .false.
+lscasrc      = .true.
+nscasrc      = 4
+lscasrcl     = .false.
+/
+
+&TREES
+ltrees       = .true.
+itree_mode   = 1
+/
+
+&OUTPUT
+lfielddump    = .true.
+lkslicedump   = .true.
+tinstantstart = 255.0
+tinstantdump  = 0.125
+fieldvars     = 's1'
+slicevars     = 'u0,v0,w0,p0'
+nkslice       = 12
+kslice        = 1, 3, 5, 9, 15, 23, 35, 51, 71, 95, 119, 144
+lxytdump      = .true.
+ltdump        = .false.
+tstatsdump    = 10.0
+tsample       = 1.
+/
+
+&INPS
+zsize        = 128
+u0           = 4.6194
+v0           = 1.9134
+lzstretch    = .true.
+lstretchexp  = .true.
+dzlin        = 0.25
+hlin         = 36.
+stl_ground   = .false.
+diag_neighbs = .true.
+stl_file     = 'geom.957.STL'
+gen_geom     = .false.
+/
