@@ -67,19 +67,42 @@ def _parse_patch(items):
     return patch
 
 
-# per-case run parameters and namelist extras for the committed cases that are not runnable as is
-CASE_DEFAULTS = {
-    "064": ({"nprocx": 2, "nprocy": 2, "nsteps": 6, "dt": 0.25},   # 64^3 with lEB: keep it small
-            {"OUTPUT": {"lxytdump": False}}),                       # run shorter than the stats interval
-    # the committed 101 cases: statistics interval (tstatsdump = 10) longer than the short run; tests/cases/101
-    # also carries runmode = 1004 (the sparse-i,j,k self test, which writes no restart): RUN_COLDSTART = 1
-    "tests/cases/101": ({}, {"RUN": {"runmode": 1}, "OUTPUT": {"lxytdump": False}}),
-    "examples/101": ({}, {"OUTPUT": {"lxytdump": False}}),
-    # warm start (committed restart decomposition 2x2, dtmax 1); stats and field dumps off for the short run
-    "examples/102": ({"nprocx": 2, "nprocy": 2, "nsteps": 3, "dt": 1.0},
-                     {"OUTPUT": {"lxytdump": False, "lfielddump": False, "ltdump": False}}),
+# Campaign overrides applied to both sides of EVERY case: the runs are a few steps long, shorter than
+# the statistics / field-dump intervals of the committed namoptions (which would abort or write nothing
+# useful), and none of the dumps enters the restart files that are compared.
+GENERIC_EXTRA = {"OUTPUT": {"lxytdump": False, "lfielddump": False, "ltdump": False}}
+
+# Cases that are not part of the campaign, with the reason (also printed by --list-cases).
+EXCLUDED = {
+    "examples/024": "1024^3 on 32x32 ranks: never run on the login node, not feasible in the campaign",
+    "tests/cases/100": "its namoptions has nfaclyrs in &WALLS (a pre-existing error): the solver cannot "
+                       "start at REF either",
 }
 
+# per-case run parameters and namelist extras for the committed cases that are not runnable as is,
+# keyed by the repository-relative case directory (or by a fixture / alias name)
+CASE_DEFAULTS = {
+    # 64^3 with lEB: keep it small
+    "tests/cases/064": ({"nprocx": 2, "nprocy": 2, "nsteps": 6, "dt": 0.25}, {}),
+    # tests/cases/101 is committed with runmode = 1004 (the sparse-i,j,k self test, which writes no
+    # restart file): RUN_COLDSTART = 1
+    "tests/cases/101": ({}, {"RUN": {"runmode": 1}}),
+    # tests/cases/525: BCxm = 3 (driver inflow, forces idriver = 2) without driver files is not runnable
+    # as is; its own runmode = 1005 is the MPI-operator self test; tree statistics are off for a short run
+    "tests/cases/525": ({"nprocx": 2, "nprocy": 2}, {"DRIVER": {"idriver": 0}, "BC": {"BCxm": 1}, "RUN": {"runmode": 1},
+                             "TREES": {"ltreedump": False}}),
+    # the larger cases run decomposed (at most 4 ranks, also on the login node)
+    "tests/cases/526": ({"nprocx": 2, "nprocy": 2}, {}),
+    "examples/001": ({"nprocx": 2, "nprocy": 2}, {}),
+    "examples/999": ({"nprocx": 2, "nprocy": 2}, {}),
+    "examples/201": ({"nprocx": 2, "nprocy": 2}, {}),
+    "examples/949": ({"nprocx": 2, "nprocy": 2}, {}),
+    "examples/950": ({"nprocx": 2, "nprocy": 2}, {}),
+    "examples/002": ({"nprocx": 2, "nprocy": 2}, {}),
+    "examples/101": ({"nprocx": 2, "nprocy": 2}, {}),
+    # warm start (committed restart decomposition 2x2, dtmax 1)
+    "examples/102": ({"nprocx": 2, "nprocy": 2, "nsteps": 3, "dt": 1.0}, {}),
+}
 
 # aliases: another name for a repository case with extra namelist overrides.  Both committed vegetation
 # cases (525, 526) use itree_mode = 99, where sveg is never used; 526-mode2 runs 526 with itree_mode = 2, so
@@ -91,47 +114,75 @@ CASE_DEFAULTS["526-mode2"] = ({}, {"TREES": {"itree_mode": 2}})
 # restart files staged into the run directory of both sides (warm start: startfile = initd..._xxx_xxx)
 STAGE = {"examples/102": "examples/102/warmstart_files"}
 
+# Extra campaign entries: fixtures, an alias and the cold-start-then-lstratstart variant of 300 (run with
+# --lstratstart), as (name, extra command-line flags).
+CAMPAIGN_EXTRAS = [("timedep_300", []), ("timedep_064", []), ("force_300", []), ("526-mode2", []),
+                   ("tests/cases/300", ["--lstratstart"])]
+
+
+def repo_cases():
+    """Every repository case under examples/ and tests/cases/ that has a namoptions file, as
+    ``(rel, excluded reason or None)``, sorted."""
+    out = []
+    for top in ("examples", "tests/cases"):
+        for d in sorted((REPO_ROOT / top).iterdir()):
+            if d.is_dir() and (d / f"namoptions.{d.name}").is_file():
+                rel = f"{top}/{d.name}"
+                out.append((rel, EXCLUDED.get(rel)))
+    return out
+
+
+def runnable_cases():
+    return [rel for rel, why in repo_cases() if why is None]
+
+
+def case_rel(name: str) -> str:
+    """Repository-relative directory of a registry name (``300`` -> ``tests/cases/300``)."""
+    base = ALIASES.get(name, name)
+    return base if "/" in base else f"tests/cases/{base}"
+
 
 def make_case(name: str, args) -> CaseRun:
     """A CaseRun for a registry name, a fixture directory name or ``<tests/cases|examples>/NNN``."""
-    # run parameters: defaults, then the fixture's harness.json, then the command line
-    params = dict(nprocx=1, nprocy=1, nsteps=8, dt=0.5)
-    params.update(CASE_DEFAULTS.get(name, ({}, {}))[0])
-    if (FIXTURES / name / "harness.json").is_file():
-        params.update(json.loads((FIXTURES / name / "harness.json").read_text()))
-    params.update({k: getattr(args, k) for k in params if getattr(args, k) is not None})
-    common = params
     fixture = FIXTURES / name
+    if fixture.is_dir() and (fixture / "BASE").is_file():
+        base_rel = (fixture / "BASE").read_text().strip()
+    else:
+        base_rel = case_rel(name)
+    # run parameters: the case's defaults, then the fixture's harness.json, then the command line
+    params = dict(nprocx=1, nprocy=1, nsteps=8, dt=0.5)
+    params.update(CASE_DEFAULTS.get(base_rel, ({}, {}))[0])
+    params.update(CASE_DEFAULTS.get(name, ({}, {}))[0])
+    if (fixture / "harness.json").is_file():
+        params.update(json.loads((fixture / "harness.json").read_text()))
+    params.update({k: getattr(args, k) for k in params if getattr(args, k) is not None})
+    # namelist extras: generic, then the repository case's, then the alias / fixture name's
+    extra = {g: dict(kv) for g, kv in GENERIC_EXTRA.items()}
+    for key in (base_rel, name):
+        for g, kv in CASE_DEFAULTS.get(key, ({}, {}))[1].items():
+            extra.setdefault(g, {}).update(kv)
+    stage = str(REPO_ROOT / STAGE[base_rel]) if base_rel in STAGE else ""
     if fixture.is_dir():
         # fixture dir "<base>_<NNN>" carries namoptions.<NNN>; a BASE file names the
         # repository case it overlays (exported at REF), else the dir is the whole case
         case = name.rsplit("_", 1)[1]
         if (fixture / "BASE").is_file():
-            return CaseRun(case=case, source="ref", case_rel=(fixture / "BASE").read_text().strip(),
-                           overlay=str(fixture), **common)
-        return CaseRun(case=case, source=str(fixture), **common)
-    base = ALIASES.get(name, name)
-    if "/" in base:
-        rel = base
-    else:
-        rel = f"tests/cases/{base}"
-    extra = {g: dict(kv) for g, kv in CASE_DEFAULTS.get(base, ({}, {}))[1].items()}
-    for g, kv in CASE_DEFAULTS.get(name, ({}, {}))[1].items():
-        extra.setdefault(g, {}).update(kv)
-    if base == "525":      # BCxm = 3 (driver inflow, forces idriver = 2) without driver files: not runnable as is
-        extra.setdefault("DRIVER", {})["idriver"] = 0
-        extra.setdefault("BC", {})["BCxm"] = 1
-        extra.setdefault("RUN", {})["runmode"] = 1     # RUN_COLDSTART; the case's own runmode = 1005 is the MPI-operator self test
-        extra.setdefault("OUTPUT", {}).update({"lxytdump": False, "ltdump": False})   # run shorter than tstatsdump
-        extra.setdefault("TREES", {})["ltreedump"] = False                           # idem (tree statistics)
-    return CaseRun(case=rel.rsplit("/", 1)[1], source="ref", case_rel=rel, extra=extra,
-                   stage_dir=str(REPO_ROOT / STAGE[rel]) if rel in STAGE else "", **common)
+            return CaseRun(case=case, source="ref", case_rel=base_rel, overlay=str(fixture), extra=extra,
+                           stage_dir=stage, **params)
+        return CaseRun(case=case, source=str(fixture), extra=extra, **params)
+    return CaseRun(case=base_rel.rsplit("/", 1)[1], source="ref", case_rel=base_rel, extra=extra,
+                   stage_dir=stage, **params)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cases", nargs="+", default=["300"],
                     help="300, 064, ..., a fixture name (timedep_300) or tests/cases/NNN|examples/NNN")
+    ap.add_argument("--list-cases", action="store_true",
+                    help="print the campaign: every runnable case, the excluded ones with their reason, and the "
+                         "extra entries (fixtures, alias, --lstratstart), then exit")
+    ap.add_argument("--build-only", action="store_true",
+                    help="build (or reuse) REF and HEAD, print 'REF_EXE=<path>' and 'HEAD_EXE=<path>' and exit")
     ap.add_argument("--compiler", choices=["gnu", "intel"], default="gnu")
     ap.add_argument("--build-type", choices=["debug", "release"], default="debug")
     ap.add_argument("--fft-plan", choices=["estimate", "measure"], default="estimate",
@@ -173,6 +224,12 @@ def main(argv=None) -> int:
                     help="perturb each time row of each series of the timedep fixtures in turn; "
                          "every perturbation must change the restart files")
     args = ap.parse_args(argv)
+    if args.list_cases:
+        for rel, why in repo_cases():
+            print(f"{rel}\t{'EXCLUDED: ' + why if why else 'runnable'}")
+        for name, flags in CAMPAIGN_EXTRAS:
+            print(f"{name}\textra {' '.join(flags)}".rstrip())
+        return 0
 
     workdir = Path(args.workdir or Path(os.environ.get("TMPDIR", tempfile.gettempdir())) / "udales-bitwise")
     workdir.mkdir(parents=True, exist_ok=True)
@@ -206,6 +263,9 @@ def main(argv=None) -> int:
            f"fft_plan={args.fft_plan} keep_text={args.keep_text} env_script={env_script}")
     print(log)
     (workdir / "bitwise.log").write_text(log + "\n")
+    if args.build_only:
+        print(f"REF_EXE={ref_exe}\nHEAD_EXE={new_exe}")
+        return 0
 
     perturb = _parse_patch(args.perturb_new)
     extra = _parse_patch(args.extra)
@@ -216,7 +276,8 @@ def main(argv=None) -> int:
             run = make_case(name, args)
             for g, kv in extra.items():
                 run.extra.setdefault(g, {}).update(kv)
-            wd = workdir / args.compiler / args.build_type / name.replace("/", "_")
+            wd = workdir / args.compiler / args.build_type / (name.replace("/", "_")
+                                                              + ("-stratstart" if args.lstratstart else ""))
             if args.row_check:
                 from rowcheck import mutations, run_row_check
                 if not mutations(name):

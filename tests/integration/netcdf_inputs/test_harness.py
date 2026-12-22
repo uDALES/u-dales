@@ -217,6 +217,30 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_solver("ref", "debug", REPO_ROOT / "build" / "ref", [])
 
+    def test_generic_output_overrides_and_exclusions(self):
+        import argparse
+        import run_bitwise
+        ns = argparse.Namespace(nprocx=None, nprocy=None, nsteps=None, dt=None)
+        for name in ("examples/002", "examples/201", "tests/cases/101", "300", "timedep_300", "526-mode2"):
+            out = overrides(run_bitwise.make_case(name, ns))["OUTPUT"]
+            self.assertEqual((out["lxytdump"], out["lfielddump"], out["ltdump"]), (False, False, False), name)
+        self.assertEqual(overrides(run_bitwise.make_case("tests/cases/101", ns))["RUN"]["runmode"], 1)
+        self.assertEqual(overrides(run_bitwise.make_case("526-mode2", ns))["TREES"]["itree_mode"], 2)
+        runnable = run_bitwise.runnable_cases()
+        self.assertNotIn("examples/024", runnable)
+        self.assertNotIn("tests/cases/100", runnable)
+        self.assertEqual(len(runnable), 13)
+        for why in run_bitwise.EXCLUDED.values():
+            self.assertTrue(why)
+
+    def test_stage_name_includes_compiler(self):
+        from ref import stage_name
+        gnu = ["-DCMAKE_Fortran_COMPILER=mpif90"]
+        intel = ["-DCMAKE_Fortran_COMPILER=mpiifort"]
+        self.assertIn("mpif90", stage_name("ref", "debug", gnu, "estimate"))
+        self.assertNotEqual(stage_name("ref", "debug", gnu, "estimate"), stage_name("ref", "debug", intel, "estimate"))
+        self.assertNotEqual(stage_name("ref", "debug", intel, "estimate"), stage_name("ref", "release", intel, "estimate"))
+
     def test_env_cmd(self):
         self.assertEqual(env_cmd(["a", "b"], None), ["a", "b"])
         self.assertEqual(env_cmd(["a", "b"], Path("/e.sh"))[-3:], ["/e.sh", "a", "b"])

@@ -83,7 +83,9 @@ def env_cmd(cmd: List[str], env_script: Optional[Path]) -> List[str]:
     Python interpreter itself never runs under that environment."""
     if not env_script:
         return list(cmd)
-    return ["bash", "-c", 'source "$1" >/dev/null 2>&1 || exit 97; shift; exec "$@"',
+    # the script's stdout is discarded (module prints there); its stderr is kept: it ends up in the
+    # caller's log (build.log for builds, run.log for runs), where a module warning belongs
+    return ["bash", "-c", 'source "$1" >/dev/null || exit 97; shift; exec "$@"',
             "env_script", str(env_script), *cmd]
 
 
@@ -198,6 +200,17 @@ def cache_key(which: str, ident: str, build_type: str, cmake_args: List[str], ff
     return f"{which}-{ident}-{build_type.lower()}-{args}-{fft_plan}"
 
 
+def stage_name(which: str, build_type: str, cmake_args: List[str], fft_plan: str) -> str:
+    """Directory name of a build's source copy: includes the Fortran compiler named by the cmake
+    arguments (``mpiifort``, ``mpif90``) and the argument hash, so a GNU and an Intel build (or a
+    debug and a release build) in one ``workdir`` never share, and never delete, a source tree."""
+    comp = next((a.split("=", 1)[1] for a in cmake_args if a.startswith("-DCMAKE_Fortran_COMPILER=")),
+                "default")
+    comp = re.sub(r"[^A-Za-z0-9_.+-]", "_", Path(comp).name)
+    args = hashlib.sha1("\0".join(sorted(cmake_args)).encode()).hexdigest()[:8]
+    return f"{which}-src-{fft_plan}-{build_type.lower()}-{comp}-{args}"
+
+
 def _cmake_compiler(build: Path) -> str:
     for line in (build / "CMakeCache.txt").read_text().splitlines():
         m = re.match(r"CMAKE_Fortran_COMPILER:\w+=(.*)", line)
@@ -218,8 +231,9 @@ def build_solver(which: str, build_type: str, workdir: Path, cmake_args: List[st
     """Build (or reuse) the solver of ``which`` (``ref``|``head``); returns a dict with ``exe``,
     ``compiler`` and ``info`` (sha, dirty flag, source hash).
 
-    The sources are an out-of-repo copy under ``workdir`` (kept for inspection, replaced on a
-    rebuild). A cached build is reused only when its sources hash, the cmake arguments, the FFT
+    The sources are an out-of-repo copy under ``workdir`` (``<which>-src-<fft>-<type>-<compiler>-<args>``, so
+    builds of different compilers or types can run side by side). The copy is removed after a
+    successful build and kept for inspection when the build fails. A cached build is reused only when its sources hash, the cmake arguments, the FFT
     plan, the build type and the compiler (from the build's CMake cache, with its version
     banner under ``env_script``) are unchanged.
     """
@@ -227,7 +241,7 @@ def build_solver(which: str, build_type: str, workdir: Path, cmake_args: List[st
     if workdir == REPO_ROOT or REPO_ROOT in workdir.parents:
         raise ValueError(f"workdir {workdir} is inside the repository {REPO_ROOT}: "
                          "worktrees and temporary files must live outside it")
-    stage = workdir / f"{which}-src-{fft_plan}"
+    stage = workdir / stage_name(which, build_type, cmake_args, fft_plan)
     tree = prepare_tree(which, stage, fft_plan)
     ident = REF_COMMIT if which == "ref" else tree_hash(tree)
     root = workdir / cache_key(which, ident, build_type, cmake_args, fft_plan)
