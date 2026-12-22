@@ -32,9 +32,12 @@ lscpu | grep -E "^Model name|^CPU\(s\):"
 free -g | sed -n 2p
 df -h "$SNAP" | tail -1
 
+# CAMPAIGN_CASES (a space-separated list, e.g. "tests/cases/300") restricts the run for a smoke test;
+# unset = the full campaign
+read -r -a only <<< "${CAMPAIGN_CASES:-}"
 pids=()
 for config in gnu-debug intel-debug intel-release; do
-    bash tests/integration/netcdf_inputs/campaign.sh "$config" "$SNAP" "$OUT" > "$OUT/$config.out" 2>&1 &
+    bash tests/integration/netcdf_inputs/campaign.sh "$config" "$SNAP" "$OUT" "${only[@]}" > "$OUT/$config.out" 2>&1 &
     pids+=($!)
 done
 rc=0
