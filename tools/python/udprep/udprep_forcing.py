@@ -275,30 +275,31 @@ class ForcingSection(Section):
 
         existing, why = _nc.existing(self.sim, "udales")
         old_init = None if existing is None else existing.get("/init")
-        if not force:
-            pr0 = np.asarray(self.pr, dtype=float)[:, 0]
-            old_init = _nc.keep_init(self.sim, old_init, "write_prof", zt=pr0)
-        if old_init is not None and not force:
-            warnings.warn(
-                f"/init of udales.nc.inp.{self.expnr} in {self.path} already exists; "
-                "NOT overwriting.", stacklevel=1)
-            return
-        text = Path(self.path) / f"prof.inp.{self.expnr}"
-        if old_init is None and text.is_file():
-            warnings.warn(
-                f"{text.name} exists but is ignored: the solver reads /init of udales.nc.inp; "
-                "convert the text (ud_inp2nc / udbase.convert_legacy_inputs) or set the "
-                "profiles with prep.forcing.set_profiles.", stacklevel=1)
-        pr = np.asarray(self.pr, dtype=float)
-        init = {"zt": pr[:, 0].copy()}
-        same_grid = old_init is not None and _nc.same_levels(old_init["zt"], init["zt"])
-        if force and old_init is not None and not same_grid:
-            _nc.drop_nudge(self.sim, "the vertical grid changed")
-        for col, name in enumerate(("thl", "qt", "u", "v", "tke"), start=1):
-            init[name] = pr[:, col].copy()
-        if old_init is not None and "sv" in old_init and same_grid:
-            init["sv"] = old_init["sv"]
-        _nc.write(self.sim, "udales", {"/init": init})
+        with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
+            if not force:
+                pr0 = np.asarray(self.pr, dtype=float)[:, 0]
+                old_init = _nc.keep_init(self.sim, old_init, "write_prof", zt=pr0)
+            if old_init is not None and not force:
+                warnings.warn(
+                    f"/init of udales.nc.inp.{self.expnr} in {self.path} already exists; "
+                    "NOT overwriting.", stacklevel=1)
+                return
+            text = Path(self.path) / f"prof.inp.{self.expnr}"
+            if old_init is None and text.is_file():
+                warnings.warn(
+                    f"{text.name} exists but is ignored: the solver reads /init of udales.nc.inp; "
+                    "convert the text (ud_inp2nc / udbase.convert_legacy_inputs) or set the "
+                    "profiles with prep.forcing.set_profiles.", stacklevel=1)
+            pr = np.asarray(self.pr, dtype=float)
+            init = {"zt": pr[:, 0].copy()}
+            same_grid = old_init is not None and _nc.same_levels(old_init["zt"], init["zt"])
+            if force and old_init is not None and not same_grid:
+                _nc.drop_nudge(self.sim, "the vertical grid changed")
+            for col, name in enumerate(("thl", "qt", "u", "v", "tke"), start=1):
+                init[name] = pr[:, col].copy()
+            if old_init is not None and "sv" in old_init and same_grid:
+                init["sv"] = old_init["sv"]
+            _nc.write(self.sim, "udales", {"/init": init})
 
     def set_profiles(self, thl, qt, u, v, tke, sv=None) -> Path:
         """Write user-supplied initial profiles to ``/init`` of udales.nc.inp, replacing it.
@@ -325,9 +326,10 @@ class ForcingSection(Section):
             raise ValueError("sv given but nsv = 0: leave sv out (or set nsv in namoptions)")
         existing, _ = _nc.existing(self.sim, "udales")
         old = None if existing is None else existing.get("/init")
-        if old is not None and not _nc.same_levels(old["zt"], init["zt"]):
-            _nc.drop_nudge(self.sim, "set_profiles changes the vertical grid of /init")
-        return _nc.write(self.sim, "udales", {"/init": init})
+        with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
+            if old is not None and not _nc.same_levels(old["zt"], init["zt"]):
+                _nc.drop_nudge(self.sim, "set_profiles changes the vertical grid of /init")
+            return _nc.write(self.sim, "udales", {"/init": init})
 
     def generate_lscale(self) -> None:
         """Compute the large-scale forcing array (generate_lscale in MATLAB)."""

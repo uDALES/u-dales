@@ -77,15 +77,16 @@ class ScalarsSection(Section):
                     f"cannot write the scalar profiles into /init of udales.nc.inp.{self.expnr} "
                     f"in {self.path}: {why}; write the initial profiles first (forcing stage "
                     "write_prof), or delete a stale file / rerun the preprocessing")
-            if "sv" in init and not force:
-                if _nc.keep_init(self.sim, init, "write_scalar") is not None:
-                    warnings.warn(f"/init/sv of udales.nc.inp.{self.expnr} in {self.path} "
-                                  "already exists; NOT overwriting (write_scalar(force=True) "
-                                  "replaces it).", stacklevel=1)
-                    return
-            sc = np.asarray(self.sc, dtype=float)
-            sv = sc[:, 1:].T
-            _nc.write(self.sim, "udales", {"/init": {**init, "sv": np.ascontiguousarray(sv)}})
+            with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
+                if "sv" in init and not force:
+                    if _nc.keep_init(self.sim, init, "write_scalar") is not None:
+                        warnings.warn(f"/init/sv of udales.nc.inp.{self.expnr} in {self.path} "
+                                      "already exists; NOT overwriting (write_scalar(force=True) "
+                                      "replaces it).", stacklevel=1)
+                        return
+                sc = np.asarray(self.sc, dtype=float)
+                sv = sc[:, 1:].T
+                _nc.write(self.sim, "udales", {"/init": {**init, "sv": np.ascontiguousarray(sv)}})
 
     def generate_scalarsources(self) -> None:
         """Generate scalar sources"""

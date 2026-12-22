@@ -9,7 +9,9 @@ that new vegetation voxels or leaf area invalidate ``veg_forcing.nc.inp``.
 """
 from __future__ import annotations
 
+import contextlib
 import logging
+import os
 import warnings
 from pathlib import Path
 
@@ -146,6 +148,32 @@ def same_levels(a, b) -> bool:
 def init_zt(sim) -> np.ndarray:
     """The ``/init/zt`` the stages write for ``sim``: ``sim.zt`` at full precision."""
     return np.asarray(sim.zt, dtype=np.float64).copy()
+
+
+@contextlib.contextmanager
+def forcing_rollback(sim):
+    """Restore udales_forcing.nc.inp if the block raises (``drop_nudge`` is then undone).
+
+    ``drop_nudge`` rewrites or deletes the forcing file before the ``/init`` write that
+    justifies it; when that write fails, the old file is put back, byte for byte.
+    """
+    path = _path(sim, "udales_forcing")
+    backup = path.read_bytes() if path.is_file() else None
+    mode = os.stat(path).st_mode & 0o7777 if backup is not None else None
+    try:
+        yield
+    except BaseException:
+        if backup is not None:
+            tmp = path.with_name(path.name + ".rollback")
+            try:
+                tmp.write_bytes(backup)
+                os.chmod(tmp, mode)
+                os.replace(tmp, path)
+            finally:
+                if tmp.exists():
+                    tmp.unlink()
+            _invalidate(sim, "udales_forcing")
+        raise
 
 
 def drop_nudge(sim, why: str) -> bool:

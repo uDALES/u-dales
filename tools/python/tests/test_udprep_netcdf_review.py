@@ -138,5 +138,47 @@ class TestStaleF2py(Base):
             self._run_with(fake)
 
 
+class TestDropNudgeIsAtomic(Base):
+    """/nudge is removed only together with a successful /init write."""
+
+    def setUp(self):
+        super().setUp()
+        self.sim.zt = PR[:, 0].copy()
+        self.prep.forcing.write_prof()
+        self.fpath = self.case / file_name("udales_forcing", "001")
+        a = np.zeros((2, KTOT))
+        self.prep.timedep.set_nudging(np.arange(2.0), a, a, a, a)   # a file with /nudge only
+        self.before = self.fpath.read_bytes()
+
+    def _assert_untouched(self):
+        self.assertEqual(self.fpath.read_bytes(), self.before)
+        self.assertIn("/nudge", nc(self.case, "udales_forcing")[1])
+        self.assertIn("/nudge", self.sim._inputs.groups("udales_forcing"))   # cache agrees
+
+    def test_set_profiles_failing_write_keeps_nudge(self):
+        self.sim.zt = self.sim.zt * 1.1
+        v = np.zeros(KTOT)
+        with mock.patch.object(_nc, "write", side_effect=OSError("disk full")), \
+                self.assertRaises(OSError):
+            self.prep.forcing.set_profiles(v, v, v, v, v, sv=np.zeros((2, KTOT)))
+        self._assert_untouched()
+
+    def test_write_prof_force_failing_write_keeps_nudge(self):
+        pr = PR.copy()
+        pr[:, 0] = pr[:, 0] * 1.1
+        self.sim.pr = pr
+        with mock.patch.object(_nc, "write", side_effect=OSError("disk full")), \
+                self.assertRaises(OSError):
+            self.prep.forcing.write_prof(force=True)
+        self._assert_untouched()
+
+    def test_successful_change_still_drops_nudge(self):
+        pr = PR.copy()
+        pr[:, 0] = pr[:, 0] * 1.1
+        self.sim.pr = pr
+        self.prep.forcing.write_prof(force=True)
+        self.assertFalse(self.fpath.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
