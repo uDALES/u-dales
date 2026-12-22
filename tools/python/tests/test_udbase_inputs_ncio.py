@@ -5,8 +5,17 @@ from unittest import mock
 
 import numpy as np
 
-from udbase_inputs.ncio import read_input_file, write_input_file
-from udbase_inputs.schema import ATTR_TYPES, FILES, FORMAT_VERSION, file_name, schema_markdown
+from udbase_inputs.ncio import pack_names, read_input_file, unpack_names, write_input_file
+from udbase_inputs.schema import (
+    ATTR_TYPES,
+    FILES,
+    FORMAT_VERSION,
+    file_name,
+    group_path,
+    schema_fortran_module,
+    schema_markdown,
+    var_name,
+)
 
 NZ = 4
 
@@ -16,10 +25,12 @@ def _attrs(kind="udales", **extra):
          "source_files": "[]", "created_by": "test"}
     if kind == "udales":
         a.update(sig_nsv=2, sig_libm=1, sig_geometry_file="", sig_geometry_sha256="")
+    if kind in ("geometry", "seb"):
+        a.update(sig_geometry_file="", sig_geometry_sha256="")
     if kind == "veg":
         a.update(sig_tree_source="", sig_tree_source_sha256="", grid_itot=8, grid_jtot=8,
                  grid_ktot=NZ, grid_dx=1.0, grid_dy=1.0)
-    if kind in ("udales_forcing", "veg_forcing"):
+    if kind in ("udales_forcing", "veg_forcing", "seb_forcing"):
         a["component_signature_id"] = "0" * 64
     a.update(extra)
     return a
@@ -54,6 +65,66 @@ def _vegd(n):
          "id": np.arange(n, dtype="i4"), "zt": _zt(0.5)}
     d.update({x: np.full(n, 0.5) for x in ("lad", "cd", "ud", "dec", "lsize", "r_s")})
     return {"/": d}
+
+
+def _geometry(nfcts=3, nnz=2):
+    g_fac = group_path("geometry", "facets")
+    g_vf = group_path("geometry", "viewfactors")
+    fac = {
+        var_name("geometry", "facets", "facets"): np.arange(1, nfcts + 1, dtype="i4"),
+        var_name("geometry", "facets", "facnorm"): np.tile([0.0, 0.0, 1.0], (nfcts, 1)),
+        var_name("geometry", "facets", "faca"): np.full(nfcts, 2.5, dtype="f8"),
+        var_name("geometry", "facets", "svf"): np.full(nfcts, 0.8, dtype="f8"),
+    }
+    vf = {
+        var_name("geometry", "viewfactors", "vf_row"): np.arange(1, nnz + 1, dtype="i4"),
+        var_name("geometry", "viewfactors", "vf_col"): np.arange(1, nnz + 1, dtype="i4"),
+        var_name("geometry", "viewfactors", "vf"): np.full(nnz, 0.25, dtype="f8"),
+    }
+    return {g_fac: fac, g_vf: vf}
+
+
+def _seb(nfcts=3):
+    g_mat = group_path("seb", "materials")
+    g_init = group_path("seb", "init")
+    v = lambda vid: var_name("seb", "materials", vid)  # noqa: E731
+    nlayers = np.array([2, 3], dtype="i4")
+    mat = {
+        v("material_id"): np.array([-1, 1], dtype="i4"),
+        v("material_name"): pack_names(["asphalt", "concrete"]),
+        v("faclGR"): np.array([0, 1], dtype="i4"),
+        v("facz0"): np.array([0.05, 0.05], dtype="f8"),
+        v("facz0h"): np.array([0.00035, 0.00035], dtype="f8"),
+        v("facalb"): np.array([0.5, 0.3], dtype="f8"),
+        v("facem"): np.array([0.85, 0.90], dtype="f8"),
+        v("nlayers"): nlayers,
+        v("matlyr_offset"): np.array([0, 2, 5], dtype="i4"),
+        v("matnode_offset"): np.array([0, 3, 7], dtype="i4"),
+        v("facd"): np.array([0.1, 0.2, 0.1, 0.1, 0.1], dtype="f8"),
+        v("faccp"): np.full(5, 2.0e6, dtype="f8"),
+        v("faclam"): np.full(5, 0.8, dtype="f8"),
+        v("fackappa"): np.full(7, 0.4e-6, dtype="f8"),
+    }
+    init = {
+        var_name("seb", "init", "facnode_offset"): np.arange(nfcts + 1, dtype="i4") * np.int32(3),
+        var_name("seb", "init", "facT"): np.full(nfcts * 3, 290.0, dtype="f8"),
+    }
+    return {g_mat: mat, g_init: init}
+
+
+def _seb_forcing(nfcts=3, nt_sw=2, nt_lw=3):
+    g_sw = group_path("seb_forcing", "sw")
+    g_lw = group_path("seb_forcing", "lw")
+    return {
+        g_sw: {
+            var_name("seb_forcing", "sw", "time_sw"): np.arange(nt_sw, dtype="f8") * 60.0,
+            var_name("seb_forcing", "sw", "netsw"): np.arange(nt_sw * nfcts, dtype="f8").reshape(nt_sw, nfcts),
+        },
+        g_lw: {
+            var_name("seb_forcing", "lw", "time_lw"): np.arange(nt_lw, dtype="f8") * 3600.0,
+            var_name("seb_forcing", "lw", "skyLW"): np.full(nt_lw, 310.0, dtype="f8"),
+        },
+    }
 
 
 class TestNcio(unittest.TestCase):
@@ -349,7 +420,8 @@ class TestNcio(unittest.TestCase):
         import netCDF4
         bad = []
         full = {"udales": _udales(), "udales_forcing": _forcing(), "veg": _vegd(2),
-                "veg_forcing": {"/sw": {"time_sw": np.zeros(1), "sw": np.zeros((1, 2))}}}
+                "veg_forcing": {"/sw": {"time_sw": np.zeros(1), "sw": np.zeros((1, 2))}},
+                "geometry": _geometry(), "seb": _seb(), "seb_forcing": _seb_forcing()}
         full["udales"]["/ibm/v"] = full["udales"]["/ibm/u"]
         for kind, data in full.items():
             write_input_file(self.path, kind, data, _attrs(kind))
@@ -383,7 +455,7 @@ class TestSchema(unittest.TestCase):
                     avail |= set(next(x.dims for x in spec.groups
                                       if x.path == "/" + "/".join(parts[:i])))
                 for v in g.vars:
-                    self.assertIn(v.dtype, ("f8", "i4"))
+                    self.assertIn(v.dtype, ("f8", "i4", "S1"))
                     self.assertTrue(set(v.dims) <= avail, (g.path, v.name))
                     self.assertTrue(v.units and v.long_name and v.legacy)
             for s in spec.sig_items:
@@ -457,6 +529,158 @@ class TestSchemaMarkdown(unittest.TestCase):
         block = text.split(begin)[1].split(end)[0]
         self.assertEqual(block, schema_markdown().rstrip("\n"),
                          "regenerate the block between the markers from schema_markdown()")
+
+    def test_fortran_schema_module_equals_schema_fortran_module(self):
+        """src/in_ncschema.f90 must stay in lockstep with docs/schemas/udales_input_schema.json."""
+        import pathlib
+        f90 = pathlib.Path(__file__).resolve().parents[3] / "src" / "in_ncschema.f90"
+        self.assertEqual(
+            f90.read_text(encoding="utf-8"),
+            schema_fortran_module(),
+            "regenerate src/in_ncschema.f90 from schema_fortran_module()",
+        )
+
+
+class TestGeometrySebNcio(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.addCleanup(self._td.cleanup)
+        self.dir = self._td.name
+        self.path = os.path.join(self.dir, "x.nc.inp.001")
+
+    def assertRoundTrip(self, kind, data):
+        write_input_file(self.path, kind, data, _attrs(kind))
+        k, got, attrs = read_input_file(self.path)
+        self.assertEqual(k, kind)
+        self.assertEqual(set(got), set(data))
+        for g, vs in data.items():
+            self.assertEqual(set(got[g]), set(vs))
+            for n, a in vs.items():
+                self.assertEqual(got[g][n].dtype, a.dtype, n)
+                self.assertEqual(got[g][n].shape, a.shape, n)
+                np.testing.assert_array_equal(got[g][n], a)
+        return attrs
+
+    def test_geometry_seb_seb_forcing_roundtrip(self):
+        for kind, data in (
+            ("geometry", _geometry()),
+            ("seb", _seb()),
+            ("seb_forcing", _seb_forcing()),
+        ):
+            with self.subTest(kind=kind):
+                self.assertRoundTrip(kind, data)
+
+    def test_pack_unpack_names_and_non_ascii_rejection(self):
+        names = ["asphalt floors", "GR1", "", "type_42"]
+        packed = pack_names(names)
+        self.assertEqual(packed.dtype, np.dtype("S1"))
+        self.assertEqual(packed.shape, (4, len("asphalt floors")))
+        self.assertEqual(unpack_names(packed), names)
+        self.assertEqual(pack_names([]).shape, (0, 1))
+        self.assertEqual(unpack_names(pack_names([])), [])
+
+        with self.assertRaisesRegex(ValueError, "ASCII"):
+            pack_names(["caf\u00e9"])
+        with self.assertRaisesRegex(ValueError, "ASCII"):
+            pack_names([123])
+
+        # Non-ASCII bytes in an S1 array are rejected on write and on unpack
+        bad = np.array([[b"\xff", b"a"]], dtype="S1")
+        with self.assertRaisesRegex(ValueError, "ASCII"):
+            unpack_names(bad)
+        seb = _seb()
+        g_mat = group_path("seb", "materials")
+        v_name = var_name("seb", "materials", "material_name")
+        bad_mat_names = seb[g_mat][v_name].copy()
+        bad_mat_names[0, 0] = b"\x80"
+        seb[g_mat][v_name] = bad_mat_names
+        with self.assertRaisesRegex(ValueError, "ASCII"):
+            write_input_file(self.path, "seb", seb, _attrs("seb"))
+
+    def test_viewfactors_zlib_and_zero_length_nnz(self):
+        import netCDF4
+
+        g_vf = group_path("geometry", "viewfactors")
+        vf_vars = (
+            var_name("geometry", "viewfactors", "vf_row"),
+            var_name("geometry", "viewfactors", "vf_col"),
+            var_name("geometry", "viewfactors", "vf"),
+        )
+        write_input_file(self.path, "geometry", _geometry(nfcts=3, nnz=2), _attrs("geometry"))
+        with netCDF4.Dataset(self.path, "r") as ds:
+            grp = ds[g_vf]
+            for vname in vf_vars:
+                flt = grp.variables[vname].filters()
+                self.assertTrue(flt["zlib"], vname)
+                self.assertTrue(flt["shuffle"], vname)
+                self.assertEqual(flt["complevel"], 4, vname)
+
+        # nnz == 0 writes safely without zlib chunking failure and round-trips cleanly
+        self.assertRoundTrip("geometry", _geometry(nfcts=3, nnz=0))
+
+    def test_viewfactors_geometry_signature_id_attr_checked(self):
+        import netCDF4
+
+        g_vf = group_path("geometry", "viewfactors")
+        write_input_file(self.path, "geometry", _geometry(), _attrs("geometry"))
+        _, _, attrs = read_input_file(self.path)
+        with netCDF4.Dataset(self.path, "r") as ds:
+            self.assertEqual(ds[g_vf].getncattr("geometry_signature_id"), attrs["signature_id"])
+
+        # Mismatched geometry_signature_id is rejected
+        with netCDF4.Dataset(self.path, "a") as ds:
+            ds[g_vf].setncattr("geometry_signature_id", "f" * 64)
+        with self.assertRaisesRegex(ValueError, "geometry_signature_id"):
+            read_input_file(self.path)
+
+        # Missing geometry_signature_id is rejected
+        with netCDF4.Dataset(self.path, "a") as ds:
+            ds[g_vf].delncattr("geometry_signature_id")
+        with self.assertRaisesRegex(ValueError, "geometry_signature_id"):
+            read_input_file(self.path)
+        # Skipping validation still reads it
+        read_input_file(self.path, validate=False)
+
+    def test_csr_offset_validation(self):
+        g_mat = group_path("seb", "materials")
+        g_init = group_path("seb", "init")
+        v_matlyr = var_name("seb", "materials", "matlyr_offset")
+        v_matnode = var_name("seb", "materials", "matnode_offset")
+        v_facnode = var_name("seb", "init", "facnode_offset")
+
+        # matlyr_offset: bad start, non-monotonic, bad end, mismatch with nlayers
+        for bad in (
+            np.array([1, 2, 5], dtype="i4"),
+            np.array([0, 3, 2], dtype="i4"),
+            np.array([0, 2, 4], dtype="i4"),
+            np.array([0, 3, 5], dtype="i4"),
+        ):
+            d = _seb()
+            d[g_mat][v_matlyr] = bad
+            with self.assertRaisesRegex(ValueError, v_matlyr):
+                write_input_file(self.path, "seb", d, _attrs("seb"))
+
+        # matnode_offset: bad start, mismatch with nlayers + 1, bad end
+        for bad in (
+            np.array([1, 3, 7], dtype="i4"),
+            np.array([0, 4, 7], dtype="i4"),
+            np.array([0, 3, 6], dtype="i4"),
+        ):
+            d = _seb()
+            d[g_mat][v_matnode] = bad
+            with self.assertRaisesRegex(ValueError, v_matnode):
+                write_input_file(self.path, "seb", d, _attrs("seb"))
+
+        # facnode_offset: bad start, non-monotonic, bad end
+        for bad in (
+            np.array([1, 3, 6, 9], dtype="i4"),
+            np.array([0, 6, 3, 9], dtype="i4"),
+            np.array([0, 3, 6, 8], dtype="i4"),
+        ):
+            d = _seb()
+            d[g_init][v_facnode] = bad
+            with self.assertRaisesRegex(ValueError, v_facnode):
+                write_input_file(self.path, "seb", d, _attrs("seb"))
 
 
 if __name__ == "__main__":

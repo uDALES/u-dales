@@ -164,8 +164,10 @@ class TestWritersMatchLegacyParse(Base):
         g = nc(self.case, "udales_forcing")[1]["/largescale"]
         self.assertEqual(g["time_largescale"].tolist(), [0.0])
         prec = dict(ug=6, vg=6, pgx=9, pgy=9, wfls=9, dqtdxls=6, dqtdyls=6, dqtdtls=6, thlpcar=12)
-        from udprep.udprep_forcing import _LSCALE_NAMES
-        for col, n in enumerate(_LSCALE_NAMES, start=1):    # stored unrounded
+        from udbase_inputs.schema import var_name
+        from udprep.udprep_forcing import _LSCALE_IDS
+        for col, vid in enumerate(_LSCALE_IDS, start=1):    # stored unrounded
+            n = var_name("udales_forcing", "largescale", vid)
             self.assertTrue(same(g[n][0], LS[:, col]), n)
         for k, v in want.items():
             if k != "height":

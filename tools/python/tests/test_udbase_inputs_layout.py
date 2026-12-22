@@ -16,7 +16,14 @@ from udbase_inputs import convert
 from udbase_inputs.convert import ConvertRefused
 from udbase_inputs.legacy import load_case_config
 from udbase_inputs.ncio import read_input_file, write_input_file
-from udbase_inputs.schema import FILES, file_name, schema_markdown, signature_id
+from udbase_inputs.schema import (
+    FILES,
+    file_name,
+    group_path,
+    schema_markdown,
+    signature_id,
+    var_name,
+)
 from udbase_inputs.signature import build_signature
 
 CASES = LegacyTree("tests/cases")        # text inputs as of REF (see _common.legacy_case)
@@ -72,9 +79,45 @@ def _veg(n):
 
 class TestSchema(unittest.TestCase):
     def test_kinds_and_file_names(self):
-        self.assertEqual(set(FILES), {"udales", "udales_forcing", "veg", "veg_forcing"})
+        self.assertEqual(
+            set(FILES),
+            {"udales", "udales_forcing", "veg", "veg_forcing",
+             "geometry", "seb", "seb_forcing"},
+        )
         self.assertEqual(file_name("udales_forcing", "101"), "udales_forcing.nc.inp.101")
         self.assertEqual(file_name("veg_forcing", "7"), "veg_forcing.nc.inp.7")
+        self.assertEqual(file_name("geometry", "101"), "geometry.nc.inp.101")
+        self.assertEqual(file_name("seb", "101"), "seb.nc.inp.101")
+        self.assertEqual(file_name("seb_forcing", "101"), "seb_forcing.nc.inp.101")
+
+    def test_geometry_seb_and_seb_forcing(self):
+        geom_gs = {g.path: g for g in FILES["geometry"].groups}
+        self.assertEqual(
+            set(geom_gs),
+            {group_path("geometry", "facets"), group_path("geometry", "viewfactors")},
+        )
+        self.assertFalse(geom_gs[group_path("geometry", "facets")].optional)
+        self.assertTrue(geom_gs[group_path("geometry", "viewfactors")].optional)
+        self.assertEqual(
+            geom_gs[group_path("geometry", "viewfactors")].group_attrs,
+            ("geometry_signature_id",),
+        )
+
+        seb_gs = {g.path: g for g in FILES["seb"].groups}
+        self.assertEqual(
+            set(seb_gs),
+            {group_path("seb", "materials"), group_path("seb", "init")},
+        )
+        self.assertFalse(seb_gs[group_path("seb", "materials")].optional)
+        self.assertTrue(seb_gs[group_path("seb", "init")].optional)
+
+        sf_gs = {g.path: g for g in FILES["seb_forcing"].groups}
+        self.assertEqual(
+            set(sf_gs),
+            {group_path("seb_forcing", "sw"), group_path("seb_forcing", "lw")},
+        )
+        self.assertTrue(all(g.optional for g in sf_gs.values()))
+        self.assertEqual(FILES["seb_forcing"].component, "seb")
 
     def test_udales_has_only_init_and_ibm(self):
         paths = {g.path for g in FILES["udales"].groups}
@@ -118,10 +161,12 @@ class TestSchema(unittest.TestCase):
 
     def test_markdown(self):
         md = schema_markdown()
-        for w in ("udales_forcing.nc.inp.NNN", "veg_forcing.nc.inp.NNN", "/largescale",
-                  "time_largescale", "time_sw", "`sw`", "sig_tree_source"):
+        for w in ("udales_forcing.nc.inp.NNN", "veg_forcing.nc.inp.NNN",
+                  "geometry.nc.inp.NNN", "seb.nc.inp.NNN", "seb_forcing.nc.inp.NNN",
+                  "/largescale", "time_largescale", "time_sw", "`sw`", "sig_tree_source",
+                  "/facets", "/viewfactors", "/materials", "/lw", "time_lw", "skyLW", "netsw"):
             self.assertIn(w, md)
-        for gone in ("timedep.nc.inp", "/lw", "/forcing`", "| `sveg`"):
+        for gone in ("timedep.nc.inp", "/forcing`", "| `sveg`"):
             self.assertNotIn(gone, md)
 
 
@@ -304,11 +349,16 @@ class TestConvert(unittest.TestCase):
         d = _case(self, CASES / "101")
         out = _convert(d)
         self.assertEqual(sorted(p.name for p in out),
-                         ["udales.nc.inp.101", "udales_forcing.nc.inp.101"])
+                         ["geometry.nc.inp.101", "seb.nc.inp.101",
+                          "udales.nc.inp.101", "udales_forcing.nc.inp.101"])
         ud = read_input_file(d / "udales.nc.inp.101")
         uf = read_input_file(d / "udales_forcing.nc.inp.101")
+        geom = read_input_file(d / "geometry.nc.inp.101")
+        seb = read_input_file(d / "seb.nc.inp.101")
         self.assertEqual(set(ud[1]), {"/init", "/ibm/u", "/ibm/v", "/ibm/w", "/ibm/c"})
         self.assertEqual(set(uf[1]), {"/largescale"})
+        self.assertEqual(set(geom[1]), {group_path("geometry", "facets")})
+        self.assertEqual(set(seb[1]), {group_path("seb", "materials"), group_path("seb", "init")})
         ls = uf[1]["/largescale"]
         self.assertEqual(ls["time_largescale"].tolist(), [0.0])
         cfg = load_case_config(d)
@@ -327,10 +377,14 @@ class TestConvert(unittest.TestCase):
         d = _case(self, CASES / "526")
         out = _convert(d)
         self.assertEqual(sorted(p.name for p in out),
-                         ["udales.nc.inp.526", "udales_forcing.nc.inp.526", "veg.nc.inp.526",
+                         ["geometry.nc.inp.526", "seb.nc.inp.526", "seb_forcing.nc.inp.526",
+                          "udales.nc.inp.526", "udales_forcing.nc.inp.526", "veg.nc.inp.526",
                           "veg_forcing.nc.inp.526"])
         veg = read_input_file(d / "veg.nc.inp.526")
         vf = read_input_file(d / "veg_forcing.nc.inp.526")
+        seb = read_input_file(d / "seb.nc.inp.526")
+        sf = read_input_file(d / "seb_forcing.nc.inp.526")
+        self.assertEqual(sf[2]["component_signature_id"], seb[2]["signature_id"])
         cfg = load_case_config(d)
         n = veg[1]["/"]["i"].shape[0]
         self.assertNotIn("sveg", veg[1]["/"])
@@ -350,17 +404,29 @@ class TestConvert(unittest.TestCase):
 
     def test_timedep_text_never_converted_or_removed(self):
         d = _case(self, CASES / "101")
-        for n, txt in (("timedepsw.inp.101", "# h\n0 60\n"), ("timedeplw.inp.101", "# a\n# b\n0 1\n"),
-                       ("timedepsveg.inp.101", "# h\n0 60\n")):
-            (d / n).write_text(txt)
+        nfcts = load_case_config(d).nfcts
+        sw_rows = "".join("10.0 20.0\n" for _ in range(nfcts))
+        (d / "timedepsw.inp.101").write_text("# h\n0 60\n" + sw_rows)
+        (d / "timedeplw.inp.101").write_text("# a\n# b\n0 300.5\n60 310.25\n")
+        (d / "timedepsveg.inp.101").write_text("# h\n0 60\n")
         logger = logging.getLogger("udbase_inputs.convert")
         with self.assertLogs(logger, "INFO") as cm:
             out = _convert(d, remove_text=True)
         self.assertEqual(sorted(p.name for p in out),
-                         ["udales.nc.inp.101", "udales_forcing.nc.inp.101"])
-        for n in ("timedepsw.inp.101", "timedeplw.inp.101", "timedepsveg.inp.101"):
-            self.assertTrue((d / n).exists(), n)
-        info = [m for m in cm.output if "timedep" in m]
+                         ["geometry.nc.inp.101", "seb.nc.inp.101", "seb_forcing.nc.inp.101",
+                          "udales.nc.inp.101", "udales_forcing.nc.inp.101"])
+        # timedepsw and timedeplw are converted to seb_forcing.nc.inp and removed
+        self.assertFalse((d / "timedepsw.inp.101").exists())
+        self.assertFalse((d / "timedeplw.inp.101").exists())
+        sf = read_input_file(d / "seb_forcing.nc.inp.101")[1]
+        self.assertEqual(set(sf), {group_path("seb_forcing", "sw"), group_path("seb_forcing", "lw")})
+        self.assertEqual(sf[group_path("seb_forcing", "sw")][var_name("seb_forcing", "sw", "netsw")].shape,
+                         (2, nfcts))
+        self.assertEqual(sf[group_path("seb_forcing", "lw")][var_name("seb_forcing", "lw", "skyLW")].tolist(),
+                         [300.5, 310.25])
+        # timedepsveg stays text: never converted, never removed
+        self.assertTrue((d / "timedepsveg.inp.101").exists())
+        info = [m for m in cm.output if "timedepsveg" in m]
         self.assertEqual(len(info), 1, cm.output)
         self.assertFalse((d / "timedep.nc.inp.101").exists())
         self.assertFalse((d / "lscale.inp.101").exists())
@@ -381,7 +447,9 @@ class TestConvert(unittest.TestCase):
         d = _case(self, CASES / "101")
         (d / "lscale.inp.101").unlink()
         out = _convert(d)
-        self.assertEqual([p.name for p in out], ["udales.nc.inp.101"])
+        self.assertEqual(sorted(p.name for p in out),
+                         ["geometry.nc.inp.101", "seb.nc.inp.101", "udales.nc.inp.101"])
+        self.assertFalse((d / "udales_forcing.nc.inp.101").exists())
 
     def test_veg_forcing_needs_n_from_veg_and_checks_component(self):
         d = _case(self, CASES / "526")

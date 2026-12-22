@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[3]
 CASES = LegacyTree("tests/cases")        # text inputs as of REF (see _common.legacy_case)
 FIXTURES = ROOT / "tests" / "integration" / "netcdf_inputs" / "fixtures"
 COUNT_KEYS = re.compile(r"^\s*(nsolpts_[uvwc]|nbndpts_[uvwc]|nfctsecs_[uvwc]|ntrees|"
-                        r"ntimedepsurf|ntimedepnudge)\s*=", re.I)
+                        r"ntimedepsurf|ntimedepnudge|nfcts|nnz|nfaclyrs|"
+                        r"ntimedepsw|ntimedeplw)\s*=", re.I)
 
 
 def make_case(name, workdir):
@@ -80,6 +81,14 @@ def loaders(sim):
     for x in "uvwc":
         if x in sim.facsec:
             out[f"load_facsec_{x}"] = sim.load_facsec(x)
+    try:
+        out["load_timedeplw"] = sim.load_timedeplw()
+    except FileNotFoundError:
+        pass
+    try:
+        out["load_timedepsw"] = sim.load_timedepsw()
+    except FileNotFoundError:
+        pass
     return out
 
 
@@ -120,7 +129,34 @@ class LoadersAgree(unittest.TestCase):
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
                     la, lb = loaders(a), loaders(b)
-                equal(self, attributes(a), attributes(b), "attributes")
+                aa, ab = attributes(a), attributes(b)
+                # Constant netsw.inp maps to length-1 /sw in seb_forcing.nc.inp, so NetCDF
+                # derives ntimedepsw=1 (and load_timedepsw returns that single step) when the
+                # legacy text directory has netsw.inp instead of timedepsw.inp.
+                if ("ntimedepsw" not in aa and ab.get("ntimedepsw") == 1
+                        and (text / f"netsw.inp.{nr}").is_file()
+                        and not (text / f"timedepsw.inp.{nr}").is_file()):
+                    ab.pop("ntimedepsw")
+                    if "load_timedepsw" not in la and "load_timedepsw" in lb:
+                        from udbase_inputs import legacy
+                        nsw_nc = lb.pop("load_timedepsw")
+                        self.assertEqual(nsw_nc["time"].tolist(), [0.0])
+                        equal(self, nsw_nc["netsw"][:, 0],
+                              legacy.read_netsw(text / f"netsw.inp.{nr}"), "netsw")
+                # NetCDF factypes also populates thermal diffusivity 'k' (L+1 cols), stores
+                # conductivity 'lam' with exact L cols (legacy text sliced L+1), and reads
+                # material names from factypes.inp comments (legacy text uses a static map).
+                fta, ftb = aa.pop("factypes"), ab.pop("factypes")
+                equal(self, aa, ab, "attributes")
+                if fta or ftb:
+                    L = int(b.nfaclyrs)
+                    for k in ("id", "lGR", "z0", "z0h", "al", "em", "d", "C"):
+                        equal(self, fta[k], ftb[k], f"attributes['factypes'][{k!r}]")
+                    equal(self, fta["lam"][:, :L], ftb["lam"], "attributes['factypes']['lam']")
+                    self.assertIn("k", ftb)
+                    self.assertEqual(ftb["k"].shape, (len(ftb["id"]), L + 1))
+                    self.assertEqual(len(ftb["name"]), len(ftb["id"]))
+                    self.assertTrue(all(isinstance(s, str) and s.isascii() for s in ftb["name"]))
                 if lb.get("lscale_height_is_zt") is not None:
                     self.assertIs(lb["lscale_height_is_zt"], True)  # NetCDF: column 1 = zt
                 la.pop("lscale_height_is_zt", None), lb.pop("lscale_height_is_zt", None)
@@ -203,7 +239,72 @@ class LoadersAgree(unittest.TestCase):
 
     def test_timedep_text_loaders_untouched(self):
         text, nc, nr = self.dirs["timedep_300"]
+        self.assertFalse((nc / f"timedeplw.inp.{nr}").exists())
+        self.assertTrue((nc / f"seb_forcing.nc.inp.{nr}").is_file())
         equal(self, self.load(text, nr).load_timedeplw(), self.load(nc, nr).load_timedeplw(), "lw")
+
+    def test_geometry_seb_and_timedepsw_loaders_parity(self):
+        # Verify facets, facetarea, factypes, load_timedepsw (full and sliced), and
+        # load_timedeplw parity between legacy text and converted NetCDF inputs.
+        base = Path(self.tmp.name) / "seb_parity"
+        text_dir = base / "text"
+        nc_dir = base / "nc"
+        text_dir.mkdir(parents=True)
+        (text_dir / "namoptions.001").write_text(
+            "&RUN\niexpnr = 1\n/\n"
+            "&DOMAIN\nitot = 4\njtot = 4\nktot = 2\nxlen = 8.0\nylen = 8.0\nzsize = 4.0\n/\n"
+            "&WALLS\nlibm = .true.\nlEB = .true.\nnfcts = 3\nnfaclyrs = 3\n"
+            "ltimedepsw = .true.\nltimedeplw = .true.\n/\n"
+        )
+        (text_dir / "prof.inp.001").write_text("# p\n# h\n1.0 290 0 1 0 0.1\n3.0 291 0 2 0 0.1\n")
+        (text_dir / "facets.inp.001").write_text(
+            "# f\n 1 0 0 1\n -1 0 1 0\n 1 1 0 0\n"
+        )
+        (text_dir / "facetarea.inp.001").write_text("# a\n1.25\n2.50\n3.75\n")
+        (text_dir / "vfsparse.inp.001").write_text("1 2 0.25\n2 1 0.50\n")
+        (text_dir / "factypes.inp.001").write_text(
+            "# wall types\n# 1=concrete, -1=asphalt\n# cols\n"
+            " 1 0 0.05 0.00035 0.5 0.85 0.1 0.1 0.1 2e6 2e6 2e6 1.0 1.0 1.0 4e-7 4e-7 4e-7 4e-7\n"
+            "-1 0 0.05 0.00035 0.3 0.90 0.2 0.2 0.2 1.8e6 1.8e6 1.8e6 0.8 0.8 0.8 3e-7 3e-7 3e-7 3e-7\n"
+        )
+        (text_dir / "timedepsw.inp.001").write_text(
+            "# sw\n0.0 60.0 120.0\n10 20 30\n40 50 60\n70 80 90\n"
+        )
+        (text_dir / "timedeplw.inp.001").write_text("# lw\n# h\n0.0 300.5\n60.0 310.25\n")
+        shutil.copytree(text_dir, nc_dir)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            udbase_mod.convert_legacy_inputs(nc_dir, "001", remove_text=True)
+
+        self.assertFalse((nc_dir / "facets.inp.001").exists())
+        self.assertFalse((nc_dir / "facetarea.inp.001").exists())
+        self.assertFalse((nc_dir / "factypes.inp.001").exists())
+        self.assertFalse((nc_dir / "timedepsw.inp.001").exists())
+        self.assertFalse((nc_dir / "timedeplw.inp.001").exists())
+
+        a, b = self.load(text_dir, "001"), self.load(nc_dir, "001")
+        equal(self, a.facs, b.facs, "facs")
+        equal(self, a.load_timedeplw(), b.load_timedeplw(), "timedeplw")
+        equal(self, a.load_timedepsw(), b.load_timedepsw(), "timedepsw")
+        equal(self, a.load_timedepsw(facet_indices=np.array([2, 0])),
+              b.load_timedepsw(facet_indices=np.array([2, 0])), "timedepsw_subset")
+        equal(self, a.load_timedepsw(time_index=1), b.load_timedepsw(time_index=1), "timedepsw_t1")
+        equal(self, a.load_timedepsw(facet_indices=np.array([2, 0]), time_index=1),
+              b.load_timedepsw(facet_indices=np.array([2, 0]), time_index=1), "timedepsw_both")
+
+        # Stripping all 5 new SEB/geometry count keys from namoptions still derives them
+        for label, src_dir in (("text", text_dir), ("nc", nc_dir)):
+            sub = base / f"strip_{label}"
+            shutil.copytree(src_dir, sub)
+            nm = sub / "namoptions.001"
+            nm.write_text("".join(l for l in nm.read_text().splitlines(True)
+                                  if not COUNT_KEYS.match(l)))
+            sim = self.load(sub, "001")
+            self.assertEqual(
+                (sim.nfcts, sim.nnz, sim.nfaclyrs, sim.ntimedepsw, sim.ntimedeplw),
+                (3, 2, 3, 3, 2),
+                label,
+            )
 
     def test_netcdf_wins_when_both_present(self):
         text, nc, nr = self.dirs["force_300"]
@@ -233,6 +334,10 @@ class LoadersAgree(unittest.TestCase):
                     want = getattr(ref, k)
                     if k == "ntrees":  # namoptions holds a tree count; the files hold voxels
                         want = len(ref.load_veg()["points"])
+                    # A zero count in namoptions when no corresponding input file exists
+                    # (e.g. nfcts=0 with libm=.false.) cannot be derived from files.
+                    if want == 0 and not hasattr(sim, k):
+                        continue
                     with self.subTest(case=name, kind=d.parent.name, key=k):
                         self.assertEqual(getattr(sim, k), want)
 

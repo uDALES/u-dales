@@ -16,6 +16,8 @@ from netCDF4 import Dataset
 
 from _common import PYTHON_DIR  # noqa: F401
 
+from udbase_inputs.ncio import read_input_file
+from udbase_inputs.schema import file_name, group_path, var_name
 from udprep.harmonie_radiation import (
     ShortwaveAtmosphere,
     accumulated_flux_series,
@@ -26,8 +28,8 @@ from udprep.harmonie_radiation import (
     make_longwave_times,
     make_model_times,
     split_global_horizontal_erbs,
-    write_netsw,
     write_timedeplw,
+    write_timedepsw,
 )
 from udprep.radiation_timing import ShortwaveTimingRecorder, TimingSample
 
@@ -139,51 +141,85 @@ class TestErbsSplit(unittest.TestCase):
         )
 
 
+def _write_minimal_case_with_seb(case_dir: Path, expnr: str = "300") -> None:
+    import udbase
+    from udprep.udprep_ibm import IBMSection
+
+    (case_dir / f"namoptions.{expnr}").write_text(
+        f"&RUN\niexpnr = {int(expnr)}\n/\n"
+        "&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 16.0\nylen = 16.0\n/\n"
+        "&WALLS\nlEB = .true.\n/\n",
+        encoding="ascii",
+    )
+    row = np.array([[1, 0, 0.05, 0.00035, 0.5, 0.85, 0.1, 2e6, 1.0, 4e-7, 4e-7]], dtype=float)
+    udbase.write_input_groups(
+        case_dir,
+        "seb",
+        {group_path("seb", "materials"): IBMSection._build_materials_group(row, 1)},
+        expnr=expnr,
+    )
+
+
 class TestLongwaveWriter(unittest.TestCase):
     def test_write_timedeplw_format(self):
-        from tempfile import TemporaryDirectory
-        from pathlib import Path
-
         with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "timedeplw.inp.300"
-            write_timedeplw(
-                path,
+            case_dir = Path(tmp)
+            (case_dir / "namoptions.300").write_text(
+                "&RUN\niexpnr = 300\n/\n"
+                "&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 16.0\nylen = 16.0\n/\n",
+                encoding="ascii",
+            )
+            out = write_timedeplw(
+                case_dir / file_name("seb_forcing", "300"),
                 np.array([0.0, 3600.0]),
                 np.array([300.0, 301.25]),
                 overwrite=False,
             )
-            self.assertEqual(
-                path.read_text(encoding="ascii").splitlines(),
-                [
-                    "Time-varying sky longwave flux from HARMONIE strd",
-                    "time             LWsky",
-                    "     0.000000   300.000000",
-                    "  3600.000000   301.250000",
-                ],
+            self.assertEqual(out, case_dir / file_name("seb_forcing", "300"))
+            kind, data, _ = read_input_file(out)
+            self.assertEqual(kind, "seb_forcing")
+            g_lw = group_path("seb_forcing", "lw")
+            np.testing.assert_allclose(
+                data[g_lw][var_name("seb_forcing", "lw", "time_lw")], [0.0, 3600.0]
             )
+            np.testing.assert_allclose(
+                data[g_lw][var_name("seb_forcing", "lw", "skyLW")], [300.0, 301.25]
+            )
+            with self.assertRaises(FileExistsError):
+                write_timedeplw(out, np.array([0.0]), np.array([300.0]), overwrite=False)
 
 
 class TestShortwaveWriters(unittest.TestCase):
-    def test_write_netsw_format(self):
+    def test_write_timedepsw_format(self):
         with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "netsw.inp.300"
-            write_netsw(path, np.array([1.25, 2.5]), overwrite=False)
-
-            lines = path.read_text(encoding="ascii").splitlines()
-            self.assertIn("initial column", lines[0])
-            np.testing.assert_allclose(np.loadtxt(path, skiprows=1), [1.25, 2.5])
-
-    def test_write_netsw_requires_1d_values(self):
-        with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "netsw.inp.300"
-            with self.assertRaisesRegex(ValueError, "one-dimensional"):
-                write_netsw(path, np.ones((2, 2)), overwrite=False)
+            case_dir = Path(tmp)
+            _write_minimal_case_with_seb(case_dir, "300")
+            knet = np.array([[1.25, 2.5], [3.75, 5.0]])
+            out = write_timedepsw(
+                case_dir / file_name("seb_forcing", "300"),
+                np.array([0.0, 60.0]),
+                knet,
+                overwrite=False,
+            )
+            self.assertEqual(out, case_dir / file_name("seb_forcing", "300"))
+            kind, data, _ = read_input_file(out)
+            self.assertEqual(kind, "seb_forcing")
+            g_sw = group_path("seb_forcing", "sw")
+            np.testing.assert_allclose(
+                data[g_sw][var_name("seb_forcing", "sw", "time_sw")], [0.0, 60.0]
+            )
+            np.testing.assert_allclose(
+                data[g_sw][var_name("seb_forcing", "sw", "netsw")], knet.T
+            )
+            with self.assertRaises(FileExistsError):
+                write_timedepsw(out, np.array([0.0, 60.0]), knet, overwrite=False)
 
     def test_generate_timedepsw_writes_matching_netsw(self):
         with TemporaryDirectory() as tmp:
             case_dir = Path(tmp) / "300"
             case_dir.mkdir()
             case_dir = case_dir.resolve()
+            _write_minimal_case_with_seb(case_dir, "300")
             prep = types.SimpleNamespace(
                 sim=types.SimpleNamespace(path=case_dir, expnr="300"),
                 radiation=types.SimpleNamespace(
@@ -220,7 +256,9 @@ class TestShortwaveWriters(unittest.TestCase):
                     timing_prefix=case_dir / "benchmark",
                 )
 
-            self.assertEqual(result.netsw_path, case_dir / "netsw.inp.300")
+            expected_sf = case_dir / file_name("seb_forcing", "300")
+            self.assertEqual(result.timedepsw_path, expected_sf)
+            self.assertEqual(result.netsw_path, expected_sf)
             self.assertEqual(result.shortwave_forcing_path, case_dir / "shortwave_forcing.300.nc")
             with Dataset(result.shortwave_forcing_path) as archive:
                 for name, expected in (
@@ -234,8 +272,16 @@ class TestShortwaveWriters(unittest.TestCase):
                     np.testing.assert_array_equal(archive.variables[name][:], expected)
                 self.assertEqual(archive.simulation_start, "2023-08-21T00:00:00")
                 self.assertIn("Erbs", archive.source)
+            sf_data = read_input_file(expected_sf)[1]
+            g_sw = group_path("seb_forcing", "sw")
             np.testing.assert_allclose(
-                np.loadtxt(result.netsw_path, skiprows=1), knet[:, 0]
+                sf_data[g_sw][var_name("seb_forcing", "sw", "time_sw")], atmosphere.times
+            )
+            np.testing.assert_allclose(
+                sf_data[g_sw][var_name("seb_forcing", "sw", "netsw")], knet.T
+            )
+            np.testing.assert_allclose(
+                sf_data[g_sw][var_name("seb_forcing", "sw", "netsw")][0], knet[:, 0]
             )
             summary = json.loads(
                 (case_dir / "benchmark.summary.json").read_text(encoding="ascii")

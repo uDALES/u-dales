@@ -174,15 +174,13 @@ class TestUniformizeFacetsHook(unittest.TestCase):
 
     def test_stale_facets_inp_is_refused(self):
         prep = self._prep(lfacetuniform=".true.", facet_target_edge="10.0", facet_count_max="1000")
-        # facets.inp written for the 10-face source geometry.
-        with (self.case / "facets.inp.001").open("w") as f:
-            f.write("# type, normal\n")
-            for _ in range(self.n_in):
-                f.write("1 0.0 0.0 1.0\n")
+        # geometry.nc.inp written for the 10-face source geometry before uniformisation.
+        prep.ibm.write_facets()
         prep.ibm.uniformize_facets()
         with self.assertRaises(ValueError) as ctx:
             prep.ibm.write_facets()
-        self.assertIn("different STL", str(ctx.exception))
+        self.assertIn("geometry.nc.inp.001", str(ctx.exception))
+        self.assertIn("sig_geometry_file", str(ctx.exception))
 
 
 if __name__ == "__main__":

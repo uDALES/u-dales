@@ -34,12 +34,12 @@ sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
 from udbase import write_input_groups  # noqa: E402
 from udbase_inputs.legacy import load_case_config  # noqa: E402
 from udbase_inputs.ncio import read_input_file  # noqa: E402
-from udbase_inputs.schema import file_name  # noqa: E402
+from udbase_inputs.schema import COMPONENT, FILES, file_name, group_path  # noqa: E402
 
 REF_COMMIT = "2a43b168"     # last master commit with text solver inputs
 
 #: component files first: a forcing file records the id of the component it drives
-KINDS = ("udales", "udales_forcing", "veg", "veg_forcing")
+KINDS = tuple(k for k in FILES if k not in COMPONENT) + tuple(k for k in FILES if k in COMPONENT)
 
 
 def restage_inputs(case_dir, expnr, edits=None):
@@ -52,18 +52,22 @@ def restage_inputs(case_dir, expnr, edits=None):
     the new namoptions, e.g. a changed ``ktot``.
     """
     case_dir, expnr, edits = Path(case_dir), str(expnr), edits or {}
+    for kind in edits:
+        if kind not in KINDS:
+            raise ValueError(f"unknown input kind {kind!r}; expected one of {KINDS}")
     data = {}
     old = case_dir / file_name("udales", expnr)
     if old.is_file():
         _, odata, oattrs = read_input_file(old)
-        if any(g.startswith("/ibm") for g in odata):
+        ibm_prefix = group_path("udales", "ibm")
+        if any(g.startswith(ibm_prefix) for g in odata):
             cfg = load_case_config(case_dir, expnr)
             now = {"itot": cfg.itot, "jtot": cfg.jtot, "ktot": cfg.ktot, "xlen": cfg.xlen, "ylen": cfg.ylen}
             changed = {k: (float(oattrs[f"sig_{k}"]), float(v)) for k, v in now.items()
                        if float(oattrs[f"sig_{k}"]) != float(v)}
             if changed:
                 raise ValueError(
-                    f"{old}: the case has /ibm point lists (1-based indices on the grid they were built "
+                    f"{old}: the case has {ibm_prefix} point lists (1-based indices on the grid they were built "
                     f"for) and namoptions changes the grid/domain {changed} (file, namoptions): restaging "
                     "would stamp stale indices as valid; regenerate the IBM inputs instead")
     for kind in KINDS:

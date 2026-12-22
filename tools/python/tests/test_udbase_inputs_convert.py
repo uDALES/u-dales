@@ -13,11 +13,12 @@ from unittest import mock
 import numpy as np
 
 import udbase
-from _common import REPO_ROOT, LegacyTree, copy_case
+from _common import PYTHON_DIR, REPO_ROOT, LegacyTree, copy_case
 from udbase_inputs import convert, legacy
 from udbase_inputs.convert import ConvertRefused
 from udbase_inputs.legacy import load_case_config
-from udbase_inputs.ncio import read_input_file
+from udbase_inputs.ncio import read_input_file, unpack_names
+from udbase_inputs.schema import file_name, group_path, var_name
 from udbase_inputs.signature import build_signature
 
 CASES = LegacyTree("tests/cases")        # text inputs as of REF (see _common.legacy_case)
@@ -63,8 +64,10 @@ class TestLegacySources(unittest.TestCase):
     def test_finds_existing_files_only(self):
         d = CASES / "101"
         src = convert.legacy_sources(d, load_case_config(d))
-        self.assertEqual(set(src), {"udales", "udales_forcing"})
+        self.assertEqual(set(src), {"udales", "udales_forcing", "geometry", "seb"})
         self.assertEqual({p.name for p in src["udales_forcing"]}, {"lscale.inp.101"})
+        self.assertEqual({p.name for p in src["geometry"]}, {"facets.inp.101"})
+        self.assertEqual({p.name for p in src["seb"]}, {"factypes.inp.101", "Tfacinit.inp.101"})
         names = {p.name for p in src["udales"]}
         self.assertIn("prof.inp.101", names)
         self.assertIn("solid_u.txt", names)
@@ -84,9 +87,16 @@ class TestConvertCase101(unittest.TestCase):
 
     def test_writes_udales_file_matching_text(self):
         out = _convert(self.dir)
-        self.assertEqual([p.name for p in out], ["udales.nc.inp.101", "udales_forcing.nc.inp.101"])
-        kind, data, attrs = read_input_file(out[0])
-        fdata = read_input_file(out[1])[1]
+        by_name = {p.name: p for p in out}
+        self.assertEqual(
+            sorted(by_name),
+            ["geometry.nc.inp.101", "seb.nc.inp.101",
+             "udales.nc.inp.101", "udales_forcing.nc.inp.101"],
+        )
+        kind, data, attrs = read_input_file(by_name["udales.nc.inp.101"])
+        fdata = read_input_file(by_name["udales_forcing.nc.inp.101"])[1]
+        gdata = read_input_file(by_name["geometry.nc.inp.101"])[1]
+        sdata = read_input_file(by_name["seb.nc.inp.101"])[1]
         self.assertEqual(kind, "udales")
         prof = legacy.read_prof(self.dir / "prof.inp.101", self.cfg.ktot)
         for k, v in prof.items():
@@ -97,6 +107,11 @@ class TestConvertCase101(unittest.TestCase):
         for k in ("ug", "thlpcar"):
             np.testing.assert_array_equal(fdata["/largescale"][k], ls[k][None, :])
         self.assertNotIn("/forcing", data)
+        fac = legacy.read_facets(self.dir / "facets.inp.101", self.cfg.nfcts)
+        g_fac = group_path("geometry", "facets")
+        np.testing.assert_array_equal(gdata[g_fac][var_name("geometry", "facets", "facets")], fac["facets"])
+        np.testing.assert_array_equal(gdata[g_fac][var_name("geometry", "facets", "facnorm")], fac["facnorm"])
+        self.assertEqual(set(sdata), {group_path("seb", "materials"), group_path("seb", "init")})
         for x in "uvwc":
             g = data[f"/ibm/{x}"]
             solid = legacy.read_ijk(self.dir / f"solid_{x}.txt", self.cfg.counts[f"nsolpts_{x}"])
@@ -227,8 +242,12 @@ class TestVegAndSurplus(unittest.TestCase):
             warnings.simplefilter("always")
             out = convert.convert_case(d)
         names = sorted(p.name for p in out)
-        self.assertEqual(names, ["udales.nc.inp.526", "udales_forcing.nc.inp.526",
-                                 "veg.nc.inp.526", "veg_forcing.nc.inp.526"])
+        self.assertEqual(
+            names,
+            ["geometry.nc.inp.526", "seb.nc.inp.526", "seb_forcing.nc.inp.526",
+             "udales.nc.inp.526", "udales_forcing.nc.inp.526",
+             "veg.nc.inp.526", "veg_forcing.nc.inp.526"],
+        )
         self.assertTrue(any("sveg.inp.526" in str(x.message) and "more data row" in str(x.message)
                             for x in w), [str(x.message) for x in w])
         _, data, attrs = read_input_file(d / "veg.nc.inp.526")
@@ -315,20 +334,26 @@ class TestSurfNudge(unittest.TestCase):
 class TestRemoveText(unittest.TestCase):
     def test_remove_only_converted_files(self):
         d = _case(self, CASES / "101")
-        (d / "facetarea.inp.101").write_text("x\n")
+        nfcts = load_case_config(d).nfcts
+        (d / "facetarea.inp.101").write_text("# area\n" + "1.5\n" * nfcts)
+        (d / "svf.inp.101").write_text("# svf\n" + "0.5\n" * nfcts)
+        (d / "timedepsveg.inp.101").write_text("# h\n0 60\n1 2\n")
         (d / "vf.nc").write_bytes(b"")
-        (d / "svf.inp.101").write_text("x\n")
-        keep = ["facets.inp.101", "factypes.inp.101", "Tfacinit.inp.101", "facetarea.inp.101",
-                "vf.nc", "svf.inp.101", "namoptions.101", "scalarsourcel.inp.1.101",
-                "geom.101.STL"]
+        keep = ["timedepsveg.inp.101", "vf.nc", "namoptions.101",
+                "scalarsourcel.inp.1.101", "geom.101.STL"]
         before = {n: (d / n).read_bytes() for n in keep}
         out = udbase.convert_legacy_inputs(d, remove_text=True)
-        self.assertEqual([p.name for p in out],
-                         ["udales.nc.inp.101", "udales_forcing.nc.inp.101"])
+        self.assertEqual(
+            sorted(p.name for p in out),
+            ["geometry.nc.inp.101", "seb.nc.inp.101",
+             "udales.nc.inp.101", "udales_forcing.nc.inp.101"],
+        )
         for n in keep:
             self.assertEqual((d / n).read_bytes(), before[n], n)
         for n in ("prof.inp.101", "scalar.inp.101", "lscale.inp.101", "solid_u.txt",
-                  "fluid_boundary_c.txt", "facet_sections_w.txt"):
+                  "fluid_boundary_c.txt", "facet_sections_w.txt",
+                  "facets.inp.101", "facetarea.inp.101", "svf.inp.101",
+                  "factypes.inp.101", "Tfacinit.inp.101"):
             self.assertFalse((d / n).exists(), n)
 
     def test_nothing_removed_when_refused(self):
@@ -562,7 +587,14 @@ class TestSwitchWarnings(unittest.TestCase):
 
 class TestCli(unittest.TestCase):
     def run_cli(self, *args):
-        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        env = dict(os.environ)
+        if "PYTHONPATH" in env:
+            keep = [p for p in env["PYTHONPATH"].split(os.pathsep)
+                    if p and Path(p).resolve() != PYTHON_DIR.resolve()]
+            if keep:
+                env["PYTHONPATH"] = os.pathsep.join(keep)
+            else:
+                del env["PYTHONPATH"]
         return subprocess.run([PY, "-B", str(CLI), *map(str, args)], capture_output=True,
                               text=True, env=env)
 
@@ -614,11 +646,14 @@ class TestCli(unittest.TestCase):
 
     def test_warnings_go_to_stderr_and_remove_text(self):
         d = _case(self, CASES / "526")
+        (d / "timedepsveg.inp.526").write_text("# h\n0 60\n1 2\n")
         r = self.run_cli("--remove-text", d)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("sveg.inp.526", r.stderr)
         self.assertFalse((d / "sveg.inp.526").exists())
-        self.assertTrue((d / "facets.inp.526").exists())
+        self.assertFalse((d / "facets.inp.526").exists())
+        self.assertFalse((d / "factypes.inp.526").exists())
+        self.assertTrue((d / "timedepsveg.inp.526").exists())
         self.assertTrue((d / "namoptions.526").exists())
 
     def test_expnr_option(self):
@@ -812,5 +847,197 @@ class TestMinorFixes(unittest.TestCase):
         self.assertTrue(m, w)
         self.assertIn("veg.inp", m[0])
         self.assertNotIn("namoptions", m[0])
+
+
+class TestConvertGeometrySeb(unittest.TestCase):
+    """Conversion tests for geometry.nc.inp, seb.nc.inp, and seb_forcing.nc.inp."""
+
+    def _make_mini_case(self, **wall_opts):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        d = Path(td.name)
+        walls_lines = [
+            "libm = .true.",
+            "lEB = .true.",
+            "nfcts = 3",
+            "nfaclyrs = 2",
+            "bldT = 296.0",
+            "flrT = 284.0",
+            "waterT = 289.0",
+        ]
+        for k, v in wall_opts.items():
+            walls_lines.append(f"{k} = {v}")
+        (d / "namoptions.001").write_text(
+            "&RUN\niexpnr = 1\n/\n"
+            "&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 16.0\nylen = 16.0\n/\n"
+            "&WALLS\n" + "\n".join(walls_lines) + "\n/\n"
+        )
+        # 3 facets: building (1), floor (-1), water (-21)
+        (d / "facets.inp.001").write_text(
+            "# type nx ny nz\n"
+            "  1  0.0  0.0  1.0\n"
+            " -1  0.0  1.0  0.0\n"
+            "-21  1.0  0.0  0.0\n"
+        )
+        # 2-layer factypes with comment names for 1 and -1, fallback for -21
+        (d / "factypes.inp.001").write_text(
+            "# wall types\n"
+            "# 1=concrete, -1=asphalt floor\n"
+            "# id lGR z0 z0h al em d1 d2 C1 C2 l1 l2 k1 k2 k3\n"
+            "  1 0 0.05 0.00035 0.5 0.85 0.1 0.2 2e6 2e6 1.0 1.0 4e-7 4e-7 4e-7\n"
+            " -1 0 0.05 0.00035 0.3 0.90 0.2 0.3 1.8e6 1.8e6 0.8 0.8 3e-7 3e-7 3e-7\n"
+            "-21 0 0.01 0.00010 0.1 0.96 0.5 0.5 4.2e6 4.2e6 0.6 0.6 1e-7 1e-7 1e-7\n"
+        )
+        return d
+
+    def test_factypes_comment_names_and_fallback(self):
+        d = self._make_mini_case()
+        _convert(d, kinds=["seb"])
+        sdata = read_input_file(d / file_name("seb", "001"))[1]
+        g_mat = group_path("seb", "materials")
+        names = unpack_names(sdata[g_mat][var_name("seb", "materials", "material_name")])
+        self.assertEqual(names, ["concrete", "asphalt floor", "type_-21"])
+        np.testing.assert_array_equal(
+            sdata[g_mat][var_name("seb", "materials", "material_id")],
+            np.array([1, -1, -21], dtype=np.int32),
+        )
+        np.testing.assert_array_equal(
+            sdata[g_mat][var_name("seb", "materials", "matlyr_offset")],
+            np.array([0, 2, 4, 6], dtype=np.int32),
+        )
+        np.testing.assert_array_equal(
+            sdata[g_mat][var_name("seb", "materials", "matnode_offset")],
+            np.array([0, 3, 6, 9], dtype=np.int32),
+        )
+
+    def test_tfacinit_scalar_with_water_override(self):
+        d = self._make_mini_case(lfacTlyrs=".false.")
+        (d / "Tfacinit.inp.001").write_text("# T\n290.0\n292.0\n295.0\n")
+        _convert(d, kinds=["geometry", "seb"])
+        sdata = read_input_file(d / file_name("seb", "001"))[1]
+        g_init = group_path("seb", "init")
+        off = sdata[g_init][var_name("seb", "init", "facnode_offset")]
+        facT = sdata[g_init][var_name("seb", "init", "facT")].reshape(3, 3)
+        np.testing.assert_array_equal(off, np.array([0, 3, 6, 9], dtype=np.int32))
+        # Building (type 1): 290 -> 293 -> 296 (bldT)
+        np.testing.assert_allclose(facT[0], [290.0, 293.0, 296.0])
+        # Floor (type -1): 292 -> 288 -> 284 (flrT)
+        np.testing.assert_allclose(facT[1], [292.0, 288.0, 284.0])
+        # Water (type -21): uniform waterT = 289.0
+        np.testing.assert_allclose(facT[2], [289.0, 289.0, 289.0])
+
+        # Negative waterT falls back to flrT
+        d2 = self._make_mini_case(lfacTlyrs=".false.", waterT="-1.0")
+        (d2 / "Tfacinit.inp.001").write_text("# T\n290.0\n292.0\n295.0\n")
+        _convert(d2, kinds=["geometry", "seb"])
+        facT2 = read_input_file(d2 / file_name("seb", "001"))[1][g_init][
+            var_name("seb", "init", "facT")
+        ].reshape(3, 3)
+        np.testing.assert_allclose(facT2[2], [284.0, 284.0, 284.0])
+
+    def test_tfacinit_layers_with_water_override(self):
+        d = self._make_mini_case(lfacTlyrs=".true.")
+        (d / "Tfacinit_layers.inp.001").write_text(
+            "# T layers\n"
+            "291.0 294.0\n"
+            "287.0 285.5\n"
+            "300.0 301.0\n"
+        )
+        _convert(d, kinds=["geometry", "seb"])
+        sdata = read_input_file(d / file_name("seb", "001"))[1]
+        g_init = group_path("seb", "init")
+        facT = sdata[g_init][var_name("seb", "init", "facT")].reshape(3, 3)
+        np.testing.assert_allclose(facT[0], [291.0, 294.0, 296.0])
+        np.testing.assert_allclose(facT[1], [287.0, 285.5, 284.0])
+        np.testing.assert_allclose(facT[2], [289.0, 289.0, 289.0])
+
+    def test_dense_vf_nc_inp_to_sparse_coo(self):
+        import netCDF4
+
+        d = self._make_mini_case(lvfsparse=".false.")
+        # Legacy vf.nc.inp stores ('columns', 'rows') in C order so Fortran vf(n, m) = arr.T
+        vf_fortran = np.array(
+            [[0.0, 0.25, 0.0],
+             [0.50, 0.0, 0.10],
+             [0.0, 0.0, 0.0]],
+            dtype=np.float64,
+        )
+        with netCDF4.Dataset(d / "vf.nc.inp.001", "w") as ds:
+            ds.createDimension("columns", 3)
+            ds.createDimension("rows", 3)
+            var = ds.createVariable("view factor", "f8", ("columns", "rows"))
+            var[:, :] = vf_fortran.T
+        _convert(d, kinds=["geometry"], remove_text=True)
+        self.assertFalse((d / "vf.nc.inp.001").exists())
+        gdata = read_input_file(d / file_name("geometry", "001"))[1]
+        g_vf = group_path("geometry", "viewfactors")
+        np.testing.assert_array_equal(
+            gdata[g_vf][var_name("geometry", "viewfactors", "vf_row")],
+            np.array([1, 2, 2], dtype=np.int32),
+        )
+        np.testing.assert_array_equal(
+            gdata[g_vf][var_name("geometry", "viewfactors", "vf_col")],
+            np.array([2, 1, 3], dtype=np.int32),
+        )
+        np.testing.assert_allclose(
+            gdata[g_vf][var_name("geometry", "viewfactors", "vf")],
+            np.array([0.25, 0.50, 0.10]),
+        )
+
+    def test_vfsparse_is_sorted_row_major(self):
+        d = self._make_mini_case(lvfsparse=".true.")
+        # Deliberately unsorted rows and columns
+        (d / "vfsparse.inp.001").write_text(
+            "3 2 0.15\n"
+            "1 3 0.40\n"
+            "2 1 0.50\n"
+            "1 2 0.25\n"
+        )
+        _convert(d, kinds=["geometry"], remove_text=True)
+        self.assertFalse((d / "vfsparse.inp.001").exists())
+        gdata = read_input_file(d / file_name("geometry", "001"))[1]
+        g_vf = group_path("geometry", "viewfactors")
+        np.testing.assert_array_equal(
+            gdata[g_vf][var_name("geometry", "viewfactors", "vf_row")],
+            np.array([1, 1, 2, 3], dtype=np.int32),
+        )
+        np.testing.assert_array_equal(
+            gdata[g_vf][var_name("geometry", "viewfactors", "vf_col")],
+            np.array([2, 3, 1, 2], dtype=np.int32),
+        )
+        np.testing.assert_allclose(
+            gdata[g_vf][var_name("geometry", "viewfactors", "vf")],
+            np.array([0.25, 0.40, 0.50, 0.15]),
+        )
+
+    def test_timedepsw_and_timedeplw_converted_and_timedepsveg_untouched(self):
+        d = self._make_mini_case(ltimedepsw=".true.", ltimedeplw=".true.")
+        (d / "timedepsw.inp.001").write_text(
+            "# sw\n"
+            "0.0 60.0\n"
+            "10.0 20.0\n"
+            "30.0 40.0\n"
+            "50.0 60.0\n"
+        )
+        (d / "timedeplw.inp.001").write_text(
+            "# lw\n# time skyLW\n"
+            "0.0 300.5\n"
+            "60.0 310.25\n"
+        )
+        (d / "timedepsveg.inp.001").write_text("# sveg\n0.0 60.0\n1.0 2.0\n")
+        _convert(d, remove_text=True)
+        self.assertFalse((d / "timedepsw.inp.001").exists())
+        self.assertFalse((d / "timedeplw.inp.001").exists())
+        self.assertTrue((d / "timedepsveg.inp.001").exists())
+        sf = read_input_file(d / file_name("seb_forcing", "001"))[1]
+        g_sw = group_path("seb_forcing", "sw")
+        g_lw = group_path("seb_forcing", "lw")
+        np.testing.assert_allclose(sf[g_sw][var_name("seb_forcing", "sw", "time_sw")], [0.0, 60.0])
+        np.testing.assert_allclose(
+            sf[g_sw][var_name("seb_forcing", "sw", "netsw")],
+            [[10.0, 30.0, 50.0], [20.0, 40.0, 60.0]],
+        )
+        np.testing.assert_allclose(sf[g_lw][var_name("seb_forcing", "lw", "time_lw")], [0.0, 60.0])
+        np.testing.assert_allclose(sf[g_lw][var_name("seb_forcing", "lw", "skyLW")], [300.5, 310.25])
 
 

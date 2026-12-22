@@ -178,16 +178,35 @@ class TestShortwaveStaleness(unittest.TestCase):
     def _section(self, tmp, nfcts=3):
         from types import SimpleNamespace
 
+        import udbase
+        from udbase_inputs import writer
+        from udbase_inputs.schema import group_path
+        from udprep.udprep_ibm import IBMSection
         from udprep.udprep_radiation import RadiationSection
 
+        (Path(tmp) / "namoptions.001").write_text(
+            "&RUN\niexpnr = 1\n/\n"
+            "&DOMAIN\nitot = 4\njtot = 4\nktot = 4\nxlen = 16.0\nylen = 16.0\n/\n",
+            encoding="ascii",
+        )
         sim = SimpleNamespace(
             path=Path(tmp), expnr="001", stl_file="geom.stl",
+            itot=4, jtot=4, ktot=4, xlen=16.0, ylen=16.0,
             geom=SimpleNamespace(stl=SimpleNamespace(
                 faces=np.zeros((nfcts, 3), dtype=int),
                 face_normals=np.zeros((nfcts, 3)),
             )),
         )
         sim.assign_prop_to_fac = lambda _p: np.zeros(nfcts)
+        # seb_forcing.nc.inp /sw drives seb.nc.inp; write a minimal /materials group.
+        row = np.array([[1, 0, 0.05, 0.00035, 0.5, 0.85, 0.1, 2e6, 1.0, 4e-7, 4e-7]], dtype=float)
+        udbase.write_input_groups(
+            tmp,
+            "seb",
+            {group_path("seb", "materials"): IBMSection._build_materials_group(row, 1)},
+            expnr="001",
+            cfg=writer.config_from_sim(sim),
+        )
         section = RadiationSection("radiation", {}, sim=sim, defaults={})
         section.view3d_out = 0
         section.lvfsparse = False

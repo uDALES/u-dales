@@ -156,7 +156,10 @@ class TestStretchedGrid(unittest.TestCase):
         if result.returncode != 0:
             raise RuntimeError(f"Python preprocessing failed on the stretched grid:\n{result.stdout}")
 
-        cls.facet_area = np.loadtxt(cls.case_dir / f"facetarea.inp.{CASE_ID}", skiprows=1).reshape(-1)
+        facets = CaseInputs(cls.case_dir, CASE_ID).facets()
+        if facets is None or "faca" not in facets:
+            raise RuntimeError(f"Missing facet areas in geometry NetCDF input for case {CASE_ID}")
+        cls.facet_area = np.asarray(facets["faca"], dtype=np.float64).reshape(-1)
         cls.nfcts = cls.facet_area.size
 
     @classmethod

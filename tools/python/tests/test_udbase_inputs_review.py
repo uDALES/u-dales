@@ -186,7 +186,14 @@ class TestToolNits(unittest.TestCase):
         with TemporaryDirectory() as t:
             link = Path(t) / "ud_inp2nc"
             link.symlink_to(REPO_ROOT / "bin" / "ud_inp2nc")
-            env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+            env = dict(os.environ)
+            if "PYTHONPATH" in env:
+                keep = [p for p in env["PYTHONPATH"].split(os.pathsep)
+                        if p and Path(p).resolve() != PYTHON_DIR.resolve()]
+                if keep:
+                    env["PYTHONPATH"] = os.pathsep.join(keep)
+                else:
+                    del env["PYTHONPATH"]
             empty = Path(t) / "case"
             empty.mkdir()
             r = subprocess.run([sys.executable, str(link), str(empty)], capture_output=True,
@@ -237,15 +244,19 @@ class TestCountSources(unittest.TestCase):
         prep.forcing.write_prof()
 
         def count(_self, key, ktot=None):
-            if key == "ntrees" or key.startswith("ntimedep"):
-                return 7
-            raise OSError("udales.nc.inp.001 is unreadable")
+            if key.startswith(("nsolpts_", "nbndpts_", "nfctsecs_")):
+                raise OSError("udales.nc.inp.001 is unreadable")
+            return 7
 
         with mock.patch("udbase_inputs.reader.CaseInputs.count", count), \
                 warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             sim = UDBase("1", case, load_geometry=False)
-        self.assertEqual((sim.ntrees, sim.ntimedepsurf, sim.ntimedepnudge), (7, 7, 7))
+        self.assertEqual(
+            (sim.ntrees, sim.ntimedepsurf, sim.ntimedepnudge,
+             sim.nfcts, sim.nnz, sim.nfaclyrs, sim.ntimedepsw, sim.ntimedeplw),
+            (7, 7, 7, 7, 7, 7, 7, 7),
+        )
         self.assertFalse(hasattr(sim, "nsolpts_u"))
         msgs = [str(x.message) for x in w if "Cannot derive" in str(x.message)]
         self.assertEqual(len(msgs), 1, msgs)

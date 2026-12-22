@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "tools" / "python"))
 
 from udbase_inputs.reader import CaseInputs  # noqa: E402
+from udbase_inputs.schema import var_name  # noqa: E402
 CLEANSIM = REPO_ROOT / "tools" / "cleansim.sh"
 WRITE_INPUTS = REPO_ROOT / "tools" / "write_inputs.py"
 CASE_SPECS = [
@@ -41,6 +42,9 @@ CASE_SPECS = [
         "case_dir": REPO_ROOT / "tests" / "cases" / "064",
         "namoptions_overrides": {
             "ishortwave": 1,
+            # Committed seb.nc.inp.064 has nfaclyrs=5 (no longer stored in namoptions.064
+            # after #438); pass it explicitly so regeneration after cleansim matches.
+            ("ENERGYBALANCE", "nfaclyrs"): 5,
         },
         "outputs": [
             "lscale.inp.064",
@@ -69,27 +73,78 @@ CASE_SPECS = [
 ]
 
 
-# outputs the NetCDF inputs replaced; they must come from udales.nc.inp, never from text
-MOVED_TO_NETCDF = ("solid_", "fluid_boundary_", "facet_sections_", "prof.inp.", "lscale.inp.")
+# outputs the NetCDF inputs replaced; they must come from the NetCDF input files, never from text
+MOVED_TO_NETCDF = (
+    "solid_",
+    "fluid_boundary_",
+    "facet_sections_",
+    "prof.inp.",
+    "lscale.inp.",
+    "facets.inp.",
+    "facetarea.inp.",
+    "factypes.inp.",
+    "svf.inp.",
+    "vfsparse.inp.",
+    "netsw.inp.",
+    "Tfacinit.inp.",
+)
 
 
 def _regenerated_table(case_dir: Path, relpath: str):
-    """prof.inp / lscale.inp / the IBM point lists now live in the NetCDF inputs: rebuild the text table.
+    """Inputs that moved to NetCDF (#437, #438): rebuild the legacy numeric table from NetCDF.
 
-    Returns the ``(ktot, 6)`` prof table, the ``(ktot, 10)`` lscale table, or the solid /
-    fluid_boundary ``(n, 3)`` and facet_sections ``(n, 4)`` tables of /ibm (same columns and
-    row order as the committed text), or ``None`` for an output that is still a text file.
+    Returns the 2-D float64 array matching the legacy text layout (same columns and row order
+    as the historical text), or ``None`` when the corresponding NetCDF input is absent or the
+    output is still a text file.
     """
     inputs = CaseInputs(case_dir, case_dir.name)
-    for prefix, var in (("solid_", "solid"), ("fluid_boundary_", "boundary"),
+    for prefix, vid in (("solid_", "solid"), ("fluid_boundary_", "boundary"),
                         ("facet_sections_", "sections")):
         if relpath.startswith(prefix):
-            group = inputs.ibm(relpath[len(prefix):-len(".txt")])
-            return None if group is None or var not in group else np.asarray(group[var], float)
+            grid = relpath[len(prefix):-len(".txt")]
+            group = inputs.ibm(grid)
+            vname = var_name("udales", f"ibm_{grid}", vid)
+            return None if group is None or vname not in group else np.asarray(group[vname], float)
     if relpath.startswith("prof.inp."):
         return inputs.prof()
     if relpath.startswith("lscale.inp."):
         return inputs.lscale()
+    if relpath.startswith("facets.inp."):
+        fac = inputs.facets()
+        return None if fac is None else np.column_stack([fac["facets"], fac["facnorm"]]).astype(float)
+    if relpath.startswith("facetarea.inp."):
+        fac = inputs.facets()
+        return None if (fac is None or "faca" not in fac) else np.asarray(fac["faca"], float).reshape(-1, 1)
+    if relpath.startswith("svf.inp."):
+        fac = inputs.facets()
+        return None if (fac is None or "svf" not in fac) else np.asarray(fac["svf"], float).reshape(-1, 1)
+    if relpath.startswith("vfsparse.inp."):
+        vf = inputs.viewfactors()
+        return None if vf is None else np.column_stack([vf["vf_row"], vf["vf_col"], vf["vf"]]).astype(float)
+    if relpath.startswith("factypes.inp."):
+        mat = inputs.materials()
+        if mat is None:
+            return None
+        nmat = len(mat["material_id"])
+        n_layers = int(mat["nlayers"][0])
+        return np.column_stack([
+            mat["material_id"],
+            mat["faclGR"],
+            mat["facz0"],
+            mat["facz0h"],
+            mat["facalb"],
+            mat["facem"],
+            mat["facd"].reshape(nmat, n_layers),
+            mat["faccp"].reshape(nmat, n_layers),
+            mat["faclam"].reshape(nmat, n_layers),
+            mat["fackappa"].reshape(nmat, n_layers + 1),
+        ]).astype(float)
+    if relpath.startswith("netsw.inp."):
+        nsw = inputs.netsw()
+        return None if nsw is None else np.asarray(nsw, float).reshape(-1, 1)
+    if relpath.startswith("Tfacinit.inp."):
+        fi = inputs.facet_init()
+        return None if fi is None else np.asarray(fi["facT"], float).reshape(-1, 1)
     return None
 
 
@@ -101,6 +156,10 @@ def _atol_for_output(relpath: str) -> float:
         return 1.1e-4
     if relpath.startswith("netsw.inp."):
         return 2.0e-3
+    if relpath.startswith(("svf.inp.", "vfsparse.inp.")):
+        # Legacy svf.inp / vfsparse.inp were formatted with %.8f while regenerated
+        # geometry.nc.inp stores full float64 precision.
+        return 1.0e-7
     return 1.0e-10
 
 
@@ -149,8 +208,8 @@ def _set_namoption(path, key, value, block="INP"):
 class TestPythonPreprocAgainstMatlab(unittest.TestCase):
     """Compare Python preprocessing against the committed MATLAB-derived reference inputs.
 
-    The reference is the committed text (facets, view factors, ...) or, for the inputs that moved
-    to NetCDF (prof, lscale, IBM point lists), the committed ``udales.nc.inp`` / ``udales_forcing.nc.inp``.
+    The reference is the committed NetCDF input files (``udales.nc.inp``, ``udales_forcing.nc.inp``,
+    ``geometry.nc.inp``, ``seb.nc.inp``, ``seb_forcing.nc.inp``) or any remaining text outputs.
     """
 
     @classmethod
@@ -175,7 +234,8 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                     temp_case = temp_root / case_source.name
                     shutil.copytree(case_source, temp_case)
                     for key, value in spec.get("namoptions_overrides", {}).items():
-                        _set_namoption(temp_case / f"namoptions.{case_source.name}", key, value)
+                        block, key_name = key if isinstance(key, tuple) else ("INP", key)
+                        _set_namoption(temp_case / f"namoptions.{case_source.name}", key_name, value, block=block)
 
                     clean = subprocess.run(
                         ["bash", str(CLEANSIM), str(temp_case), "--preprocess-only", "--delete"],
@@ -215,7 +275,7 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                         gen_data = _regenerated_table(temp_case, relpath)
                         if gen_data is None and relpath.startswith(MOVED_TO_NETCDF):
                             # moved to NetCDF: text (or nothing) is not an acceptable regeneration
-                            mismatches.append(f"{relpath}: not in udales.nc.inp")
+                            mismatches.append(f"{relpath}: not in NetCDF inputs")
                             continue
                         if gen_data is None:
                             if not regenerated.exists():

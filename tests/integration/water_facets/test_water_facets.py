@@ -1,8 +1,9 @@
 """Exercise the water-facet (walltype -21) energy-balance behaviour.
 
 Self-contained on examples/201: ground facets west of x = 64 m are retyped to
-the water band, a 27-column (nfaclyrs = 5) factypes row with an effective
-conductivity of 1000 W/m/K is appended, and short MPI runs verify that
+the water band in ``geometry.nc.inp``, a water material (nfaclyrs = 5) with an
+effective conductivity of 1000 W/m/K is appended to ``seb.nc.inp /materials``,
+and short MPI runs verify that
 
  * the water column stays isothermal at the anchor temperature (waterT, or
    flrT when waterT is not set), while ordinary facets keep the bldT anchor;
@@ -18,6 +19,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,10 +29,17 @@ import numpy as np
 from netCDF4 import Dataset
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools" / "python"))
+
+from udbase import write_input_groups  # noqa: E402
+from udbase_inputs.ncio import pack_names, read_input_file, unpack_names  # noqa: E402
+from udbase_inputs.schema import file_name, group_path, var_name  # noqa: E402
+
 FIXTURE = ROOT / "examples" / "201"
 EXECUTABLE = Path(os.environ.get("UDALES_EXE", ROOT / "bin" / "u-dales")).resolve()
 
 CASE = 201
+CASE_STR = f"{CASE:03d}"
 FLRT = 295.0
 BLDT = 301.0
 WATER_LAMBDA = 1000.0
@@ -61,43 +70,81 @@ class WaterFacetTest(unittest.TestCase):
             cls.water = _water_facet_ids()
         except ImportError:
             raise unittest.SkipTest("trimesh not available")
-        cls.types = np.loadtxt(FIXTURE / f"facets.inp.{CASE}", skiprows=1)[:, 0].astype(int)
+        g_fac = group_path("geometry", "facets")
+        v_fac = var_name("geometry", "facets", "facets")
+        geom = read_input_file(FIXTURE / file_name("geometry", CASE_STR))[1]
+        cls.types = np.asarray(geom[g_fac][v_fac], dtype=int)
 
     def _build_case(self, case_dir: Path, *, watert: float | None) -> None:
         case_dir.mkdir(parents=True)
         for source in FIXTURE.iterdir():
-            if source.name in (f"namoptions.{CASE}", f"facets.inp.{CASE}",
-                               f"factypes.inp.{CASE}", "config.sh", "info.txt"):
+            if source.name in ("config.sh", "info.txt"):
                 continue
             shutil.copy(source, case_dir / source.name)
 
-        lines = (FIXTURE / f"facets.inp.{CASE}").read_text().splitlines()
-        for i in self.water:
-            parts = lines[i + 1].split()
-            parts[0] = "-21"
-            lines[i + 1] = "  " + "  ".join(parts)
-        (case_dir / f"facets.inp.{CASE}").write_text("\n".join(lines) + "\n")
-
-        # nfaclyrs = 5 here, so the row must be in the 27-column layout:
-        # id lGR z0 z0h al em d1..d5 C1..C5 l1..l5 k1..k6
-        k = WATER_LAMBDA / WATER_C
-        row = ("     -21    0   0.003  0.00003    0.06    0.95" + "    0.30" * 5
-               + f"  {WATER_C:14.0f}" * 5 + f"  {WATER_LAMBDA:12.4f}" * 5
-               + f"  {k:14.8e}" * 6)
-        text = (FIXTURE / f"factypes.inp.{CASE}").read_text().rstrip("\n")
-        (case_dir / f"factypes.inp.{CASE}").write_text(text + "\n" + row + "\n")
-
-        namelist = f90nml.read(FIXTURE / f"namoptions.{CASE}")
-        namelist["run"].update(runtime=RUNTIME, trestart=1.0e6)
-        output = namelist["output"]
-        output.pop("tfielddump", None)
-        output.update(lfielddump=False, ltdump=False, lxytdump=False,
-                      tinstantdump=1.0e6)
-        eb = namelist["energybalance"]
-        eb["flrt"] = FLRT
+        eb_patch = {"flrt": FLRT}
         if watert is not None:
-            eb["watert"] = watert
-        namelist.write(case_dir / f"namoptions.{CASE}", force=True)
+            eb_patch["watert"] = watert
+        nml_path = case_dir / f"namoptions.{CASE}"
+        # Drop obsolete tfielddump line if present, then patch cleanly (preserving stl_file)
+        nml_text = "\n".join(
+            ln for ln in nml_path.read_text(encoding="utf-8").splitlines()
+            if not ln.lstrip().lower().startswith("tfielddump")
+        ) + "\n"
+        nml_path.write_text(nml_text, encoding="utf-8")
+        patched = nml_path.with_suffix(".patched")
+        f90nml.patch(
+            str(nml_path),
+            {
+                "run": {"runtime": RUNTIME, "trestart": 1.0e6},
+                "output": {
+                    "lfielddump": False, "ltdump": False, "lxytdump": False,
+                    "tinstantdump": 1.0e6,
+                },
+                "energybalance": eb_patch,
+            },
+            str(patched),
+        )
+        patched.replace(nml_path)
+
+        # Retype selected ground facets to walltype -21 in geometry.nc.inp /facets
+        g_fac = group_path("geometry", "facets")
+        v_fac = var_name("geometry", "facets", "facets")
+        geom_path = case_dir / file_name("geometry", CASE_STR)
+        fac_group = dict(read_input_file(geom_path)[1][g_fac])
+        new_facets = fac_group[v_fac].copy()
+        new_facets[self.water] = np.int32(-21)
+        fac_group[v_fac] = new_facets
+        write_input_groups(case_dir, "geometry", {g_fac: fac_group}, expnr=CASE_STR)
+
+        # Append material -21 (nfaclyrs = 5) to seb.nc.inp /materials
+        g_mat = group_path("seb", "materials")
+        vn = lambda vid: var_name("seb", "materials", vid)  # noqa: E731
+        seb_path = case_dir / file_name("seb", CASE_STR)
+        mat = dict(read_input_file(seb_path)[1][g_mat])
+        n_layers = int(mat[vn("nlayers")][0])
+        k = WATER_LAMBDA / WATER_C
+        mat[vn("material_id")] = np.append(mat[vn("material_id")], np.int32(-21)).astype(np.int32)
+        mat[vn("material_name")] = pack_names(unpack_names(mat[vn("material_name")]) + ["water"])
+        mat[vn("faclGR")] = np.append(mat[vn("faclGR")], np.int32(0)).astype(np.int32)
+        mat[vn("facz0")] = np.append(mat[vn("facz0")], np.float64(0.003))
+        mat[vn("facz0h")] = np.append(mat[vn("facz0h")], np.float64(0.00003))
+        mat[vn("facalb")] = np.append(mat[vn("facalb")], np.float64(0.06))
+        mat[vn("facem")] = np.append(mat[vn("facem")], np.float64(0.95))
+        mat[vn("nlayers")] = np.append(mat[vn("nlayers")], np.int32(n_layers)).astype(np.int32)
+        mat[vn("matlyr_offset")] = np.append(
+            mat[vn("matlyr_offset")],
+            np.int32(int(mat[vn("matlyr_offset")][-1]) + n_layers),
+        ).astype(np.int32)
+        mat[vn("matnode_offset")] = np.append(
+            mat[vn("matnode_offset")],
+            np.int32(int(mat[vn("matnode_offset")][-1]) + n_layers + 1),
+        ).astype(np.int32)
+        mat[vn("facd")] = np.concatenate([mat[vn("facd")], np.full(n_layers, 0.30, dtype=np.float64)])
+        mat[vn("faccp")] = np.concatenate([mat[vn("faccp")], np.full(n_layers, WATER_C, dtype=np.float64)])
+        mat[vn("faclam")] = np.concatenate([mat[vn("faclam")], np.full(n_layers, WATER_LAMBDA, dtype=np.float64)])
+        mat[vn("fackappa")] = np.concatenate([mat[vn("fackappa")], np.full(n_layers + 1, k, dtype=np.float64)])
+        write_input_groups(case_dir, "seb", {g_mat: mat}, expnr=CASE_STR)
 
     def _run(self, case_dir: Path) -> None:
         result = subprocess.run(
