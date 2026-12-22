@@ -446,6 +446,18 @@ class TestSchemaMarkdown(unittest.TestCase):
             for s in spec.sig_items:
                 self.assertIn(s, md)
 
+    def test_docs_block_equals_schema_markdown(self):
+        """docs/udales-input-files.md carries the generated tables between the markers."""
+        import pathlib
+        doc = pathlib.Path(__file__).resolve().parents[3] / "docs" / "udales-input-files.md"
+        text = doc.read_text(encoding="utf-8")
+        begin, end = "<!-- schema:begin -->\n", "\n<!-- schema:end -->"
+        self.assertEqual(text.count(begin), 1)
+        self.assertEqual(text.count(end), 1)
+        block = text.split(begin)[1].split(end)[0]
+        self.assertEqual(block, schema_markdown().rstrip("\n"),
+                         "regenerate the block between the markers from schema_markdown()")
+
 
 if __name__ == "__main__":
     unittest.main()

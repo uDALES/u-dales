@@ -13,6 +13,30 @@ that they are easy to find when upgrading.
 
 ### Breaking changes
 
+- **Solver inputs are NetCDF-4 (#437).** Non-facet inputs are read from four
+  files per case, `udales.nc.inp.NNN` (profiles, scalar profiles, IBM points
+  and facet sections), `udales_forcing.nc.inp.NNN` (large-scale forcing,
+  time-dependent surface fluxes and nudging), `veg.nc.inp.NNN` and
+  `veg_forcing.nc.inp.NNN` (vegetation), replacing `prof.inp`, `scalar.inp`,
+  `lscale.inp`, `timedepsurf.inp`, `timedepnudge.inp`, `solid_*.txt`,
+  `fluid_boundary_*.txt`, `facet_sections_*.txt`, `veg.inp`, `veg_params.inp`
+  and `sveg.inp`. The solver no longer reads these text files and stops with
+  the command that converts them. Convert old cases with
+  `bin/ud_inp2nc <case dir>` (bit-exact, read back and checked); the Python
+  preprocessing writes the files directly and has setters for your own
+  profiles, fluxes and nudging (`prep.forcing.set_profiles`,
+  `prep.timedep.set_surface_fluxes`, `prep.timedep.set_nudging`). Each file
+  carries a signature of the case; a forcing file also names the component
+  file it drives, and the solver refuses mismatches. A full `UDPrep.run_all()`
+  deletes stale files, a single stage refuses. A time axis of length 1 means
+  constant. The namelist keys `nsolpts_*`, `nbndpts_*`, `nfctsecs_*`,
+  `ntrees`, `ntimedepsurf` and `ntimedepnudge` are deprecated: accepted,
+  ignored (the counts come from the file dimensions) and reported in one
+  warning. `facets.inp`, `facetarea.inp`, `factypes.inp`, `Tfacinit*.inp`, the
+  view-factor files, `netsw.inp`, `timedepsw.inp` and `timedeplw.inp` stay
+  text; the SEB files follow in a later issue. See
+  [NetCDF input files](udales-input-files.md).
+
 - **Output files and variables renamed; output modules rewritten.** The
   statistics and instantaneous outputs are now written by `out_stats.f90`
   (time- and space-averaged statistics), `out_instants.f90` (fields, slices,

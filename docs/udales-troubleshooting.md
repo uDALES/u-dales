@@ -22,6 +22,12 @@ This page collects common problems and their fixes, grouped by the stage of the 
 
 ## Runtime problems
 
+**`file not found, but found legacy text inputs (...); convert them with: bin/ud_inp2nc <dir>`** / **`ERROR: case NNN has text inputs (...) but no udales.nc.inp.NNN. Convert them with: ...`** — the solver reads `udales.nc.inp`, `udales_forcing.nc.inp`, `veg.nc.inp` and `veg_forcing.nc.inp` only. Run the preprocessing again, or convert the old text files with `bin/ud_inp2nc <case dir>`; see [NetCDF input files](udales-input-files.md).
+
+**`<file>: does not match namoptions ...`** / **`component_signature_id ... does not match signature_id ...`** / **`dimension zt=... differs ...`** — a NetCDF input file was built for a different grid, domain, `nsv` or `libm`, or a forcing file drives another version of its component file. Rerun the preprocessing (`UDPrep.run_all()` deletes stale files), or delete the named file and regenerate it.
+
+**`WARNING: namoptions key(s) nsolpts_u, ... : deprecated and ignored`** — harmless. The counts come from the NetCDF dimensions; delete the keys from `namoptions` to silence it.
+
 **`ERROR: Namoptions does not exist`** — the executable was started without a valid namoptions path, or the file isn't in the working directory the run script `cd`'d into. The run scripts (`local_execute.sh`, `hpc_execute.sh`, `archer_execute.sh`, `ecmwf_execute.sh`) start the executable from inside the copied output directory `$DA_WORKDIR/<exp>` with `namoptions.<exp>`, so the file must be named `namoptions.<exp>` and match the three-digit experiment number in the case path.
 
 **`ERROR: Problem in namoptions <BLOCK>` with `iostat error: <n>`** — a namelist block (`RUN`, `DOMAIN`, `PHYSICS`, `BC`, `WALLS`, `TREES`, ...) failed to parse, usually because of a typo'd key, a missing value, or a stray/misplaced entry. A key that the current version no longer knows also fails this way: in particular `tfielddump` in `&OUTPUT` (now `tinstantdump`) and `tcheck` in `&NAMCHECKSIM` (now in `&OUTPUT`), see the [changelog](udales-changelog.md). All namelists are read, with one check each, in `src/in_readnamelists.f90` (`NAMSUBGRID` in `src/modsubgrid.f90`); compare your `namoptions` block against the [input parameters overview](udales-namoptions-overview.md).
@@ -52,7 +58,7 @@ This page collects common problems and their fixes, grouped by the stage of the 
 
 **`ERROR: facet restart file ... has format version`**, **`... does not match this simulation`**, **`... is truncated or corrupt`** — the `initf` file was written by a different uDALES version, or with a different `nfcts` or `nfaclyrs`, or is incomplete. Restart from a set written by the current build with the same facet configuration, or set `lreadfacT = .false.`.
 
-**`ERROR: facet_sections_... line N: facet id X is outside 1..nfcts`** — a facet-section input file refers to a facet that does not exist. Regenerate the IBM inputs with the preprocessing for the current geometry.
+**`ERROR: facet_sections_... line N: facet id X is outside 1..nfcts`** — a facet-section input (`sections` in the `/ibm/<grid>` groups of `udales.nc.inp`) refers to a facet that does not exist. Regenerate the IBM inputs with the preprocessing for the current geometry.
 
 **`ERROR: no restartfile set`** — `lwarmstart` or `lstratstart` was set to `.true.` in the `RUN` namelist without a corresponding `startfile`. Set `startfile` to the name of an existing restart file (`initdNNNNNNNN_xxx_xxx.000`), see the [`RUN` namelist](udales-namoptions-overview.md#namelist-run).
 

@@ -85,9 +85,8 @@ Key Fortran files under `src/`:
 Typical case contents:
 
 - `namoptions.*`: main simulation configuration
-- `lscale.inp.*`, `prof.inp.*`: forcing/profile inputs
-- `facets.*`, `factypes.*`, `facet_sections_*`: geometry/facet inputs
-- `solid_*`, `fluid_boundary_*`: IBM sparse boundary data
+- `udales.nc.inp.*`, `udales_forcing.nc.inp.*`: NetCDF profile, IBM point and forcing inputs (also `veg.nc.inp.*`, `veg_forcing.nc.inp.*`); see `docs/udales-input-files.md`
+- `facets.*`, `factypes.*`, `facetarea.*`: geometry/facet inputs (still text)
 - optional STL, vegetation, radiation, or scalar inputs depending on the case
 
 ## Tests

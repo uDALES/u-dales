@@ -365,7 +365,8 @@
         "ntimedepsurf": {
           "type": "integer",
           "default": -1,
-          "description": "Number of time-dependent surface forcing points (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of time-dependent surface forcing points (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "ltimedepnudge": {
           "type": "boolean",
@@ -375,7 +376,8 @@
         "ntimedepnudge": {
           "type": "integer",
           "default": -1,
-          "description": "Number of time-dependent nudging points (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of time-dependent nudging points (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "ltimedeplw": {
           "type": "boolean",
@@ -877,62 +879,74 @@
         "nsolpts_u": {
           "type": "integer",
           "default": -1,
-          "description": "Number of solid points for u-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of solid points for u-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nsolpts_v": {
           "type": "integer",
           "default": -1,
-          "description": "Number of solid points for v-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of solid points for v-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nsolpts_w": {
           "type": "integer",
           "default": -1,
-          "description": "Number of solid points for w-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of solid points for w-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nsolpts_c": {
           "type": "integer",
           "default": -1,
-          "description": "Number of solid points for scalars (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of solid points for scalars (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nbndpts_u": {
           "type": "integer",
           "default": -1,
-          "description": "Number of boundary points for u-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of boundary points for u-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nbndpts_v": {
           "type": "integer",
           "default": -1,
-          "description": "Number of boundary points for v-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of boundary points for v-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nbndpts_w": {
           "type": "integer",
           "default": -1,
-          "description": "Number of boundary points for w-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of boundary points for w-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nbndpts_c": {
           "type": "integer",
           "default": -1,
-          "description": "Number of boundary points for scalars (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of boundary points for scalars (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nfctsecs_u": {
           "type": "integer",
           "default": -1,
-          "description": "Number of facet sections for u-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of facet sections for u-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nfctsecs_v": {
           "type": "integer",
           "default": -1,
-          "description": "Number of facet sections for v-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of facet sections for v-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nfctsecs_w": {
           "type": "integer",
           "default": -1,
-          "description": "Number of facet sections for w-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of facet sections for w-velocity (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "nfctsecs_c": {
           "type": "integer",
           "default": -1,
-          "description": "Number of facet sections for scalars (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of facet sections for scalars (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "lbottom": {
           "type": "boolean",
@@ -1329,7 +1343,8 @@
         "ntrees": {
           "type": "integer",
           "default": -1,
-          "description": "Number of trees (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)"
+          "description": "Number of trees (deprecated and ignored, -1 = not given: the count is taken from the dimensions of the NetCDF input files)",
+          "deprecated": true
         },
         "cd": {
           "type": "number",
