@@ -20,7 +20,7 @@ module tests
   implicit none
   save
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
-  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics
+  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_tke_operators
 
 contains
 
@@ -810,6 +810,100 @@ contains
     tests_sgs_statistics = all_passed
 
   end function tests_sgs_statistics
+
+  logical function tests_tke_operators()
+    !! Runmode 1008. Pins the diagnostic operator entry points to the solver:
+    !! (a) advec?_2nd with explicit u0,v0,w0,pres0 is bit-identical to the default call;
+    !! (b) advec?_2nd with pp = 0 differs from the default by exactly the pres0 gradient
+    !!     returned by pres0_tend (round-off);
+    !! (c) sgs_stress + sgs_div reproduce diffu/diffv/diffw for LES (random ekm) and DNS.
+    use modglobal,    only : ib, ie, ih, jb, je, jh, kb, ke, kh, lles, numol
+    use modfields,    only : initfields, u0, v0, w0, pres0
+    use modsubgrid,   only : initsubgrid, diffu, diffv, diffw, sgs_stress, sgs_div
+    use modsubgriddata, only : ekm
+    use modboundary,  only : initboundary
+    use modadvection, only : advecu_2nd, advecv_2nd, advecw_2nd
+    use tkestats_ops, only : pres0_tend
+    use tkestats_ops, only : halo_xy
+    use decomp_2d,    only : alloc_z
+    use mpi
+    implicit none
+    real, allocatable :: a(:,:,:), b(:,:,:), c(:,:,:), zero(:,:,:), nu(:,:,:)
+    real, allocatable :: t11(:,:,:), t22(:,:,:), t33(:,:,:), t12(:,:,:), t13(:,:,:), t23(:,:,:)
+    real, allocatable :: ru(:,:,:), rv(:,:,:), rw(:,:,:), su(:,:,:), sv(:,:,:), sw(:,:,:)
+    logical :: ok, lles_save
+    real :: tol
+
+    if (myid == 0) write(*,'(A)') 'tests_tke_operators: TKE OPERATOR ACCESS TEST'
+    call initfields
+    call initboundary
+    call initsubgrid
+
+    call random_number(u0); call random_number(v0); call random_number(w0)
+    call random_number(pres0); call random_number(ekm)
+    u0 = u0 - 0.5; v0 = v0 - 0.5; w0 = w0 - 0.5; ekm = 0.1*ekm
+    call halo_xy(u0); call halo_xy(v0); call halo_xy(w0)
+    call halo_xy(pres0); call halo_xy(ekm)
+
+    allocate(a(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
+    allocate(b, c, ru, rv, rw, su, sv, sw, mold=a)
+    call alloc_z(zero); zero = 0.
+    call alloc_z(nu); call alloc_z(t11); call alloc_z(t22); call alloc_z(t33)
+    call alloc_z(t12); call alloc_z(t13); call alloc_z(t23)
+    ok = .true.
+
+    ! (a) bit-identical
+    a = 0.; b = 0.
+    call advecu_2nd(u0, a); call advecu_2nd(u0, b, u0, v0, w0, pres0)
+    if (.not. compare_real_3d('advecu explicit', a, b, 0.)) ok = .false.
+    a = 0.; b = 0.
+    call advecv_2nd(v0, a); call advecv_2nd(v0, b, u0, v0, w0, pres0)
+    if (.not. compare_real_3d('advecv explicit', a, b, 0.)) ok = .false.
+    a = 0.; b = 0.
+    call advecw_2nd(w0, a); call advecw_2nd(w0, b, u0, v0, w0, pres0)
+    if (.not. compare_real_3d('advecw explicit', a, b, 0.)) ok = .false.
+
+    ! (b) pressure part
+    call pres0_tend(pres0, ru, rv, rw)
+    tol = 1.e-12 * maxval(abs(pres0)) * 1.e3
+    a = 0.; b = 0.
+    call advecu_2nd(u0, a); call advecu_2nd(u0, b, pp=zero)
+    c = a - b
+    if (.not. compare_real_3d('advecu pres part', c(ib:ie,jb:je,kb:ke), ru(ib:ie,jb:je,kb:ke), tol)) ok = .false.
+    a = 0.; b = 0.
+    call advecv_2nd(v0, a); call advecv_2nd(v0, b, pp=zero)
+    c = a - b
+    if (.not. compare_real_3d('advecv pres part', c(ib:ie,jb:je,kb:ke), rv(ib:ie,jb:je,kb:ke), tol)) ok = .false.
+    a = 0.; b = 0.
+    call advecw_2nd(w0, a); call advecw_2nd(w0, b, pp=zero)
+    c = a - b
+    if (.not. compare_real_3d('advecw pres part', c(ib:ie,jb:je,kb+1:ke), rw(ib:ie,jb:je,kb+1:ke), tol)) ok = .false.
+
+    ! (c) SGS, LES then DNS
+    lles_save = lles
+    lles = .true.; nu = ekm
+    call check_sgs('LES')
+    lles = .false.; nu = numol
+    call check_sgs('DNS')
+    lles = lles_save
+
+    call MPI_ALLREDUCE(MPI_IN_PLACE, ok, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
+    tests_tke_operators = ok
+    if (ok .and. myid == 0) write(*,'(A)') 'ALL TESTS PASSED: tests_tke_operators'
+  contains
+    subroutine check_sgs(tag)
+      character(*), intent(in) :: tag
+      real :: s
+      ru = 0.; rv = 0.; rw = 0.; su = 0.; sv = 0.; sw = 0.
+      call diffu(ru); call diffv(rv); call diffw(rw)
+      call sgs_stress(u0, v0, w0, nu, t11, t22, t33, t12, t13, t23)
+      call sgs_div(t11, t22, t33, t12, t13, t23, su, sv, sw)
+      s = 1.e-12 * max(maxval(abs(ru)), maxval(abs(rv)), maxval(abs(rw)), 1.)
+      if (.not. compare_real_3d('sgs u '//tag, su(ib:ie,jb:je,kb:ke), ru(ib:ie,jb:je,kb:ke), s)) ok = .false.
+      if (.not. compare_real_3d('sgs v '//tag, sv(ib:ie,jb:je,kb:ke), rv(ib:ie,jb:je,kb:ke), s)) ok = .false.
+      if (.not. compare_real_3d('sgs w '//tag, sw(ib:ie,jb:je,kb+1:ke), rw(ib:ie,jb:je,kb+1:ke), s)) ok = .false.
+    end subroutine check_sgs
+  end function tests_tke_operators
 
   !> Shared comparators. Report the largest absolute deviation and where it is.
   logical function compare_real_1d(label, got, exp, tol)

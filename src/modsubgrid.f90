@@ -41,7 +41,7 @@ module modsubgrid
   public :: subgrid, initsubgrid, exitsubgrid, subgridnamelist
   ! exposed so the in-solver SGS statistics test (tests.f90) can compare the
   ! statistics' SGS fluxes against the tendencies the solver actually applies
-  public :: diffu, diffv, diffw, diffc
+  public :: diffu, diffv, diffw, diffc, sgs_stress, sgs_div
 
 contains
   subroutine initsubgrid
@@ -999,5 +999,70 @@ contains
     end if
 
   end subroutine diffw
+
+  !> Face/edge SGS stresses exactly as diffu/diffv/diffw build them (both branches,
+  !! since nu is ekm for LES and numol-filled for DNS). Sign: tendency = +div(tau).
+  !!   t11,t22,t33 at cell centres; t12 on xy-edges (i,j) = between u(i,j-1),u(i,j)
+  !!   and v(i-1,j),v(i,j); t13 on xz-edges (i,k); t23 on yz-edges (j,k).
+  subroutine sgs_stress(u, v, w, nu, t11, t22, t33, t12, t13, t23)
+    use modglobal, only : ib,ie,ih,jb,je,jh,kb,ke,kh,dxi,dyi,dzf,dzfi,dzhi,dzhiq
+    real, dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh), intent(in)  :: u, v, w, nu
+    real, dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh), intent(out) :: t11,t22,t33,t12,t13,t23
+    integer :: i, j, k
+    t11 = 0.; t22 = 0.; t33 = 0.; t12 = 0.; t13 = 0.; t23 = 0.
+    do k = kb, ke
+      do j = jb-1, je
+        do i = ib-1, ie
+          t11(i,j,k) = 2.*nu(i,j,k)*(u(i+1,j,k)-u(i,j,k))*dxi
+          t22(i,j,k) = 2.*nu(i,j,k)*(v(i,j+1,k)-v(i,j,k))*dyi
+          t33(i,j,k) = 2.*nu(i,j,k)*(w(i,j,k+1)-w(i,j,k))*dzfi(k)
+        end do
+      end do
+    end do
+    do k = kb, ke
+      do j = jb, je+1
+        do i = ib, ie+1
+          t12(i,j,k) = 0.25*((nu(i,j,k)+nu(i,j-1,k)) + (nu(i-1,j-1,k)+nu(i-1,j,k))) &
+                     * ((u(i,j,k)-u(i,j-1,k))*dyi + (v(i,j,k)-v(i-1,j,k))*dxi)
+        end do
+      end do
+    end do
+    do k = kb, ke+1
+      do j = jb, je+1
+        do i = ib, ie+1
+          t13(i,j,k) = (dzf(k-1)*(nu(i,j,k)+nu(i-1,j,k)) + dzf(k)*(nu(i,j,k-1)+nu(i-1,j,k-1)))*dzhiq(k) &
+                     * ((u(i,j,k)-u(i,j,k-1))*dzhi(k) + (w(i,j,k)-w(i-1,j,k))*dxi)
+          t23(i,j,k) = (dzf(k-1)*(nu(i,j,k)+nu(i,j-1,k)) + dzf(k)*(nu(i,j,k-1)+nu(i,j-1,k-1)))*dzhiq(k) &
+                     * ((v(i,j,k)-v(i,j,k-1))*dzhi(k) + (w(i,j,k)-w(i,j-1,k))*dyi)
+        end do
+      end do
+    end do
+  end subroutine sgs_stress
+
+  !> tu,tv,tw (up shape) += div(tau); same index ranges as diffu/diffv/diffw.
+  subroutine sgs_div(t11, t22, t33, t12, t13, t23, tu, tv, tw)
+    use modglobal, only : ib,ie,ih,jb,je,jh,kb,ke,kh,dxi,dyi,dzfi,dzhi
+    real, dimension(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh), intent(in) :: t11,t22,t33,t12,t13,t23
+    real, dimension(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh), intent(inout) :: tu, tv, tw
+    integer :: i, j, k
+    do k = kb, ke
+      do j = jb, je
+        do i = ib, ie
+          tu(i,j,k) = tu(i,j,k) + (t11(i,j,k)-t11(i-1,j,k))*dxi &
+                    + (t12(i,j+1,k)-t12(i,j,k))*dyi + (t13(i,j,k+1)-t13(i,j,k))*dzfi(k)
+          tv(i,j,k) = tv(i,j,k) + (t12(i+1,j,k)-t12(i,j,k))*dxi &
+                    + (t22(i,j,k)-t22(i,j-1,k))*dyi + (t23(i,j,k+1)-t23(i,j,k))*dzfi(k)
+        end do
+      end do
+    end do
+    do k = kb+1, ke
+      do j = jb, je
+        do i = ib, ie
+          tw(i,j,k) = tw(i,j,k) + (t13(i+1,j,k)-t13(i,j,k))*dxi &
+                    + (t23(i,j+1,k)-t23(i,j,k))*dyi + (t33(i,j,k)-t33(i,j,k-1))*dzhi(k)
+        end do
+      end do
+    end do
+  end subroutine sgs_div
 
 end module modsubgrid
