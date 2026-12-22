@@ -26,10 +26,13 @@ SKIP = object()
 logger = logging.getLogger(__name__)
 
 # Counts and switches the solver now takes from the NetCDF input files (issues #437, #313):
-# accepted in namoptions but ignored, so the stages writing those inputs never add them.
+# accepted in namoptions but ignored by both the solver and udprep, so the stages writing
+# those inputs never add them.  nfaclyrs and lfacTlyrs are intentionally NOT listed here:
+# the solver ignores them (reading /materials/nlayers and /init from seb.nc.inp), but udprep
+# still reads them as preprocessing settings until WS2 moves preprocessing config to udprep.py.
 DEPRECATED_COUNT_KEYS = frozenset({
     "ntrees", "ntimedepsurf", "ntimedepnudge", "ntimedeplw", "ntimedepsw",
-    "nfcts", "nnz", "nfaclyrs", "lvfsparse", "lfacTlyrs", "lfactlyrs",
+    "nfcts", "nnz", "lvfsparse",
     *(f"{k}_{x}" for k in ("nsolpts", "nbndpts", "nfctsecs") for x in "uvwc"),
 })
 

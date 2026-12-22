@@ -30,6 +30,10 @@ ylen         = 160
 &WALLS
 /
 
+&ENERGYBALANCE
+nfaclyrs     = 3
+/
+
 &INPS
 zsize        = 100.
 u0           = 3.

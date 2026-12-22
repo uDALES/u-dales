@@ -25,7 +25,7 @@ These files are not converted and are read as before: the scalar-source files (`
 - **A time axis of length 1 means constant.** Every forcing group has its own axis `time_<group>`; time-dependent variables are `(time_<group>, ...)`. `/largescale` and veg `/sw` must have length 1 (the solver aborts otherwise); `/surf`, `/nudge`, `seb_forcing` `/sw` and `/lw` may be longer and are used when `ltimedepsurf` / `ltimedepnudge` / `ltimedepsw` / `ltimedeplw` are on. With one entry the series is applied as a constant.
 - Dimensions are listed in C (Python) order; Fortran sees them reversed.
 - Zero-length dimensions are valid (`nsolpts_c = 0`, `nnz = 0`).
-- Counts and format switches come from the NetCDF files. The namelist keys `nsolpts_*`, `nbndpts_*`, `nfctsecs_*`, `ntrees`, `ntimedepsurf`, `ntimedepnudge`, `nfcts`, `nnz`, `nfaclyrs`, `lvfsparse`, `lfacTlyrs`, `ntimedepsw` and `ntimedeplw` are **deprecated**: still accepted, ignored, and listed in one warning line at start-up.
+- Counts and format switches come from the NetCDF files. The namelist keys `nsolpts_*`, `nbndpts_*`, `nfctsecs_*`, `ntrees`, `ntimedepsurf`, `ntimedepnudge`, `nfcts`, `nnz`, `lvfsparse`, `ntimedepsw` and `ntimedeplw` are **deprecated**: still accepted, ignored, and listed in one warning line at start-up. `nfaclyrs` and `lfacTlyrs` remain preprocessing settings read by `udprep` (to generate `seb.nc.inp /materials` and `/init`), but are ignored by the solver (with one warning each) because the solver reads `nlayers` and `/init/facT` directly from `seb.nc.inp`.
 
 ## Signatures and consistency checks
 

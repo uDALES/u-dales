@@ -18,11 +18,6 @@ WRITE_INPUTS = REPO_ROOT / "tools" / "write_inputs.py"
 CASE_SPECS = [
     {
         "case_dir": REPO_ROOT / "tests" / "cases" / "100",
-        "namoptions_overrides": {
-            # Committed seb.nc.inp.100 has nfaclyrs=3 (removed from namoptions.100
-            # after #438; udprep's default is 10), so pass it explicitly after cleansim.
-            ("ENERGYBALANCE", "nfaclyrs"): 3,
-        },
         "outputs": [
             "lscale.inp.100",
             "prof.inp.100",
@@ -47,9 +42,6 @@ CASE_SPECS = [
         "case_dir": REPO_ROOT / "tests" / "cases" / "064",
         "namoptions_overrides": {
             "ishortwave": 1,
-            # Committed seb.nc.inp.064 has nfaclyrs=5 (no longer stored in namoptions.064
-            # after #438); pass it explicitly so regeneration after cleansim matches.
-            ("ENERGYBALANCE", "nfaclyrs"): 5,
         },
         "outputs": [
             "lscale.inp.064",
