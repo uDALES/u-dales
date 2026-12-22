@@ -43,7 +43,7 @@ class TimedepSection(Section):
         if group == "nudge":
             zt = _nc.init_zt(sim)
             old = existing["/init"]["zt"] if "/init" in existing else None
-            if old is None or old.tobytes() != zt.tobytes():
+            if old is None or not _nc.same_levels(old, zt):
                 raise ValueError(
                     f"cannot write /nudge: /init/zt of udales.nc.inp.{sim.expnr} does not match "
                     "the case's vertical grid (sim.zt); rerun the forcing stage or "

@@ -325,7 +325,7 @@ class ForcingSection(Section):
             raise ValueError("sv given but nsv = 0: leave sv out (or set nsv in namoptions)")
         existing, _ = _nc.existing(self.sim, "udales")
         old = None if existing is None else existing.get("/init")
-        if old is not None and not np.array_equal(old["zt"], init["zt"]):
+        if old is not None and not _nc.same_levels(old["zt"], init["zt"]):
             _nc.drop_nudge(self.sim, "set_profiles changes the vertical grid of /init")
         return _nc.write(self.sim, "udales", {"/init": init})
 
