@@ -54,7 +54,9 @@ that has those text files but not the NetCDF file replacing them (via
 the NetCDF files (and refuses a source case that only has text inputs); `cleansim.sh` removes
 `udales`, `veg` and `veg_forcing` as preprocessing output, and `udales_forcing.nc.inp.NNN` too
 unless namoptions sets `ltimedepsurf`/`ltimedepnudge` (it may then hold user-supplied
-`/surf`, `/nudge` data, so it is kept). The timedep* text files are never removed.
+`/surf`, `/nudge` data, so it is kept). The time-dependent text files that stay text
+(`timedepsw`, `timedepsveg`, written by the radiation preprocessing, as before the NetCDF inputs)
+are still removed with the preprocessing output; `timedeplw` is not in the list and is never removed.
 
 ## Rebuilding during development
 
