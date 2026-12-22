@@ -3,7 +3,7 @@
 The entry point for users is :func:`udbase.convert_legacy_inputs`, which delegates to
 :func:`convert_case`.  Rules (see ``docs/udales-input-files.md``):
 
-* every in-scope text file becomes its group; facet and SEB text stays text;
+* every in-scope legacy input file becomes its group; only ``timedepsveg.inp`` stays text;
 * an existing NetCDF file is merged at group level: a group already present is not
   replaced (:class:`ConvertRefused`) unless ``force`` rewrites the whole file from text;
 * before updating, the file's signature is compared with namoptions; a mismatch aborts;
@@ -23,10 +23,10 @@ import numpy as np
 
 from . import legacy
 from .legacy import load_case_config
-from .ncio import (_check_attrs, _spec, check_input, check_nvegpts, check_zt,
+from .ncio import (_check_attrs, _spec, check_input, check_nfcts, check_nvegpts, check_zt,
                    commit_input_file, input_dim, pack_sections, read_input_file,
                    write_input_file)
-from .schema import FILES, file_name, signature_id
+from .schema import COMPONENT, FILES, file_name, group_path, signature_id, var_name
 from .signature import _sha256, build_signature, compare_signature
 
 log = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 CREATED_BY = "udbase_inputs 1 (ud_inp2nc)"
 _IBM = "uvwc"
 
-# kind -> text files it converts; {expnr} is the experiment number, {x} each of u v w c
+# kind -> legacy files it converts; {expnr} is the experiment number, {x} each of u v w c
 # (the IBM files carry no experiment number)
 LEGACY_FILES: dict[str, list[str]] = {
     "udales": ["prof.inp.{expnr}", "scalar.inp.{expnr}",
@@ -43,30 +43,75 @@ LEGACY_FILES: dict[str, list[str]] = {
                        "timedepnudge.inp.{expnr}"],
     "veg": ["veg.inp.{expnr}", "veg_params.inp.{expnr}"],
     "veg_forcing": ["sveg.inp.{expnr}"],
+    "geometry": ["facets.inp.{expnr}", "facetarea.inp.{expnr}", "svf.inp.{expnr}",
+                 "vfsparse.inp.{expnr}", "vf.nc.inp.{expnr}"],
+    "seb": ["factypes.inp.{expnr}", "Tfacinit.inp.{expnr}", "Tfacinit_layers.inp.{expnr}"],
+    "seb_forcing": ["netsw.inp.{expnr}", "timedepsw.inp.{expnr}", "timedeplw.inp.{expnr}"],
 }
-# facet and SEB time series stay text: never converted, never removed (issue #437)
-STAYS_TEXT = ["timedepsw.inp.{expnr}", "timedeplw.inp.{expnr}", "timedepsveg.inp.{expnr}"]
-
-# the component file each forcing file drives
-COMPONENT = {"udales_forcing": "udales", "veg_forcing": "veg"}
+# vegetation shortwave time series stays text: never converted, never removed
+STAYS_TEXT = ["timedepsveg.inp.{expnr}"]
 
 
-# Group and variable names the converter places legacy data under.  Every name of the
-# NetCDF layout used in the logic below comes from here (the layout itself is defined in
-# ``schema.py``), so a rename of the format is a change to this table only.
-G_INIT, G_LARGESCALE, G_IBM = "/init", "/largescale", "/ibm/{x}"
-G_SURF, G_NUDGE, G_SW = "/surf", "/nudge", "/sw"
-G_VEG = "/"
-V_SV, V_SOLID, V_BOUNDARY, V_SECTIONS = "sv", "solid", "boundary", "sections"
-V_VEG_IJK = ("i", "j", "k")
-V_SW = "sw"
-V_ZT, V_HEIGHT = "zt", "height"   # prof column 1; the height column of legacy files
-# time axis (dimension and coordinate variable) of each forcing group; the legacy readers
-# call it "time"
-T_AXIS = {G_LARGESCALE: "time_largescale", G_SURF: "time_surf", G_NUDGE: "time_nudge",
-          G_SW: "time_sw"}
+def _var_dim(kind: str, gid: str, vid: str, axis: int = 0) -> str:
+    for v in FILES[kind].group_by_id(gid).vars:
+        if v.id == vid:
+            return v.dims[axis]
+    raise KeyError(f"unknown var id {vid!r} in {kind}:{gid}")
+
+
+# Group, variable and dimension names derived from the JSON schema (zero hard-coded names).
+G_INIT = group_path("udales", "init")
+G_IBM_PREFIX = group_path("udales", "ibm")
+G_IBM = {x: group_path("udales", f"ibm_{x}") for x in _IBM}
+G_LARGESCALE = group_path("udales_forcing", "largescale")
+G_SURF = group_path("udales_forcing", "surf")
+G_NUDGE = group_path("udales_forcing", "nudge")
+G_VEG = group_path("veg", "root")
+G_VEG_SW = group_path("veg_forcing", "sw")
+G_GEOM_FACETS = group_path("geometry", "facets")
+G_GEOM_VF = group_path("geometry", "viewfactors")
+G_SEB_MAT = group_path("seb", "materials")
+G_SEB_INIT = group_path("seb", "init")
+G_SEB_SW = group_path("seb_forcing", "sw")
+G_SEB_LW = group_path("seb_forcing", "lw")
+
+V_ZT = var_name("udales", "init", "zt")
+V_SV = var_name("udales", "init", "sv")
+V_SOLID = var_name("udales", "ibm_u", "solid")
+V_BOUNDARY = var_name("udales", "ibm_u", "boundary")
+V_SECTIONS = var_name("udales", "ibm_u", "sections")
+V_VEG_IJK = tuple(var_name("veg", "root", c) for c in ("i", "j", "k"))
+V_VEG_ZT = var_name("veg", "root", "zt")
+V_VEG_TIME_SW = var_name("veg_forcing", "sw", "time_sw")
+V_VEG_SW = var_name("veg_forcing", "sw", "sw")
+V_FACETS = var_name("geometry", "facets", "facets")
+V_FACNORM = var_name("geometry", "facets", "facnorm")
+V_FACA = var_name("geometry", "facets", "faca")
+V_SVF = var_name("geometry", "facets", "svf")
+V_VF_ROW = var_name("geometry", "viewfactors", "vf_row")
+V_VF_COL = var_name("geometry", "viewfactors", "vf_col")
+V_VF = var_name("geometry", "viewfactors", "vf")
+V_MAT_NLAYERS = var_name("seb", "materials", "nlayers")
+V_FACNODE_OFFSET = var_name("seb", "init", "facnode_offset")
+V_FACT = var_name("seb", "init", "facT")
+V_SEB_TIME_SW = var_name("seb_forcing", "sw", "time_sw")
+V_NETSW = var_name("seb_forcing", "sw", "netsw")
+V_SEB_TIME_LW = var_name("seb_forcing", "lw", "time_lw")
+V_SKYLW = var_name("seb_forcing", "lw", "skyLW")
+
+D_ZT = _var_dim("udales", "init", "zt")
+D_NVEGPTS = _var_dim("veg", "root", "i")
+D_NFCTS = _var_dim("geometry", "facets", "facets")
+D_NFCTS_P1 = _var_dim("seb", "init", "facnode_offset")
+D_SEB_SW_NFCTS = _var_dim("seb_forcing", "sw", "netsw", 1)
+
+V_HEIGHT = "height"  # internal key returned by legacy.read_lscale / read_timedepnudge
+T_AXIS = {
+    G_LARGESCALE: var_name("udales_forcing", "largescale", "time_largescale"),
+    G_SURF: var_name("udales_forcing", "surf", "time_surf"),
+    G_NUDGE: var_name("udales_forcing", "nudge", "time_nudge"),
+}
 _TIMEDEP_SWITCH = {G_SURF: "ltimedepsurf", G_NUDGE: "ltimedepnudge"}
-_COMPLETE = (G_INIT,)  # groups the solver needs in udales.nc.inp
 
 
 class ConvertRefused(FileExistsError):
@@ -94,8 +139,8 @@ def legacy_sources(case_dir, cfg) -> dict[str, list[Path]]:
 def _info_text_stays(case_dir, cfg):
     left = [n for p in STAYS_TEXT for n in _expand(p, cfg.expnr) if (case_dir / n).is_file()]
     if left:
-        log.info("%s stay text: not converted and not removed (facet and SEB inputs, "
-                 "issue #313)", ", ".join(left))
+        log.info("%s stay text: not converted and not removed (solver does not read timedepsveg)",
+                 ", ".join(left))
 
 
 # ---------------------------------------------------------------- builders
@@ -121,20 +166,22 @@ def _warn_switches(kind, cfg, data, target):
         off("veg.inp", "ltrees")
     if kind == "veg_forcing" and not cfg.ltrees:
         off("sveg.inp", "ltrees")
-    ibm = G_IBM.split("/{x}")[0]
-    if kind == "udales" and not cfg.libm and any(g.startswith(ibm + "/") for g in data):
-        off(ibm, "libm")
+    if kind == "udales" and not cfg.libm and any(g.startswith(G_IBM_PREFIX + "/") for g in data):
+        off(G_IBM_PREFIX, "libm")
     if kind == "udales_forcing":
         for g in data:
             if g in _TIMEDEP_SWITCH and not getattr(cfg, _TIMEDEP_SWITCH[g]):
                 off(g, _TIMEDEP_SWITCH[g])
-
-
-def _axis(group, d):
-    """Rename the legacy ``time`` key of a timedep group to its time axis name."""
-    d = dict(d)
-    d[T_AXIS[group]] = d.pop("time")
-    return d
+    if kind == "geometry" and not cfg.lEB:
+        if G_GEOM_VF in data:
+            off(G_GEOM_VF, "lEB")
+        if V_SVF in data.get(G_GEOM_FACETS, {}):
+            off("svf.inp", "lEB")
+    if kind == "seb_forcing":
+        if G_SEB_SW in data and not cfg.lEB:
+            off(G_SEB_SW, "lEB")
+        if G_SEB_LW in data and not cfg.ltimedeplw:
+            off(G_SEB_LW, "ltimedeplw")
 
 
 def ibm_group(solid, boundary=None, sections=None):
@@ -186,7 +233,7 @@ def _build_ibm(case_dir, cfg, use_counts=True):
             used += [fb, fs]
         else:
             g = ibm_group(solid_pts)
-        data[G_IBM.format(x=x)] = g
+        data[G_IBM[x]] = g
     return data, used
 
 
@@ -197,7 +244,8 @@ def _build_udales(case_dir, cfg, files):
     prof_p, scal_p = (p(f"{n}.inp.{ex}") for n in ("prof", "scalar"))
     zt_ref = None
     if prof_p.is_file():
-        prof = legacy.read_prof(prof_p, cfg.ktot)
+        prof_raw = legacy.read_prof(prof_p, cfg.ktot)
+        prof = {var_name("udales", "init", k): v for k, v in prof_raw.items()}
         zt_ref = prof[V_ZT]
         data[G_INIT] = prof
         used.append(prof_p)
@@ -222,7 +270,7 @@ def _build_udales(case_dir, cfg, files):
 
 def _prof_zt(case_dir, cfg):
     prof_p = case_dir / f"prof.inp.{cfg.expnr}"
-    return legacy.read_prof(prof_p, cfg.ktot)[V_ZT] if prof_p.is_file() else None
+    return legacy.read_prof(prof_p, cfg.ktot)["zt"] if prof_p.is_file() else None
 
 
 def _build_veg(case_dir, cfg, files):
@@ -240,7 +288,7 @@ def _build_veg(case_dir, cfg, files):
             zt = read_input_file(ud)[1].get(G_INIT, {}).get(V_ZT)
         if zt is None:
             raise ValueError(f"{case_dir / f'prof.inp.{ex}'}: not found; the vegetation file "
-                             f"stores the heights zt of prof.inp column 1 (or of {ud.name})")
+                             f"stores the heights {V_VEG_ZT} of prof.inp column 1 (or of {ud.name})")
     pts = legacy.read_veg(veg)
     n = pts.shape[0]
     g = {c: np.ascontiguousarray(pts[:, m]) for m, c in enumerate(V_VEG_IJK)}
@@ -248,8 +296,9 @@ def _build_veg(case_dir, cfg, files):
         if n and (g[c].min() < 1 or g[c].max() > top):
             raise ValueError(f"{veg}: variable {c!r} ranges {g[c].min()}..{g[c].max()}, outside "
                              f"1..{top} (1-based, namoptions {'ijk'[V_VEG_IJK.index(c)]}tot)")
-    g.update(legacy.read_veg_params(par, n))
-    g[V_ZT] = np.array(zt, np.float64)
+    par_raw = legacy.read_veg_params(par, n)
+    g.update({var_name("veg", "root", k): v for k, v in par_raw.items()})
+    g[V_VEG_ZT] = np.array(zt, np.float64)
     return {G_VEG: g}, [veg, par]
 
 
@@ -260,15 +309,15 @@ def _build_veg_forcing(case_dir, cfg, files):
     if veg.is_file():
         n = legacy.read_veg(veg).shape[0]
     elif vnc.is_file():
-        n = input_dim(vnc, G_VEG, "nvegpts")
+        n = input_dim(vnc, G_VEG, D_NVEGPTS)
         if n is None:
             raise ValueError(f"{sv}: the number of vegetation points comes from {vnc.name}, "
-                             f"which has no nvegpts dimension (not a valid veg file?)")
+                             f"which has no {D_NVEGPTS} dimension (not a valid veg file?)")
     else:
         raise ValueError(f"{sv}: the number of vegetation points comes from {veg.name} or "
                          f"{vnc.name}, and neither exists")
     sw = legacy.read_sveg(sv, n)
-    return {G_SW: {T_AXIS[G_SW]: np.zeros(1), V_SW: sw.reshape(1, n)}}, [sv]
+    return {G_VEG_SW: {V_VEG_TIME_SW: np.zeros(1), V_VEG_SW: sw.reshape(1, n)}}, [sv]
 
 
 def _build_udales_forcing(case_dir, cfg, files):
@@ -280,25 +329,249 @@ def _build_udales_forcing(case_dir, cfg, files):
     if p("lscale").is_file():
         ls = legacy.read_lscale(p("lscale"), cfg.ktot)
         _check_height(p("lscale"), ls.pop(V_HEIGHT), zt_ref, prof_name)
-        data[G_LARGESCALE] = {T_AXIS[G_LARGESCALE]: np.zeros(1),
-                              **{k: v.reshape(1, -1) for k, v in ls.items()}}
+        data[G_LARGESCALE] = {
+            T_AXIS[G_LARGESCALE]: np.zeros(1),
+            **{var_name("udales_forcing", "largescale", k): v.reshape(1, -1)
+               for k, v in ls.items()},
+        }
         used.append(p("lscale"))
     if p("timedepsurf").is_file():
-        data[G_SURF] = _axis(G_SURF, legacy.read_timedepsurf(p("timedepsurf"),
-                                                              c.get("ntimedepsurf")))
+        sf = legacy.read_timedepsurf(p("timedepsurf"), c.get("ntimedepsurf"))
+        sf_mapped = {
+            (T_AXIS[G_SURF] if k == "time" else var_name("udales_forcing", "surf", k)): v
+            for k, v in sf.items()
+        }
+        data[G_SURF] = sf_mapped
         used.append(p("timedepsurf"))
     if p("timedepnudge").is_file():
         nd = legacy.read_timedepnudge(p("timedepnudge"), c.get("ntimedepnudge"), cfg.ktot)
         if zt_ref is not None:
             _check_height(p("timedepnudge"), nd[V_HEIGHT], zt_ref[np.newaxis, :], prof_name)
         del nd[V_HEIGHT]
-        data[G_NUDGE] = _axis(G_NUDGE, nd)
+        nd_mapped = {
+            (T_AXIS[G_NUDGE] if k == "time" else var_name("udales_forcing", "nudge", k)): v
+            for k, v in nd.items()
+        }
+        data[G_NUDGE] = nd_mapped
         used.append(p("timedepnudge"))
     return data, used
 
 
-_BUILDERS = {"udales": _build_udales, "udales_forcing": _build_udales_forcing,
-             "veg": _build_veg, "veg_forcing": _build_veg_forcing}
+def _expected_nfcts(cfg):
+    return cfg.nfcts if (cfg.nfcts is not None and cfg.nfcts > 0) else None
+
+
+def _load_facets_array(case_dir, cfg):
+    """Return facet type ids ``i4(nfcts)`` from facets.inp or geometry.nc.inp, else None."""
+    ex = cfg.expnr
+    facets_p = case_dir / f"facets.inp.{ex}"
+    if facets_p.is_file():
+        return legacy.read_facets(facets_p, _expected_nfcts(cfg))["facets"]
+    geom_p = case_dir / file_name("geometry", ex)
+    if geom_p.is_file():
+        return read_input_file(geom_p)[1].get(G_GEOM_FACETS, {}).get(V_FACETS)
+    return None
+
+
+def _build_geometry(case_dir, cfg, files):
+    ex = cfg.expnr
+    facets_p = case_dir / f"facets.inp.{ex}"
+    faca_p = case_dir / f"facetarea.inp.{ex}"
+    svf_p = case_dir / f"svf.inp.{ex}"
+    vfs_p = case_dir / f"vfsparse.inp.{ex}"
+    vfd_p = case_dir / f"vf.nc.inp.{ex}"
+
+    if not facets_p.is_file():
+        have = ", ".join(f.name for f in files)
+        raise ValueError(f"{facets_p.name} is missing, but {have} exist(s); "
+                         f"{facets_p.name} is required to build {file_name('geometry', ex)}")
+
+    data, used = {}, []
+    fac = legacy.read_facets(facets_p, _expected_nfcts(cfg))
+    nfcts = len(fac["facets"])
+    used.append(facets_p)
+    g_facets = {
+        V_FACETS: fac["facets"],
+        V_FACNORM: fac["facnorm"],
+    }
+    if faca_p.is_file():
+        g_facets[V_FACA] = legacy.read_facetarea(faca_p, nfcts)
+        used.append(faca_p)
+    if svf_p.is_file():
+        g_facets[V_SVF] = legacy.read_svf(svf_p, nfcts)
+        used.append(svf_p)
+    data[G_GEOM_FACETS] = g_facets
+
+    vf_src = None
+    if vfs_p.is_file() and vfd_p.is_file():
+        if cfg.lvfsparse:
+            vf_src = vfs_p
+            warnings.warn(f"{vfd_p}: ignored because namoptions lvfsparse = .true. "
+                          f"(using {vfs_p.name})", stacklevel=2)
+        else:
+            vf_src = vfd_p
+            warnings.warn(f"{vfs_p}: ignored because namoptions lvfsparse = .false. "
+                          f"(using {vfd_p.name})", stacklevel=2)
+    elif vfs_p.is_file():
+        vf_src = vfs_p
+    elif vfd_p.is_file():
+        vf_src = vfd_p
+
+    if vf_src is not None:
+        if vf_src == vfs_p:
+            vf_raw = legacy.read_vfsparse(vfs_p, cfg.counts.get("nnz"))
+            if len(vf_raw["vf_row"]) > 1:
+                order = np.lexsort((vf_raw["vf_col"], vf_raw["vf_row"]))
+                vf_row = np.ascontiguousarray(vf_raw["vf_row"][order], dtype=np.int32)
+                vf_col = np.ascontiguousarray(vf_raw["vf_col"][order], dtype=np.int32)
+                vf_val = np.ascontiguousarray(vf_raw["vf"][order], dtype=np.float64)
+            else:
+                vf_row, vf_col, vf_val = vf_raw["vf_row"], vf_raw["vf_col"], vf_raw["vf"]
+        else:
+            vf_raw = legacy.read_vf_dense(vfd_p, expected_nfcts=nfcts)
+            vf_row, vf_col, vf_val = vf_raw["vf_row"], vf_raw["vf_col"], vf_raw["vf"]
+        if len(vf_row) > 0:
+            if nfcts == 0 or int(vf_row.min()) < 1 or int(vf_row.max()) > nfcts:
+                raise ValueError(f"{vf_src}: {V_VF_ROW} ranges {int(vf_row.min())}.."
+                                 f"{int(vf_row.max())}, outside 1..{nfcts}")
+            if int(vf_col.min()) < 1 or int(vf_col.max()) > nfcts:
+                raise ValueError(f"{vf_src}: {V_VF_COL} ranges {int(vf_col.min())}.."
+                                 f"{int(vf_col.max())}, outside 1..{nfcts}")
+        data[G_GEOM_VF] = {V_VF_ROW: vf_row, V_VF_COL: vf_col, V_VF: vf_val}
+        used.append(vf_src)
+    return data, used
+
+
+def _build_seb(case_dir, cfg, files):
+    ex = cfg.expnr
+    ft_p = case_dir / f"factypes.inp.{ex}"
+    tf_p = case_dir / f"Tfacinit.inp.{ex}"
+    tfl_p = case_dir / f"Tfacinit_layers.inp.{ex}"
+
+    data, used = {}, []
+    L = None
+    if ft_p.is_file():
+        mat_raw = legacy.read_factypes(ft_p, nfaclyrs=cfg.counts.get("nfaclyrs"))
+        L = int(mat_raw["nlayers"][0])
+        data[G_SEB_MAT] = {var_name("seb", "materials", k): v for k, v in mat_raw.items()}
+        used.append(ft_p)
+    else:
+        seb_p = case_dir / file_name("seb", ex)
+        if seb_p.is_file():
+            mat_g = read_input_file(seb_p)[1].get(G_SEB_MAT)
+            if mat_g is not None and V_MAT_NLAYERS in mat_g and len(mat_g[V_MAT_NLAYERS]) > 0:
+                L = int(mat_g[V_MAT_NLAYERS][0])
+        if L is None:
+            L = int(cfg.nfaclyrs)
+
+    if tf_p.is_file() or tfl_p.is_file():
+        facets = _load_facets_array(case_dir, cfg)
+        if facets is None or len(facets) == 0:
+            present = ", ".join(p.name for p in (tf_p, tfl_p) if p.is_file())
+            warnings.warn(f"{present}: skipped because no facets exist (facets.inp / "
+                          f"{file_name('geometry', ex)} absent or nfcts = 0)", stacklevel=2)
+        else:
+            nfcts = len(facets)
+            if cfg.lfacTlyrs and tfl_p.is_file():
+                use_layers = True
+                if tf_p.is_file():
+                    warnings.warn(f"{tf_p}: ignored because namoptions lfacTlyrs = .true. "
+                                  f"(using {tfl_p.name})", stacklevel=2)
+            elif not cfg.lfacTlyrs and tf_p.is_file():
+                use_layers = False
+                if tfl_p.is_file():
+                    warnings.warn(f"{tfl_p}: ignored because namoptions lfacTlyrs = .false. "
+                                  f"(using {tf_p.name})", stacklevel=2)
+            elif tfl_p.is_file():
+                use_layers = True
+            else:
+                use_layers = False
+
+            # Bit-for-bit match to src/initfac.f90:299-351
+            facT = np.empty((nfcts, L + 1), dtype=np.float64)
+            inner = np.where(facets > 0, float(cfg.bldT), float(cfg.flrT))
+            if use_layers:
+                t_lyrs = legacy.read_Tfacinit_layers(tfl_p, L, nfcts)
+                facT[:, :L] = t_lyrs
+                facT[:, L] = inner
+                used.append(tfl_p)
+            else:
+                t_init = legacy.read_Tfacinit(tf_p, nfcts)
+                facT[:, 0] = t_init
+                facT[:, L] = inner
+                for j in range(1, L):
+                    facT[:, j] = t_init - (t_init - inner) / L * j
+                used.append(tf_p)
+
+            wT = float(cfg.flrT) if cfg.waterT < 0.0 else float(cfg.waterT)
+            facwater = (facets <= -20) & (facets > -30)
+            facT[facwater, :] = wT
+
+            facnode_offset = np.arange(nfcts + 1, dtype=np.int32) * np.int32(L + 1)
+            data[G_SEB_INIT] = {
+                V_FACNODE_OFFSET: facnode_offset,
+                V_FACT: np.ascontiguousarray(facT.reshape(-1), dtype=np.float64),
+            }
+    return data, used
+
+
+def _build_seb_forcing(case_dir, cfg, files):
+    ex = cfg.expnr
+    netsw_p = case_dir / f"netsw.inp.{ex}"
+    tsw_p = case_dir / f"timedepsw.inp.{ex}"
+    tlw_p = case_dir / f"timedeplw.inp.{ex}"
+
+    data, used = {}, []
+    if tsw_p.is_file() or netsw_p.is_file():
+        facets_p = case_dir / f"facets.inp.{ex}"
+        geom_p = case_dir / file_name("geometry", ex)
+        if facets_p.is_file():
+            nfcts = len(legacy.read_facets(facets_p, _expected_nfcts(cfg))["facets"])
+        elif geom_p.is_file():
+            nfcts = input_dim(geom_p, "/", D_NFCTS)
+        else:
+            nfcts = _expected_nfcts(cfg)
+
+        if tsw_p.is_file():
+            tsw = legacy.read_timedepsw(tsw_p, cfg.counts.get("ntimedepsw"), nfcts)
+            time_sw = np.ascontiguousarray(tsw["time"], dtype=np.float64)
+            netsw_2d = np.ascontiguousarray(tsw["netsw"].T, dtype=np.float64)
+            data[G_SEB_SW] = {V_SEB_TIME_SW: time_sw, V_NETSW: netsw_2d}
+            used.append(tsw_p)
+            if netsw_p.is_file():
+                nsw0 = legacy.read_netsw(netsw_p, netsw_2d.shape[1])
+                if netsw_2d.shape[0] > 0 and not np.allclose(nsw0, netsw_2d[0],
+                                                             rtol=1e-6, atol=1e-9):
+                    warnings.warn(f"{netsw_p}: values differ from {tsw_p.name} time step 0; "
+                                  f"{tsw_p.name} is stored in {G_SEB_SW}", stacklevel=2)
+                used.append(netsw_p)
+        else:
+            nsw = legacy.read_netsw(netsw_p, nfcts)
+            data[G_SEB_SW] = {
+                V_SEB_TIME_SW: np.zeros(1, dtype=np.float64),
+                V_NETSW: np.ascontiguousarray(nsw.reshape(1, -1), dtype=np.float64),
+            }
+            used.append(netsw_p)
+
+    if tlw_p.is_file():
+        tlw = legacy.read_timedeplw(tlw_p, cfg.counts.get("ntimedeplw"))
+        data[G_SEB_LW] = {
+            V_SEB_TIME_LW: np.ascontiguousarray(tlw["time"], dtype=np.float64),
+            V_SKYLW: np.ascontiguousarray(tlw["skyLW"], dtype=np.float64),
+        }
+        used.append(tlw_p)
+    return data, used
+
+
+_BUILDERS = {
+    "udales": _build_udales,
+    "udales_forcing": _build_udales_forcing,
+    "veg": _build_veg,
+    "veg_forcing": _build_veg_forcing,
+    "geometry": _build_geometry,
+    "seb": _build_seb,
+    "seb_forcing": _build_seb_forcing,
+}
 
 
 # ---------------------------------------------------------------- verify / merge
@@ -341,10 +614,11 @@ def _sources_json(paths, previous=None):
 
 
 def _check_pairs(case_dir, cfg, built):
-    """Cross-file checks of every forcing file against its component file.
+    """Cross-file checks of every forcing/SEB file against its component/geometry file.
 
-    ``zt`` (udales_forcing) and ``nvegpts`` (veg_forcing) must agree with the component;
-    each side comes from the data about to be written, else from the file already there.
+    ``zt`` (udales_forcing), ``nvegpts`` (veg_forcing), and ``nfcts`` (geometry, seb /init,
+    seb_forcing /sw) must agree; each side comes from the data about to be written, else from
+    the file already there.
     """
     done = {b[0]: b for b in built}
     for forcing, comp in COMPONENT.items():
@@ -356,13 +630,42 @@ def _check_pairs(case_dir, cfg, built):
             return input_dim(path, group, name) if path.is_file() else None
 
         if forcing == "udales_forcing":
-            check_zt(dim(forcing, fpath, "/", "zt", lambda d, a: a["sig_ktot"]), fpath,
-                     dim(comp, cpath, "/", "zt", lambda d, a: a["sig_ktot"]), cpath)
-        else:
+            check_zt(dim(forcing, fpath, "/", D_ZT, lambda d, a: a["sig_ktot"]), fpath,
+                     dim(comp, cpath, "/", D_ZT, lambda d, a: a["sig_ktot"]), cpath)
+        elif forcing == "veg_forcing":
             check_nvegpts(
-                dim(forcing, fpath, "/", "nvegpts", lambda d, a: d[G_SW][V_SW].shape[1]), fpath,
-                dim(comp, cpath, G_VEG, "nvegpts", lambda d, a: d[G_VEG][V_VEG_IJK[0]].shape[0]),
+                dim(forcing, fpath, "/", D_NVEGPTS, lambda d, a: d[G_VEG_SW][V_VEG_SW].shape[1]), fpath,
+                dim(comp, cpath, G_VEG, D_NVEGPTS, lambda d, a: d[G_VEG][V_VEG_IJK[0]].shape[0]),
                 cpath)
+
+    gpath = case_dir / file_name("geometry", cfg.expnr)
+    spath = case_dir / file_name("seb", cfg.expnr)
+    sfpath = case_dir / file_name("seb_forcing", cfg.expnr)
+
+    if "geometry" in done:
+        g_nfcts = (done["geometry"][2][G_GEOM_FACETS][V_FACETS].shape[0]
+                   if G_GEOM_FACETS in done["geometry"][2] else None)
+    else:
+        g_nfcts = input_dim(gpath, "/", D_NFCTS) if gpath.is_file() else None
+
+    if "seb" in done:
+        s_nfcts = (len(done["seb"][2][G_SEB_INIT][V_FACNODE_OFFSET]) - 1
+                   if G_SEB_INIT in done["seb"][2] else None)
+    elif spath.is_file():
+        n_p1 = input_dim(spath, G_SEB_INIT, D_NFCTS_P1)
+        s_nfcts = n_p1 - 1 if n_p1 is not None else None
+    else:
+        s_nfcts = None
+
+    if "seb_forcing" in done:
+        sf_nfcts = (done["seb_forcing"][2][G_SEB_SW][V_NETSW].shape[1]
+                    if G_SEB_SW in done["seb_forcing"][2] else None)
+    else:
+        sf_nfcts = input_dim(sfpath, G_SEB_SW, D_SEB_SW_NFCTS) if sfpath.is_file() else None
+
+    check_nfcts(s_nfcts, spath, g_nfcts, gpath)
+    check_nfcts(sf_nfcts, sfpath, g_nfcts, gpath)
+    check_nfcts(sf_nfcts, sfpath, s_nfcts, spath)
 
 
 def _id_of(case_dir, cfg, kind, done, key):
@@ -399,7 +702,7 @@ def _check_veg_zt(case_dir, cfg, built):
     done = {b[0]: b for b in built}
     if "veg" not in done:
         return
-    vzt = done["veg"][2][G_VEG][V_ZT]
+    vzt = done["veg"][2][G_VEG][V_VEG_ZT]
     upath = case_dir / file_name("udales", cfg.expnr)
     if "udales" in done:
         uzt = done["udales"][2].get(G_INIT, {}).get(V_ZT)
@@ -447,8 +750,8 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                  remove_text=False) -> list[Path]:
     """Convert the legacy text inputs of ``case_dir``; return the NetCDF files written.
 
-    ``kinds`` restricts the conversion to some of ``udales``/``udales_forcing``/``veg``/
-    ``veg_forcing``.  An
+    ``kinds`` restricts the conversion to a subset of ``udales``, ``udales_forcing``,
+    ``veg``, ``veg_forcing``, ``geometry``, ``seb``, ``seb_forcing``.  An
     existing file is updated at group level; a group it already holds raises
     :class:`ConvertRefused` (nothing is written then) unless ``force``, which rewrites
     the whole file from text.  A file whose signature does not match namoptions raises
@@ -468,8 +771,14 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
     sources = legacy_sources(case_dir, cfg)
     _info_text_stays(case_dir, cfg)
 
+    # Always process component files (udales, veg, geometry, seb) before forcing files
+    # (udales_forcing, veg_forcing, seb_forcing) so component_signature_id sees newly built files.
+    ordered_kinds = [k for k in FILES if k in kinds and k in sources and k not in COMPONENT] + [
+        k for k in FILES if k in kinds and k in sources and k in COMPONENT
+    ]
+
     plans, refusals = [], []
-    for kind in (k for k in FILES if k in kinds and k in sources):
+    for kind in ordered_kinds:
         data, used = _BUILDERS[kind](case_dir, cfg, sources[kind])
         if not data:  # e.g. only an ignored scalar.inp: nothing is converted
             continue
@@ -547,11 +856,10 @@ def convert_case(case_dir, expnr=None, kinds=None, force=False, verify=True,
                         f"{attrs['component_signature_id']}); delete it or use --force")
         attrs["signature_id"] = signature_id({k: attrs[k] for k in _spec(kind).sig_items})
         check_input(kind, merged, attrs, partial=True)
-        if kind == "udales":
-            for g in _COMPLETE:
-                if g not in merged:
-                    warnings.warn(f"{target}: has no {g} group; the solver needs it",
-                                  stacklevel=2)
+        for g in _spec(kind).groups:
+            if not g.optional and g.path not in merged:
+                warnings.warn(f"{target}: has no {g.path} group; the solver needs it",
+                              stacklevel=2)
         built.append((kind, target, merged, attrs, used))
 
     _check_pairs(case_dir, cfg, built)

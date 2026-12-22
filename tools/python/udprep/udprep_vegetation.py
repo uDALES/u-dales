@@ -12,6 +12,7 @@ import warnings
 
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
+from udbase_inputs.schema import file_name, group_path, var_name
 
 if TYPE_CHECKING:
     from udbase import UDBase
@@ -69,26 +70,31 @@ class VegetationSection(Section):
         # veg.nc.inp: 1-based indices, values at full precision
         points_1based = points + 1
         n = len(points_1based)
-        group = {c: np.ascontiguousarray(points_1based[:, m], dtype=np.int32)
+        g_veg = group_path("veg", "root")
+        v_veg = lambda vid: var_name("veg", "root", vid)  # noqa: E731
+        group = {v_veg(c): np.ascontiguousarray(points_1based[:, m], dtype=np.int32)
                  for m, c in enumerate(("i", "j", "k"))}
-        group["id"] = ids.astype(np.int32)
-        group["lad"] = np.asarray(lad_values, dtype=np.float64)
-        for name, value in (("cd", cd), ("ud", ud), ("dec", dec), ("lsize", lsize), ("r_s", r_s)):
-            group[name] = np.full(n, float(value))
+        group[v_veg("id")] = ids.astype(np.int32)
+        group[v_veg("lad")] = np.asarray(lad_values, dtype=np.float64)
+        for vid, value in (("cd", cd), ("ud", ud), ("dec", dec), ("lsize", lsize), ("r_s", r_s)):
+            group[v_veg(vid)] = np.full(n, float(value))
         # the full-level heights the voxel k index refers to: /init/zt of udales.nc.inp, else
         # sim.zt
-        init = (_nc.existing(self.sim, "udales")[0] or {}).get("/init")
+        g_init = group_path("udales", "init")
+        v_init_zt = var_name("udales", "init", "zt")
+        init = (_nc.existing(self.sim, "udales")[0] or {}).get(g_init)
         zt = _nc.init_zt(self.sim)
-        if init is not None and "zt" in init:
-            if not _nc.same_levels(init["zt"], zt):
+        if init is not None and v_init_zt in init:
+            if not _nc.same_levels(init[v_init_zt], zt):
                 raise ValueError(
-                    f"veg.nc.inp.{self.expnr}: the voxels were built on sim.zt, but /init/zt of "
-                    f"udales.nc.inp.{self.expnr} holds other levels (zsize or stretching "
-                    "changed); rerun the preprocessing (UDPrep.run_all) or the forcing stage "
-                    "(prep.forcing.run_all()) first, so that /init and veg sit on the same grid")
-            zt = init["zt"].copy()
-        group["zt"] = zt
-        _nc.write_veg(self.sim, {"/": group})
+                    f"{file_name('veg', self.expnr)}: the voxels were built on sim.zt, but "
+                    f"{g_init}/{v_init_zt} of {file_name('udales', self.expnr)} holds other "
+                    "levels (zsize or stretching changed); rerun the preprocessing "
+                    "(UDPrep.run_all) or the forcing stage (prep.forcing.run_all()) first, so "
+                    f"that {g_init} and veg sit on the same grid")
+            zt = init[v_init_zt].copy()
+        group[v_veg("zt")] = zt
+        _nc.write_veg(self.sim, {g_veg: group})
 
     def vegetation_block_to_veg(self, filename: str | Path | None = None):
         """Compatibility entry point: ingest trees.inp and write veg.nc.inp; return its path."""
@@ -98,7 +104,6 @@ class VegetationSection(Section):
         self.load_block(filename=filename)
         self.save()
 
-        from udbase_inputs.schema import file_name
         return {"veg": Path(self.path) / file_name("veg", self.expnr)}
 
     def load_block(self, filename: str | Path | None = None) -> None:

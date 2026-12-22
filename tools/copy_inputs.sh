@@ -98,10 +98,11 @@ if [ ! -d $DA_EXPDIR/$src ]; then
 fi
 
 # list of files to copy
-# The in-scope inputs (prof, scalar, lscale, timedepsurf/nudge, solid_*, fluid_boundary_*,
-# facet_sections_*, veg, veg_params, sveg) live in the four NetCDF files; the
-# text files they replace are no longer copied.
-declare -a tocopy=("/namoptions." "/udales.nc.inp." "/udales_forcing.nc.inp." "/veg.nc.inp." "/veg_forcing.nc.inp." "/facetarea.inp." "/facets.inp." "/facets_unused." "/factypes.inp." "/heatpump.inp." "/lad.inp." "/netsw.inp." "/probe.inp." "/purifs.inp." "/scals.inp." "/svf.inp." "/Tfacinit.inp." "/Tfacinit_layers.inp." "/timedeplw.inp." "/timedepsw.inp." "/trees.inp." "/vf.nc.inp." "/vfsparse.inp.")
+# The NetCDF inputs (prof, scalar, lscale, timedepsurf/nudge, solid_*, fluid_boundary_*,
+# facet_sections_*, veg, veg_params, sveg, facets, facetarea, svf, vfsparse, vf.nc,
+# factypes, Tfacinit*, netsw, timedepsw, timedeplw) live in the seven NetCDF files;
+# the legacy files they replace are no longer copied.
+declare -a tocopy=("/namoptions." "/udales.nc.inp." "/udales_forcing.nc.inp." "/veg.nc.inp." "/veg_forcing.nc.inp." "/geometry.nc.inp." "/seb.nc.inp." "/seb_forcing.nc.inp." "/facets_unused." "/heatpump.inp." "/lad.inp." "/probe.inp." "/purifs.inp." "/scals.inp." "/trees.inp.")
 
 # copy and rename files
 case $case in
@@ -212,7 +213,7 @@ elif [ $start == "w" ]; then
     ln -s $facetwarmstart $DA_EXPDIR/$tar/
   else
     echo "Info: no facet restart file $facetfilen.$src found in $DA_WORKDIR/$src."
-    echo "Info: facet temperatures will be re-initialised from Tfacinit.inp.$tar,"
+    echo "Info: facet temperatures will be re-initialised from seb.nc.inp.$tar,"
     echo "Info: so the surface energy balance will not continue across the restart."
   fi
 

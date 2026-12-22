@@ -12,6 +12,8 @@ from typing import Any, Dict, List
 
 import numpy as np
 
+from udbase_inputs.schema import file_name, group_path, var_name
+
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 
@@ -68,25 +70,28 @@ class ScalarsSection(Section):
             if not hasattr(self.sim, "sc"):
                 self.generate_scalar()
 
+            g_init = group_path("udales", "init")
+            v_sv = var_name("udales", "init", "sv")
+            ufname = file_name("udales", self.expnr)
             existing, why = _nc.existing(self.sim, "udales")
-            init = None if existing is None else existing.get("/init")
+            init = None if existing is None else existing.get(g_init)
             if init is None:
                 if existing is not None:
-                    why = f"udales.nc.inp.{self.expnr} has no /init group"
+                    why = f"{ufname} has no {g_init} group"
                 raise ValueError(
-                    f"cannot write the scalar profiles into /init of udales.nc.inp.{self.expnr} "
+                    f"cannot write the scalar profiles into {g_init} of {ufname} "
                     f"in {self.path}: {why}; write the initial profiles first (forcing stage "
                     "write_prof), or delete a stale file / rerun the preprocessing")
             with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
-                if "sv" in init and not force:
+                if v_sv in init and not force:
                     if _nc.keep_init(self.sim, init, "write_scalar") is not None:
-                        warnings.warn(f"/init/sv of udales.nc.inp.{self.expnr} in {self.path} "
+                        warnings.warn(f"{g_init}/{v_sv} of {ufname} in {self.path} "
                                       "already exists; NOT overwriting (write_scalar(force=True) "
                                       "replaces it).", stacklevel=1)
                         return
                 sc = np.asarray(self.sc, dtype=float)
                 sv = sc[:, 1:].T
-                _nc.write(self.sim, "udales", {"/init": {**init, "sv": np.ascontiguousarray(sv)}})
+                _nc.write(self.sim, "udales", {g_init: {**init, v_sv: np.ascontiguousarray(sv)}})
 
     def generate_scalarsources(self) -> None:
         """Generate scalar sources"""

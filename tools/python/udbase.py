@@ -32,6 +32,7 @@ from udgeom import UDGeom
 from udvis import UDVis, DEFAULT_BACKEND
 from exceptions import DependencyError, DataFormatError
 from udbase_inputs.reader import CaseInputs, COUNT_KEYS
+from udbase_inputs.schema import file_name as nc_input_name
 def _empty_2d(dtype: np.dtype) -> np.ndarray:
     return np.empty((0, 0), dtype=dtype)
 
@@ -234,7 +235,8 @@ class UDBase:
             self.dy = self.ylen / self.jtot
 
         # Deprecated counts (nsolpts_*, nbndpts_*, nfctsecs_*, ntrees, ntimedepsurf,
-        # ntimedepnudge) are no longer in namoptions: take them from the input files.
+        # ntimedepnudge, nfcts, nnz, nfaclyrs, ntimedepsw, ntimedeplw) are no longer in
+        # namoptions: take them from the input files.
         # Only the missing keys are computed; an unreadable source leaves its keys unset.
         # A source that cannot be read fails for every count it holds: warn once per source
         # and skip its remaining counts, but still take the counts of the other sources.
@@ -242,8 +244,18 @@ class UDBase:
         for key in COUNT_KEYS:
             if hasattr(self, key):
                 continue
-            source = ("veg" if key == "ntrees"
-                      else "udales_forcing" if key.startswith("ntimedep") else "udales")
+            if key == "ntrees":
+                source = "veg"
+            elif key in ("nfcts", "nnz"):
+                source = "geometry"
+            elif key == "nfaclyrs":
+                source = "seb"
+            elif key in ("ntimedepsw", "ntimedeplw"):
+                source = "seb_forcing"
+            elif key.startswith("ntimedep"):
+                source = "udales_forcing"
+            else:
+                source = "udales"
             if source in failed:
                 continue
             try:
@@ -448,17 +460,27 @@ class UDBase:
                 self._lfsolid = False
     
     def _load_facet_data(self):
-        """Load facet information if present."""
+        """Load facet information from NetCDF inputs if present, else legacy text files."""
         self.facs = {}
         self.factypes = {}
         self._lffacetarea = True
         self._lffacets = True
         self._lffactypes = True
         self._lffacet_sections = True
-        
+
+        nc_fac = None
+        nc_fac_failed = False
+        try:
+            nc_fac = self._inputs.facets()
+        except (OSError, ValueError, KeyError, EOFError) as exc:
+            self._warn_load(f"Cannot read {nc_input_name('geometry', self.expnr)}: {exc}.")
+            nc_fac_failed = True
+
         # Load facet areas
         facetarea_file = self.path / f"facetarea.inp.{self.expnr}"
-        if facetarea_file.exists():
+        if nc_fac is not None and "faca" in nc_fac:
+            self.facs['area'] = nc_fac["faca"].astype(float)
+        elif not nc_fac_failed and facetarea_file.exists():
             try:
                 # ndmin=1 keeps a single-facet file a 1-D (n_facets,) vector
                 # rather than a 0-D scalar (which breaks len()/indexing).
@@ -467,12 +489,16 @@ class UDBase:
                 warnings.warn(f"Error loading facetarea.inp.{self.expnr}: {e}")
                 self._lffacetarea = False
         else:
-            self._warn_load(f"facetarea.inp.{self.expnr} not found.")
+            if not nc_fac_failed:
+                self._warn_load(f"facetarea.inp.{self.expnr} not found.")
             self._lffacetarea = False
-        
-        # Load facet types
+
+        # Load facet types and normals
         facets_file = self.path / f"facets.inp.{self.expnr}"
-        if facets_file.exists():
+        if nc_fac is not None:
+            self.facs['typeid'] = nc_fac["facets"].astype(int)
+            self.facs['normals'] = nc_fac["facnorm"].astype(float)
+        elif not nc_fac_failed and facets_file.exists():
             try:
                 # ndmin=2 keeps a single-facet file a (1, ncols) matrix so the
                 # column indexing below works instead of raising IndexError.
@@ -483,12 +509,47 @@ class UDBase:
                 warnings.warn(f"Error loading facets.inp.{self.expnr}: {e}")
                 self._lffacets = False
         else:
-            self._warn_load(f"facets.inp.{self.expnr} not found.")
+            if not nc_fac_failed:
+                self._warn_load(f"facets.inp.{self.expnr} not found.")
             self._lffacets = False
-        
+
         # Load facet type properties
+        nc_mat = None
+        nc_mat_failed = False
+        try:
+            nc_mat = self._inputs.materials()
+        except (OSError, ValueError, KeyError, EOFError) as exc:
+            self._warn_load(f"Cannot read {nc_input_name('seb', self.expnr)}: {exc}.")
+            nc_mat_failed = True
+
         factypes_file = self.path / f"factypes.inp.{self.expnr}"
-        if factypes_file.exists():
+        if nc_mat is not None:
+            nlayers = nc_mat["nlayers"]
+            if len(nlayers) == 0:
+                raise DataFormatError(
+                    f"{nc_input_name('seb', self.expnr)} contains no material rows; "
+                    f"expected at least one wall-type definition."
+                )
+            L = int(nlayers[0])
+            if not np.all(nlayers == L):
+                raise DataFormatError(
+                    f"{nc_input_name('seb', self.expnr)} has non-uniform nlayers "
+                    f"{nlayers.tolist()}; uniform nlayers required."
+                )
+            self.nfaclyrs = L
+            n_mat = len(nlayers)
+            self.factypes['id'] = nc_mat["material_id"].astype(int)
+            self.factypes['lGR'] = nc_mat["faclGR"].astype(bool)
+            self.factypes['z0'] = nc_mat["facz0"].astype(float)
+            self.factypes['z0h'] = nc_mat["facz0h"].astype(float)
+            self.factypes['al'] = nc_mat["facalb"].astype(float)
+            self.factypes['em'] = nc_mat["facem"].astype(float)
+            self.factypes['d'] = nc_mat["facd"].astype(float).reshape(n_mat, L)
+            self.factypes['C'] = nc_mat["faccp"].astype(float).reshape(n_mat, L)
+            self.factypes['lam'] = nc_mat["faclam"].astype(float).reshape(n_mat, L)
+            self.factypes['k'] = nc_mat["fackappa"].astype(float).reshape(n_mat, L + 1)
+            self.factypes['name'] = list(nc_mat["material_name"])
+        elif not nc_mat_failed and factypes_file.exists():
             try:
                 # ndmin=2 keeps a single-walltype file a (1, ncols) matrix so the
                 # column indexing below works instead of raising IndexError.
@@ -538,7 +599,7 @@ class UDBase:
                 self.factypes['d'] = data[:, 6:6 + self.nfaclyrs]  # Layer thicknesses
                 self.factypes['C'] = data[:, 6 + self.nfaclyrs:6 + 2 * self.nfaclyrs]  # Heat capacity
                 self.factypes['lam'] = data[:, 6 + 2 * self.nfaclyrs:6 + 3 * self.nfaclyrs + 1]  # Conductivity
-                
+
                 # Add names for common wall types
                 wall_names = {
                     0: "Default dummy",
@@ -551,15 +612,16 @@ class UDBase:
                     11: "Green 1",
                     12: "Green 2"
                 }
-                
+
                 self.factypes['name'] = [
                     wall_names.get(int(id_), f"Custom walltype {int(id_)}")
                     for id_ in self.factypes['id']
                 ]
         else:
-            self._warn_load(f"factypes.inp.{self.expnr} not found.")
+            if not nc_mat_failed:
+                self._warn_load(f"factypes.inp.{self.expnr} not found.")
             self._lffactypes = False
-        
+
         # Load facet sections
         self._load_facet_sections()
     
@@ -1296,9 +1358,26 @@ class UDBase:
     ) -> Dict[str, np.ndarray]:
         """Read facet net shortwave forcing, optionally selecting facets and time.
 
-        The Paris file can exceed 1 GB. Selecting a timestamp keeps the returned
-        array small, but the text file still has to be scanned sequentially.
+        Prefers ``seb_forcing.nc.inp.<expnr>`` (using direct NetCDF slicing so a single
+        timestamp or facet subset is read without scanning the full series), falling back
+        to legacy ``timedepsw.inp.<expnr>`` when the NetCDF file or group is absent.
         """
+        nc = self._inputs.timedepsw(facet_indices=facet_indices, time_index=time_index)
+        if nc is not None:
+            nc_path = self.path / nc_input_name("seb_forcing", self.expnr)
+            times = nc["time"]
+            vals = nc["netsw"]
+            if time_index is None:
+                if times.size == 0 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+                    raise DataFormatError(f"Invalid time axis in {nc_path}")
+            elif not np.isfinite(times):
+                raise DataFormatError(f"Invalid time value in {nc_path}")
+            if not np.isfinite(vals).all():
+                raise DataFormatError(f"Non-finite netsw values in {nc_path}")
+            if facet_indices is None and hasattr(self, "nfcts") and vals.shape[0] != int(self.nfcts):
+                raise DataFormatError(f"timedepsw has {vals.shape[0]} facets; expected {self.nfcts}")
+            return nc
+
         path = self.path / f"timedepsw.inp.{self.expnr}"
         selected = None
         if facet_indices is not None:
@@ -1347,6 +1426,16 @@ class UDBase:
 
     def load_timedeplw(self) -> Dict[str, np.ndarray]:
         """Load the two-column sky-longwave forcing series (seconds, W m-2)."""
+        nc = self._inputs.timedeplw()
+        if nc is not None:
+            nc_path = self.path / nc_input_name("seb_forcing", self.expnr)
+            times, sky = nc["time"], nc["skyLW"]
+            if (times.size == 0 or times.shape != sky.shape
+                    or not np.isfinite(times).all() or not np.isfinite(sky).all()
+                    or np.any(np.diff(times) <= 0)):
+                raise DataFormatError(f"Invalid time/LWsky data in {nc_path}")
+            return {"time": times, "LWsky": sky}
+
         path = self.path / f"timedeplw.inp.{self.expnr}"
         data = np.loadtxt(path, skiprows=2, ndmin=2)
         if data.shape[1] != 2 or not np.isfinite(data).all() or np.any(np.diff(data[:, 0]) <= 0):
@@ -2070,17 +2159,20 @@ from udbase_inputs.convert import ConvertRefused  # noqa: F401  (raised by conve
 
 def convert_legacy_inputs(case_dir, expnr=None, kinds=None, force=False,
                           remove_text=False) -> List[Path]:
-    """Convert a case's legacy text inputs into the NetCDF input files.
+    """Convert a case's legacy text inputs into the NetCDF-4 input files.
 
-    Writes ``udales.nc.inp.NNN`` (prof, scalar, IBM), ``udales_forcing.nc.inp.NNN``
-    (lscale, timedepsurf, timedepnudge), ``veg.nc.inp.NNN`` (veg, veg_params) and
-    ``veg_forcing.nc.inp.NNN`` (sveg) (``kinds`` picks some of ``"udales"``,
-    ``"udales_forcing"``, ``"veg"``, ``"veg_forcing"``), verifies each bit-exactly and
-    returns the files written.  Facet and SEB text (including timedepsw, timedeplw and
-    timedepsveg) is not converted and never removed.  A group already in
-    an existing file raises ``FileExistsError`` unless ``force=True`` (rewrite the whole
-    file); a stale signature raises ``ValueError``.  ``remove_text=True`` deletes the
-    converted text files after the verified write.  namoptions is never edited.
+    Writes up to seven files next to ``namoptions.NNN``: ``udales.nc.inp.NNN`` (prof,
+    scalar, IBM), ``udales_forcing.nc.inp.NNN`` (lscale, timedepsurf, timedepnudge),
+    ``veg.nc.inp.NNN`` (veg, veg_params), ``veg_forcing.nc.inp.NNN`` (sveg),
+    ``geometry.nc.inp.NNN`` (facets, facetarea, svf, vfsparse / vf.nc.inp),
+    ``seb.nc.inp.NNN`` (factypes, Tfacinit / Tfacinit_layers), and
+    ``seb_forcing.nc.inp.NNN`` (netsw / timedepsw, timedeplw).  ``kinds`` restricts the
+    conversion to a subset of those seven file kinds.  Each file is verified bit-exactly
+    and returned.  Only ``timedepsveg.inp.NNN`` stays text (never converted and never
+    removed).  A group already in an existing file raises ``FileExistsError`` unless
+    ``force=True`` (rewrite the whole file); a stale signature raises ``ValueError``.
+    ``remove_text=True`` deletes the converted legacy files after the verified write.
+    namoptions is never edited.
     """
     from udbase_inputs.convert import convert_case
     return convert_case(case_dir, expnr=expnr, kinds=kinds, force=force, verify=True,
@@ -2093,9 +2185,10 @@ def write_input_groups(case_dir, kind, groups, expnr=None, cfg=None) -> Path:
     Only the given groups (``{group path: {variable: array}}``, validated against
     ``udbase_inputs.schema``) are replaced; the file's other groups stay, and the file is
     replaced atomically.  The signature attributes come from the case's namoptions; a
-    forcing kind (``udales_forcing``, ``veg_forcing``) also records the ``signature_id`` of
-    the component file it drives and raises ``ValueError`` when that file is missing.  An
-    existing file whose signature differs raises ``ValueError``: delete it or rerun the
+    forcing kind (``udales_forcing``, ``veg_forcing``, ``seb_forcing``) also records the
+    ``signature_id`` of the component file it drives and raises ``ValueError`` when that
+    file is missing (except ``seb_forcing`` with ``/lw`` only when ``seb.nc.inp`` is absent).
+    An existing file whose signature differs raises ``ValueError``: delete it or rerun the
     preprocessing.  ``cfg`` (a ``udbase_inputs.legacy.CaseConfig``) replaces the values read
     from namoptions, for a run whose parameters were set in Python.
     """

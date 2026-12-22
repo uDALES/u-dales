@@ -22,9 +22,12 @@ Numerical comparison (max absolute error, # comments skipped):
 NetCDF input files (read through udbase_inputs; every variable compared):
   udales.nc.inp.<exp>     udales_forcing.nc.inp.<exp>
   veg.nc.inp.<exp>        veg_forcing.nc.inp.<exp>
-  They replace prof/scalar/lscale/timedepsurf/timedepnudge/veg/veg_params/sveg and
-  solid_*/fluid_boundary_*/facet_sections_*; those text files are compared (as listed
-  above) only when neither case has the NetCDF file that replaces them.
+  geometry.nc.inp.<exp>   seb.nc.inp.<exp>       seb_forcing.nc.inp.<exp>
+  They replace prof/scalar/lscale/timedepsurf/timedepnudge/veg/veg_params/sveg,
+  solid_*/fluid_boundary_*/facet_sections_*, and facets/facetarea/svf/vfsparse/
+  vf.nc/factypes/Tfacinit*/netsw/timedepsw/timedeplw; those legacy files are
+  compared (as listed above) only when neither case has the NetCDF file that
+  replaces them.
 
 NetCDF comparison (all variables, max absolute error, requires netCDF4):
   vf.nc.inp.<exp>         Sdir.nc
@@ -246,6 +249,10 @@ NC_INPUT_STEMS = {
     "udales_forcing": ["lscale.inp.{e}", "timedepsurf.inp.{e}", "timedepnudge.inp.{e}"],
     "veg": ["veg.inp.{e}", "veg_params.inp.{e}"],
     "veg_forcing": ["sveg.inp.{e}"],
+    "geometry": ["facets.inp.{e}", "facetarea.inp.{e}", "svf.inp.{e}",
+                 "vfsparse.inp.{e}", "vf.nc.inp.{e}"],
+    "seb": ["factypes.inp.{e}", "Tfacinit.inp.{e}", "Tfacinit_layers.inp.{e}"],
+    "seb_forcing": ["netsw.inp.{e}", "timedepsw.inp.{e}", "timedeplw.inp.{e}"],
 }
 
 
@@ -264,7 +271,7 @@ def _read_nc_input(path):
 
 
 IGNORED_ATTRS = {"created_by", "source_files"}
-INFO_ATTRS = {"signature_id", "component_signature_id"}
+INFO_ATTRS = {"signature_id", "component_signature_id", "geometry_signature_id"}
 
 
 def _max_abs_err(a, b):
@@ -469,22 +476,25 @@ def run_comparison(dir1: str, exp_str1: str, dir2: str, exp_str2: str, tolerance
             tolerance, counters)
 
     # timedeplw.inp has two text header rows followed by numeric data.
-    compare_numeric_file(
-        f"timedeplw.inp.{exp_str1}",
-        pp(f"timedeplw.inp.{exp_str1}", f"timedeplw.inp.{exp_str2}"),
-        tolerance, counters, skiprows=2)
+    if f"timedeplw.inp.{exp_str1}" not in text_in_scope:
+        compare_numeric_file(
+            f"timedeplw.inp.{exp_str1}",
+            pp(f"timedeplw.inp.{exp_str1}", f"timedeplw.inp.{exp_str2}"),
+            tolerance, counters, skiprows=2)
 
     # timedepsw.inp has one text header row followed by numeric time and facet data rows.
-    compare_numeric_file(
-        f"timedepsw.inp.{exp_str1}",
-        pp(f"timedepsw.inp.{exp_str1}", f"timedepsw.inp.{exp_str2}"),
-        tolerance, counters, skiprows=1)
+    if f"timedepsw.inp.{exp_str1}" not in text_in_scope:
+        compare_numeric_file(
+            f"timedepsw.inp.{exp_str1}",
+            pp(f"timedepsw.inp.{exp_str1}", f"timedepsw.inp.{exp_str2}"),
+            tolerance, counters, skiprows=1)
 
     # vf.nc.inp: binary NetCDF file
-    compare_netcdf_file(
-        f"vf.nc.inp.{exp_str1}",
-        pp(f"vf.nc.inp.{exp_str1}", f"vf.nc.inp.{exp_str2}"),
-        tolerance, counters)
+    if f"vf.nc.inp.{exp_str1}" not in text_in_scope:
+        compare_netcdf_file(
+            f"vf.nc.inp.{exp_str1}",
+            pp(f"vf.nc.inp.{exp_str1}", f"vf.nc.inp.{exp_str2}"),
+            tolerance, counters)
 
     # Sdir.nc: fixed-name time-dependent direct shortwave NetCDF companion file.
     compare_netcdf_file(

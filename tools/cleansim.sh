@@ -86,6 +86,8 @@ preprocess_patterns=(
   "udales.nc.inp.${expnr}"
   "veg.nc.inp.${expnr}"
   "veg_forcing.nc.inp.${expnr}"
+  "geometry.nc.inp.${expnr}"
+  "seb.nc.inp.${expnr}"
   "xgrid.inp.${expnr}"
   "zgrid.inp.${expnr}"
   "lscale.inp.${expnr}"
@@ -154,6 +156,15 @@ if [[ -n "$expnr" && -f "$case_dir/namoptions.${expnr}" ]] && \
   keep_forcing=1
 fi
 
+# seb_forcing.nc.inp.NNN is preprocessing output unless the case uses ltimedeplw:
+# then it may hold user-supplied /lw data (set_sky_longwave / HARMONIE) that
+# udprep does not regenerate, so it is kept.
+keep_seb_forcing=0
+if [[ -n "$expnr" && -f "$case_dir/namoptions.${expnr}" ]] && \
+   grep -Eiq '^[[:space:]]*ltimedeplw[[:space:]]*=[[:space:]]*(\.?true\.?|\.?t\.?)([[:space:],!]|$)' "$case_dir/namoptions.${expnr}"; then
+  keep_seb_forcing=1
+fi
+
 patterns=()
 if [[ $runtime_only -eq 0 ]]; then
   patterns+=( "${preprocess_patterns[@]}" )
@@ -163,6 +174,13 @@ if [[ $runtime_only -eq 0 ]]; then
     fi
   else
     patterns+=( "udales_forcing.nc.inp.${expnr}" )
+  fi
+  if [[ $keep_seb_forcing -eq 1 ]]; then
+    if [[ -e "$case_dir/seb_forcing.nc.inp.${expnr}" ]]; then
+      echo "kept seb_forcing.nc.inp.${expnr}: may hold user /lw"
+    fi
+  else
+    patterns+=( "seb_forcing.nc.inp.${expnr}" )
   fi
 fi
 if [[ $preprocess_only -eq 0 ]]; then

@@ -909,12 +909,19 @@ class UDComfRadiation:
                 else case / "udcomf_radiation.checkpoints" / kind / height_tag(receptor_height)
             )
         )
+        from udbase_inputs.schema import file_name as nc_input_name
+
+        def _prefer(nc_kind: str, legacy_name: str) -> Path:
+            nc_path = case / nc_input_name(nc_kind, expnr)
+            return nc_path if nc_path.is_file() else case / legacy_name
+
         source_files = [
-            case / f"namoptions.{expnr}", case / f"facets.inp.{expnr}",
-            case / f"factypes.inp.{expnr}",
+            case / f"namoptions.{expnr}",
+            _prefer("geometry", f"facets.inp.{expnr}"),
+            _prefer("seb", f"factypes.inp.{expnr}"),
         ]
         # udales.nc.inp holds solid_c, prof.inp and the other grid inputs; text on old runs
-        for candidate in (case / f"udales.nc.inp.{expnr}", case / "solid_c.txt",
+        for candidate in (case / nc_input_name("udales", expnr), case / "solid_c.txt",
                           case / f"prof.inp.{expnr}"):
             if candidate.is_file():
                 source_files.append(candidate)
@@ -922,9 +929,11 @@ class UDComfRadiation:
         if stl_file:
             source_files.append(case / stl_file)
         source_files.extend(
-            [case / f"shortwave_forcing.{expnr}.nc", case / f"timedepsw.inp.{expnr}"]
+            [case / f"shortwave_forcing.{expnr}.nc",
+             _prefer("seb_forcing", f"timedepsw.inp.{expnr}")]
             if kind == "shortwave"
-            else [case / f"{facet_source}.{expnr}.nc", case / f"timedeplw.inp.{expnr}"]
+            else [case / f"{facet_source}.{expnr}.nc",
+                  _prefer("seb_forcing", f"timedeplw.inp.{expnr}")]
         )
         manifest = {
             "version": 5,

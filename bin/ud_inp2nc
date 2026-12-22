@@ -2,11 +2,13 @@
 """
 ud_inp2nc - convert the legacy text inputs of a case to NetCDF-4 input files.
 
-Writes four files next to namoptions.NNN: udales.nc.inp.NNN (prof, scalar, IBM point
-lists), udales_forcing.nc.inp.NNN (lscale, timedepsurf, timedepnudge), veg.nc.inp.NNN
-(veg, veg_params) and veg_forcing.nc.inp.NNN (sveg).  Facet and SEB text inputs
-(including timedepsw, timedeplw, timedepsveg) are not converted and never removed.
-Each file is read back and checked bit-exact.  namoptions is never edited.
+Writes up to seven files next to namoptions.NNN: udales.nc.inp.NNN (prof, scalar, IBM
+point lists), udales_forcing.nc.inp.NNN (lscale, timedepsurf, timedepnudge),
+veg.nc.inp.NNN (veg, veg_params), veg_forcing.nc.inp.NNN (sveg), geometry.nc.inp.NNN
+(facets, facetarea, svf, vfsparse / vf.nc.inp), seb.nc.inp.NNN (factypes, Tfacinit /
+Tfacinit_layers) and seb_forcing.nc.inp.NNN (netsw / timedepsw, timedeplw).  Only
+timedepsveg.inp.NNN stays text (never converted and never removed).  Each file is read
+back and checked bit-exact.  namoptions is never edited.
 
 Usage:
   ud_inp2nc [--expnr NNN] [--force] [--remove-text] CASE_DIR

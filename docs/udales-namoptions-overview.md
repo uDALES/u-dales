@@ -32,9 +32,9 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | ---- | ------- | --------------- | ----------- | ---- |
 | iexpnr | 000 | Three digit integer. | Experiment case number | - |
 | lwarmstart | .false. | .true. or .false. | If .true. the simulation continues from the restart set named by `startfile`: the `initd` flow fields, and by default also the `inits` scalar fields (`lreadscal`) and the `initf` facet state (`lreadfacT`). | - |
-| lstratstart | .false. | .true. or .false. | Read the flow fields from the restart set named by `startfile` as for a warm start, then overwrite the temperature and humidity profiles from `/init` in `udales.nc.inp.<expnr>`. Scalar and facet restart files are not read: scalars start from `/init/sv` in `udales.nc.inp.<expnr>` and facets from `Tfacinit*.inp.<expnr>`. | - |
+| lstratstart | .false. | .true. or .false. | Read the flow fields from the restart set named by `startfile` as for a warm start, then overwrite the temperature and humidity profiles from `/init` in `udales.nc.inp.<expnr>`. Scalar and facet restart files are not read: scalars start from `/init/sv` in `udales.nc.inp.<expnr>` and facets from `/init` in `seb.nc.inp.<expnr>`. | - |
 | startfile | '' | 'initd00001234_xxx_xxx.000'| Name of restart file, the last three digits should match iexpnr. | - |
-| lreadfacT | .true. | .true. or .false. | On a warm start, read the facet state (wall temperatures, soil moisture, humidity, energy-balance interval) from the matching `initf<ntrun>.<expnr>` restart file; `Tfacinit.inp.<expnr>` is then not read, and a missing or mismatched file aborts the run. Set to .false. to re-seed the facet temperatures from `Tfacinit.inp.<expnr>` (or `Tfacinit_layers.inp.<expnr>` with `lfacTlyrs`) instead. | - |
+| lreadfacT | .true. | .true. or .false. | On a warm start, read the facet state (wall temperatures, soil moisture, humidity, energy-balance interval) from the matching `initf<ntrun>.<expnr>` restart file; `/init` in `seb.nc.inp.<expnr>` is then not read, and a missing or mismatched file aborts the run. Set to .false. to re-seed the facet temperatures from `/init` in `seb.nc.inp.<expnr>` instead. | - |
 | runtime | 300 | > 0 | Simulation time. | [s] |
 | trestart | 10000. | 0 < trestart < runtime | Time at which restart files are written, trestart > runtime will prevent restart files being written.  | [s] |
 | dtmax | 20 | > 0 | Maximum allowed numerical integration timestep. | [s] |
@@ -87,10 +87,10 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 | ntimedepsurf | -1 | `REAL` | Number of time-dependent surface heat fluxes in file `timedepsurf.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
 | ltimedepnudge | .false. | .true. or .false. | Switch for time-dependent profiles. When `lnudge = .true.`, then this switch causes the nudging profile to vary in time. If using inflow-outflow boundary conditions with inflow given by profile (`BCxm/BCxT/BCxq = 2`), then the inflow profile varies in time. | - |
 | ntimedepnudge | -1 | `REAL` | Number of time-dependent nudging profiles in file `timedepnudge.inp.xxx`. **Deprecated and ignored** (-1 = not given): the count is taken from the dimensions of the NetCDF input files. | - |
-| ltimedepsw | .false. | .true. or .false. | Time-dependent shortwave radiation on facets | - |
-| ntimedepsw | 0 | `REAL` | Number of time-dependent shortwave radiative fluxes in file `timedepsw.inp.xxx`. Still a live key: that file is not read from NetCDF yet. | - |
-| ltimedeplw | .false. | .true. or .false. | Time-dependent longwave radiation on facets. | - |
-| ntimedeplw | 0 | `REAL` | Number of time-dependent longwave radiative fluxes in file `timedeplw.inp.xxx`. Still a live key: that file is not read from NetCDF yet. | - |
+| ltimedepsw | .false. | .true. or .false. | Time-dependent shortwave radiation on facets (`/sw` in `seb_forcing.nc.inp.<expnr>`). | - |
+| ntimedepsw | -1 | `INTEGER` | Number of time-dependent shortwave radiative fluxes. **Deprecated and ignored** (-1 = not given): the count is taken from the `time_sw` dimension of `seb_forcing.nc.inp`. | - |
+| ltimedeplw | .false. | .true. or .false. | Time-dependent longwave radiation on facets (`/lw` in `seb_forcing.nc.inp.<expnr>`). | - |
+| ntimedeplw | -1 | `INTEGER` | Number of time-dependent longwave radiative fluxes. **Deprecated and ignored** (-1 = not given): the count is taken from the `time_lw` dimension of `seb_forcing.nc.inp`. | - |
 
 <!---
 | ifixuinf | 0 | 1, 2 | Choice for free stream forcing. (0 = nothing) | |
@@ -204,7 +204,7 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 
 | Name | Default | Possible values | Description | Unit |
 | ---- | ------- | --------------- | ----------- | ---- |
-| nfcts | -1 | `INTEGER` | Number of facets specified in `facets.inp`. | - |
+| nfcts | -1 | `INTEGER` | Number of facets. **Deprecated and ignored** (-1 = not given): the count is taken from the `nfcts` dimension of `geometry.nc.inp`. | - |
 | iwallmom | 2 | 1, 2, 3 (1 means zero flux) | Building wall momentum flux. | - |
 | iwalltemp | 1 | 1, 2 |  Building wall temperature flux. | - |
 | iwallmoist | 1 | 1, 2 |  Building wall moisture flux. | - |
@@ -242,10 +242,10 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | skyLW | 0. | `REAL` | Long-wave radiation from the sky. | [W/m2] |
 | GRLAI | 2. | `REAL` | Leaf area index of a green roof. | [m2/m2] |
 | rsmin | 110. | `REAL` | Minimum resistance of soil/plant. | [s/m] |
-| nfaclyrs | 3 | `INTEGER` | Number of layers making up each facet (nwalllayers in uDALES v1). | - |
-| lfacTlyrs | .false. | .true. or .false. | Initialise the temperature of every facet layer from `Tfacinit_layers.inp.<expnr>` (nfcts x nfaclyrs) instead of the surface value in `Tfacinit.inp.<expnr>` with a linear profile towards `bldT`/`flrT`. Applies to a cold start and to a warm start with `lreadfacT = .false.`; otherwise the facet state comes from the `initf` restart file and neither file is read. | - |
-| lvfsparse | .false. | .true. or .false. | Switch for view factors in sparse (text) format. | - |
-| nnz | 0 | `INTEGER` | Number of non-zero view factors (only used with sparse view factor format. | - |
+| nfaclyrs | -1 | `INTEGER` | Number of layers making up each facet (nwalllayers in uDALES v1). **Deprecated and ignored** (-1 = not given): taken from `nlayers` in `/materials` of `seb.nc.inp`. | - |
+| lfacTlyrs | .false. | .true. or .false. | Switch for per-layer initial facet temperatures. **Deprecated and ignored**: all initial facet node temperatures are read from `/init/facT` in `seb.nc.inp` (on a cold start or a warm start with `lreadfacT = .false.`; otherwise the facet state comes from the `initf` restart file). | - |
+| lvfsparse | .false. | .true. or .false. | Switch for view factors in sparse format. **Deprecated and ignored**: view factors are always read in sparse COO format from `/viewfactors` in `geometry.nc.inp`. | - |
+| nnz | -1 | `INTEGER` | Number of non-zero sparse view-factor entries. **Deprecated and ignored** (-1 = not given): the count is taken from the `nnz` dimension of `/viewfactors` in `geometry.nc.inp`. | - |
 | lperiodicEBcorr | .false. | .true. or .false. | Switch for preventing over-heating and moisture saturation in periodic simulations. Removes `fraction` of the surface flux as a volume sink above `sinkbase` and `(1 - fraction)` either in the top cell (default) or through the lid when a non-zero `wttop`/`wqtop` is active (`BCtopT = 1` / `BCtopq = 1`). | - |
 | sinkbase | 0 | `INTEGER` > 0  | k index above which the periodicEBcorr sink is applied (should be above height of tallest building). | - |
 | fraction | 1 | `REAL` >= 0  | Ratio of domain height to uncapped boundary layer height (`0` removes the entire flux through the top boundary). | - |

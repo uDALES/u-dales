@@ -1,4 +1,6 @@
 """Write and read the NetCDF-4 solver input files described in ``schema.py``."""
+from __future__ import annotations
+
 import os
 import re
 import secrets
@@ -6,7 +8,7 @@ import secrets
 import netCDF4
 import numpy as np
 
-from .schema import ATTR_TYPES, FILES, FORMAT_VERSION, signature_id
+from .schema import ATTR_TYPES, FILES, FORMAT_VERSION, group_path, signature_id, var_name
 
 # {group path: {variable name: array}}; the root group is "/"
 InputData = dict[str, dict[str, np.ndarray]]
@@ -26,7 +28,7 @@ _HEX64 = re.compile(r"[0-9a-f]{64}")
 
 def _coerce_attr(name, value):
     typ = ATTR_TYPES[name]
-    if name in ("signature_id", "component_signature_id") and not (
+    if name in ("signature_id", "component_signature_id", "geometry_signature_id") and not (
             isinstance(value, str) and _HEX64.fullmatch(value)):
         raise ValueError(f"attribute {name!r} must be 64 lowercase hex characters, "
                          f"got {value!r}")
@@ -122,6 +124,53 @@ def unpack_sections(sections):
             sections[:, 2].astype(np.int32), sections[:, 3].copy())
 
 
+def pack_names(names) -> np.ndarray:
+    """Pack an iterable of ASCII strings into a 2-D ``|S1`` NUL-padded array."""
+    items = list(names)
+    for s in items:
+        if not isinstance(s, str) or not s.isascii():
+            raise ValueError(f"char array entry must be an ASCII str, got {s!r}")
+    width = max(1, max((len(s) for s in items), default=1))
+    out = np.zeros((len(items), width), dtype="S1")
+    for i, s in enumerate(items):
+        if s:
+            out[i, :len(s)] = np.frombuffer(s.encode("ascii"), dtype="S1")
+    return out
+
+
+def unpack_names(arr) -> list[str]:
+    """Inverse of :func:`pack_names`: decode a 2-D ``|S1`` char array to ASCII strings."""
+    arr = np.asarray(arr)
+    if arr.ndim != 2 or arr.dtype != np.dtype("S1"):
+        raise ValueError(f"expected 2-D '|S1' array, got shape {arr.shape}, dtype {arr.dtype}")
+    out = []
+    for i in range(arr.shape[0]):
+        raw = arr[i].tobytes().rstrip(b"\x00")
+        try:
+            out.append(raw.decode("ascii"))
+        except UnicodeDecodeError as e:
+            raise ValueError(f"non-ASCII bytes in char array row {i}") from e
+    return out
+
+
+def _check_csr_offset(path, name, off, total, expected_n=None):
+    """Validate 0-based CSR offset invariants: start 0, monotonic non-decreasing, end == total."""
+    if off.ndim != 1 or len(off) == 0:
+        raise ValueError(f"variable {name!r} in {path!r}: CSR offset must be a non-empty 1-D array")
+    if expected_n is not None and len(off) != expected_n + 1:
+        raise ValueError(f"variable {name!r} in {path!r}: length {len(off)} must equal "
+                         f"{expected_n} + 1")
+    if int(off[0]) != 0:
+        raise ValueError(f"variable {name!r} in {path!r}: CSR offset must start at 0, "
+                         f"got {int(off[0])}")
+    if len(off) > 1 and (np.diff(off) < 0).any():
+        raise ValueError(f"variable {name!r} in {path!r}: CSR offset must be monotonic "
+                         f"non-decreasing")
+    if int(off[-1]) != int(total):
+        raise ValueError(f"variable {name!r} in {path!r}: CSR offset ends at {int(off[-1])}, "
+                         f"expected {int(total)}")
+
+
 def _validate(spec, data, attrs, partial=False, allow_missing_sv=False):
     """Return ({root dim: length}, {group path: {dim: length}}) after checking.
 
@@ -139,11 +188,8 @@ def _validate(spec, data, attrs, partial=False, allow_missing_sv=False):
     if not data:
         raise ValueError(f"kind {spec.kind!r} needs at least one group")
 
-    root = {}
-    if "ijk" in spec.root_dims:
-        root["ijk"] = 3
-    if "nsec" in spec.root_dims:
-        root["nsec"] = 4
+    fixed = dict(spec.fixed_dims)
+    root = {d: fixed[d] for d in spec.root_dims if d in fixed}
     if "zt" in spec.root_dims:
         root["zt"] = int(attrs["sig_ktot"])
     lengths = {}
@@ -165,7 +211,7 @@ def _validate(spec, data, attrs, partial=False, allow_missing_sv=False):
                              f"missing {[n for n in opt if n not in vs]}")
         if g.var_rule == "at_least_one" and opt and not present_opt:
             raise ValueError(f"group {path!r}: at least one of {opt} is required")
-        local = {}
+        local = {d: fixed[d] for d in g.dims if d in fixed}
         for v in g.vars:
             if v.name not in vs:
                 if not v.optional:
@@ -186,6 +232,11 @@ def _validate(spec, data, attrs, partial=False, allow_missing_sv=False):
                 bad = a[~np.isfinite(a)].reshape(-1)[0]
                 raise ValueError(f"variable {v.name!r} in {path!r}: non-finite value "
                                  f"{float(bad)!r}; the inputs must hold finite numbers")
+            if a.dtype == np.dtype("S1") and a.size > 0:
+                raw = np.frombuffer(a.tobytes(), dtype=np.uint8)
+                if (raw >= 128).any():
+                    raise ValueError(f"variable {v.name!r} in {path!r}: must contain ASCII "
+                                     f"bytes (< 128)")
             for d, n in zip(v.dims, a.shape):
                 if d in spec.root_dims:
                     scope = root
@@ -197,23 +248,46 @@ def _validate(spec, data, attrs, partial=False, allow_missing_sv=False):
                 if d not in scope:
                     scope[d] = n
                 elif scope[d] != n:
-                    what = {"ijk": "must be 3", "nsec": "must be 4",
-                            "zt": "must equal sig_ktot"}.get(
-                        d, "must match the other variables")
+                    what = (f"must be {fixed[d]}" if d in fixed
+                            else "must equal sig_ktot" if d == "zt"
+                            else "must match the other variables")
                     raise ValueError(f"variable {v.name!r} in {path!r}: dimension {d!r} has "
                                      f"length {n}, {what} ({scope[d]})")
             if v.int_cols:
                 _check_int_cols(path, v, a)
-        if path == "/init":
+        if spec.kind == "udales" and path == group_path("udales", "init"):
+            sv_name = var_name("udales", "init", "sv")
             nsv = int(attrs["sig_nsv"])
-            if nsv > 0 and "sv" not in vs and not allow_missing_sv:
-                raise ValueError(f"variable 'sv' in '/init' is required when "
+            if nsv > 0 and sv_name not in vs and not allow_missing_sv:
+                raise ValueError(f"variable {sv_name!r} in {path!r} is required when "
                                  f"sig_nsv={nsv} > 0")
-            if nsv == 0 and "sv" in vs:
-                raise ValueError("variable 'sv' in '/init' must be absent when sig_nsv=0")
-            if nsv > 0 and "sv" in vs and local["nsv"] != nsv:
-                raise ValueError(f"variable 'sv' in '/init': nsv={local['nsv']} differs "
+            if nsv == 0 and sv_name in vs:
+                raise ValueError(f"variable {sv_name!r} in {path!r} must be absent when sig_nsv=0")
+            if nsv > 0 and sv_name in vs and local["nsv"] != nsv:
+                raise ValueError(f"variable {sv_name!r} in {path!r}: nsv={local['nsv']} differs "
                                  f"from sig_nsv={nsv}")
+        if spec.kind == "seb" and path == group_path("seb", "materials"):
+            v_matlyr = var_name("seb", "materials", "matlyr_offset")
+            v_matnode = var_name("seb", "materials", "matnode_offset")
+            v_nlayers = var_name("seb", "materials", "nlayers")
+            v_facd = var_name("seb", "materials", "facd")
+            v_fackappa = var_name("seb", "materials", "fackappa")
+            n_mat = len(vs[v_nlayers])
+            _check_csr_offset(path, v_matlyr, vs[v_matlyr], len(vs[v_facd]), expected_n=n_mat)
+            _check_csr_offset(path, v_matnode, vs[v_matnode], len(vs[v_fackappa]), expected_n=n_mat)
+            nl = vs[v_nlayers]
+            if (nl < 1).any():
+                raise ValueError(f"variable {v_nlayers!r} in {path!r}: nlayers must be >= 1")
+            if not np.array_equal(np.diff(vs[v_matlyr]), nl):
+                raise ValueError(f"variable {v_matlyr!r} in {path!r}: differences must equal "
+                                 f"{v_nlayers!r}")
+            if not np.array_equal(np.diff(vs[v_matnode]), nl + 1):
+                raise ValueError(f"variable {v_matnode!r} in {path!r}: differences must equal "
+                                 f"{v_nlayers!r} + 1")
+        if spec.kind == "seb" and path == group_path("seb", "init"):
+            v_facnode = var_name("seb", "init", "facnode_offset")
+            v_facT = var_name("seb", "init", "facT")
+            _check_csr_offset(path, v_facnode, vs[v_facnode], len(vs[v_facT]))
         lengths[path] = local
     return root, lengths
 
@@ -258,12 +332,18 @@ def write_input_file(path, kind, data, attrs, partial=False, commit=True,
                 ds.createDimension(dim, n)
             for gpath, vs in data.items():
                 grp = _group(ds, gpath)
+                gspec = by_path[gpath]
+                for gatt in gspec.group_attrs:
+                    if gatt == "geometry_signature_id":
+                        grp.setncattr(gatt, attrs["signature_id"])
                 for dim, n in group_len[gpath].items():
                     grp.createDimension(dim, n)
-                known = {v.name: v for v in by_path[gpath].vars}
+                known = {v.name: v for v in gspec.vars}
                 for name, arr in vs.items():
                     v = known[name]
-                    var = grp.createVariable(name, v.dtype, v.dims)
+                    vkwargs = ({"zlib": True, "complevel": 4, "shuffle": True}
+                               if (v.zlib and arr.size > 0) else {})
+                    var = grp.createVariable(name, v.dtype, v.dims, **vkwargs)
                     var.units = v.units
                     var.long_name = v.long_name
                     for k, val in v.attrs:
@@ -346,25 +426,29 @@ def commit_input_file(tmp, path):
     os.replace(tmp, path)
 
 
-def _walk(grp, path, out):
+def _walk(grp, path, out, group_attrs_out=None):
     vars_ = {}
     for name, var in grp.variables.items():
         var.set_auto_maskandscale(False)
+        if hasattr(var, "set_auto_chartostring"):
+            var.set_auto_chartostring(False)
         vars_[name] = np.array(var[...]) if var.size else np.zeros(var.shape, var.dtype)
     if vars_:
         out[path] = vars_
+        if group_attrs_out is not None and path != "/":
+            group_attrs_out[path] = {k: grp.getncattr(k) for k in grp.ncattrs()}
     for name, sub in grp.groups.items():
-        _walk(sub, path.rstrip("/") + "/" + name, out)
+        _walk(sub, path.rstrip("/") + "/" + name, out, group_attrs_out)
 
 
 def read_input_file(path, validate=True):
-    """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4 dtype.
+    """Return ``(kind, data, attrs)``; data arrays keep their stored f8/i4/S1 dtype.
 
-    ``validate`` applies the writer's checks to the ``sig_*``, ``signature_id`` and
-    ``component_signature_id`` attributes found on disk (``sig_nsv >= 0``,
-    ``sig_itot/jtot/ktot >= 1``, finite lengths, 64 lowercase hex ids) and raises
-    ``ValueError`` naming the file and attribute.  ``signature_id`` (and, for a forcing
-    file, ``component_signature_id``) must be present.
+    ``validate`` applies the writer's checks to the ``sig_*``, ``signature_id``,
+    ``component_signature_id``, and required group attributes (e.g.
+    ``geometry_signature_id``) found on disk and raises ``ValueError`` naming the file
+    and attribute.  ``signature_id`` (and, for a forcing file,
+    ``component_signature_id``) must be present.
     """
     with open(path, "rb"):  # raises the genuine FileNotFoundError / PermissionError
         pass
@@ -399,8 +483,35 @@ def read_input_file(path, validate=True):
                 except ValueError as e:
                     raise ValueError(f"{path}: {e}") from e
         data = {}
-        _walk(ds, "/", data)
+        gattrs = {}
+        _walk(ds, "/", data, gattrs)
+        if validate:
+            by_path = {g.path: g for g in FILES[kind].groups}
+            for gpath in data:
+                gspec = by_path.get(gpath)
+                if gspec is None or not gspec.group_attrs:
+                    continue
+                present = gattrs.get(gpath, {})
+                for gatt in gspec.group_attrs:
+                    if gatt not in present:
+                        raise ValueError(
+                            f"{path}: group {gpath!r} is missing required attribute {gatt!r}")
+                    try:
+                        _coerce_attr(gatt, present[gatt])
+                    except ValueError as e:
+                        raise ValueError(f"{path}: group {gpath!r}: {e}") from e
+                    if gatt == "geometry_signature_id" and present[gatt] != attrs["signature_id"]:
+                        raise ValueError(
+                            f"{path}: group {gpath!r} attribute {gatt!r} = {present[gatt]!r} "
+                            f"differs from file signature_id {attrs['signature_id']!r}")
     return kind, data, attrs
+
+
+def check_nfcts(n_a, name_a, n_b, name_b):
+    """Raise ``ValueError`` naming both files when their facet counts differ."""
+    if n_a is not None and n_b is not None and int(n_a) != int(n_b):
+        raise ValueError(f"nfcts differs: {name_a} has nfcts = {n_a}, "
+                         f"{name_b} has nfcts = {n_b}")
 
 
 def check_nvegpts(forcing_n, forcing_name, veg_n, veg_name):

@@ -17,6 +17,7 @@ import numpy as np
 from udconfig import parse_namoptions
 
 from .legacy_text import LegacyText
+from .ncio import pack_names
 
 # Count keys the NetCDF inputs make redundant; still accepted in namoptions.
 COUNT_KEYS = (
@@ -24,6 +25,7 @@ COUNT_KEYS = (
     "nbndpts_u", "nbndpts_v", "nbndpts_w", "nbndpts_c",
     "nfctsecs_u", "nfctsecs_v", "nfctsecs_w", "nfctsecs_c",
     "ntrees", "ntimedepsurf", "ntimedepnudge", "ntimedeplw", "ntimedepsw",
+    "nfcts", "nnz", "nfaclyrs",
 )
 
 
@@ -53,6 +55,16 @@ class CaseConfig:
     counts: dict[str, int] = field(default_factory=dict)  # deprecated count keys present
     stl_file: str = ""
     treesfile: str = ""  # &INPS treesfile: the tree source (STL or trees block file); tools only
+    lEB: bool = False
+    lvfsparse: bool = False
+    lfacTlyrs: bool = False
+    nfaclyrs: int = 3
+    iwalltemp: int = 1
+    iwallmoist: int = 1
+    bldT: float = 0.0
+    flrT: float = 0.0
+    waterT: float = -1.0
+    skyLW: float = 0.0
 
 
 def _bool(key, v):
@@ -149,6 +161,16 @@ def load_case_config(case_dir, expnr=None) -> CaseConfig:
         counts={k: _int(k, nml[k]) for k in COUNT_KEYS if k in nml},
         treesfile=str(nml.get("treesfile", "")),  # src/ never reads it; udprep/defaults.json ""
         stl_file=str(nml.get("stl_file", "")),   # src/ never reads it (tools only); udprep/defaults.json ""
+        lEB=get("leb", False, _bool),              # src/modglobal.f90:221
+        lvfsparse=get("lvfsparse", False, _bool),  # src/modglobal.f90:230
+        lfacTlyrs=get("lfactlyrs", False, _bool),  # src/modglobal.f90:233
+        nfaclyrs=get("nfaclyrs", 3, _int),         # src/modglobal.f90:525
+        iwalltemp=get("iwalltemp", 1, _int),       # src/modglobal.f90:346
+        iwallmoist=get("iwallmoist", 1, _int),     # src/modglobal.f90:346
+        bldT=get("bldt", 0.0, _float),             # src/modglobal.f90:334
+        flrT=get("flrt", 0.0, _float),             # src/modglobal.f90:335
+        waterT=get("watert", -1.0, _float),        # src/modglobal.f90:336
+        skyLW=get("skylw", 0.0, _float),           # src/modglobal.f90:337
     )
 
 
@@ -291,6 +313,212 @@ def read_sveg(path, n) -> np.ndarray:
     return vals
 
 
+# ---------------------------------------------------------------- geometry / SEB
+
+def _opt_count(n):
+    """Treat ``None`` or negative sentinel (e.g. Fortran ``-1``) as unset."""
+    return None if (n is None or n < 0) else int(n)
+
+
+def read_facets(path, expected_nfcts=None) -> dict[str, np.ndarray]:
+    """facets.inp: 1 header, nfcts x (int, 3 reals) (src/initfac.f90:203-208)."""
+    cnt = _opt_count(expected_nfcts)
+    r = LegacyText(path)
+    r.skip_lines(1)
+    n = _resolve_count(path, cnt, 1)
+    wt, nx, ny, nz = r.read_n(n, "irrr")
+    _warn_extra(r, path, cnt)
+    return {"facets": wt, "facnorm": _stack((nx, ny, nz), np.float64)}
+
+
+def read_facetarea(path, expected_nfcts=None) -> np.ndarray:
+    """facetarea.inp: 1 header, nfcts x 1 real (src/initfac.f90:242-248)."""
+    cnt = _opt_count(expected_nfcts)
+    r = LegacyText(path)
+    r.skip_lines(1)
+    n = _resolve_count(path, cnt, 1)
+    vals = r.read_n(n, "r")[0]
+    _warn_extra(r, path, cnt)
+    return vals
+
+
+def read_svf(path, expected_nfcts=None) -> np.ndarray:
+    """svf.inp: 1 header, nfcts x 1 real (src/initfac.f90:268-274)."""
+    cnt = _opt_count(expected_nfcts)
+    r = LegacyText(path)
+    r.skip_lines(1)
+    n = _resolve_count(path, cnt, 1)
+    vals = r.read_n(n, "r")[0]
+    _warn_extra(r, path, cnt)
+    return vals
+
+
+def read_vfsparse(path, expected_nnz=None) -> dict[str, np.ndarray]:
+    """vfsparse.inp: no header, nnz x (int, int, real) (src/initfac.f90:253-257).
+
+    ``expected_nnz`` of ``None`` or ``<= 0`` reads every non-blank line.
+    """
+    cnt = None if (expected_nnz is None or expected_nnz <= 0) else int(expected_nnz)
+    r = LegacyText(path)
+    n = _resolve_count(path, cnt, 0)
+    row, col, vf = r.read_n(n, "iir")
+    _warn_extra(r, path, cnt)
+    return {"vf_row": row, "vf_col": col, "vf": vf}
+
+
+def read_vf_dense(path, expected_nfcts=None) -> dict[str, np.ndarray]:
+    """vf.nc.inp: legacy dense NetCDF ``"view factor"`` (src/initfac.f90:260-264).
+
+    C-order dims are ``('columns', 'rows')``, so Fortran ``vf(n, m)`` is ``arr.T``.
+    Returns nonzero entries sorted by ``(row, col)`` with 1-based indices.
+    """
+    import netCDF4
+
+    cnt = _opt_count(expected_nfcts)
+    with netCDF4.Dataset(path, "r") as ds:
+        if "view factor" not in ds.variables:
+            raise ValueError(f"{path}: missing variable 'view factor'")
+        var = ds.variables["view factor"]
+        var.set_auto_maskandscale(False)
+        arr = np.asarray(var[...], dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[0] != arr.shape[1]:
+        raise ValueError(f"{path}: 'view factor' must be a square 2-D array, got shape {arr.shape}")
+    vf_fortran = np.ascontiguousarray(arr.T, dtype=np.float64)
+    if cnt is not None and vf_fortran.shape != (cnt, cnt):
+        raise ValueError(f"{path}: 'view factor' has shape {vf_fortran.shape}, expected "
+                         f"({cnt}, {cnt})")
+    if not np.isfinite(vf_fortran).all():
+        raise ValueError(f"{path}: 'view factor' contains non-finite values")
+    rows, cols = np.nonzero(vf_fortran)
+    return {
+        "vf_row": (rows + 1).astype(np.int32),
+        "vf_col": (cols + 1).astype(np.int32),
+        "vf": np.ascontiguousarray(vf_fortran[rows, cols], dtype=np.float64),
+    }
+
+
+def _parse_factype_names(line: str) -> dict[int, str]:
+    """Extract ``{id: name}`` from factypes.inp header line 2 (after ``#``)."""
+    text = line.strip()
+    if text.startswith("#"):
+        text = text[1:].strip()
+    out: dict[int, str] = {}
+    for chunk in re.split(r"[;,]", text):
+        if "=" not in chunk:
+            continue
+        lhs, _, rhs = chunk.partition("=")
+        try:
+            tid = int(lhs.strip())
+        except ValueError:
+            continue
+        name = rhs.strip()
+        if name and name.isascii():
+            out[tid] = name
+    return out
+
+
+def read_factypes(path, nfaclyrs=None) -> dict[str, np.ndarray]:
+    """factypes.inp: 3 headers, rows of ``6 + 4*L + 1`` reals (src/initfac.f90:183-239).
+
+    Infers ``L`` from row width ``(ncols - 7) // 4``; raises ``ValueError`` if ``nfaclyrs``
+    is explicitly provided and disagrees.  Returns ragged CSR material arrays matching
+    ``seb.nc.inp`` ``/materials``.
+    """
+    with open(path, "r", encoding="ascii", errors="replace") as f:
+        headers = [f.readline() for _ in range(3)]
+        if len(headers) < 3 or headers[2] == "":
+            raise EOFError(f"{path}: expected 3 header lines")
+        first_data = ""
+        for line in f:
+            if line.strip():
+                first_data = line
+                break
+    if not first_data:
+        raise ValueError(f"{path}: contains no material rows")
+    ncols = len(first_data.split())
+    if ncols < 11 or (ncols - 7) % 4 != 0:
+        raise ValueError(f"{path}: expected 6 + 4*L + 1 columns (L >= 1), got {ncols}")
+    L = (ncols - 7) // 4
+    if nfaclyrs is not None and int(nfaclyrs) != L:
+        raise ValueError(f"{path}: inferred nfaclyrs={L} from {ncols} columns, disagrees with "
+                         f"namoptions nfaclyrs={nfaclyrs}")
+
+    comment_names = _parse_factype_names(headers[1])
+    n_mat = _nonblank_rows(path, 3)
+    r = LegacyText(path)
+    r.skip_lines(3)
+    cols = r.read_n(n_mat, "r" * ncols)
+
+    raw_ids = cols[0]
+    if not np.all(raw_ids == np.floor(raw_ids)):
+        raise ValueError(f"{path}: column 1 (material_id) must contain integer values")
+    info = np.iinfo(np.int32)
+    if np.any(raw_ids < info.min) or np.any(raw_ids > info.max):
+        raise ValueError(f"{path}: column 1 (material_id) out of int32 range")
+    material_id = np.round(raw_ids).astype(np.int32)
+    faclGR = (np.abs(cols[1] - 1.0) < 1e-5).astype(np.int32)
+
+    facd = np.ascontiguousarray(_stack(cols[6 : 6 + L], np.float64).reshape(-1))
+    faccp = np.ascontiguousarray(_stack(cols[6 + L : 6 + 2 * L], np.float64).reshape(-1))
+    faclam = np.ascontiguousarray(_stack(cols[6 + 2 * L : 6 + 3 * L], np.float64).reshape(-1))
+    fackappa = np.ascontiguousarray(_stack(cols[6 + 3 * L : 6 + 4 * L + 1], np.float64).reshape(-1))
+
+    nlayers = np.full(n_mat, L, dtype=np.int32)
+    matlyr_offset = np.arange(n_mat + 1, dtype=np.int32) * np.int32(L)
+    matnode_offset = np.arange(n_mat + 1, dtype=np.int32) * np.int32(L + 1)
+    names = [comment_names.get(int(tid), f"type_{int(tid)}") for tid in material_id]
+
+    return {
+        "material_id": material_id,
+        "material_name": pack_names(names),
+        "faclGR": faclGR,
+        "facz0": np.ascontiguousarray(cols[2], dtype=np.float64),
+        "facz0h": np.ascontiguousarray(cols[3], dtype=np.float64),
+        "facalb": np.ascontiguousarray(cols[4], dtype=np.float64),
+        "facem": np.ascontiguousarray(cols[5], dtype=np.float64),
+        "nlayers": nlayers,
+        "matlyr_offset": matlyr_offset,
+        "matnode_offset": matnode_offset,
+        "facd": facd,
+        "faccp": faccp,
+        "faclam": faclam,
+        "fackappa": fackappa,
+    }
+
+
+def read_Tfacinit(path, expected_nfcts=None) -> np.ndarray:
+    """Tfacinit.inp: 1 header, nfcts x 1 real (src/initfac.f90:323-329)."""
+    cnt = _opt_count(expected_nfcts)
+    r = LegacyText(path)
+    r.skip_lines(1)
+    n = _resolve_count(path, cnt, 1)
+    vals = r.read_n(n, "r")[0]
+    _warn_extra(r, path, cnt)
+    return vals
+
+
+def read_Tfacinit_layers(path, nfaclyrs, expected_nfcts=None) -> np.ndarray:
+    """Tfacinit_layers.inp: 1 header, nfcts x nfaclyrs reals (src/initfac.f90:306-311)."""
+    cnt = _opt_count(expected_nfcts)
+    r = LegacyText(path)
+    r.skip_lines(1)
+    n = _resolve_count(path, cnt, 1)
+    cols = r.read_n(n, "r" * int(nfaclyrs))
+    _warn_extra(r, path, cnt)
+    return _stack(cols, np.float64)
+
+
+def read_netsw(path, expected_nfcts=None) -> np.ndarray:
+    """netsw.inp: 1 header, nfcts x 1 real (src/initfac.f90:277-283)."""
+    cnt = _opt_count(expected_nfcts)
+    r = LegacyText(path)
+    r.skip_lines(1)
+    n = _resolve_count(path, cnt, 1)
+    vals = r.read_n(n, "r")[0]
+    _warn_extra(r, path, cnt)
+    return vals
+
+
 # ---------------------------------------------------------------- time dependent
 
 def _fallback(path, key, n):
@@ -304,6 +532,7 @@ def read_timedepsurf(path, n=None) -> dict[str, np.ndarray]:
     The solver silently kept its defaults for rows missing from a short file
     (iostat is ignored); this raises, naming file and line.  ``n=None``: every record.
     """
+    n = _opt_count(n)
     r = LegacyText(path)
     r.skip_lines(2)
     if n is None:
@@ -319,6 +548,7 @@ def read_timedepnudge(path, n, ktot) -> dict[str, np.ndarray]:
 
     Returns time(n) and thl/qt/u/v/height of shape (n, ktot).
     """
+    n = _opt_count(n)
     r = LegacyText(path)
     r.skip_lines(1)
     times, blocks = [], []
@@ -340,6 +570,7 @@ def read_timedepnudge(path, n, ktot) -> dict[str, np.ndarray]:
 
 def read_timedeplw(path, n=None) -> dict[str, np.ndarray]:
     """timedeplw.inp: 2 headers, n x 2 reals (src/modtimedep.f90:217-229); raises when short."""
+    n = _opt_count(n)
     r = LegacyText(path)
     r.skip_lines(2)
     if n is None:
@@ -351,6 +582,8 @@ def read_timedeplw(path, n=None) -> dict[str, np.ndarray]:
 
 def _read_time_by_point(path, key, n, npoints):
     """1 header; one READ of n times; then one READ of n values per point."""
+    n = _opt_count(n)
+    npoints = _opt_count(npoints)
     r = LegacyText(path)
     r.skip_lines(1)
     if n is None:
@@ -369,7 +602,7 @@ def _read_time_by_point(path, key, n, npoints):
     return time, vals
 
 
-def read_timedepsw(path, n, nfcts) -> dict[str, np.ndarray]:
+def read_timedepsw(path, n=None, nfcts=None) -> dict[str, np.ndarray]:
     """timedepsw.inp: 1 header, one READ of n times, nfcts READs of n values
     (src/modtimedep.f90:265-272).  ``n=None``: the token count of the times line."""
     time, netsw = _read_time_by_point(path, "ntimedepsw", n, nfcts)

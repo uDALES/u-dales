@@ -15,6 +15,9 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 from scipy.interpolate import CubicSpline
+
+from udbase_inputs.schema import file_name, group_path, var_name
+
 from . import _netcdf_io as _nc
 from ._section import Section, SectionSpec
 from ._user_arrays import as_array
@@ -24,8 +27,9 @@ logger = logging.getLogger(__name__)
 DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("forcing", {})
 FIELDS: List[str] = list(DEFAULTS.keys())
 
-# /largescale variables (lscale.inp columns 2-10) and the printf format the text writer gave each
-_LSCALE_NAMES = ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")
+# /largescale semantic variable ids (lscale.inp columns 2-10)
+_LSCALE_IDS = ("ug", "vg", "pgx", "pgy", "wfls", "dqtdxls", "dqtdyls", "dqtdtls", "thlpcar")
+_INIT_PROFILE_IDS = ("thl", "qt", "u", "v", "tke")
 
 
 class ForcingSection(Section):
@@ -40,8 +44,10 @@ class ForcingSection(Section):
                 ("write_lscale", self.write_lscale),
             ]
         elif self.ltimedepnudge and self._nudge_supplied():
-            logger.info("/nudge of udales_forcing.nc.inp.%s exists (set_nudging): the initial "
-                        "profiles are not updated from profsourcefile", self.expnr)
+            logger.info("%s of %s exists (set_nudging): the initial "
+                        "profiles are not updated from profsourcefile",
+                        group_path("udales_forcing", "nudge"),
+                        file_name("udales_forcing", self.expnr))
             steps = [
                 ("generate_prof", self.generate_prof),
                 ("write_prof", self.write_prof),
@@ -68,7 +74,7 @@ class ForcingSection(Section):
     def _nudge_supplied(self) -> bool:
         """True when a matching udales_forcing.nc.inp already holds ``/nudge`` (set_nudging)."""
         existing, _ = _nc.existing(self.sim, "udales_forcing")
-        return existing is not None and "/nudge" in existing
+        return existing is not None and group_path("udales_forcing", "nudge") in existing
 
     def generate_prof(self) -> None:
         """Generate initial vertical profiles (generate_prof in MATLAB)."""
@@ -126,7 +132,8 @@ class ForcingSection(Section):
             pr = self.sim.load_prof()
         except FileNotFoundError as exc:
             raise FileNotFoundError(
-                f"initial profiles (/init of udales.nc.inp.{self.expnr}) not found for "
+                f"initial profiles ({group_path('udales', 'init')} of "
+                f"{file_name('udales', self.expnr)}) not found for "
                 f"updating from nudge data: {exc}") from exc
         
         if profsourcefile is None or not str(profsourcefile).strip():
@@ -224,7 +231,8 @@ class ForcingSection(Section):
             pr = self.sim.load_prof()
         except FileNotFoundError as exc:
             raise FileNotFoundError(
-                f"initial profiles (/init of udales.nc.inp.{self.expnr}) not found for "
+                f"initial profiles ({group_path('udales', 'init')} of "
+                f"{file_name('udales', self.expnr)}) not found for "
                 f"updating from driver output: {exc}") from exc
         
         path = Path(driveroutpath) / f"stats_xyt.{driverjobnr}.nc"
@@ -273,33 +281,38 @@ class ForcingSection(Section):
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
 
+        g_init = group_path("udales", "init")
+        v_zt = var_name("udales", "init", "zt")
+        v_sv = var_name("udales", "init", "sv")
+        ufname = file_name("udales", self.expnr)
+
         existing, why = _nc.existing(self.sim, "udales")
-        old_init = None if existing is None else existing.get("/init")
+        old_init = None if existing is None else existing.get(g_init)
         with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
             if not force:
                 pr0 = np.asarray(self.pr, dtype=float)[:, 0]
                 old_init = _nc.keep_init(self.sim, old_init, "write_prof", zt=pr0)
             if old_init is not None and not force:
                 warnings.warn(
-                    f"/init of udales.nc.inp.{self.expnr} in {self.path} already exists; "
+                    f"{g_init} of {ufname} in {self.path} already exists; "
                     "NOT overwriting.", stacklevel=1)
                 return
             text = Path(self.path) / f"prof.inp.{self.expnr}"
             if old_init is None and text.is_file():
                 warnings.warn(
-                    f"{text.name} exists but is ignored: the solver reads /init of udales.nc.inp; "
+                    f"{text.name} exists but is ignored: the solver reads {g_init} of {ufname}; "
                     "convert the text (ud_inp2nc / udbase.convert_legacy_inputs) or set the "
                     "profiles with prep.forcing.set_profiles.", stacklevel=1)
             pr = np.asarray(self.pr, dtype=float)
-            init = {"zt": pr[:, 0].copy()}
-            same_grid = old_init is not None and _nc.same_levels(old_init["zt"], init["zt"])
+            init = {v_zt: pr[:, 0].copy()}
+            same_grid = old_init is not None and _nc.same_levels(old_init[v_zt], init[v_zt])
             if force and old_init is not None and not same_grid:
                 _nc.drop_nudge(self.sim, "the vertical grid changed")
-            for col, name in enumerate(("thl", "qt", "u", "v", "tke"), start=1):
-                init[name] = pr[:, col].copy()
-            if old_init is not None and "sv" in old_init and same_grid:
-                init["sv"] = old_init["sv"]
-            _nc.write(self.sim, "udales", {"/init": init})
+            for col, vid in enumerate(_INIT_PROFILE_IDS, start=1):
+                init[var_name("udales", "init", vid)] = pr[:, col].copy()
+            if old_init is not None and v_sv in old_init and same_grid:
+                init[v_sv] = old_init[v_sv]
+            _nc.write(self.sim, "udales", {g_init: init})
 
     def set_profiles(self, thl, qt, u, v, tke, sv=None) -> Path:
         """Write user-supplied initial profiles to ``/init`` of udales.nc.inp, replacing it.
@@ -313,23 +326,26 @@ class ForcingSection(Section):
         """
         if self.sim is None:
             raise ValueError("UDBase instance must be provided")
+        g_init = group_path("udales", "init")
+        v_zt = var_name("udales", "init", "zt")
+        v_sv = var_name("udales", "init", "sv")
         ktot, nsv = int(self.sim.ktot), int(self.sim.nsv or 0)
         as_array("zt (sim.zt)", self.sim.zt, (ktot,))
-        init = {"zt": _nc.init_zt(self.sim)}
-        for name, val in (("thl", thl), ("qt", qt), ("u", u), ("v", v), ("tke", tke)):
-            init[name] = as_array(name, val, (ktot,))
+        init = {v_zt: _nc.init_zt(self.sim)}
+        for vid, val in zip(_INIT_PROFILE_IDS, (thl, qt, u, v, tke)):
+            init[var_name("udales", "init", vid)] = as_array(vid, val, (ktot,))
         if nsv > 0:
             if sv is None:
                 raise ValueError(f"sv: required when nsv > 0; expected shape {(nsv, ktot)}")
-            init["sv"] = as_array("sv", sv, (nsv, ktot))
+            init[v_sv] = as_array("sv", sv, (nsv, ktot))
         elif sv is not None:
             raise ValueError("sv given but nsv = 0: leave sv out (or set nsv in namoptions)")
         existing, _ = _nc.existing(self.sim, "udales")
-        old = None if existing is None else existing.get("/init")
+        old = None if existing is None else existing.get(g_init)
         with _nc.forcing_rollback(self.sim):     # a failing write leaves /nudge in place
-            if old is not None and not _nc.same_levels(old["zt"], init["zt"]):
-                _nc.drop_nudge(self.sim, "set_profiles changes the vertical grid of /init")
-            return _nc.write(self.sim, "udales", {"/init": init})
+            if old is not None and not _nc.same_levels(old[v_zt], init[v_zt]):
+                _nc.drop_nudge(self.sim, f"set_profiles changes the vertical grid of {g_init}")
+            return _nc.write(self.sim, "udales", {g_init: init})
 
     def generate_lscale(self) -> None:
         """Compute the large-scale forcing array (generate_lscale in MATLAB)."""
@@ -389,10 +405,11 @@ class ForcingSection(Section):
             self.generate_lscale()
 
         ls = np.asarray(self.ls, dtype=float)
-        group = {"time_largescale": np.zeros(1)}
-        for col, name in enumerate(_LSCALE_NAMES, start=1):
-            group[name] = ls[:, col].reshape(1, -1).copy()
-        _nc.write(self.sim, "udales_forcing", {"/largescale": group})
+        g_ls = group_path("udales_forcing", "largescale")
+        group = {var_name("udales_forcing", "largescale", "time_largescale"): np.zeros(1)}
+        for col, vid in enumerate(_LSCALE_IDS, start=1):
+            group[var_name("udales_forcing", "largescale", vid)] = ls[:, col].reshape(1, -1).copy()
+        _nc.write(self.sim, "udales_forcing", {g_ls: group})
 
 
 SPEC = SectionSpec(name="forcing", fields=FIELDS, defaults=DEFAULTS, section_cls=ForcingSection)
