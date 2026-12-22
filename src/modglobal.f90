@@ -219,7 +219,6 @@ module modglobal
    logical :: lvvolflowr = .false. !<  switch that determines whether u-velocity is corrected to get a fixed volume flow rate
    logical :: lstoreplane = .false. !<  switch that determines whether i-plane data is stored.
    logical :: lstorexy = .false. !xy files stored
-   logical :: lreadmean = .false. !<  switch that determines whether mean variables should be read from means#myid#.#expnr#
    logical :: lstat = .false.
    logical :: lEB = .false.
    logical :: lwriteEBfiles = .false.
@@ -456,7 +455,6 @@ module modglobal
    real    :: tscale !       timescale: domain height*Uinf/utau**2
    character(90) :: startfile = '' !<    * name of the restart file
 
-   real :: totavtime = 0. !<    * the total time over which the values are averaged in meansXXX.XXX
    real :: dtEB = 10. !time interval between calculations of facet energy balance
    real :: tEB = 0. !time of last calculation of facet energy balance
    real :: tnextEB = 0. !time for next calculation of facet energy balance

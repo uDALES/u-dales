@@ -1645,13 +1645,10 @@ module modstartup
    subroutine readrestartfiles
 
       use modsurfdata, only:thls
-      use modfields, only:u0, v0, w0, thl0, qt0, ql0, ql0h, qtav, qlav, e120, sv0, mindist, wall, &
-         uav, vav, wav, uuav, vvav, wwav, uvav, uwav, vwav, svav, thlav, thl2av, sv2av, pres0, &
-         viscratioav, thluav, thlvav, thlwav, svuav, svvav, svwav, presav, &
-         uusgsav, vvsgsav, wwsgsav, uwsgsav, thlusgsav, thlwsgsav, svusgsav, svwsgsav, tkesgsav, &
-         strain2av, nusgsav
-      use modglobal, only:ib, ie, ih, jb, je, jh, kb, ke, kh, startfile, timee, totavtime, &
-         ifinput, nsv, dt, cexpnr, lreadmean, lreadminl, &
+      use modfields, only:u0, v0, w0, thl0, qt0, ql0, ql0h, e120, sv0, mindist, wall, &
+         pres0
+      use modglobal, only:ib, ie, ih, jb, je, jh, kb, ke, kh, startfile, timee, &
+         ifinput, nsv, dt, cexpnr, lreadminl, &
          totinletav, lreadscal, ltempeq, dzf, numol, prandtlmoli, &
          lreadfacT, nfcts, nfaclyrs, lEB, iwallmom, iwalltemp, iwallmoist, ifacrestartversion, &
          tEB, tnextEB, lwarmstart
@@ -1662,7 +1659,6 @@ module modstartup
          kbin, kein, lzinzsim, utaui, Ttav, ttaui
       use initfac, only:facT, facwsoil, facqsat, fachurel, facf, fachfi, facefi
 
-      real, dimension(ib:ie, jb:je, kb:ke)  ::  dummy3d
       real, dimension(ib:ie, kbin:kein)    ::  Utavin
       real, dimension(ib:ie, kbin:kein)    ::  Ttavin
       real, dimension(kbin:kein)          ::  Uinlin
@@ -1671,12 +1667,11 @@ module modstartup
       real, dimension(kbin:kein)          ::  Trecin
       real, dimension(kbin:kein + 1)        ::  Wrecin
       character(len(startfile)) :: name
-      character(50) :: name2, name4
+      character(50) :: name4
       character(50) :: namefac
       logical :: lfacrestart = .false., lscalrestart = .false.
       integer :: ifacversion, nfctsfile, nfaclyrsfile, iostatfac
       real :: timeefac, tEBfac, tnextEBfac
-      real dummy
       integer i, j, k, n
       !********************************************************************
 
@@ -1818,63 +1813,6 @@ module modstartup
             end if
             call abort_all_ranks(1)
          end if
-      end if
-
-      ! read mean variables if asked for by lreadmean
-      name2 = 'means   .'
-      name2(6:8) = cmyid
-      name2(10:12) = cexpnr
-      if (lreadmean) then
-         write (6, *) 'Reading meansXXX.XXX, proc = ', myid
-         open (unit=ifinput, file=name2, form='unformatted')
-         read (ifinput) totavtime, nsv
-         read (ifinput) (((uav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((vav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((wav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((thlav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((qtav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((qlav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((presav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) ((((svav(i, j, k, n), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh), n=1, nsv)
-         read (ifinput) (((viscratioav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((uuav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((vvav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((wwav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((thl2av(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) ((((sv2av(i, j, k, n), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh), n=1, nsv)
-         read (ifinput) (((uvav(i, j, k), i=ib, ie + ih), j=jb, je + jh), k=kb, ke)
-         read (ifinput) (((uwav(i, j, k), i=ib, ie + ih), j=jb, je), k=kb, ke + kh)
-         read (ifinput) (((vwav(i, j, k), i=ib, ie), j=jb, je + jh), k=kb, ke + kh)
-         read (ifinput) (((thluav(i, j, k), i=ib, ie), j=jb, je), k=kb, ke)
-         read (ifinput) (((thlvav(i, j, k), i=ib, ie), j=jb, je + jh), k=kb, ke)
-         read (ifinput) (((thlwav(i, j, k), i=ib, ie), j=jb, je), k=kb, ke + kh)
-         read (ifinput) ((((svuav(i, j, k, n), i=ib, ie), j=jb, je), k=kb, ke), n=1, nsv)
-         read (ifinput) ((((svvav(i, j, k, n), i=ib, ie), j=jb, je + jh), k=kb, ke), n=1, nsv)
-         read (ifinput) ((((svwav(i, j, k, n), i=ib, ie), j=jb, je), k=kb, ke + kh), n=1, nsv)
-         close (ifinput)
-         write (6, *) 'Total averaging time so far: ', totavtime
-
-         ! read <x'y'>_SGS to file.
-         name2 = 'SGS__   .'
-         name2(6:8) = cmyid
-         name2(10:12) = cexpnr
-         open (unit=ifinput, file=name2, form='unformatted')
-         read (ifinput) dummy, dummy
-         read (ifinput) (((uusgsav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((vvsgsav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((wwsgsav(i, j, k), i=ib - ih, ie + ih), j=jb - jh, je + jh), k=kb - kh, ke + kh)
-         read (ifinput) (((uwsgsav(i, j, k), i=ib, ie + ih), j=jb, je), k=kb, ke + kh)
-         read (ifinput) (((dummy3d(i, j, k), i=ib, ie), j=jb, je), k=kb, ke) ! this is dissresav, which will be computed using other mean quantities
-         read (ifinput) (((tkesgsav(i, j, k), i=ib, ie), j=jb, je), k=kb, ke)
-         read (ifinput) (((dummy3d(i, j, k), i=ib, ie), j=jb, je), k=kb, ke) ! this is disssgsav, which will be computed using other mean quantities
-         read (ifinput) (((strain2av(i, j, k), i=ib, ie), j=jb, je), k=kb, ke) ! <SijSij> (NOT <Sij><Sij> !!) (average over time)
-         read (ifinput) (((nusgsav(i, j, k), i=ib, ie), j=jb, je), k=kb, ke) ! <nu_sgs> (average over time)
-         read (ifinput) (((thlusgsav(i, j, k), i=ib, ie + ih), j=jb, je), k=kb, ke)
-         read (ifinput) (((thlwsgsav(i, j, k), i=ib, ie), j=jb, je), k=kb, ke + kh)
-         read (ifinput) ((((svusgsav(i, j, k, n), i=ib, ie + ih), j=jb, je), k=kb, ke), n=1, nsv)
-         read (ifinput) ((((svwsgsav(i, j, k, n), i=ib, ie), j=jb, je), k=kb, ke + kh), n=1, nsv)
-         close (ifinput)
-
       end if
 
       ! read mean profiles for inlet generator

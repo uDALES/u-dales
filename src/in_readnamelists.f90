@@ -72,7 +72,7 @@ use mpi
       courant, diffnr, author, &
       libm, lles, &
       lper2inout, lwalldist, &
-      lreadmean, lreadfacT, &
+      lreadfacT, &
       nprocx, nprocy, &
       lrandomize, runmode
    namelist/DOMAIN/ &
@@ -464,7 +464,6 @@ contains
       call MPI_BCAST(lles, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lper2inout, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lwalldist, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(lreadmean, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(nprocx, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(nprocy, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(lrandomize, 1, MPI_LOGICAL, 0, comm3d, mpierr)

@@ -98,6 +98,12 @@ that they are easy to find when upgrading.
   `wsca1yt`–`wsca3yt` are now `kg/m^2 s` (all were `K m/s`). Placeholder
   `long_name` strings in the TKE-budget header were replaced with the actual
   term names.
+- **`lreadmean` removed** (Closes #441). The `&RUN` switch and the legacy
+  `means<myid>.<expnr>` / `SGS__<myid>.<expnr>` reader in `readrestartfiles`
+  are gone, together with the time-mean arrays (`uav`, `uuav`, `nusgsav`,
+  `strain2av`, ...) and `totavtime` that only that reader used. Nothing has
+  written those files for years. A namoptions file that still sets `lreadmean`
+  now fails to parse; delete the line.
 
 ### Fixed
 
