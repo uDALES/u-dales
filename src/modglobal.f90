@@ -66,7 +66,7 @@ module modglobal
    integer :: nfcts = -1 ! no. of wall facets
    integer ::  iplane ! ib+iplane is the plane that is stored when lstoreplane=.true.
    integer ::  nstore = 1002 ! number of rk steps in inletfile. This should be a multiple of three!
-   character(90) :: fname_options = 'namoptions'
+   character(len=512) :: fname_options = 'namoptions'
    integer, parameter :: longint = 8
 
    ! Run mode constants and variable
@@ -450,7 +450,7 @@ module modglobal
    real    :: trestart = 10000. !<     * each trestart sec. a restart file is written to disk. bss116: per default do not write restart files
    real    :: tnextrestart !<     * each trestart sec. a restart file is written to disk
    real    :: tscale !       timescale: domain height*Uinf/utau**2
-   character(90) :: startfile = '' !<    * name of the restart file
+   character(len=512) :: startfile = '' !<    * name of the restart file
 
    real :: totavtime = 0. !<    * the total time over which the values are averaged in meansXXX.XXX
    real :: dtEB = 10. !time interval between calculations of facet energy balance

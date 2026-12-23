@@ -100,6 +100,21 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- The IBM `cd2` scalar corrections (`advecc2nd_corr_*` in `modibm`) take the
+  halo sizes of their arguments instead of assuming `ih/jh/kh`. With a kappa
+  scalar present (`ihc = 2` while `ih = 1`) the `sv0`/`svp` dummies were
+  misaligned and the correction was applied to the wrong cells (item 2 of #404).
+- The "Courant numbers" line logged by `calccourant` uses the absolute value
+  of each velocity component, i.e. the same L1 sum that limits the adaptive
+  time step in `tstep_update` (#408). It previously summed signed components,
+  so opposing components cancelled and the logged value underestimated the
+  Courant number. Diagnostic only; the solution is unchanged.
+- **Long `namoptions` paths no longer fail with "Namoptions does not exist"** (#396).
+  `fname_options` and `startfile` were `character(90)`, so a path longer than
+  90 characters was silently truncated. Both are now `character(len=512)`, the
+  `startfile` broadcast uses its full length (it sent only 50 characters), and a
+  command-line argument longer than the buffer aborts all ranks with a message
+  naming the limit.
 - Cell-centre velocities used by the statistics (`wc`) are computed
   correctly, and the statistics flag gating and window resets are consistent
   after every dump and across restarts.
