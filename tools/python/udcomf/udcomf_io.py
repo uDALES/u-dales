@@ -89,7 +89,7 @@ def merge_facet_outputs(
 ) -> FacetMergeResult:
     """Merge the longwave source of warm-start facEB files into one file.
 
-    Only the facet timestamps ``t`` and the emitted longwave ``LWout`` are
+    Only the facet timestamps ``t`` and the outgoing longwave ``LWout`` are
     kept: these are the only facEB quantities the comfort indices need (MRT,
     and through it PET and UTCI, and the WBGT sensor balances). facT is not
     read by any index and is not merged. Each source is a case directory or a
@@ -157,7 +157,7 @@ def merge_facet_outputs(
             out.setncattr("udcomf_segment_first_times", json.dumps([float(s.times[0]) for s in segments]))
             out.setncattr("udcomf_segment_last_times", json.dumps([float(s.times[-1]) for s in segments]))
             out.setncattr("udcomf_boundary_gaps_seconds", json.dumps(gaps))
-            out.setncattr("udcomf_contents", "facet timestamps t and emitted longwave LWout only")
+            out.setncattr("udcomf_contents", "facet timestamps t and outgoing longwave LWout only")
             offset = 0
             for segment in segments:
                 with Dataset(segment.eb_path) as eb:

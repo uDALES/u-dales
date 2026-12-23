@@ -30,7 +30,22 @@ All switches and frequency parameters below live in the `&OUTPUT`, `&TREES`, `&W
 | **Facets** | | | |
 | `fac.<expnr>.nc` | `lwritefac` (`&WALLS`) | `dtfac` | Facet momentum and heat-transfer data per facet, averaged over the `dtfac` window: surface shear stresses `tau_x`, `tau_y`, `tau_z`, pressure and pressure fluctuation, heat transfer coefficients. |
 | `facT.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet layer temperature (`T`) and temperature gradient (`dTdz`) per facet and facet layer. |
-| `facEB.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet surface energy-balance terms per facet: net shortwave, incoming longwave, outgoing longwave, sensible heat flux, latent heat flux, soil water content. |
+| `facEB.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet surface energy-balance terms per facet, means over the `dtEB` interval ending at each record: `netsw` (net shortwave $K^*$), `Kin`/`Kout` (incoming/reflected shortwave $K_\downarrow$, $K_\uparrow$), `LWin`/`LWout` (incoming/outgoing longwave $L_\downarrow$, $L_\uparrow$), `hf`, `ef` (sensible and latent heat flux into the facet), `WGR` (soil water content). See below. |
+
+Facet radiation follows the $K_\downarrow, K_\uparrow, L_\downarrow, L_\uparrow$
+convention: `Kin` and `LWin` are the fluxes arriving at the facet (from the sun,
+the sky and the other facets, including their reflections), `Kout` and `LWout`
+the fluxes leaving it. `LWout` $= \varepsilon\sigma T_s^4 + (1-\varepsilon)L_\downarrow$
+is emitted plus reflected longwave. The facet balance is
+$K^* + L^* + H + E = G$ with $K^*$ = `netsw` = `Kin` − `Kout`,
+$L^*$ = `LWin` − `LWout`, and $G = -\lambda\,\partial T/\partial z$ the conduction
+into the facet from `facT`; it closes exactly per facet. Longwave is exchanged
+between facets by solving the grey, diffuse radiosity system, so the net
+longwave of all facets equals their exchange with the sky. `udbase.load_seb`
+also returns the emitted (`Lemit`) and reflected (`Lrefl`) longwave. Files
+written before [issue #445](https://github.com/uDALES/u-dales/issues/445) have no
+`Kin`/`Kout`; there `LWin` was the absorbed longwave without facet reflections
+and `LWout` the emission at the end of the interval.
 
 `tkedump.<expnr>.nc` (`ltkedump`) is **disabled**: the TKE-budget terms are never accumulated, so setting `ltkedump = .true.` aborts the run with an error instead of writing a file of zeros. Tracked in [issue #352](https://github.com/uDALES/u-dales/issues/352).
 
