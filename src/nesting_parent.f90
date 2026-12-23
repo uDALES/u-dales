@@ -156,9 +156,12 @@ contains
     use decomp_2d, only : zstart, zend
     implicit none
     integer :: ig1, ig2, jg1, jg2, ni, nj, n, ierr, ncont
+    real(kind=8) :: tkeeptol
     logical :: exband, exinit
 
     if (.not. l_nest_parent) return
+
+    tlastkept = -huge(1._8)   ! a re-initialisation must not inherit a previous series
 
     if (nest_parent_xsize <= 0. .or. nest_parent_ysize <= 0.) call nestparent_abort( &
       'nest_parent_xsize and nest_parent_ysize must be > 0')
@@ -284,10 +287,17 @@ contains
     ! exact schedule multiple the ceiling above lands on it, and the first
     ! step would dump again just after it -- a near-duplicate level. Move the
     ! schedule strictly past the last record kept, on every rank alike.
+    ! The band times are stored as real(4), so "at or before the last kept
+    ! record" needs the single-precision tolerance of check_kept_init: with a
+    ! double-precision one, a btime that rounds down in real(4) (10.3 ->
+    ! 10.29999924) would still let the first step write a near-duplicate.
     call MPI_ALLREDUCE(MPI_IN_PLACE, tlastkept, 1, MPI_DOUBLE_PRECISION, MPI_MAX, MPI_COMM_WORLD, ierr)
-    do while (tnextnestparent <= tlastkept + spacing(tlastkept))
-      tnextnestparent = tnextnestparent + dt_nest_parent
-    end do
+    if (tlastkept > -huge(1._8)) then
+      tkeeptol = 2._8*real(spacing(max(abs(real(tlastkept, kind=4)), 1._4)), kind=8)
+      do while (tnextnestparent <= tlastkept + tkeeptol)
+        tnextnestparent = tnextnestparent + dt_nest_parent
+      end do
+    end if
 
     n = 0
     if (lband) n = 1
@@ -648,7 +658,6 @@ contains
     iret = nf90_def_dim(id, 'yt'//suffix, j2 - j1 + 1, ytid)
     call check(iret, 'nf90_def_dim yt')
     iret = nf90_def_dim(id, 'ym'//suffix, j2 - j1 + 2, ymid)
-    call check(iret, 'nf90_def_dim ym')
     call check(iret, 'def dims'//suffix)
     call def_coord(id, 'xt'//suffix, xtid, 'West-East displacement of cell centers')
     call def_coord(id, 'xm'//suffix, xmid, 'West-East displacement of cell edges')
@@ -656,23 +665,17 @@ contains
     call def_coord(id, 'ym'//suffix, ymid, 'South-North displacement of cell edges')
     if (timeid >= 0) then
       iret = nf90_def_var(id, 'u'//suffix, NF90_FLOAT, (/ xmid, ytid, ztid, timeid /), vu)
-      call check(iret, 'nf90_def_var u')
       call check(iret, 'def u'//suffix)
       iret = nf90_def_var(id, 'v'//suffix, NF90_FLOAT, (/ xtid, ymid, ztid, timeid /), vv)
-      call check(iret, 'nf90_def_var v')
       call check(iret, 'def v'//suffix)
       iret = nf90_def_var(id, 'w'//suffix, NF90_FLOAT, (/ xtid, ytid, zmid, timeid /), vw)
-      call check(iret, 'nf90_def_var w')
       call check(iret, 'def w'//suffix)
     else
       iret = nf90_def_var(id, 'u'//suffix, NF90_FLOAT, (/ xmid, ytid, ztid /), vu)
-      call check(iret, 'nf90_def_var u')
       call check(iret, 'def u'//suffix)
       iret = nf90_def_var(id, 'v'//suffix, NF90_FLOAT, (/ xtid, ymid, ztid /), vv)
-      call check(iret, 'nf90_def_var v')
       call check(iret, 'def v'//suffix)
       iret = nf90_def_var(id, 'w'//suffix, NF90_FLOAT, (/ xtid, ytid, zmid /), vw)
-      call check(iret, 'nf90_def_var w')
       call check(iret, 'def w'//suffix)
     end if
     call put_var_atts(id, vu, 'West-East velocity', 'xh yf zf', i1, i2, j1, j2)
@@ -699,7 +702,6 @@ contains
     iret = nf90_put_att(id, vid, 'j_end', j2)
     call check(iret, 'nf90_put_att j_end')
     iret = nf90_put_att(id, vid, '_FillValue', nestparent_fill)
-    call check(iret, 'nf90_put_att _FillValue')
     call check(iret, 'variable attributes')
   end subroutine put_var_atts
 

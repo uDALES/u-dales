@@ -9,7 +9,9 @@ replaced by `(tdriverstart + (driverstore-1)*dtdriver)` -- so a record longer
 than one job could never be written across a restart. The fix: (a) a namelist
 `trestart` shorter than the record length is honoured; (b) on a warm start at
 or after the record start, if `tdriver_000.<expnr>` already exists, its record
-count is resumed (`driver_records_written`) and the nominal dump clock keeps
+count is resumed (`driver_records_written`: the records at or before the
+restart time; later ones, from the abandoned tail of the previous segment,
+are rewritten) and the nominal dump clock keeps
 counting from the cold `tdriverstart`, logging "Driver record continued: N
 records already written".
 
@@ -198,6 +200,14 @@ class DriverRestartTest(unittest.TestCase):
         startfile = restarts[0].name
 
         record_count_before = self._record_count(dir_b / f"tdriver_000.{EXPNR}")
+        # B1 runs a little past its checkpoint (SEG1_RUNTIME > SEG1_TRESTART),
+        # so it also writes records AFTER the restart time. B2 restarts from
+        # the checkpoint: it must continue from the records at or before it
+        # and rewrite the later ones (the byte parity with A below proves the
+        # rewrite), not trust everything on disk.
+        b1_times = _read_doubles(dir_b / f"tdriver_000.{EXPNR}")
+        records_at_restart = sum(1 for t in b1_times
+                                 if t <= SEG1_TRESTART - TDRIVERSTART + 1.0e-9)
         self.assertGreater(record_count_before, 0,
                             f"{label}: no driver records on disk after B1")
         self.assertLess(record_count_before, DRIVERSTORE,
@@ -221,10 +231,14 @@ class DriverRestartTest(unittest.TestCase):
         if not m:
             self.fail(f"{label}: expected the 'Driver record continued:' log line in B2 -- "
                       + _tail("output", out_b2))
+        self.assertLess(records_at_restart, record_count_before,
+                        f"{label}: B1 wrote no record past its checkpoint, so the "
+                        "post-checkpoint case is not exercised; lengthen SEG1_RUNTIME")
         self.assertEqual(
-            int(m.group(1)), record_count_before,
-            f"{label}: B2 reported continuing from {m.group(1)} records, "
-            f"but {record_count_before} were on disk when it started",
+            int(m.group(1)), records_at_restart,
+            f"{label}: B2 reported continuing from {m.group(1)} records, but "
+            f"{records_at_restart} of the {record_count_before} on disk are at or "
+            f"before the restart time",
         )
 
         # --- Byte parity between A and B for every driver file ---------- #

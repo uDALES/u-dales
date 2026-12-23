@@ -21,6 +21,7 @@ Run directly:
 
 from __future__ import annotations
 
+import shutil
 import sys
 import tempfile
 import unittest
@@ -63,6 +64,7 @@ class TestFieldDumpScalars(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.tmp = Path(tempfile.mkdtemp(prefix="udales-scalar-plumbing-"))
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         rng = np.random.default_rng(7)
         cls.fields = {n: rng.standard_normal((3, NI, NJ, NK)).astype(np.float32)
                       for n in ("u", "v", "w")}
@@ -125,7 +127,9 @@ class TestFacetHeatingAndPresets(unittest.TestCase):
         import trimesh
 
         p = get_preset("tiny")
-        tmp = Path(tempfile.mkdtemp(prefix="udales-heated-facets-")) / "999"
+        root = Path(tempfile.mkdtemp(prefix="udales-heated-facets-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        tmp = root / "999"
         tmp.mkdir()
         centres = np.array([[16.0, 16.0], [48.0, 16.0]])
         caselib.cube_mesh(p, centres, 64.0, 32.0).stl.export(str(tmp / "geom.999.stl"))
@@ -178,6 +182,7 @@ class TestFacetHeatingAndPresets(unittest.TestCase):
 
     def test_write_prof_float_thl_unchanged(self):
         tmp = Path(tempfile.mkdtemp(prefix="udales-prof-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         caselib.write_prof(tmp / "a", np.array([1.0, 3.0]), u=2.0, v=0.0, e12=0.1)
         lines = (tmp / "a").read_text().splitlines()
         self.assertEqual(lines[2], f"{1.0:20.12f} {288.0:16.9f} {0.0:16.9f} "

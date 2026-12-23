@@ -35,7 +35,7 @@ Determined by `BCxm`. Possible values:
 - 1: periodic
 - 2: inflow-outflow, fixed profile
 - 3: inflow-outflow, inflow given by time-varying profile from precursor simulation
-- 4: nested in a parent simulation (`BCxm_nesting`). Both x faces are imposed from the parent's boundary data and a relaxation zone inside them; the convective outflow is not used. Requires `lnesting = .true.` (otherwise the run stops), `ipoiss = 2` (FFT2D) and `nest_lateral(1:2)` both `.true.`. Unlike the other inflow-outflow options it does not force `BCtopm = 3`: the lid keeps its own condition (see [Nesting](udales-nesting-design.md) and the [file and interface contract](udales-nesting-spec.md)).
+- 4: nested in a parent simulation (`BCxm_nesting`). Both x faces are imposed from the parent's boundary data and a relaxation zone inside them; the convective outflow is not used. Requires `lnesting = .true.` (otherwise the run stops), `ipoiss = 0` (`POISS_FFT2D`) and `nest_lateral(1:2)` both `.true.`. Unlike the other inflow-outflow options it does not force `BCtopm = 3`: the lid keeps its own condition (see [Nesting](udales-nesting-design.md) and the [file and interface contract](udales-nesting-spec.md)).
 
 ### y
 

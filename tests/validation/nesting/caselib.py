@@ -1086,10 +1086,22 @@ def check_finite_slabs(slabs: Dict[str, np.ndarray], band_cells: int, dx: float)
 # Running the solver
 # --------------------------------------------------------------------------- #
 
+def _on_cx3() -> bool:
+    """CX3 detection, shared with the integration launcher (tests/integration/nesting)."""
+    sys.path.insert(0, str(REPO_ROOT / "tests" / "integration" / "nesting"))
+    try:
+        from _launch import on_cx3
+    finally:
+        sys.path.pop(0)
+    return on_cx3()
+
+
+#: The CX3 Intel 2021a stack, loaded only on CX3 (elsewhere the caller's
+#: environment is used as is). Override with UDALES_RUNTIME_MODULES.
 DEFAULT_RUNTIME_MODULES = (
     "tools/prod intel/2021a netCDF/4.8.0-iimpi-2021a "
     "netCDF-Fortran/4.5.3-iimpi-2021a FFTW/3.3.9-intel-2021a"
-)
+) if _on_cx3() else ""
 
 
 def solver_binary() -> Path:

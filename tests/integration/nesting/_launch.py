@@ -75,11 +75,6 @@ CX3_RUNTIME_MODULES = (
 )
 DEFAULT_RUNTIME_MODULES = CX3_RUNTIME_MODULES if on_cx3() else ""
 
-RUNTIME_MODULES = (
-    "intel/2021a netCDF/4.8.0-iimpi-2021a netCDF-Fortran/4.5.3-iimpi-2021a "
-    "FFTW/3.3.9-intel-2021a CMake/3.29.3-GCCcore-13.3.0 git/2.45.1-GCCcore-13.3.0"
-)
-
 RUNTIME_MODULES = os.environ.get("UDALES_RUNTIME_MODULES", DEFAULT_RUNTIME_MODULES)
 
 

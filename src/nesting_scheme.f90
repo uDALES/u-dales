@@ -1834,19 +1834,25 @@ contains
 
 
    !> Build bmsk: the u, v and w fluid masks as reals with exchanged halos
-   !! (IIu/IIv/IIw carry no valid halos). The interior is ib..ie x jb..je; the
-   !! domain-edge faces u(ie+1) and v(je+1), which no neighbour owns, are taken
-   !! from the rank's own mask after the exchange.
+   !! (IIu/IIv/IIw carry no valid halos). The interior is ib..ie x jb..je. The
+   !! domain-edge faces u(ie+1) and v(je+1) belong to no neighbour, and an
+   !! exchange would overwrite them with a periodic wrap. So each is put into
+   !! an INTERIOR column (i = ie, resp. j = je) of a scratch array, that array
+   !! is exchanged -- the tangential halos of an interior column are always
+   !! the true neighbour's, and the y-neighbours of an ierank rank are ierank
+   !! ranks too -- and the column is then copied, halos included, to ie+1
+   !! (resp. je+1).
    subroutine build_bnd_masks
       use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, ierank, jerank
       use decomp_2d, only : exchange_halo_z
 
-      real, allocatable :: tmp(:,:,:)
+      real, allocatable :: tmp(:,:,:), edge(:,:,:)
       integer :: c, i, j, k
 
       if (allocated(bmsk)) deallocate(bmsk)
       allocate(bmsk(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh, 3))
       allocate(tmp(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh))
+      allocate(edge(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh))
       do c = 1, 3
          tmp = 1.
          do k = kb, ke + kh
@@ -1857,23 +1863,34 @@ contains
             end do
          end do
          call exchange_halo_z(tmp)
-         if (c == 1 .and. ierank) then
-            do k = kb, ke + kh
-               do j = jb, je
-                  tmp(ie + 1, j, k) = real(iimask(1, ie + 1, j, k))
+         if (c == 1) then
+            ! every rank takes part in the exchange; only ierank ranks use it
+            edge = 1.
+            if (ierank) then
+               do k = kb, ke + kh
+                  do j = jb, je
+                     edge(ie, j, k) = real(iimask(1, ie + 1, j, k))
+                  end do
                end do
-            end do
+            end if
+            call exchange_halo_z(edge)
+            if (ierank) tmp(ie + 1, :, :) = edge(ie, :, :)
          end if
-         if (c == 2 .and. jerank) then
-            do k = kb, ke + kh
-               do i = ib, ie
-                  tmp(i, je + 1, k) = real(iimask(2, i, je + 1, k))
+         if (c == 2) then
+            edge = 1.
+            if (jerank) then
+               do k = kb, ke + kh
+                  do i = ib, ie
+                     edge(i, je, k) = real(iimask(2, i, je + 1, k))
+                  end do
                end do
-            end do
+            end if
+            call exchange_halo_z(edge)
+            if (jerank) tmp(:, je + 1, :) = edge(:, je, :)
          end if
          bmsk(:,:,:,c) = tmp
       end do
-      deallocate(tmp)
+      deallocate(tmp, edge)
 
    end subroutine build_bnd_masks
 
