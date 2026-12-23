@@ -350,23 +350,24 @@ class TestRadiationInputLoaders(_CaseBase):
 class TestLoadSeb(_CaseBase):
     """load_seb assembles facEB + facT + material conductivity into the SEB dict."""
 
-    def _write_seb_inputs(self, n_facets=2, n_time=2, lam=0.4):
+    def _write_seb_inputs(self, n_facets=2, n_time=2, lam=0.4, legacy=False):
         fct = list(range(n_facets))
         time = list(range(n_time))
         lyr = [0, 1, 2]
         ones_ft = np.ones((n_time, n_facets))
-        _write_nc(
-            self.workdir / "facEB.001.nc",
-            {
-                "t": (("time",), np.asarray(time, dtype=float)),
-                "netsw": (("time", "fct"), 5.0 * ones_ft),
-                "LWin": (("time", "fct"), 4.0 * ones_ft),
-                "LWout": (("time", "fct"), 1.0 * ones_ft),
-                "hf": (("time", "fct"), 2.0 * ones_ft),
-                "ef": (("time", "fct"), 3.0 * ones_ft),
-            },
-            {"time": time, "fct": fct},
-        )
+        eb_vars = {
+            "t": (("time",), np.asarray(time, dtype=float)),
+            "netsw": (("time", "fct"), 5.0 * ones_ft),
+            "LWin": (("time", "fct"), 4.0 * ones_ft),
+            "LWout": (("time", "fct"), 1.0 * ones_ft),
+            "hf": (("time", "fct"), 2.0 * ones_ft),
+            "ef": (("time", "fct"), 3.0 * ones_ft),
+        }
+        if not legacy:
+            # albedo 0.2 in _factypes_row: Kin = netsw / 0.8, Kout = Kin - netsw
+            eb_vars["Kin"] = (("time", "fct"), 6.25 * ones_ft)
+            eb_vars["Kout"] = (("time", "fct"), 1.25 * ones_ft)
+        _write_nc(self.workdir / "facEB.001.nc", eb_vars, {"time": time, "fct": fct})
         T = 300.0 * np.ones((n_time, len(lyr), n_facets))
         dTdz = np.ones((n_time, len(lyr), n_facets))  # layer-0 gradient == 1
         _write_nc(
@@ -380,11 +381,11 @@ class TestLoadSeb(_CaseBase):
         self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4)
         seb = self._sim().load_seb()
 
-        self.assertEqual(
-            set(seb), {"Kstar", "Lstar", "Lin", "Lout", "H", "E", "G", "Tsurf", "t"}
-        )
+        keys = {"Kstar", "Kin", "Kout", "Lstar", "Lin", "Lout", "Lemit", "Lrefl",
+                "H", "E", "G", "Tsurf"}
+        self.assertEqual(set(seb), keys | {"t"})
         # facet-major (n_facets, n_time) = (2, 2); t is 1-D (n_time,)
-        for key in ("Kstar", "Lstar", "Lin", "Lout", "H", "E", "G", "Tsurf"):
+        for key in keys:
             self.assertEqual(seb[key].shape, (2, 2), msg=key)
         self.assertEqual(seb["t"].shape, (2,))
 
@@ -396,6 +397,27 @@ class TestLoadSeb(_CaseBase):
         # block of the factypes row, i.e. 1.0 here, so G = -1.0 * 1 = -1.0.
         np.testing.assert_allclose(seb["G"], -1.0)
         np.testing.assert_allclose(seb["Tsurf"], 300.0)
+
+    def test_load_seb_radiation_components(self):
+        # emissivity 0.9, albedo 0.2 in _factypes_row
+        self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4)
+        seb = self._sim().load_seb()
+        np.testing.assert_allclose(seb["Kin"], 6.25)
+        np.testing.assert_allclose(seb["Kout"], 1.25)
+        np.testing.assert_allclose(seb["Kin"] - seb["Kout"], seb["Kstar"])
+        np.testing.assert_allclose(seb["Lrefl"], 0.1 * 4.0)
+        np.testing.assert_allclose(seb["Lemit"], 1.0 - 0.1 * 4.0)
+        np.testing.assert_allclose(seb["Lemit"] + seb["Lrefl"], seb["Lout"])
+
+    def test_load_seb_legacy_file_warns_and_derives_shortwave(self):
+        self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4, legacy=True)
+        with self.assertWarnsRegex(UserWarning, "#445"):
+            seb = self._sim().load_seb()
+        np.testing.assert_allclose(seb["Kin"], 5.0 / 0.8)
+        np.testing.assert_allclose(seb["Kout"], 5.0 / 0.8 - 5.0)
+        np.testing.assert_allclose(seb["Lrefl"], 0.0)
+        np.testing.assert_allclose(seb["Lemit"], seb["Lout"])
+        np.testing.assert_allclose(seb["Lstar"], 3.0)
 
     def test_load_seb_missing_file_raises(self):
         # No facEB file present.

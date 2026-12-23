@@ -1100,7 +1100,9 @@ class UDBase:
         return udnetcdf.load_ncdata(filename, var, time_index=time_index,
                                     vertical_indices=vertical_indices)
 
-    def _load_nc_vars(self, filename: Path, names: List[str]) -> Dict[str, np.ndarray]:
+    def _load_nc_vars(
+        self, filename: Path, names: List[str], optional: List[str] = ()
+    ) -> Dict[str, np.ndarray]:
         """Load several variables from one NetCDF file in a single open.
 
         Each variable is returned as a numpy array reversed to the MATLAB
@@ -1108,15 +1110,17 @@ class UDBase:
         :func:`udnetcdf.load_ncdata` returns per variable — but the file is
         opened only once instead of once per variable. Used by
         :meth:`load_seb`, which otherwise re-opened ``facEB``/``facT`` for every
-        term.
+        term. Names in ``optional`` are returned only when present in the file.
         """
         if not filename.exists():
             raise FileNotFoundError(f"File not found: {filename}")
 
         out: Dict[str, np.ndarray] = {}
         with xr.open_dataset(filename) as ds:
-            for name in names:
+            for name in list(names) + list(optional):
                 if name not in ds.data_vars:
+                    if name in optional:
+                        continue
                     raise KeyError(f"Variable '{name}' not found in {filename.name}")
                 data_var = ds[name]
                 if len(data_var.dims) >= 2:
@@ -1275,11 +1279,18 @@ class UDBase:
         Returns
         -------
         dict
-            Dictionary containing all SEB terms:
-            - Kstar: Net shortwave radiation
-            - Lstar: Net longwave radiation
-            - Lin: Incoming longwave
-            - Lout: Outgoing longwave
+            Dictionary containing all SEB terms (W/m^2, facet-major
+            ``(n_facets, n_time)``), in the K_down/K_up/L_down/L_up convention:
+            - Kstar: Net shortwave radiation, Kin - Kout
+            - Kin: Incoming shortwave K_down (direct, sky diffuse and reflected
+              by other facets)
+            - Kout: Outgoing shortwave K_up, i.e. reflected shortwave
+            - Lstar: Net longwave radiation, Lin - Lout
+            - Lin: Incoming longwave L_down (sky and other facets, including
+              their reflections)
+            - Lout: Outgoing longwave L_up, Lemit + Lrefl
+            - Lemit: Emitted longwave, emissivity * sigma * T^4
+            - Lrefl: Reflected longwave, (1 - emissivity) * Lin
             - H: Sensible heat flux
             - E: Latent heat flux
             - G: Ground heat flux
@@ -1291,6 +1302,16 @@ class UDBase:
         >>> seb = sim.load_seb()
         >>> print(seb['Kstar'].shape)
         >>> seb_avg = sim.area_average_seb(seb)
+
+        Notes
+        -----
+        The radiative terms are means over the energy-balance interval ending
+        at each record time. facEB files written before uDALES issue #445
+        lack Kin/Kout and use an older longwave convention: LWin was the
+        absorbed longwave without facet-to-facet reflections and LWout the
+        emission. For those files Kin/Kout are derived from netsw and the
+        facet albedo, Lin/Lout are returned as stored, Lemit = Lout and
+        Lrefl = 0, and a warning is issued.
         """
         # Read every energy-balance term in a single open of facEB (previously
         # this file was opened once per term); likewise facT in a single open.
@@ -1298,6 +1319,7 @@ class UDBase:
             eb = self._load_nc_vars(
                 self.path / f"facEB.{self.expnr}.nc",
                 ['t', 'netsw', 'LWin', 'LWout', 'hf', 'ef'],
+                optional=['Kin', 'Kout'],
             )
         except FileNotFoundError:
             raise FileNotFoundError(
@@ -1318,6 +1340,26 @@ class UDBase:
 
         # Calculate derived quantities
         L = Lin - Lout
+        if 'Kin' in eb and 'Kout' in eb:
+            Kin = eb['Kin']
+            Kout = eb['Kout']
+            em = self.assign_prop_to_fac('em')[:, np.newaxis]
+            Lrefl = (1.0 - em) * Lin
+            Lemit = Lout - Lrefl
+        else:
+            warnings.warn(
+                f"facEB.{self.expnr}.nc predates the K_down/K_up/L_down/L_up output "
+                "(uDALES #445): Lin is absorbed longwave without facet reflections "
+                "and Lout is emission; Kin/Kout are derived from netsw and albedo "
+                "and Lrefl is set to zero.",
+                stacklevel=2,
+            )
+            al = self.assign_prop_to_fac('al')[:, np.newaxis]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                Kin = np.where(al < 1.0, K / (1.0 - al), 0.0)
+            Kout = Kin - K
+            Lrefl = np.zeros_like(Lin)
+            Lemit = Lout
         # Data now comes as (fct, lyr, time) from _load_ncdata, transposed to match MATLAB
         # lam is (n_facets, n_layers), dTdz is (n_facets, n_layers, n_time)
         G = -lam[:, 0, np.newaxis] * dTdz[:, 0, :]  # Ground heat flux: (n_facets, n_time)
@@ -1327,9 +1369,13 @@ class UDBase:
         # _load_ncdata transposes from NetCDF (time, fct) to (fct, time)
         return {
             'Kstar': K,
+            'Kin': Kin,
+            'Kout': Kout,
             'Lstar': L,
             'Lin': Lin,
             'Lout': Lout,
+            'Lemit': Lemit,
+            'Lrefl': Lrefl,
             'H': -H,  # Sign convention
             'E': -E,  # Sign convention
             'G': G,
