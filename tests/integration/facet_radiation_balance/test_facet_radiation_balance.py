@@ -340,11 +340,12 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                         Tp = run["dTdz"][k][:, idx]
                         storage = (F @ (Tn - To)).sum(axis=0)
                         conduction = dt * (lam[-1] * Tp[-1] - lam[0] * Tp[0])
-                        # single-precision T and dT/dz: rounding of the stored values
-                        eps32 = 2.0 ** -23
+                        # single-precision T and dT/dz: worst-case rounding of the
+                        # stored values (half an ulp)
+                        eps32 = 2.0 ** -24
                         noise = (np.abs(F) @ (np.abs(Tn) + np.abs(To))).sum(axis=0) * eps32 \
                             + dt * (lam[-1] * np.abs(Tp[-1]) + lam[0] * np.abs(Tp[0])) * eps32
-                        ratio = np.abs(storage - conduction) / (2.0 * noise)
+                        ratio = np.abs(storage - conduction) / noise
                         worst = max(worst, float(ratio.max()))
                         self.assertTrue(
                             np.all(ratio <= 1.0),

@@ -254,8 +254,10 @@ contains
     use modmpi, only:myid, comm3d, mpierr, abort_all_ranks
     use modstat_nc,only: open_nc, define_nc,ncinfo,writestat_dims_nc
     use initfac, only: facem, faccp, facd, facT, facets
-    use netcdf, only: nf90_redef, nf90_enddef, nf90_put_att, nf90_get_att, nf90_global, nf90_noerr
-    integer :: j,m,n,nunstable,iret
+    use netcdf, only: nf90_redef, nf90_enddef, nf90_put_att, nf90_get_att, nf90_inq_varid, nf90_global, nf90_noerr
+    real, parameter :: hcnom = 20. !nominal convective heat transfer coefficient for the dtEB check [W/m2K]
+    integer :: j,m,n,nunstable,nbadem,iret,varid
+    logical :: oldfile
     logical :: badem
     real :: tau, taumin
     character(80) :: convention
@@ -265,30 +267,31 @@ contains
     !checks on the facet radiation parameters (facet data live on rank 0)
     badem = .false.
     if (myid == 0) then
-      nunstable = count(facem(1:nfcts) < 0. .or. facem(1:nfcts) > 1.)
-      if (nunstable > 0) then
+      nbadem = count(facem(1:nfcts) < 0. .or. facem(1:nfcts) > 1.)
+      if (nbadem > 0) then
         n = findloc(facem(1:nfcts) < 0. .or. facem(1:nfcts) > 1., .true., dim=1)
-        write(0, '(A,I0,A,I0,A,I0,A,ES12.4,A)') 'ERROR: ', nunstable, ' facets have a longwave emissivity '// &
+        write(0, '(A,I0,A,I0,A,I0,A,ES12.4,A)') 'ERROR: ', nbadem, ' facets have a longwave emissivity '// &
           'outside [0, 1] in factypes.inp (first: facet ', n, ', type ', facets(n), ', emissivity ', facem(n), ')'
         badem = .true.
       end if
 
-      !Facet emission is explicit (calclw), so the surface layer must not relax
-      !radiatively within one EB step: warn when dtEB exceeds the radiative
-      !relaxation time tau = C1 d1 / (2 * 4 eps sigma T^3) of the outer layer.
-      !Instability sets in above about 1.2 tau (more for conductive layers).
+      !Facet emission and the sensible heat flux are explicit, so the outer layer
+      !must not relax within one EB step: warn when dtEB exceeds
+      !tau = C1 d1 / (2 (4 eps sigma T^3 + hc)), with a nominal convective
+      !coefficient hc. The column scheme becomes unstable above about 1.2 tau
+      !(later for conductive layers, which this check flags conservatively).
       nunstable = 0
       taumin = huge(1.)
       do n = 1, nfcts
         if (facets(n) < -100 .or. facem(n) <= 0.) cycle
-        tau = faccp(n, 1)*facd(n, 1)/(2.*4.*facem(n)*boltz*max(facT(n, 1), 300.)**3)
+        tau = faccp(n, 1)*facd(n, 1)/(2.*(4.*facem(n)*boltz*max(facT(n, 1), 300.)**3 + hcnom))
         if (dtEB > tau) then
           nunstable = nunstable + 1
           taumin = min(taumin, tau)
         end if
       end do
       if (nunstable > 0) then
-        write(*, '(A,I0,A,F10.1,A,F10.1,A)') 'WARNING: dtEB exceeds the radiative relaxation time of the outer layer of ', &
+        write(*, '(A,I0,A,F10.1,A,F10.1,A)') 'WARNING: dtEB exceeds the thermal relaxation time of the outer layer of ', &
           nunstable, ' facets (shortest ', taumin, ' s, dtEB = ', dtEB, &
           ' s); facet temperatures may oscillate. Reduce dtEB below that time.'
       end if
@@ -365,11 +368,14 @@ contains
       if (myid==0) then
         call open_nc(Tname, ncidT, nrecT, nfcts=nfcts, nlyrs=nfaclyrs+1)
         call open_nc(EBname, ncidEB, nrecEB, nfcts=nfcts)
-        if (nrecEB > 0) then
-          !appending (warm start): files from before uDALES #445 hold absorbed
-          !longwave without reflections in LWin and emission in LWout
+        !an existing file from before uDALES #445 (LWin defined, no convention
+        !attribute) holds absorbed longwave without reflections in LWin and
+        !emission in LWout: warn, and leave it unstamped so readers can tell
+        oldfile = .false.
+        if (nf90_inq_varid(ncidEB, 'LWin', varid) == nf90_noerr) then
           iret = nf90_get_att(ncidEB, nf90_global, 'radiation_convention', convention)
-          if (iret /= nf90_noerr) then
+          oldfile = (iret /= nf90_noerr)
+          if (oldfile) then
             write(*, '(A)') 'WARNING: '//trim(EBname)//' was written before uDALES #445; the records '// &
               'appended now use the Kdown/Kup/Ldown/Lup convention (LWin incoming, LWout emitted + '// &
               'reflected) and add Kin/Kout. udbase.load_seb converts the older records.'
@@ -385,7 +391,7 @@ contains
         end if
         call define_nc( ncidT, nstatT, ncstatT)
         call define_nc( ncidEB, nstatEB, ncstatEB)
-        if (nrecEB == 0) then
+        if (.not. oldfile) then
           iret = nf90_redef(ncidEB)
           iret = nf90_put_att(ncidEB, nf90_global, 'radiation_convention', 'Kdown_Kup_Ldown_Lup')
           iret = nf90_enddef(ncidEB)
