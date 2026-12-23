@@ -26,7 +26,15 @@ Version 1 is the original file: zone slabs, a grid, provenance, and the
 * ``u_init``/``v_init``/``w_init`` -- the optional full-domain initial condition
   at ``times[0]``, flagged by ``has_initial_condition``.
 
-Both versions are read, by this module and by ``src/nesting_read.f90``.
+Version 3 (nesting v2, design case C, "nested top") adds the OPTIONAL top
+slabs ``u_top``/``v_top``/``w_top`` over the whole child plan, flagged by
+``has_top``, for a child whose lid sits inside the parent's domain.  With a top
+the flux bookkeeping covers **five** faces -- the four lateral ones and the lid
+-- and the correction's uniform outward increment is applied to the lid too.
+A schema 3 file with ``has_top = 0`` is a schema 2 file in every other respect.
+
+All three versions are read, by this module and by ``src/nesting_read.f90``;
+this module writes version 3 unless told otherwise.
 
 Interpolation
 -------------
@@ -111,6 +119,9 @@ __all__ = [
     "STAGGER",
     "SUPPORTED_SCHEMA_VERSIONS",
     "TOOL_VERSION",
+    "REQUIRED_GLOBAL_ATTRIBUTES_V3",
+    "TOP_FACE",
+    "TOP_VARIABLES",
     "FaceMasks",
     "NestGrid",
     "NestingAlignmentError",
@@ -133,6 +144,8 @@ __all__ = [
     "face_masks_from_ibm",
     "fluid_face_area",
     "fluid_lateral_area",
+    "fluid_top_area",
+    "ghost_extended_grid",
     "init_dimensions",
     "initial_fields_from_fields",
     "initial_fields_from_parent",
@@ -155,6 +168,12 @@ __all__ = [
     "slabs_from_parent",
     "stored_coordinates",
     "sync_initial_condition",
+    "top_chunksizes",
+    "top_coordinates",
+    "top_dimensions",
+    "top_indices",
+    "top_shape",
+    "top_z_coordinates",
     "validate_nesting_file",
     "verify_stored_residual",
     "write_analytic_nesting_file",
@@ -167,14 +186,15 @@ __all__ = [
 
 #: Schema this writer emits.  Version 2 adds the per-time-level
 #: post-correction ``flux_residual`` and the OPTIONAL full-domain initial
-#: condition (``u_init``/``v_init``/``w_init``); version 1 files have neither
-#: and are still read, by both this module and ``src/nesting_read.f90``.
-SCHEMA_VERSION = 2
+#: condition (``u_init``/``v_init``/``w_init``); version 3 adds the OPTIONAL
+#: top slabs of a nested top (``has_top``).  Version 1 and 2 files are still
+#: read, by both this module and ``src/nesting_read.f90``.
+SCHEMA_VERSION = 3
 
-#: Schema versions this module can read.
-SUPPORTED_SCHEMA_VERSIONS = (1, 2)
+#: Schema versions this module can read (and write, on request).
+SUPPORTED_SCHEMA_VERSIONS = (1, 2, 3)
 
-TOOL_VERSION = "udprep.nesting/2.0"
+TOOL_VERSION = "udprep.nesting/3.0"
 
 FACES = ("west", "east", "south", "north")
 COMPONENTS = ("u", "v", "w")
@@ -182,6 +202,14 @@ SLAB_VARIABLES = tuple(f"{c}_{f}" for f in FACES for c in COMPONENTS)
 
 #: Full-domain initial-condition variables (schema 2, optional).
 INIT_VARIABLES = tuple(f"{c}_init" for c in COMPONENTS)
+
+#: Name of the fifth, optional, boundary face: the child's lid (schema 3).
+#: Deliberately **not** in :data:`FACES`, whose loops assume the lateral slab
+#: geometry.
+TOP_FACE = "top"
+
+#: Top-slab variables (schema 3, present iff ``has_top = 1``).
+TOP_VARIABLES = tuple(f"{c}_{TOP_FACE}" for c in COMPONENTS)
 
 #: ``stagger`` attribute required on every slab variable.
 STAGGER = {"u": "xh yf zf", "v": "xf yh zf", "w": "xf yf zh"}
@@ -198,7 +226,7 @@ _FACE_AXIS = {"west": 0, "east": 0, "south": 1, "north": 1}
 _FACE_UPPER = {"west": False, "east": True, "south": False, "north": True}
 
 #: Outward unit normal component of each face, in the axis's own direction.
-_FACE_SIGN = {"west": -1.0, "east": +1.0, "south": -1.0, "north": +1.0}
+_FACE_SIGN = {"west": -1.0, "east": +1.0, "south": -1.0, "north": +1.0, TOP_FACE: +1.0}
 
 #: Velocity component whose faces coincide with each lateral boundary.
 _FACE_NORMAL_COMPONENT = {"west": "u", "east": "u", "south": "v", "north": "v"}
@@ -264,6 +292,13 @@ REQUIRED_GLOBAL_ATTRIBUTES = (
 REQUIRED_GLOBAL_ATTRIBUTES_V2 = REQUIRED_GLOBAL_ATTRIBUTES + (
     "has_initial_condition",
     "fluid_lateral_area",
+)
+
+#: Additional global attributes required by schema 3.
+REQUIRED_GLOBAL_ATTRIBUTES_V3 = REQUIRED_GLOBAL_ATTRIBUTES_V2 + (
+    "has_top",
+    "nzone_top",
+    "fluid_top_area",
 )
 
 _COORD_VARIABLES = ("xf", "xh", "yf", "yh", "zf", "zh")
@@ -825,6 +860,7 @@ def interpolate_child_fields(
     allow_misaligned: Optional[bool] = False,
     prolongation: str = DEFAULT_PROLONGATION,
     parent_masks: Optional[Mapping[str, np.ndarray]] = None,
+    ghost_top: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Interpolate a full parent velocity field onto the whole child grid.
 
@@ -834,12 +870,25 @@ def interpolate_child_fields(
     logs the violation and proceeds, ``None`` means the caller has already
     checked.  ``prolongation`` and ``parent_masks`` (per component, see
     :func:`stagger_masks_from_ibm`) are passed on.
+
+    The child may be lower than the parent (a nested top).  With
+    ``ghost_top=True`` the result is on :func:`ghost_extended_grid` instead:
+    one more level on every component, the ghost cell above the child lid, so
+    ``u``/``v`` carry the parent's value at the ghost centre
+    ``zf(ktot+1) = 2 zh(ktot+1) - zf(ktot)`` -- the field
+    :func:`slabs_from_fields` needs to cut a top slab from.  The parent must
+    then reach the top of the ghost cell (:class:`ConfigurationError`
+    otherwise).
     """
+    target = child
+    if ghost_top:
+        _check_top_reach(parent, child)
+        target = ghost_extended_grid(child)
     if allow_misaligned is not None:
-        check_alignment(parent, child, allow_misaligned=allow_misaligned)
+        check_alignment(parent, target, allow_misaligned=allow_misaligned)
     out = []
     for component, pf in zip(COMPONENTS, (parent_u, parent_v, parent_w)):
-        coords = [child.component_coords(component, ax) for ax in range(3)]
+        coords = [target.component_coords(component, ax) for ax in range(3)]
         mask = None if parent_masks is None else parent_masks.get(component)
         out.append(conservative_interpolate(parent, pf, component, *coords,
                                             prolongation=prolongation, parent_mask=mask))
@@ -968,25 +1017,215 @@ def slab_shape(grid: NestGrid, nzone: int, face: str, component: str) -> Tuple[i
     return tuple(sizes[d] for d in slab_dimensions(face, component))
 
 
+# --------------------------------------------------------------------------- #
+# Top-slab geometry (schema 3, docs/udales-nesting-spec.md §5 "Version 3")
+# --------------------------------------------------------------------------- #
+
+
+def ghost_extended_grid(grid: NestGrid) -> NestGrid:
+    """``grid`` with one ghost cell above its lid, of the top cell's thickness.
+
+    Its last centre is the solver's ghost centre ``zf(ktot+1) = 2 zh(ktot+1) -
+    zf(ktot)`` (``modglobal.f90``), where a nested top imposes ``u`` and
+    ``v``; its last face ``zh(ktot+1) + dzf(ktot)`` closes the ghost cell
+    (``dzf(ke+1) = dzf(ke)`` in the solver), so the conservative
+    reconstruction treats the ghost value as the mean over a child cell like
+    every other.  The child's own levels are kept bit for bit.
+    """
+    lid = float(grid.zh[-1])
+    return NestGrid(
+        xh=grid.xh, yh=grid.yh, xf=grid.xf, yf=grid.yf,
+        zh=np.append(grid.zh, lid + (lid - float(grid.zh[-2]))),
+        zf=np.append(grid.zf, 2.0 * lid - float(grid.zf[-1])),
+    )
+
+
+def _nzone_top(data: Any) -> int:
+    """``nzone_top`` of anything the flux functions accept; 0 means no top."""
+    return int(getattr(data, "nzone_top", 0) or 0)
+
+
+def _check_nzone_top(grid: NestGrid, nzone_top: int) -> None:
+    if nzone_top < 0:
+        raise ConfigurationError(f"nzone_top must be >= 0 (0 = no top), got {nzone_top}")
+    if nzone_top > grid.ktot:
+        raise ConfigurationError(
+            f"nzone_top = {nzone_top} exceeds the child's {grid.ktot} vertical levels"
+        )
+
+
+def _check_top_reach(parent: NestGrid, child: NestGrid) -> None:
+    """The parent must contain the child's ghost cell above the lid.
+
+    A nested top imposes ``u``/``v`` at the ghost centre above the child lid,
+    and that value has to come from the parent.  A parent whose lid coincides
+    with the child's has nothing above it to nest from (that is the rigid-lid
+    case A of design section 3.2: use ``nzone_top = 0``), and one that ends
+    inside the ghost cell cannot supply the conservative ghost value.
+    """
+    ext = ghost_extended_grid(child)
+    lid = float(child.zh[-1])
+    need = float(ext.zh[-1])
+    have = float(parent.zh[-1])
+    tol = _ALIGN_RTOL * float(np.min(np.diff(parent.zh)))
+    if have <= lid + tol:
+        raise ConfigurationError(
+            f"nested top: the child lid (z = {lid:g} m) is at or above the parent's lid "
+            f"(z = {have:g} m), so there is no parent air above it to nest from; a child "
+            "whose lid is the parent's lid needs no top slab (nzone_top = 0, rigid lid)"
+        )
+    if have < need - tol:
+        raise ConfigurationError(
+            f"nested top: the parent ends at z = {have:g} m, inside the ghost cell above the "
+            f"child lid ([{lid:g}, {need:g}] m); the ghost-centre u, v at "
+            f"z = {float(ext.zf[-1]):g} m need the parent to reach at least one child cell "
+            "above the lid"
+        )
+
+
+def top_indices(grid: NestGrid, nzone_top: int, component: str) -> np.ndarray:
+    """Zero-based vertical indices of the top slab's levels.
+
+    Level ``m = 1..nzone_top+1`` is child ``k = ktot - nzone_top + m``
+    (1-based), i.e. zero-based ``ktot - nzone_top .. ktot``.  For ``w`` they
+    index ``zh`` and the last is the lid; for ``u``/``v`` they index ``zf``
+    and the last, ``ktot``, is the ghost centre **above** the lid, which is
+    not on the child grid (:func:`ghost_extended_grid`).
+    """
+    if component not in COMPONENTS:
+        raise ConfigurationError(f"unknown velocity component {component!r}")
+    _check_nzone_top(grid, nzone_top)
+    if nzone_top < 1:
+        raise ConfigurationError("a top slab needs nzone_top >= 1")
+    return grid.ktot - nzone_top + np.arange(nzone_top + 1)
+
+
+def top_z_coordinates(grid: NestGrid, nzone_top: int) -> Tuple[np.ndarray, np.ndarray]:
+    """``(zt_top, zm_top)``: heights of the top levels at ``zf`` and ``zh`` stagger.
+
+    ``zt_top`` is ``zf`` of the levels with the ghost centre
+    ``2 zh(ktot+1) - zf(ktot)`` last; ``zm_top`` is ``zh`` with the lid last.
+    """
+    k = top_indices(grid, nzone_top, "w")
+    ext = ghost_extended_grid(grid)
+    return ext.zf[k].copy(), grid.zh[k].copy()
+
+
+def top_coordinates(
+    grid: NestGrid, nzone_top: int, component: str
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Physical ``(x, y, z)`` coordinates of a top slab's points, at its stagger."""
+    zt, zm = top_z_coordinates(grid, nzone_top)
+    if component not in COMPONENTS:
+        raise ConfigurationError(f"unknown velocity component {component!r}")
+    return (grid.component_coords(component, 0), grid.component_coords(component, 1),
+            zm if component == "w" else zt)
+
+
+def top_dimensions(component: str) -> Tuple[str, str, str]:
+    """CDL dimension names of ``<component>_top``, after ``time``.
+
+    ``u_top(yf, xh, nzt)``, ``v_top(yh, xf, nzt)``, ``w_top(yf, xf, nzt)``, so
+    Fortran sees ``(nzt, x, y)``: the zone index first, as on the lateral slabs.
+    """
+    if component not in COMPONENTS:
+        raise ConfigurationError(f"unknown velocity component {component!r}")
+    return ("yh" if component == "v" else "yf", "xh" if component == "u" else "xf", "nzt")
+
+
+def top_shape(grid: NestGrid, nzone_top: int, component: str) -> Tuple[int, int, int]:
+    """Stored shape (without the time dimension) of ``<component>_top``."""
+    _check_nzone_top(grid, nzone_top)
+    sizes = {"xf": grid.itot, "xh": grid.itot + 1, "yf": grid.jtot, "yh": grid.jtot + 1,
+             "nzt": nzone_top + 1}
+    return tuple(sizes[d] for d in top_dimensions(component))
+
+
+#: Axis permutation from ``(x, y, z)`` to the stored top-slab order ``(y, x, z)``.
+_TOP_TRANSPOSE = (1, 0, 2)
+
+
+def top_chunksizes(ny: int, nx: int, nzt: int, *, span_chunk: Optional[int] = None,
+                   itemsize: int = 8) -> Tuple[int, int, int, int]:
+    """Chunk shape ``(time, y, x, zone)`` for a top-slab variable.
+
+    The rationale of :func:`slab_chunksizes` carried over: one time level per
+    chunk, the whole zone column, and a horizontal tile small enough that a
+    rank reading its own ``(i, j)`` block does not drag in the whole plane.
+    The tile is square, ``span_chunk`` on a side when given (a rank's slice),
+    otherwise sized to :data:`SLAB_CHUNK_TARGET_BYTES`.
+    """
+    if span_chunk is None:
+        span_chunk = int(np.sqrt(SLAB_CHUNK_TARGET_BYTES / max(1, nzt * itemsize)))
+    side = max(1, int(span_chunk))
+    return (1, max(1, min(side, int(ny))), max(1, min(side, int(nx))), int(nzt))
+
+
+def _check_child_fields(grid: NestGrid, fields: Mapping[str, np.ndarray],
+                        nzone_top: int) -> Tuple[int, int]:
+    """Validate the field shapes for :func:`slabs_from_fields`.
+
+    Returns ``(nk_uv, nk_w)``, the vertical sizes passed.  Without a top they
+    must be exactly the child's; with one they may extend **above** the child
+    lid (a vertical cut of a taller parent field on the child's own levels),
+    and must, by at least the ghost level.
+    """
+    nk = fields["u"].shape[2] if fields["u"].ndim == 3 else -1
+    for component, arr in fields.items():
+        expected = list(grid.component_shape(component))
+        if nzone_top > 0 and arr.ndim == 3 and arr.shape[:2] == tuple(expected[:2]):
+            expected[2] = nk + (1 if component == "w" else 0)
+        expected = tuple(expected)
+        if arr.shape != expected:
+            raise ConfigurationError(
+                f"child field {component!r} has shape {arr.shape}, expected {expected}"
+            )
+    if nzone_top > 0 and nk < grid.ktot + 1:
+        raise ConfigurationError(
+            f"nested top: the fields end at the child lid ({nk} levels of u, v for a "
+            f"child of ktot = {grid.ktot}); the ghost-centre u, v above the lid must come "
+            "from the parent, so pass the parent's field cut to at least ktot + 1 levels "
+            "(ktot + 2 for w), or use slabs_from_parent / interpolate_child_fields("
+            "ghost_top=True)"
+        )
+    return nk, nk + 1
+
+
 def slabs_from_fields(
     grid: NestGrid,
     nzone: int,
     u: np.ndarray,
     v: np.ndarray,
     w: np.ndarray,
+    nzone_top: int = 0,
 ) -> Dict[str, np.ndarray]:
-    """Cut the twelve zone slabs out of full child fields, for one time level."""
+    """Cut the twelve zone slabs out of full child fields, for one time level.
+
+    With ``nzone_top > 0`` the three top slabs (``u_top``, ``v_top``,
+    ``w_top``) are cut as well.  Their ``u``/``v`` ghost level lies above the
+    child lid, so the fields must then extend above it: pass ``u``/``v`` with
+    ``nk >= ktot + 1`` levels and ``w`` with ``nk + 1`` -- a parent field cut
+    vertically, on the child's own levels (the plain cut at r = 1, where level
+    ``ktot + 1`` of the parent **is** the ghost centre as long as the parent's
+    spacing there equals the child's top ``dzf``), or
+    :func:`interpolate_child_fields` with ``ghost_top=True``.  Levels above
+    the ghost are ignored.
+    """
     _check_nzone(grid, nzone)
+    _check_nzone_top(grid, nzone_top)
     fields = {"u": np.asarray(u, dtype=np.float64),
               "v": np.asarray(v, dtype=np.float64),
               "w": np.asarray(w, dtype=np.float64)}
-    for component, arr in fields.items():
-        expected = grid.component_shape(component)
-        if arr.shape != expected:
-            raise ConfigurationError(
-                f"child field {component!r} has shape {arr.shape}, expected {expected}"
-            )
+    _check_child_fields(grid, fields, nzone_top)
     slabs: Dict[str, np.ndarray] = {}
+    if nzone_top > 0:
+        for component in COMPONENTS:
+            idx = top_indices(grid, nzone_top, component)
+            block = np.take(fields[component], idx, axis=2)
+            slabs[f"{component}_{TOP_FACE}"] = np.ascontiguousarray(
+                block.transpose(_TOP_TRANSPOSE))
+        # the lateral slabs see the child's own levels only
+        fields = {c: a[:, :, :grid.component_shape(c)[2]] for c, a in fields.items()}
     for face in FACES:
         axis = _FACE_AXIS[face]
         for component in COMPONENTS:
@@ -1008,6 +1247,7 @@ def slabs_from_parent(
     allow_misaligned: Optional[bool] = False,
     prolongation: str = DEFAULT_PROLONGATION,
     parent_masks: Optional[Mapping[str, np.ndarray]] = None,
+    nzone_top: int = 0,
 ) -> Dict[str, np.ndarray]:
     """Interpolate the parent onto the twelve zone slabs, for one time level.
 
@@ -1018,12 +1258,32 @@ def slabs_from_parent(
     ``prolongation`` and ``parent_masks`` (per component, see
     :func:`stagger_masks_from_ibm`) are passed on to
     :func:`conservative_interpolate`.
+
+    With ``nzone_top > 0`` the three top slabs are interpolated too, by the
+    same operator, the ghost-centre ``u``/``v`` above the child lid included;
+    the child may then be lower than the parent and the parent must contain
+    the ghost cell above the child lid (:class:`ConfigurationError`
+    otherwise).  The alignment check then covers the ghost cell as well.
     """
     _check_nzone(child, nzone)
+    _check_nzone_top(child, nzone_top)
+    if nzone_top > 0:
+        _check_top_reach(parent, child)
     if allow_misaligned is not None:
-        check_alignment(parent, child, allow_misaligned=allow_misaligned)
+        check_alignment(parent, ghost_extended_grid(child) if nzone_top > 0 else child,
+                        allow_misaligned=allow_misaligned)
     parent_fields = dict(zip(COMPONENTS, (parent_u, parent_v, parent_w)))
     slabs: Dict[str, np.ndarray] = {}
+    if nzone_top > 0:
+        for component in COMPONENTS:
+            mask = None if parent_masks is None else parent_masks.get(component)
+            block = conservative_interpolate(
+                parent, parent_fields[component], component,
+                *top_coordinates(child, nzone_top, component),
+                prolongation=prolongation, parent_mask=mask,
+            )
+            slabs[f"{component}_{TOP_FACE}"] = np.ascontiguousarray(
+                block.transpose(_TOP_TRANSPOSE))
     for face in FACES:
         for component in COMPONENTS:
             coords = slab_coordinates(child, nzone, face, component)
@@ -1308,17 +1568,27 @@ class FaceMasks:
     east masks have shape ``(jtot, ktot)``, south and north ``(itot, ktot)`` --
     the shape of the boundary face itself, matching ``IIu``/``IIv`` in the
     solver.
+
+    ``top`` is the mask of the lid of a nested top (schema 3), shape
+    ``(itot, jtot)`` -- ``IIw(i, j, ktot+1)``'s index order, **not** the
+    ``(y, x)`` order the top slabs are stored in; it is only consulted when the
+    data carry a top.
     """
 
     west: Optional[np.ndarray] = None
     east: Optional[np.ndarray] = None
     south: Optional[np.ndarray] = None
     north: Optional[np.ndarray] = None
+    top: Optional[np.ndarray] = None
 
     def get(self, grid: NestGrid, face: str) -> np.ndarray:
         """Return the mask for ``face`` as a float array of 1.0 (fluid) / 0.0."""
-        _check_face(face)
-        expected = (grid.jtot, grid.ktot) if _FACE_AXIS[face] == 0 else (grid.itot, grid.ktot)
+        if face == TOP_FACE:
+            expected = (grid.itot, grid.jtot)
+        else:
+            _check_face(face)
+            expected = ((grid.jtot, grid.ktot) if _FACE_AXIS[face] == 0
+                        else (grid.itot, grid.ktot))
         mask = getattr(self, face)
         if mask is None:
             return np.ones(expected, dtype=np.float64)
@@ -1343,6 +1613,10 @@ def face_masks_from_ibm(fluid: np.ndarray, solid: bool = False) -> FaceMasks:
     the solver's ``IIu``/``IIv`` say at ``ib``/``ie+1`` and ``jb``/``je+1``,
     and what ``fluid_lateral_area`` on the solver side sums over, so the
     writer's residual and the solver's agree.
+
+    The lid mask ``top`` follows the same rule: the lid face ``w(ktot+1)`` is
+    fluid exactly when the cell below it, ``k = ktot``, is (``IIw`` at
+    ``ktot+1``).  It is always filled in and only used for data with a top.
     """
     fluid = np.asarray(fluid, dtype=bool)
     if fluid.ndim != 3:
@@ -1356,6 +1630,7 @@ def face_masks_from_ibm(fluid: np.ndarray, solid: bool = False) -> FaceMasks:
         east=np.ascontiguousarray(fluid[-1, :, :]),
         south=np.ascontiguousarray(fluid[:, 0, :]),
         north=np.ascontiguousarray(fluid[:, -1, :]),
+        top=np.ascontiguousarray(fluid[:, :, -1]),
     )
 
 
@@ -1410,10 +1685,23 @@ class NestingData:
     #: What :func:`apply_divergence_correction` did, per :func:`correction_report`;
     #: ``None`` until it has run.  Not stored in the file.
     correction: Optional[Dict[str, Any]] = None
+    #: Depth of the nested-top zone in child cells (schema 3); 0 or ``None``
+    #: means no top.  With a top, ``slabs`` also carries ``u_top``/``v_top``/
+    #: ``w_top`` of :func:`top_shape` and the flux bookkeeping covers five faces.
+    nzone_top: Optional[int] = 0
+    #: Geometric fluid area of the lid the five-face residual was summed over
+    #: (schema 3); 0 without a top.  ``None`` means "recompute at write time".
+    fluid_top_area: Optional[float] = None
+
+    @property
+    def has_top(self) -> bool:
+        return self.nzone_top > 0
 
     def __post_init__(self) -> None:
         self.nzone = int(self.nzone)
         _check_nzone(self.grid, self.nzone)
+        self.nzone_top = int(self.nzone_top or 0)
+        _check_nzone_top(self.grid, self.nzone_top)
         self.times = np.asarray(self.times, dtype=np.float64).reshape(-1)
         self.parent_dt = float(self.parent_dt)
         check_time_axis(self.times, self.parent_dt, context="NestingData")
@@ -1472,6 +1760,26 @@ class NestingData:
                         f"{name} has shape {arr.shape}, expected {expected}"
                     )
                 self.slabs[name] = arr
+        if self.nzone_top > 0:
+            missing = [name for name in TOP_VARIABLES if name not in self.slabs]
+            if missing:
+                raise ConfigurationError(
+                    f"nzone_top = {self.nzone_top} but the top slabs are missing: "
+                    f"{', '.join(missing)}"
+                )
+            for component in COMPONENTS:
+                name = f"{component}_{TOP_FACE}"
+                arr = np.ascontiguousarray(np.asarray(self.slabs[name], dtype=np.float64))
+                expected = (self.ntime,) + top_shape(self.grid, self.nzone_top, component)
+                if arr.shape != expected:
+                    raise ConfigurationError(
+                        f"{name} has shape {arr.shape}, expected {expected}"
+                    )
+                self.slabs[name] = arr
+        elif any(name in self.slabs for name in TOP_VARIABLES):
+            raise ConfigurationError(
+                "top slabs are present but nzone_top = 0; pass nzone_top to carry them"
+            )
 
     @property
     def ntime(self) -> int:
@@ -1506,6 +1814,8 @@ class NestingData:
             parent_dz=self.parent_dz,
             masks=self.masks,
             correction=None if self.correction is None else dict(self.correction),
+            nzone_top=self.nzone_top,
+            fluid_top_area=self.fluid_top_area,
         )
 
 
@@ -1519,6 +1829,7 @@ def nesting_data_from_parent(
     allow_misaligned: bool = False,
     prolongation: str = DEFAULT_PROLONGATION,
     parent_masks: Optional[Mapping[str, np.ndarray]] = None,
+    nzone_top: int = 0,
     **kwargs: Any,
 ) -> NestingData:
     """Build a :class:`NestingData` by conservative interpolation of a parent.
@@ -1533,6 +1844,8 @@ def nesting_data_from_parent(
     The grids must nest (:func:`check_alignment`, checked once here);
     ``allow_misaligned=True`` logs the violation and proceeds.
 
+    ``nzone_top > 0`` adds the schema-3 top slabs (:func:`slabs_from_parent`).
+
     This holds every level in memory; for a long parent record use
     :class:`NestingWriter` and append level by level instead.
     """
@@ -1541,12 +1854,20 @@ def nesting_data_from_parent(
         raise ConfigurationError(
             f"got {len(fields)} field sets for {times.size} times"
         )
-    check_alignment(parent, child, allow_misaligned=allow_misaligned)
+    nzone_top = int(nzone_top or 0)
+    _check_nzone_top(child, nzone_top)
+    if nzone_top > 0:
+        _check_top_reach(parent, child)
+    check_alignment(parent, ghost_extended_grid(child) if nzone_top > 0 else child,
+                    allow_misaligned=allow_misaligned)
     per_time = [slabs_from_parent(parent, *fields[n], child=child, nzone=nzone,
                                   allow_misaligned=None, prolongation=prolongation,
-                                  parent_masks=parent_masks)
+                                  parent_masks=parent_masks, nzone_top=nzone_top)
                 for n in range(times.size)]
-    slabs = {name: np.stack([s[name] for s in per_time], axis=0) for name in SLAB_VARIABLES}
+    names = SLAB_VARIABLES + (TOP_VARIABLES if nzone_top > 0 else ())
+    slabs = {name: np.stack([s[name] for s in per_time], axis=0) for name in names}
+    if nzone_top > 0:
+        kwargs["nzone_top"] = nzone_top
     if initial:
         kwargs.setdefault(
             "initial_fields",
@@ -1583,6 +1904,8 @@ class _LevelView:
     nzone: int
     rhobf: np.ndarray
     slabs: Dict[str, np.ndarray]
+    rhobh: Optional[np.ndarray] = None
+    nzone_top: int = 0
 
     @property
     def ntime(self) -> int:
@@ -1590,10 +1913,12 @@ class _LevelView:
 
     @classmethod
     def wrap(cls, grid: NestGrid, nzone: int, rhobf: np.ndarray,
-             slabs: Mapping[str, np.ndarray]) -> "_LevelView":
+             slabs: Mapping[str, np.ndarray], rhobh: Optional[np.ndarray] = None,
+             nzone_top: int = 0) -> "_LevelView":
         """Wrap 3-D per-level slabs as views with a leading time axis."""
         return cls(grid=grid, nzone=nzone, rhobf=rhobf,
-                   slabs={name: arr[None] for name, arr in slabs.items()})
+                   slabs={name: arr[None] for name, arr in slabs.items()},
+                   rhobh=rhobh, nzone_top=nzone_top)
 
 
 def _boundary_slab_index(data: NestingData, face: str) -> int:
@@ -1601,56 +1926,88 @@ def _boundary_slab_index(data: NestingData, face: str) -> int:
     return data.nzone if _FACE_UPPER[face] else 0
 
 
-def boundary_faces(data: NestingData) -> Dict[str, np.ndarray]:
-    """Views of the normal velocity on the four lateral **domain boundary** faces.
+def _flux_faces(data: Any) -> Tuple[str, ...]:
+    """The controlled boundary faces of ``data``: the four lateral, plus the lid
+    when the data carry a nested top."""
+    return FACES + (TOP_FACE,) if _nzone_top(data) > 0 else FACES
 
-    Each entry has shape ``(ntime, n_span, ktot)``: ``(ntime, jtot, ktot)`` for
-    west/east and ``(ntime, itot, ktot)`` for south/north.  These are views into
-    ``data.slabs``, so writing to them corrects the file in place.
+
+def boundary_faces(data: NestingData) -> Dict[str, np.ndarray]:
+    """Views of the normal velocity on the **domain boundary** faces.
+
+    Each lateral entry has shape ``(ntime, n_span, ktot)``: ``(ntime, jtot,
+    ktot)`` for west/east and ``(ntime, itot, ktot)`` for south/north.  Data
+    with a nested top (schema 3) also get ``"top"``: ``w`` on the lid, shape
+    ``(ntime, jtot, itot)`` -- the stored ``(y, x)`` order of ``w_top``.  These
+    are views into ``data.slabs``, so writing to them corrects the file in
+    place.
     """
     out = {}
     for face in FACES:
         name = f"{_FACE_NORMAL_COMPONENT[face]}_{face}"
         out[face] = data.slabs[name][:, :, :, _boundary_slab_index(data, face)]
+    if _nzone_top(data) > 0:
+        out[TOP_FACE] = data.slabs[f"w_{TOP_FACE}"][:, :, :, -1]
     return out
 
 
+def _face_area(grid: NestGrid, face: str) -> np.ndarray:
+    """Geometric dA on one boundary face, in the order of :func:`boundary_faces`."""
+    if face == TOP_FACE:
+        return grid.dy[:, None] * grid.dx[None, :]
+    span = grid.dy if _FACE_AXIS[face] == 0 else grid.dx
+    return span[:, None] * grid.dzf[None, :]
+
+
 def _face_weights(data: NestingData, face: str) -> np.ndarray:
-    """rho * dA on one lateral boundary face, shape ``(n_span, ktot)``."""
+    """rho * dA on one boundary face, shape ``(n_span, ktot)`` (lid: ``(jtot, itot)``)."""
     grid = data.grid
+    if face == TOP_FACE:
+        rhobh = getattr(data, "rhobh", None)
+        rho = 1.0 if rhobh is None else float(np.asarray(rhobh)[-1])
+        return rho * _face_area(grid, face)
     span = grid.dy if _FACE_AXIS[face] == 0 else grid.dx
     return span[:, None] * (grid.dzf * data.rhobf)[None, :]
 
 
+def _face_mask(data: Any, masks: FaceMasks, face: str) -> np.ndarray:
+    """The fluid mask of ``face`` in the order of :func:`boundary_faces`."""
+    mask = masks.get(data.grid, face)
+    return mask.T if face == TOP_FACE else mask
+
+
 def net_volume_flux(data: NestingData, masks: Optional[FaceMasks] = None) -> np.ndarray:
-    """Net volume flux :math:`\\Phi` through the lateral boundary, per time level.
+    """Net volume flux :math:`\\Phi` through the controlled boundary, per time level.
 
     .. math::
-        \\Phi(t) = \\sum_{\\rm fluid\\ lateral\\ faces} \\rho\\, u_n\\, dA,
+        \\Phi(t) = \\sum_{\\rm fluid\\ boundary\\ faces} \\rho\\, u_n\\, dA,
 
-    outward positive, summed over **fluid** faces only (design §3.1).  With
+    outward positive, summed over **fluid** faces only (design §3.1): the four
+    lateral faces, and with a nested top (schema 3) also the lid, where the
+    outward velocity is ``+w`` and the weight ``rhobh(ktot+1) dx dy``.  With
     ``rhobf = 1`` (the Boussinesq default) this is exactly the expression of
     design §3.1.  Returns an array of shape ``(ntime,)``.
     """
     masks = masks or _ALL_FLUID
     faces = boundary_faces(data)
     phi = np.zeros(data.ntime, dtype=np.float64)
-    for face in FACES:
-        weight = _face_weights(data, face) * masks.get(data.grid, face)
+    for face in _flux_faces(data):
+        weight = _face_weights(data, face) * _face_mask(data, masks, face)
         phi += _FACE_SIGN[face] * np.tensordot(faces[face], weight, axes=([1, 2], [0, 1]))
     return phi
 
 
 def fluid_face_area(data: NestingData, masks: Optional[FaceMasks] = None) -> float:
-    """Total ``rho``-weighted **fluid** area of the four lateral boundary faces.
+    """Total ``rho``-weighted **fluid** area of the controlled boundary faces.
 
-    This is the normalisation of the correction: adding a uniform outward
-    normal-velocity increment ``delta`` changes :math:`\\Phi` by
-    ``delta * fluid_face_area``.
+    The four lateral faces, plus the lid with a nested top.  This is the
+    normalisation of the correction: adding a uniform outward normal-velocity
+    increment ``delta`` changes :math:`\\Phi` by ``delta * fluid_face_area``.
     """
     masks = masks or _ALL_FLUID
     return float(sum(
-        np.sum(_face_weights(data, face) * masks.get(data.grid, face)) for face in FACES
+        np.sum(_face_weights(data, face) * _face_mask(data, masks, face))
+        for face in _flux_faces(data)
     ))
 
 
@@ -1672,13 +2029,27 @@ def fluid_lateral_area(data: NestingData, masks: Optional[FaceMasks] = None) -> 
     return total
 
 
+def fluid_top_area(data: Any, masks: Optional[FaceMasks] = None) -> float:
+    """**Geometric** fluid area of the lid of a nested top [m2]; 0 without a top.
+
+    The ``fluid_top_area`` attribute of schema 3: no density, the sum of
+    ``dx dy`` over the lid faces whose ``IIw(ktot+1)`` is fluid (``masks.top``,
+    :func:`face_masks_from_ibm`).  The solver validates the five-face
+    ``flux_residual`` against ``fluid_lateral_area + fluid_top_area``.
+    """
+    if _nzone_top(data) <= 0:
+        return 0.0
+    masks = masks or _ALL_FLUID
+    return float(np.sum(_face_area(data.grid, TOP_FACE) * _face_mask(data, masks, TOP_FACE)))
+
+
 def _boundary_velocity_scale(data: Any, masks: FaceMasks) -> np.ndarray:
-    """rho-weighted rms of the normal velocity over the fluid lateral faces, per level."""
+    """rho-weighted rms of the normal velocity over the fluid boundary faces, per level."""
     faces = boundary_faces(data)
     num = np.zeros(data.ntime, dtype=np.float64)
     den = 0.0
-    for face in FACES:
-        weight = _face_weights(data, face) * masks.get(data.grid, face)
+    for face in _flux_faces(data):
+        weight = _face_weights(data, face) * _face_mask(data, masks, face)
         num += np.tensordot(faces[face] ** 2, weight, axes=([1, 2], [0, 1]))
         den += float(np.sum(weight))
     return np.sqrt(num / den) if den > 0.0 else num
@@ -1692,8 +2063,8 @@ def _face_mean_outward_velocity(data: Any, masks: FaceMasks) -> Dict[str, np.nda
     """
     faces = boundary_faces(data)
     out: Dict[str, np.ndarray] = {}
-    for face in FACES:
-        weight = _face_weights(data, face) * masks.get(data.grid, face)
+    for face in _flux_faces(data):
+        weight = _face_weights(data, face) * _face_mask(data, masks, face)
         total = float(np.sum(weight))
         if total > 0.0:
             out[face] = _FACE_SIGN[face] * np.tensordot(
@@ -1714,9 +2085,10 @@ class _CorrectionTally:
 
     def __init__(self, data: Any, masks: FaceMasks) -> None:
         total = fluid_face_area(data, masks)
+        self.faces = _flux_faces(data)
         self.area_fraction = {
-            face: float(np.sum(_face_weights(data, face) * masks.get(data.grid, face))) / total
-            for face in FACES
+            face: float(np.sum(_face_weights(data, face) * _face_mask(data, masks, face))) / total
+            for face in self.faces
         }
         self.ntime = 0
         self.residual_max = 0.0
@@ -1725,7 +2097,7 @@ class _CorrectionTally:
         self.fraction_level = -1
         self.scale_at_max = 0.0
         self.delta_at_max = 0.0
-        self.outward_sum = {face: 0.0 for face in FACES}
+        self.outward_sum = {face: 0.0 for face in self.faces}
 
     def add(self, residual: np.ndarray, delta: np.ndarray, scale: np.ndarray,
             outward: Mapping[str, np.ndarray], first_level: int) -> None:
@@ -1741,14 +2113,14 @@ class _CorrectionTally:
             self.delta_at_max = float(delta[n])
         self.residual_max = max(self.residual_max, float(np.max(np.abs(residual))))
         self.delta_max = max(self.delta_max, float(np.max(np.abs(delta))))
-        for face in FACES:
+        for face in self.faces:
             self.outward_sum[face] += float(np.sum(outward[face]))
         self.ntime += residual.size
 
     def report(self) -> Dict[str, Any]:
         n = max(self.ntime, 1)
         faces = {}
-        for face in FACES:
+        for face in self.faces:
             mean = self.outward_sum[face] / n
             faces[face] = {
                 "area_fraction": self.area_fraction[face],
@@ -1766,7 +2138,7 @@ class _CorrectionTally:
             "warn_fraction": CORRECTION_WARN_FRACTION,
             "exceeded": bool(self.fraction_max > CORRECTION_WARN_FRACTION),
             "faces": faces,
-            "inflow_faces": [face for face in FACES if faces[face]["inflow"]],
+            "inflow_faces": [face for face in self.faces if faces[face]["inflow"]],
         }
 
     def log(self) -> Dict[str, Any]:
@@ -1774,19 +2146,29 @@ class _CorrectionTally:
         split = ", ".join(
             f"{face} {100.0 * rep['faces'][face]['area_fraction']:.0f} %"
             f"{' (inflow)' if rep['faces'][face]['inflow'] else ''}"
-            for face in FACES
+            for face in self.faces
         )
+        top = TOP_FACE in self.faces
         summary = (
             f"divergence correction over {rep['ntime']} level(s): max |delta| = "
             f"{rep['delta_max_abs']:.3g} m/s; largest relative to the boundary velocity "
             f"scale {100.0 * rep['delta_fraction_max']:.1f} % (level "
             f"{rep['delta_fraction_level']}, delta = {rep['delta_at_max']:.3g} m/s against "
             f"{rep['velocity_scale_at_max']:.3g} m/s); the net flux (max |Phi| = "
-            f"{rep['residual_max_abs']:.3g} {FLUX_UNITS}) is spread over the fluid lateral "
-            f"faces by area: {split}"
+            f"{rep['residual_max_abs']:.3g} {FLUX_UNITS}) is spread over the fluid "
+            f"{'lateral faces and the lid' if top else 'lateral faces'} by area: {split}"
         )
         if rep["exceeded"]:
             inflow = ", ".join(rep["inflow_faces"]) or "none"
+            if top:
+                logger.warning(
+                    "udprep.nesting: %s -- this exceeds %.0f %%: the parent's data are far "
+                    "from mass-consistent on the child's five faces, and the imbalance is "
+                    "being pushed through all of them, inflow faces (%s) included; check "
+                    "the parent field and its interpolation",
+                    summary, 100.0 * CORRECTION_WARN_FRACTION, inflow,
+                )
+                return rep
             logger.warning(
                 "udprep.nesting: %s -- this exceeds %.0f %%: the lid flux the parent "
                 "carried is being pushed through the lateral faces, inflow faces (%s) "
@@ -1799,11 +2181,11 @@ class _CorrectionTally:
 
 
 def _max_normal_speed(data: Any, masks: FaceMasks) -> np.ndarray:
-    """Largest |u_n| over the fluid lateral boundary faces, per level."""
+    """Largest |u_n| over the fluid boundary faces (the lid's |w| included), per level."""
     faces = boundary_faces(data)
     out = np.zeros(data.ntime, dtype=np.float64)
-    for face in FACES:
-        mask = masks.get(data.grid, face)
+    for face in _flux_faces(data):
+        mask = _face_mask(data, masks, face)
         out = np.maximum(out, np.max(np.abs(faces[face]) * mask[None, :, :], axis=(1, 2)))
     return out
 
@@ -1928,8 +2310,8 @@ def _correct_in_place(data: Any, masks: FaceMasks, area: float) -> Tuple[np.ndar
     residual = net_volume_flux(data, masks)
     delta = -residual / area
     faces = boundary_faces(data)
-    for face in FACES:
-        mask = masks.get(data.grid, face)
+    for face in _flux_faces(data):
+        mask = _face_mask(data, masks, face)
         faces[face] += _FACE_SIGN[face] * delta[:, None, None] * mask[None, :, :]
     return residual, delta
 
@@ -1950,6 +2332,13 @@ def sync_initial_condition(
     3. the field is projected (:func:`project_initial_condition`), which leaves
        every boundary-normal velocity untouched.
 
+    **Nested top** (schema 3, the data carry ``w_top``): step 2 sets the lid to
+    ``w_top`` on the lid at ``times[0]`` instead of closing it -- whatever
+    ``close_lid`` says -- and only the floor is closed (when ``close_lid``).
+    The projection then takes the lid flux as a boundary datum like the
+    lateral ones; it is solvable because the five-face correction has made
+    the net flux through the lateral faces and the lid vanish.
+
     Returns the peak discrete divergence before and after the projection.
     """
     if data.initial_fields is None:
@@ -1967,6 +2356,8 @@ def sync_initial_condition(
     if close_lid:
         fields["w"][:, :, 0] = 0.0
         fields["w"][:, :, -1] = 0.0
+    if TOP_FACE in faces:
+        fields["w"][:, :, -1] = faces[TOP_FACE][0].T
     _, _, _, before, after = project_initial_condition(data.grid, fields)
     return before, after
 
@@ -1999,6 +2390,12 @@ def apply_divergence_correction(
     then projected onto the discretely solenoidal subspace, so that a cold start
     from it begins divergence free (:func:`sync_initial_condition`, design
     section 10.6 item 4).
+
+    With a nested top (``data.nzone_top > 0``, schema 3) the lid is a fifth
+    controlled face: :math:`\\Phi` is the five-face sum, the uniform outward
+    increment is added to the fluid lid faces' ``w`` as well (outward is
+    ``+w``), and ``data.fluid_top_area`` is recorded next to
+    ``data.fluid_lateral_area``.
     """
     masks = masks or _ALL_FLUID
     area = fluid_face_area(data, masks)
@@ -2015,6 +2412,7 @@ def apply_divergence_correction(
     data.net_volume_flux = residual
     data.flux_residual = net_volume_flux(data, masks)
     data.fluid_lateral_area = fluid_lateral_area(data, masks)
+    data.fluid_top_area = fluid_top_area(data, masks)
     data.masks = None if masks is _ALL_FLUID else masks
     data.divergence_corrected = True
     if data.initial_fields is not None and project_initial:
@@ -2041,6 +2439,14 @@ def verify_stored_residual(data: NestingData, masks: Optional[FaceMasks] = None)
             f"the {area:.15g} m2 of the {'given' if masks is not None else 'all-fluid'} "
             "masks; pass masks= (or set data.masks) to the ones the correction used"
         )
+    top_area = fluid_top_area(data, masks)
+    cached_top = getattr(data, "fluid_top_area", None)
+    if cached_top is not None and not np.isclose(cached_top, top_area, rtol=1e-12, atol=0.0):
+        raise ConfigurationError(
+            f"cached fluid_top_area = {cached_top:.15g} m2 disagrees with the "
+            f"{top_area:.15g} m2 of the {'given' if masks is not None else 'all-fluid'} "
+            "masks; pass masks= (or set data.masks) to the ones the correction used"
+        )
     residual = net_volume_flux(data, masks)
     if data.flux_residual is not None:
         speed = max(float(np.max(np.abs(v))) for v in boundary_faces(data).values())
@@ -2054,6 +2460,7 @@ def verify_stored_residual(data: NestingData, masks: Optional[FaceMasks] = None)
             )
     data.flux_residual = residual
     data.fluid_lateral_area = area
+    data.fluid_top_area = top_area
     data.masks = masks
 
 
@@ -2245,6 +2652,18 @@ def _global_attributes(data: NestingData, schema: int = SCHEMA_VERSION) -> Dict[
         if area is None:
             area = fluid_lateral_area(data)
         attrs["fluid_lateral_area"] = np.float64(area)
+    nzone_top = _nzone_top(data)
+    if schema >= 3:
+        attrs["has_top"] = np.int32(1 if nzone_top > 0 else 0)
+        attrs["nzone_top"] = np.int32(nzone_top)
+        top_area = getattr(data, "fluid_top_area", None)
+        if top_area is None:
+            top_area = fluid_top_area(data)
+        attrs["fluid_top_area"] = np.float64(top_area if nzone_top > 0 else 0.0)
+    elif nzone_top > 0:
+        raise ConfigurationError(
+            f"top slabs need schema 3; schema {schema} has no place for them"
+        )
     # Optional extensions (OPTIONAL_GLOBAL_ATTRIBUTES): let the refinement
     # guard run on a round-tripped file.  Ignored by readers that do not know
     # about them.
@@ -2291,6 +2710,13 @@ class NestingWriter:
     file.
 
     ``masks`` are the child's lateral fluid masks (:func:`face_masks_from_ibm`).
+
+    ``nzone_top > 0`` writes a schema-3 file with a nested top: every level
+    must then also carry ``u_top``/``v_top``/``w_top`` of :func:`top_shape`
+    (:func:`slabs_from_parent` with the same ``nzone_top``), the correction
+    and the stored residuals cover the lid as a fifth face, and ``masks.top``
+    is the lid mask.  Without it a top slab passed to :meth:`append_level` is
+    an error.
     Metadata keywords are those of :class:`NestingData`: ``rhobf``, ``rhobh``,
     ``parent_model``, ``parent_dx``, ``parent_dy``, ``parent_dz``,
     ``parent_dt``, ``child_origin_x``, ``child_origin_y``, ``child_dt``,
@@ -2312,6 +2738,7 @@ class NestingWriter:
         refinement_reason: Optional[str] = None,
         divergence_corrected: Optional[bool] = None,
         span_chunk: Optional[int] = None,
+        nzone_top: Optional[int] = 0,
         **metadata: Any,
     ) -> None:
         unknown = sorted(set(metadata) - set(_WRITER_METADATA))
@@ -2329,6 +2756,8 @@ class NestingWriter:
         #: :func:`slab_chunksizes`).
         self._span_chunk = None if span_chunk is None else int(span_chunk)
         _check_nzone(grid, self.nzone)
+        self.nzone_top = int(nzone_top or 0)
+        _check_nzone_top(grid, self.nzone_top)
         self.masks = masks if masks is not None else _ALL_FLUID
         self.correct_divergence = bool(correct_divergence)
         self.project_initial = bool(project_initial)
@@ -2337,6 +2766,10 @@ class NestingWriter:
             raise ConfigurationError(
                 f"unsupported nesting schema {self.schema}; this writer emits "
                 f"{SUPPORTED_SCHEMA_VERSIONS}"
+            )
+        if self.nzone_top > 0 and self.schema < 3:
+            raise ConfigurationError(
+                f"top slabs need schema 3; schema {self.schema} has no place for them"
             )
         self.allow_refinement_violation = bool(allow_refinement_violation)
         self.refinement_reason = refinement_reason
@@ -2359,7 +2792,9 @@ class NestingWriter:
         self.header = SimpleNamespace(
             grid=grid, nzone=self.nzone, rhobf=self.rhobf, rhobh=self.rhobh,
             divergence_corrected=self.divergence_corrected, initial_fields=None,
-            fluid_lateral_area=fluid_lateral_area(self, self.masks), **meta,
+            fluid_lateral_area=fluid_lateral_area(self, self.masks),
+            nzone_top=self.nzone_top, fluid_top_area=fluid_top_area(self, self.masks),
+            **meta,
         )
         self.header.parent_dt = float(self.header.parent_dt)
         self.header.parent_dx = float(self.header.parent_dx)
@@ -2384,6 +2819,7 @@ class NestingWriter:
         """A writer carrying ``data``'s header, for writing its levels through."""
         options.setdefault("masks", data.masks)
         options.setdefault("divergence_corrected", data.divergence_corrected)
+        options.setdefault("nzone_top", data.nzone_top)
         metadata = {name: getattr(data, name) for name in _WRITER_METADATA}
         return cls(path, data.grid, data.nzone, **options, **metadata)
 
@@ -2450,6 +2886,31 @@ class NestingWriter:
                             span_chunk=self._span_chunk))
                     var.stagger = STAGGER[component]
                     var.units = "m s-1"
+            if self.nzone_top > 0:
+                nzt = self.nzone_top + 1
+                ds.createDimension("nzt", nzt)
+                zt, zm = top_z_coordinates(grid, self.nzone_top)
+                for name, values, what in (
+                        ("zt_top", zt, "child zf of the top-slab levels; the last is the "
+                                       "ghost centre 2 zh(ktot+1) - zf(ktot)"),
+                        ("zm_top", zm, "child zh of the top-slab levels; the last is the lid")):
+                    var = ds.createVariable(name, "f8", ("nzt",))
+                    var.units = "m"
+                    var.long_name = what
+                    var[:] = values
+                for component in COMPONENTS:
+                    dims = ("time",) + top_dimensions(component)
+                    var = ds.createVariable(
+                        f"{component}_{TOP_FACE}", "f8", dims,
+                        chunksizes=top_chunksizes(
+                            len(ds.dimensions[dims[1]]), len(ds.dimensions[dims[2]]), nzt,
+                            span_chunk=self._span_chunk))
+                    var.stagger = STAGGER[component]
+                    var.units = "m s-1"
+            if self.schema >= 2 and self.nzone_top > 0:
+                for name in ("net_volume_flux", "flux_residual"):
+                    ds.variables[name].long_name = ds.variables[name].long_name.replace(
+                        "the lateral boundary", "the lateral boundary and the lid")
         except Exception:
             self._abandon()
             raise
@@ -2521,7 +2982,35 @@ class NestingWriter:
                 if self.correct_divergence and component == _FACE_NORMAL_COMPONENT[face]:
                     arr = arr.copy()
                 level[name] = np.ascontiguousarray(arr)
-        view = _LevelView.wrap(self.grid, self.nzone, self.rhobf, level)
+        if self.nzone_top > 0:
+            missing = [name for name in TOP_VARIABLES if name not in slabs]
+            if missing:
+                raise ConfigurationError(
+                    f"nzone_top = {self.nzone_top} but level {n} lacks the top slab(s) "
+                    f"{', '.join(missing)}"
+                )
+            for component in COMPONENTS:
+                name = f"{component}_{TOP_FACE}"
+                arr = np.asarray(slabs[name], dtype=np.float64)
+                expected = top_shape(self.grid, self.nzone_top, component)
+                if arr.shape != expected:
+                    raise ConfigurationError(
+                        f"{name} at level {n} has shape {arr.shape}, expected {expected}"
+                    )
+                if not np.all(np.isfinite(arr)):
+                    raise NestingSchemaError(
+                        f"{name} at level {n} contains non-finite values; NaN is an error"
+                    )
+                if self.correct_divergence and component == "w":
+                    arr = arr.copy()
+                level[name] = np.ascontiguousarray(arr)
+        elif any(name in slabs for name in TOP_VARIABLES):
+            raise ConfigurationError(
+                f"level {n} carries top slabs but this writer has nzone_top = 0; pass "
+                "nzone_top to NestingWriter to write them"
+            )
+        view = _LevelView.wrap(self.grid, self.nzone, self.rhobf, level,
+                               rhobh=self.rhobh, nzone_top=self.nzone_top)
         if self.correct_divergence:
             scale = _boundary_velocity_scale(view, self.masks)
             outward = _face_mean_outward_velocity(view, self.masks)
@@ -2569,6 +3058,7 @@ class NestingWriter:
         if self.correct_divergence and self.project_initial:
             fields = {c: a.copy() for c, a in fields.items()}
             holder = SimpleNamespace(grid=self.grid, nzone=self.nzone, rhobf=self.rhobf,
+                                     rhobh=self.rhobh, nzone_top=self.nzone_top,
                                      slabs=view.slabs, initial_fields=fields, ntime=1)
             sync_initial_condition(holder, self.masks)
         for name, arr in fields.items():
@@ -2659,10 +3149,12 @@ def write_nesting_file(
     ``'raw'`` (a flat stream of the slab arrays plus a JSON sidecar, design
     §6.3).  Both back-ends store bit-identical values.
 
-    ``schema`` selects the file version: 2 (the default) writes
-    ``flux_residual`` and, when ``data.initial_fields`` is set, the full-domain
-    initial condition; 1 writes neither, which is what the pre-v2 writer
-    produced and what the back-compatibility tests need.
+    ``schema`` selects the file version: 3 (the default) writes
+    ``flux_residual``, the full-domain initial condition when
+    ``data.initial_fields`` is set, and the top slabs when
+    ``data.nzone_top > 0`` (``has_top``); 2 is the same without the top
+    attributes; 1 writes neither residual nor initial condition, which is what
+    the pre-v2 writer produced and what the back-compatibility tests need.
 
     ``masks`` are the lateral fluid masks the residual is summed over; they
     default to ``data.masks``, which :func:`apply_divergence_correction`
@@ -2689,6 +3181,10 @@ def write_nesting_file(
     if schema < 2 and data.initial_fields is not None:
         raise ConfigurationError(
             "a full-domain initial condition needs schema 2; schema 1 has no place to put it"
+        )
+    if schema < 3 and data.nzone_top > 0:
+        raise ConfigurationError(
+            f"top slabs need schema 3; schema {schema} has no place to put them"
         )
     if override is not None:
         allow_refinement_violation = bool(override)
@@ -2754,6 +3250,18 @@ def _write_raw(path: Path, data: NestingData, schema: int = SCHEMA_VERSION) -> P
     }
     written = [data.slabs[f"{component}_{face}"]
                for face in FACES for component in COMPONENTS]
+    if data.nzone_top > 0:
+        zt, zm = top_z_coordinates(grid, data.nzone_top)
+        sidecar["top_coordinates"] = {"zt_top": zt.tolist(), "zm_top": zm.tolist()}
+        for component in COMPONENTS:
+            name = f"{component}_{TOP_FACE}"
+            sidecar["variables"].append({
+                "name": name,
+                "dimensions": ("time",) + top_dimensions(component),
+                "shape": list(data.slabs[name].shape),
+                "stagger": STAGGER[component],
+            })
+            written.append(data.slabs[name])
     if schema >= 2:
         sidecar["flux_residual"] = data.flux_residual.tolist()
         if data.initial_fields is not None:
@@ -2826,6 +3334,8 @@ def _read_raw(path: Path) -> NestingData:
         created=str(attrs["created"]),
         creator=str(attrs["creator"]),
         tool_version=str(attrs["tool_version"]),
+        nzone_top=int(attrs.get("nzone_top", 0)) if int(attrs.get("has_top", 0)) else 0,
+        fluid_top_area=(float(attrs["fluid_top_area"]) if "fluid_top_area" in attrs else None),
     )
 
 
@@ -2839,8 +3349,13 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
     initial-condition block, every required global attribute, ``rotation_deg ==
     0``, monotone coordinates, and the absence of NaN/missing values.
 
-    Both schema 1 and schema 2 are accepted; the schema-2 items are required
-    only of a schema-2 file.
+    Schemas 1, 2 and 3 are accepted; the schema-2 items are required only of
+    a schema 2 or 3 file, the schema-3 attributes only of a schema-3 file.
+    With ``has_top = 1``: ``nzone_top >= 1``, the ``nzt`` dimension, the
+    ``zt_top``/``zm_top`` coordinates (equal to the child's levels, the ghost
+    centre last), the three top slabs with their dimensions, staggers and no
+    NaN, and ``fluid_top_area > 0``; with ``has_top = 0``: no top variable,
+    ``nzone_top == 0`` and ``fluid_top_area == 0``.
     """
     Dataset = _import_dataset()
     path = Path(path)
@@ -2856,11 +3371,35 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
                 f"{path.name}: udales_nesting_schema = {schema}, expected one of "
                 f"{SUPPORTED_SCHEMA_VERSIONS}"
             )
-        required = REQUIRED_GLOBAL_ATTRIBUTES_V2 if schema >= 2 else REQUIRED_GLOBAL_ATTRIBUTES
+        required = (REQUIRED_GLOBAL_ATTRIBUTES_V3 if schema >= 3
+                    else REQUIRED_GLOBAL_ATTRIBUTES_V2 if schema >= 2
+                    else REQUIRED_GLOBAL_ATTRIBUTES)
         missing = [key for key in required if key not in attrs]
         if missing:
             raise NestingSchemaError(
                 f"{path.name}: missing required global attribute(s): {', '.join(missing)}"
+            )
+        has_top = schema >= 3 and int(attrs["has_top"]) != 0
+        nzone_top = int(attrs["nzone_top"]) if schema >= 3 else 0
+        if schema >= 3:
+            if int(attrs["has_top"]) not in (0, 1):
+                raise NestingSchemaError(
+                    f"{path.name}: has_top = {attrs['has_top']}, expected 0 or 1")
+            if has_top and nzone_top < 1:
+                raise NestingSchemaError(
+                    f"{path.name}: has_top = 1 needs nzone_top >= 1, got {nzone_top}")
+            if has_top and not float(attrs["fluid_top_area"]) > 0.0:
+                raise NestingSchemaError(
+                    f"{path.name}: has_top = 1 but fluid_top_area = {attrs['fluid_top_area']}")
+            if not has_top and (nzone_top != 0 or float(attrs["fluid_top_area"]) != 0.0):
+                raise NestingSchemaError(
+                    f"{path.name}: has_top = 0 needs nzone_top = 0 and fluid_top_area = 0, "
+                    f"got {nzone_top} and {attrs['fluid_top_area']}")
+        if not has_top and (any(name in ds.variables for name in TOP_VARIABLES)
+                            or "nzt" in ds.dimensions):
+            raise NestingSchemaError(
+                f"{path.name}: a top-slab variable or the nzt dimension is present but "
+                "has_top is not set"
             )
         if float(attrs["rotation_deg"]) != 0.0:
             raise NestingSchemaError(
@@ -2872,6 +3411,11 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
             "zf": ktot, "zh": ktot + 1, "xf": itot, "xh": itot + 1,
             "yf": jtot, "yh": jtot + 1, "nz": nzone, "nzh": nzone + 1,
         }
+        if has_top:
+            if nzone_top > ktot:
+                raise NestingSchemaError(
+                    f"{path.name}: nzone_top = {nzone_top} exceeds ktot = {ktot}")
+            expected_dims["nzt"] = nzone_top + 1
         if "time" not in ds.dimensions:
             raise NestingSchemaError(f"{path.name}: missing dimension 'time'")
         if not ds.dimensions["time"].isunlimited():
@@ -2895,6 +3439,11 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
         for face in FACES:
             for component in COMPONENTS:
                 expected_vars[f"{component}_{face}"] = ("time",) + slab_dimensions(face, component)
+        if has_top:
+            expected_vars["zt_top"] = ("nzt",)
+            expected_vars["zm_top"] = ("nzt",)
+            for component in COMPONENTS:
+                expected_vars[f"{component}_{TOP_FACE}"] = ("time",) + top_dimensions(component)
         has_init = schema >= 2 and int(attrs["has_initial_condition"]) != 0
         if has_init:
             for component in COMPONENTS:
@@ -2928,6 +3477,20 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
         staggered = [f"{c}_{f}" for f in FACES for c in COMPONENTS]
         if has_init:
             staggered += list(INIT_VARIABLES)
+        if has_top:
+            staggered += list(TOP_VARIABLES)
+            zgrid = NestGrid(**{name: np.asarray(ds.variables[name][:], dtype=np.float64)
+                                for name in _COORD_VARIABLES})
+            zt, zm = top_z_coordinates(zgrid, nzone_top)
+            tol = 1.0e-10 * max(1.0, zgrid.zsize)
+            for name, expected in (("zt_top", zt), ("zm_top", zm)):
+                stored = np.asarray(ds.variables[name][:], dtype=np.float64)
+                if np.max(np.abs(stored - expected)) > tol:
+                    raise NestingSchemaError(
+                        f"{path.name}: {name} = {stored.tolist()} is not the child's top "
+                        f"levels {expected.tolist()} (level m is k = ktot - nzone_top + m; "
+                        "zt_top ends at the ghost centre 2 zh(ktot+1) - zf(ktot))"
+                    )
         for name in staggered:
             component = name.split("_")[0]
             var = ds.variables[name]
@@ -2995,6 +3558,15 @@ def read_nesting_file(
                 for c in COMPONENTS}
         residual = (np.asarray(ds.variables["flux_residual"][:], dtype=np.float64)
                     if "flux_residual" in ds.variables else None)
+        nzone_top = (int(attrs["nzone_top"])
+                     if int(attrs.get("has_top", 0)) != 0 else 0)
+        if nzone_top > 0:
+            for name in TOP_VARIABLES:
+                var = ds.variables[name]
+                out = np.empty(var.shape, dtype=np.float64)
+                for n in range(ntime):
+                    out[n] = var[n]
+                slabs[name] = out
         return NestingData(
             grid=grid,
             nzone=int(attrs["nzone"]),
@@ -3020,6 +3592,9 @@ def read_nesting_file(
             created=str(attrs["created"]),
             creator=str(attrs["creator"]),
             tool_version=str(attrs["tool_version"]),
+            nzone_top=nzone_top,
+            fluid_top_area=(float(attrs["fluid_top_area"])
+                            if "fluid_top_area" in attrs else None),
         )
 
 
@@ -3074,11 +3649,28 @@ def analytic_slabs(
     nzone: int,
     times: Sequence[float],
     coeffs: Optional[Mapping[str, Sequence[float]]] = None,
+    nzone_top: int = 0,
 ) -> Dict[str, np.ndarray]:
-    """Evaluate :func:`analytic_field` on the twelve zone slabs, at their staggers."""
+    """Evaluate :func:`analytic_field` on the twelve zone slabs, at their staggers.
+
+    With ``nzone_top > 0`` also on the three top slabs (:func:`top_coordinates`):
+    ``u_top``/``v_top`` at ``zt_top``, whose last level is the ghost centre
+    ``2 zh(ktot+1) - zf(ktot)``, and ``w_top`` at ``zm_top``, ending on the
+    lid -- each stored ``(time, y, x, nzt)``.
+    """
     times = np.asarray(times, dtype=np.float64).reshape(-1)
     _check_nzone(grid, nzone)
+    nzone_top = int(nzone_top or 0)
+    _check_nzone_top(grid, nzone_top)
     slabs: Dict[str, np.ndarray] = {}
+    if nzone_top > 0:
+        for component in COMPONENTS:
+            xs, ys, zs = top_coordinates(grid, nzone_top, component)
+            slabs[f"{component}_{TOP_FACE}"] = np.ascontiguousarray(np.stack(
+                [analytic_field(component, *np.ix_(xs, ys, zs), t, coeffs).transpose(
+                    _TOP_TRANSPOSE) for t in times],
+                axis=0,
+            ))
     for face in FACES:
         perm = _slab_transpose(face)
         for component in COMPONENTS:
@@ -3119,6 +3711,7 @@ def write_analytic_nesting_file(
     initial: bool = False,
     schema: Optional[int] = None,
     override: Optional[bool] = None,
+    nzone_top: int = 0,
     **attributes: Any,
 ) -> NestingData:
     """Write a nesting file whose velocities are the analytic field of §10.5.
@@ -3133,6 +3726,13 @@ def write_analytic_nesting_file(
     The refinement guard is off by default (``allow_refinement_violation=True``;
     ``override`` is the former name) because the fixture grids carry no
     meaningful parent metadata.
+
+    ``nzone_top > 0`` adds the schema-3 top slabs of a nested top, also exactly
+    the analytic field when uncorrected (:func:`analytic_slabs`); the stored
+    ``net_volume_flux``/``flux_residual`` are then the five-face sums.  The
+    initial-condition block needs no change for a top: it is the analytic
+    field on the child grid, whose lid ``w`` already equals ``w_top`` on the
+    lid at ``times[0]``.
 
     Returns the :class:`NestingData` that was written.
     """
@@ -3151,7 +3751,8 @@ def write_analytic_nesting_file(
         grid=grid,
         nzone=nzone,
         times=np.asarray(times, dtype=np.float64),
-        slabs=analytic_slabs(grid, nzone, times, coeffs),
+        slabs=analytic_slabs(grid, nzone, times, coeffs, nzone_top=nzone_top),
+        nzone_top=nzone_top,
         **attributes,
     )
     if correct_divergence:
