@@ -81,7 +81,7 @@ from udprep.nesting import (
 
 def child_sections(preset: Preset, runtime: float) -> "OrderedDict":
     nr = preset.child_expnr
-    return OrderedDict([
+    sections = OrderedDict([
         ("RUN", OrderedDict([
             ("iexpnr", int(nr)),
             ("runmode", 1),
@@ -184,20 +184,29 @@ def child_sections(preset: Preset, runtime: float) -> "OrderedDict":
             ("fieldvars", "u0,v0,w0"),
         ])),
         ("INP", OrderedDict([
-            ("zsize", preset.zsize),
+            ("zsize", preset.child_zsize),
             ("stl_file", f"geom.{nr}.stl"),
             ("u0", preset.u0),
             ("v0", 0.0),
             ("thl0", 288.0),
         ])),
     ])
+    if preset.nested_top:
+        # Design case C (spec section 4 / 7 "Nested top"): the parent's u, v, w
+        # imposed at the lid, relaxed over a vertical zone under it.  It needs
+        # BCtopm = 1 (freeslip; the nesting overrides it) and igrw_damp = 0,
+        # both of which every child above already writes.
+        sections["NESTING"]["nest_top"] = True
+        sections["NESTING"]["nest_topguardwidth"] = preset.topguardwidth
+        sections["NESTING"]["nest_topzonewidth"] = preset.topzonewidth
+    return sections
 
 
 def child_grid(preset: Preset) -> NestGrid:
     """The child's own grid, origin at 0 -- what ``nestio_validate`` compares."""
     return NestGrid.uniform(
         preset.child_itot, preset.child_jtot, preset.child_ktot,
-        preset.child_xlen, preset.child_ylen, preset.zsize,
+        preset.child_xlen, preset.child_ylen, preset.child_zsize,
     )
 
 
@@ -308,7 +317,7 @@ class DrivingParent:
         """The child window, in driving-grid cells."""
         return (int(round(preset.child_xlen / self.dx)),
                 int(round(preset.child_ylen / self.dx)),
-                int(round(preset.zsize / self.dx)))
+                int(round(preset.child_zsize / self.dx)))
 
     def grid(self, preset: Preset) -> NestGrid:
         """The driving grid over the child window, in the child's own coordinates.
@@ -321,7 +330,7 @@ class DrivingParent:
         """
         ni, nj, nk = self.window_cells(preset)
         return NestGrid.uniform(ni, nj, nk, preset.child_xlen, preset.child_ylen,
-                                preset.zsize)
+                                preset.child_zsize)
 
     def fluid_window(self, parent_dir: Path, preset: Preset) -> np.ndarray:
         """The driving parent's fluid mask over the window, on the reduced grid.
@@ -477,6 +486,11 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
     if driving is None:
         driving = DrivingParent.matched(parent_dir, preset)
     dump = driving.dump
+    if driving.interpolates and (preset.child_ktot != preset.ktot or preset.nested_top):
+        raise NotImplementedError(
+            "a child lower than its parent (child_nz / nzone_top, V8) is only cut at "
+            "r = 1; the refined path would need the driving grid extended above the "
+            "child lid (udprep.nesting.slabs_from_parent(..., nzone_top=))")
     all_times = np.asarray(dump.times, dtype=float)
     # -- the boundary cadence: which of the parent's levels the child gets -- #
     # Every ``stride``-th dumped level, chosen BEFORE anything is read: the
@@ -655,7 +669,15 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
         child_dt=preset.dtmax,
         allow_refinement_violation=True,
         refinement_reason=refinement_reason,
+        nzone_top=preset.nzone_top,
     )
+    # A child lower than the parent (V8): the cut stops at the child lid, or
+    # with a nested top one level above it (caselib.FieldDump.child_block), and
+    # only the lateral/top slabs see the levels above the lid -- the initial
+    # condition and the profile take the child's own levels.
+    lower = preset.child_ktot != preset.ktot or preset.nested_top
+    cut_kw = {"nk": pnk, "top": preset.nested_top} if lower else {}
+    nkc = preset.child_ktot
     # Post-correction residual of every stored level, from the writer's own
     # recomputation of what it wrote -- the number the solver validates against.
     phi_after = np.empty(n_use, dtype=np.float64)
@@ -665,7 +687,10 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
     with writer:
         for n, lev in enumerate(levels):
             pu, pv, pw = dump.read_level(int(lev))
-            cu, cv, cw = dump.child_block(pu, pv, pw, pi0, pj0, pni, pnj)
+            cu, cv, cw = dump.child_block(pu, pv, pw, pi0, pj0, pni, pnj, **cut_kw)
+            tu, tv, tw = cu, cv, cw   # what the slabs are cut from
+            if lower:
+                cu, cv, cw = cu[:, :, :nkc], cv[:, :, :nkc], cw[:, :, :nkc + 1]
             initial_fields = None
             if n == 0 and not driving.complete_levels:
                 # The band has no interior: the initial block is the parent's
@@ -712,7 +737,8 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
                                           parent_masks=parent_masks,
                                           prolongation=prolongation)
             else:
-                level = slabs_from_fields(grid, nzone, cu, cv, cw)
+                level = slabs_from_fields(grid, nzone, tu, tv, tw,
+                                          nzone_top=preset.nzone_top)
             # A slab that reached past a nestparent band is NaN, not zero.
             check_finite_slabs(level, getattr(dump, "nzone", pni), driving.dx)
             phi_after[n] = writer.append_level(
@@ -729,6 +755,8 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
     # Total lateral boundary area -- the normalisation nesting's
     # check_stored_flux uses (phi = sum(rho u_n dA) / area_bnd).
     area = 2.0 * (grid.xlen + grid.ylen) * grid.zsize
+    if preset.nested_top:
+        area += grid.xlen * grid.ylen   # the lid is the fifth controlled face
     # The stored initial condition is the synced and projected one; its
     # divergence is measured on what the solver will read, not on a copy.
     ic_after = _initial_condition_divmax(nestfile, grid) if has_initial else None
@@ -926,6 +954,19 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
             "after_projection": ic_after,
         },
     }
+    if lower:
+        # Only for a child lower than the parent, so every earlier manifest is
+        # unchanged byte for byte.
+        manifest["vertical"] = {
+            "child_ktot": int(preset.child_ktot),
+            "child_zsize": float(preset.child_zsize),
+            "parent_zsize": float(preset.zsize),
+            "nzone_top": int(preset.nzone_top),
+            "nested_top": bool(preset.nested_top),
+            "topguardwidth": float(preset.topguardwidth),
+            "topzonewidth": float(preset.topzonewidth),
+            "lid": "nested (case C)" if preset.nested_top else "rigid (case A)",
+        }
     (casedir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n",
                                            encoding="ascii")
     return casedir

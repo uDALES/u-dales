@@ -157,6 +157,7 @@ sampling.  Two things follow:
 | `test_c0_tiny.py` | the `c0-tiny` and `c0b-tiny` sweeps as a unittest -- the C0 harness smoke test, plus the production C0 sweeps' configuration and the experiment-number register |
 | `test_v0_tiny.py` | the `v0-tiny` suite as a unittest -- the V0 harness smoke test, plus the coarsening/prolongation invariants and the production suite's configuration |
 | `test_nestparent_tiny.py` | the parent-side zone dump (D1) on the `tiny` parent: both outputs at one cadence, bit-identical child builds from each, the storage ratio, the parent's I/O accounting, and a refined child built from a band-only driver |
+| `test_v8_tiny.py` | V8 (nesting v2, design case C): the `v8` / `v8-rigid` presets -- TINY's parent driving a child cut at half its height, nested top against a rigid lid; flux and divergence at round-off, lid `w` imposed, top-band `<u>` against the parent (see "V8" at the end) |
 | `submit_cx3.pbs` | the V1 production job for CX3, 64 cores / 8 h.  **Review before submitting.** |
 | `submit_cx3_v2.pbs` | the V2 sweep job for CX3, 64 cores / 8 h, reusing the V1 parent.  **Review before submitting.** |
 | `submit_cx3_c0b.pbs` | the C0b job for CX3, 64 cores / 4 h / 128 GB: the fine-cadence parent warm-started from the V1 restart, six children, the table.  **Review before submitting.**  C0a goes through `submit_cx3_v2.pbs` with `UDALES_V2_SWEEP=c0`. |
@@ -2870,3 +2871,75 @@ suite (96 tests) was re-run afterwards and is unchanged.
 Queued in `v1_small24` at submission (`qstat -u $USER`), behind V0b's
 `4000813.pbs-7`; check `$EPHEMERAL/nesting-v6/analysis/v6_summary.md` and
 `$EPHEMERAL/nesting-v6/991/child.log` once it finishes.
+
+---
+
+# V8 -- a child whose lid sits inside the parent (nested top, design case C)
+
+Every child above shares its parent's height, so its lid is the parent's rigid
+lid and nothing crosses it.  A child cut **lower** than its parent has parent
+air above it: the parent's `w` through the child-lid height is not zero, and
+the shear stress there carries momentum down into the child.  The nested top
+(`nest_top`, `docs/udales-nesting-spec.md` sections 4, 5 "Version 3" and 7
+"Nested top") imposes the parent's `w` on the lid and its `u, v` on the ghost
+centre above it, and relaxes a band under the lid towards the parent.
+
+`test_v8_tiny.py` runs TINY's parent (`v8`, experiment 955: 96 x 96 x 32 at
+2 m, lid at 64 m) and cuts two children from it at r = 1 (slabs cut, so the
+solver alone is on trial), 64 x 64 x **16** -- lid at 32 m:
+
+* `956` (`v8`) -- nested top: 6-cell top slab (`nzone_top`), 4 m guard + 8 m
+  ramp under the lid (z = 20-32 m, clear of the 16 m cubes), `nest_tau = 1 s`;
+* `957` (`v8-rigid`) -- the same child under a rigid lid (case A, `w = 0` at
+  32 m); the writer's lateral divergence correction absorbs the parent's flux
+  through that height.
+
+Harness support (all inert for every earlier preset; the V1 tiny child rebuilt
+from the same parent dumps is byte-identical in namelist, profiles, IBM files,
+manifest and nesting-file variables): `Preset.child_nz`, `nzone_top`,
+`topguardwidth`, `topzonewidth` (`config.py`); `FieldDump.child_block(...,
+nk=, top=)` cuts the lower child's columns from the parent's interior, one
+level above the lid with a top (`caselib.py`); `make_child_case.build` passes
+`nzone_top` to `slabs_from_fields` / `NestingWriter`, writes `nest_top`,
+`nest_topguardwidth`, `nest_topzonewidth` and the child's own `zsize`, and
+records a `vertical` block in the manifest.  The refined (`r > 1`) and
+`&NESTPARENT` paths refuse a lower child rather than cut it wrongly.
+
+## Measured (2026-12-23, Intel debug build, 2 x 2 ranks, CX3 login node)
+
+| quantity | nested top (956) | rigid lid (957) |
+|---|---|---|
+| runtime max \|Phi\| (norm), flux assertion on | 1.3e-15 | 6.1e-16 |
+| runtime max divmax | 8.3e-16 | 8.5e-16 |
+| writer \|Phi\|/A before -> after correction [m/s] | 5.6e-10 -> 2.9e-15 | **5.1e-2** -> 6.6e-15 |
+| lid w - imposed w_top (3 restarts, double precision) | 2.2e-16 | -- |
+| ghost u - imposed u_top | 4.4e-16 | -- |
+| lid w - parent's own w (float32 dumps) | 1.5e-10 (max\|w\| = 1.19 m/s) | -- |
+| rms `<u>` misfit, top band z = 21-31 m [m/s] | 7.8e-3 | 3.6e-2 |
+| rms `<u>` misfit, top 3 cells [m/s] | **1.1e-3** | **3.8e-2** (36x) |
+| w_rms misfit at z = 30 m (parent 0.221 m/s) | 2.3e-2 | 1.05e-1 (4.5x) |
+
+`<u>` is the plane mean over the child's interior columns, time-averaged over
+each run's own dumps in [40 s, 111 s] (24 parent / 23 child dumps; adaptive
+stepping puts the three runs' dumps up to ~0.5 s apart, so window means are
+compared, as in `analyse.run`).  The band tolerance is the parent's own
+half-window spread of `<u>` over the band, 4.1e-2 m/s at `<u>` = 2.84 m/s; the
+nested top sits 5x inside it.  The rigid lid's misfit over the whole band is
+also inside that spread -- the band test alone does not discriminate on a run
+this short; the near-lid contrast does, by 36x in `<u>` and 4.5x in w_rms.
+
+Two things worth knowing:
+
+* the rigid lid needs a lateral correction of 5 cm/s (normalised by the
+  lateral area) to absorb the parent's flux through z = 32 m -- that is the
+  case-A error made explicit, and the nested top removes it (5.6e-10, the
+  float32 dump floor);
+* the nested child's resolved `w` variance in the top zone is ~10 % below the
+  parent's (w_rms 0.198 against 0.221 m/s at 30 m).  The relaxation pulls
+  towards a target interpolated linearly between 3 s parent levels (C_dump ~ 6
+  at the zone's top speed), so it damps the band the cadence cannot carry --
+  the same mechanism C0 measured on the lateral faces, now on the top.
+
+Cost: ~20-25 min on a login node with the debug binary, most of it the
+parent's 240 s (spin-up + production); the two 111 s children take a few
+minutes each.

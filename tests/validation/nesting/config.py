@@ -274,6 +274,25 @@ class Preset:
     #: precursor is spun up and then *continued* as a separate job to write the
     #: driving record (519 -> 520 -> 567).
     production_trestart: Optional[float] = None
+    #: The child's vertical extent in cells, when it is **lower** than the
+    #: parent (V8, design case C).  ``None`` -- every preset before V8 -- means
+    #: the parent's ``ktot``: child lid = parent lid, rigid (case A).  A lower
+    #: child sits with its lid inside the parent's air, so the parent's flow
+    #: through that height is real boundary data: with ``nzone_top > 0`` it is
+    #: imposed (the nested top), with ``nzone_top = 0`` the child closes the lid
+    #: rigidly and the writer's lateral correction absorbs the parent's flux
+    #: through it.  Read it through :attr:`child_ktot`.
+    child_nz: Optional[int] = None
+    #: Thickness of the schema-3 top slab, in child cells (spec section 5
+    #: "Version 3").  0 -- every preset before V8 -- writes no top slab and no
+    #: ``nest_top``: the rigid lid.  ``> 0`` needs a child lower than the
+    #: parent (:attr:`child_nz`) and writes ``nest_top = .true.`` with
+    #: :attr:`topguardwidth` / :attr:`topzonewidth`.
+    nzone_top: int = 0
+    #: ``nest_topguardwidth`` [m], measured down from the lid; > 0 with a top.
+    topguardwidth: float = 0.0
+    #: ``nest_topzonewidth`` [m], the vertical ramp under the top guard.
+    topzonewidth: float = 0.0
 
     def __post_init__(self) -> None:
         # Frozen, so the two defaults that depend on another field are filled
@@ -351,7 +370,22 @@ class Preset:
 
     @property
     def child_ktot(self) -> int:
-        return self.ktot
+        return self.ktot if self.child_nz is None else int(self.child_nz)
+
+    @property
+    def child_zsize(self) -> float:
+        """Height of the child's lid [m]; the parent's :attr:`zsize` unless :attr:`child_nz`."""
+        return self.child_ktot * self.dz
+
+    @property
+    def nested_top(self) -> bool:
+        """Whether the child imposes the parent at its lid (design case C)."""
+        return self.nzone_top > 0
+
+    @property
+    def top_zone_cells(self) -> int:
+        """Top zone thickness in child cells, ``L_imp,top + L_rel,top``."""
+        return int(np.ceil((self.topguardwidth + self.topzonewidth) / self.dz - 1.0e-9))
 
     @property
     def child_xlen(self) -> float:
@@ -784,6 +818,31 @@ class Preset:
                 f"nzone = {self.nzone} exceeds the child domain "
                 f"({self.child_itot} x {self.child_jtot} cells); the writer refuses it"
             )
+        if self.child_nz is not None:
+            if not 1 <= self.child_nz <= self.ktot:
+                errors.append(f"child_nz = {self.child_nz} is not in 1..ktot = {self.ktot}")
+            if self.child_zsize <= self.building_height:
+                errors.append(f"the child lid ({self.child_zsize:g} m) does not clear the "
+                              f"{self.building_height:g} m buildings")
+        if self.nzone_top < 0:
+            errors.append(f"nzone_top = {self.nzone_top} must be >= 0")
+        if self.nested_top:
+            if self.child_ktot + 1 > self.ktot:
+                errors.append(
+                    "a nested top needs the parent to hold the ghost cell above the child "
+                    f"lid: child_ktot + 1 = {self.child_ktot + 1} > parent ktot = {self.ktot}")
+            if not self.topguardwidth > 0:
+                errors.append("nest_topguardwidth must be > 0 with a nested top")
+            if self.topzonewidth < 0:
+                errors.append("nest_topzonewidth must be >= 0")
+            if self.nzone_top < self.top_zone_cells:
+                errors.append(
+                    f"nzone_top = {self.nzone_top} is thinner than the {self.top_zone_cells}-cell "
+                    "top zone (nest_topguardwidth + nest_topzonewidth)")
+            if self.nzone_top > self.child_ktot:
+                errors.append(f"nzone_top = {self.nzone_top} exceeds child_ktot")
+            if (self.child_ktot - self.top_zone_cells) * self.dz < self.building_height:
+                errors.append("the top zone reaches down into the buildings")
         if self.geometry not in ("plaza", "uniform"):
             errors.append(f"geometry must be 'plaza' or 'uniform', got {self.geometry!r}")
         if self.parent_output not in ("fielddump", "nestparent", "both"):
@@ -1029,6 +1088,29 @@ V6 = replace(
     spinup=15.0, production=24.0, dtdump=3.0, child_spinup=5.0,
     child_nprocx=1, child_nprocy=1,
     child_dtdump=300000.0,
+)
+
+# --------------------------------------------------------------------------- #
+# V8 -- a child whose lid sits inside the parent (design case C, nesting v2)
+# --------------------------------------------------------------------------- #
+
+#: TINY's parent and window, with the child cut at **half** the parent's
+#: height (16 of 32 cells, lid at 32 m inside the 64 m parent) and the parent
+#: imposed at that lid by the nested top: a 6-cell top slab, 4 m guard + 8 m
+#: ramp under the lid (z = 20-32 m, clear of the 16 m cubes).  r = 1 and the
+#: slabs are cut, so the solver's nested top is isolated from the
+#: interpolation.  Own experiment numbers (955/956, free in the register
+#: below), so it never shares a case directory with TINY's 903/904.
+V8 = replace(
+    TINY, name="v8", parent_expnr="955", child_expnr="956",
+    child_nz=16, nzone_top=6, topguardwidth=4.0, topzonewidth=8.0,
+)
+#: V8's contrast: the same lower child under a **rigid** lid (case A,
+#: ``nest_top`` off, ``w = 0`` at 32 m).  The parent carries flow through that
+#: height, so the writer's lateral divergence correction has to absorb it.
+V8_RIGID = replace(
+    V8, name="v8-rigid", child_expnr="957",
+    nzone_top=0, topguardwidth=0.0, topzonewidth=0.0,
 )
 
 # --------------------------------------------------------------------------- #
@@ -1368,9 +1450,12 @@ V2_TINY = _v2_sweep(TINY_SWEEP, "v2-tiny", zone_cells_ramp=(4, 9, 12),
 #                    cadence = 0.5 s, nest_timeinterp = 2 (Catmull-Rom); the
 #                    only thing that varies between points is child.prolongation
 #                    ("constant" vs "linear", udprep.nesting.PROLONGATIONS).
+#   955-957          V8 (config.V8, V8_RIGID): the lower child with its lid
+#                    inside the parent -- 955 parent (TINY's), 956 nested-top
+#                    child (case C), 957 the same child under a rigid lid (A).
 #
 # 910 and 913-919 are free but sit between V0's two blocks; C0 takes the next
-# clear decade instead.  928/929, 932-939, 955-959 and 982 onward are also free.
+# clear decade instead.  928/929, 932-939, 958/959 and 982 onward are also free.
 
 
 def _c0_sweep(base: Preset, name: str, *, cadences: Sequence[float],
@@ -1507,7 +1592,7 @@ def get_sweep(name: str) -> Sweep:
 
 PRESETS: Dict[str, Preset] = {p.name: p
                               for p in (TINY, TINY_SWEEP, PRODUCTION, CONVERGED,
-                                        C0_FINE, C0_FINE_TINY, V6)}
+                                        C0_FINE, C0_FINE_TINY, V6, V8, V8_RIGID)}
 PRESETS.update({pt.preset.name: pt.preset
                 for sweep in SWEEPS.values() for pt in sweep.points})
 
