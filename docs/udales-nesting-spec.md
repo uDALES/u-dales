@@ -59,7 +59,9 @@ integer, parameter :: TEST_NESTING_INIT     = 1013
 | `nest_tau` | real | `0.` | [s]. The relaxation rate is `W/tau`, so `tau<=0` means an infinite rate **wherever `W>0`**, i.e. the whole zone becomes Dirichlet and the ramp is defeated. It is therefore only legal when `nest_zonewidth == 0` (pure guard strip, no ramp); `checkinitvalues` enforces this. |
 | `nest_shape` | integer | `1` | 1 raised cosine, 2 quintic |
 | `nest_lateral(4)` | logical | `.true.` | W, E, S, N. A nested direction must impose **both** of its faces: with `BCxm = BCxm_nesting`, `nest_lateral(1:2)` must both be `.true.`, and likewise `nest_lateral(3:4)` under `BCym_nesting`. The nesting BC replaces the convective outflow as well as the inflow, so a face left out would get neither and its ghost plane would never be set. `checkinitvalues` and `nesting_init` both reject it. |
-| `nest_top` | logical | `.false.` | Case C — **not implemented in v1**, must error if `.true.` |
+| `nest_top` | logical | `.false.` | **v2, design case C: nested top.** Impose the parent's `u, v, w` at the child's top (section 7, "Nested top"), with a vertical relaxation zone under the lid. Requires a schema 3 file with `has_top = 1`, `BCtopm = BCtopm_freeslip` (the nesting overrides it) and `igrw_damp = 0`. |
+| `nest_topguardwidth` | real | `0.` | $L_{\rm imp}$ of the top zone [m], measured down from the lid `zh(ktot+1)`. Must be `> 0` with `nest_top`. |
+| `nest_topzonewidth` | real | `0.` | $L_{\rm rel}$ of the top zone [m]. `>= 0`; the same `nest_tau` rule as the lateral zone applies (`nest_tau <= 0` only with `nest_topzonewidth == 0`). `nest_topguardwidth + nest_topzonewidth` must fit inside the file's top slab, i.e. not exceed `zh(ktot+1) - zh(ktot+1-nzone_top)`. |
 | `nest_timeinterp` | integer | `2` | Default 2: cubic Hermite with **unlimited Catmull-Rom** slopes; 1 = linear. The C0 cadence experiment (2026-09) showed the Hermite halves the interior TKE deficit at the same parent cadence (−9.9 % → −5.7 % at 3 s). The slopes MUST stay unlimited: the interpolant has to be linear in the data or it breaks the flux compatibility of design §3.1 (U44). |
 | `nest_nwall` | integer | `1` | wall erosion, cells |
 | `nest_lparentgeom` | logical | `.false.` | parent resolves the child geometry |
@@ -74,7 +76,8 @@ integer, parameter :: TEST_NESTING_INIT     = 1013
 1. require `ipoiss == POISS_FFT2D`, else stop;
 2. require `BCxm == BCxm_nesting .or. BCym == BCym_nesting`, else stop;
 3. **not** force `BCtopm = BCtopm_pressure` (unlike the `BCxm_profile`/`BCxm_driver` branches);
-4. stop if `nest_top`;
+4. with `nest_top`: require `BCtopm == BCtopm_freeslip` and `igrw_damp == 0`, `nest_topguardwidth > 0`,
+   `nest_topzonewidth >= 0`, and `nest_tau > 0` when `nest_topzonewidth > 0`, else stop;
 5. stop if `nest_guardwidth <= 0.` or `nest_zonewidth < 0.`;
 6. stop if `nest_tau <= 0.` while `nest_zonewidth > 0.` (see the `nest_tau` row above);
 7. stop if a nested direction does not impose both of its faces (see the `nest_lateral` row).
@@ -97,7 +100,37 @@ integer, parameter :: TEST_NESTING_INIT     = 1013
 * an **optional** full-domain initial condition `u_init`/`v_init`/`w_init`, flagged by the
   `has_initial_condition` attribute, for `nest_linitfromparent`.
 
-**Both versions must load and run.** A version 1 file has neither addition and behaves exactly as
+**Version 3 (v2, nested top)** adds the **optional** top slabs, flagged by `has_top`:
+
+```
+dimensions:  nzt = nzone_top + 1 ;
+variables:
+  double zt_top(nzt) ;  double zm_top(nzt) ;   // child zf / zh of the top levels (zt_top's last
+                                               // entry is the ghost centre zf(ktot+1) = 2 zh(ktot+1) - zf(ktot))
+  double u_top(time, yf, xh, nzt) ;  u_top:stagger = "xh yf zf" ;
+  double v_top(time, yh, xf, nzt) ;  v_top:stagger = "xf yh zf" ;
+  double w_top(time, yf, xf, nzt) ;  w_top:stagger = "xf yf zh" ;
+global attributes (schema 3, all required):
+  :has_top = 0 or 1 ;  :nzone_top = ;  // 0 when has_top = 0
+  :fluid_top_area = ;                  // GEOMETRIC fluid area of the lid (IIw at ktot+1), 0 when has_top = 0
+```
+
+Fortran sees `(nzt, x, y, time)`: the zone index first, as on the lateral slabs, and a rank's
+`(i, j)` block is read as contiguous runs of `nzt*ni`. **Index convention:** level `m = 1..nzone_top+1`
+is child `k = ktot - nzone_top + m`. For `u`, `v` the last level (`m = nzone_top+1`) is the ghost
+centre above the lid; for `w` it is the lid face `zh(ktot+1)`. Horizontally the top slabs cover the
+whole child grid at each component's own stagger (`u` on `xh(1..itot+1)`, `v` on `yh(1..jtot+1)`).
+
+With `has_top = 1` the file's flux bookkeeping covers **five** faces: `net_volume_flux` and
+`flux_residual` are sums over the four lateral faces **and the lid** (`+rhobh(ktot+1) w_top(lid) dx dy`
+outward), and `flux_residual` is validated against the area `fluid_lateral_area + fluid_top_area`.
+The writer's correction is one uniform outward normal-velocity increment over all five faces'
+fluid area. The initial-condition block's `w_init` at the lid equals `w_top` at the lid at `time(1)`
+(not zero), and the block is projected with that lid flux as a boundary datum.
+
+A file with `has_top = 0` is a schema 2 file in every respect except the attribute values.
+
+**All versions must load and run.** A version 1 file has neither addition and behaves exactly as
 before: the solver recomputes the residual from the boundary slabs, with a warning, and
 `nest_linitfromparent` is an error against it. Everything version 2 adds is therefore optional on
 read and required only of a file that declares `udales_nesting_schema = 2`.
@@ -328,6 +361,27 @@ next `boundary` call. Unit test U45 pins both.
 sets to $t^{n+1}$ at the first substep, so all three RK3 substeps of a step relax towards, and
 `nesting_bcpup` imposes, the same target $\tilde q(t^{n+1})$ (design §1.2). This matches
 `timedep` and the driver inflow.
+
+**Nested top (v2, `nest_top`, design case C).** The top is a fifth imposed face, slab index 5:
+
+* **Zone.** A vertical weight `W_top = nest_shape_fn(zh(ktot+1) - z, nest_topguardwidth,
+  nest_topzonewidth, nest_shape)` at each component's own stagger height, joined to the lateral face
+  weights by the same bounded union. A zone point takes its target from the face whose weight is
+  largest and whose slab contains it, so the top band reads the top slab and the lateral bands
+  their own, also in the corners.
+* **Lid.** `nesting_bcpup` sets `pwp(i,j,ke+1) = w_top(lid)/rk3coef`, `wp(ke+1) = 0` and
+  `wm`/`w0(ke+1)` to the target (the lateral-face pattern), so `w(ke+1)` evolves only with the
+  target. `nesting_boundary` sets `w0`/`wm(ke+1)` to the target and the ghost centres
+  `u0`/`um(ke+1)`, `v0`/`vm(ke+1)` to `u_top`/`v_top` at the ghost level, over `ib-1..ie+1`,
+  `jb-1..je+1`, after the lateral faces (so the corners take the top value). Masked like the lateral
+  faces: a value whose first interior point (`k = ke`, or `ke+1` for `w`) is solid is zero.
+* **Flux.** The lid is now a controlled face: the assertion is on `phi_all` (all six faces; the floor
+  contributes zero), exactly the rigid-lid path. `check_stored_flux` validates the five-face
+  `flux_residual` against `area_lat + area_top`, and its recompute path adds the lid term from
+  `w_top`.
+* **Scalars** are not nested at the top either: with `nest_top` the scalar top BCs
+  (`BCtopT`, `BCtopq`, `BCtops`) apply unchanged, and air entering through the lid carries the
+  interior's scalar values. Stated at init.
 
 **Scalars are not nested in v1.** Only `u`, `v`, `w` are imposed; temperature, humidity and passive
 scalars keep the profile inlet plus convective outflow treatment under the nesting BCs.
