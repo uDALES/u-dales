@@ -920,6 +920,20 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/validation/nesting/test_v6_tiny.py"
+      # V8 (nesting v2, design case C): TINY's parent driving a child cut at
+      # half its height, once with the nested top and once with a rigid lid at
+      # the same height.  r = 1, slabs cut, so the solver's nested top is what
+      # is on trial.  Needs a binary built with nest_top.
+      - label: "nesting-validation: V8 nested-top tiny end-to-end (child lid inside the parent)"
+        class: experimental
+        kind: system
+        component: nesting
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/validation/nesting/test_v8_tiny.py"
 
   supported-macos:
     includes:

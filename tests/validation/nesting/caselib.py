@@ -368,7 +368,8 @@ class FieldDump:
         return u, v, w
 
     def child_block(self, u: np.ndarray, v: np.ndarray, w: np.ndarray,
-                    i0: int, j0: int, ni: int, nj: int
+                    i0: int, j0: int, ni: int, nj: int,
+                    nk: Optional[int] = None, top: bool = False
                     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Cut a child-sized staggered block out of global parent fields.
 
@@ -378,6 +379,18 @@ class FieldDump:
         the extra ``u``/``v`` faces come from inside the parent, so no periodic
         wrap is involved as long as the window is not flush with the parent's
         east/north edge.
+
+        ``nk`` (V8) cuts a child **lower** than the parent: ``nk`` cells, the
+        child lid at the parent's face ``zh(nk + 1)``, which is *inside* the
+        parent, so ``w`` there is the parent's own interior value, not zero.
+        With ``top`` (a nested top, design case C) the columns reach one level
+        further, as :func:`udprep.nesting.slabs_from_fields` wants them with
+        ``nzone_top > 0``: ``u``/``v`` to ``nk + 1`` levels (the last is the
+        ghost centre above the child lid -- the parent's own centre ``nk + 1``
+        at r = 1) and ``w`` to ``nk + 2`` (the level above the ghost, which the
+        writer ignores; the parent's zero lid if the child reaches that high).
+        ``nk = None`` (or the parent's ``ktot``) without ``top`` is the original
+        full-height cut, bit for bit.
         """
         if i0 + ni + 1 > self.itot or j0 + nj + 1 > self.jtot:
             raise ValueError(
@@ -385,10 +398,25 @@ class FieldDump:
                 "staggered face would need the periodic image, which this cut does "
                 "not do"
             )
-        uc = u[i0:i0 + ni + 1, j0:j0 + nj, :].copy()
-        vc = v[i0:i0 + ni, j0:j0 + nj + 1, :].copy()
-        wc = np.zeros((ni, nj, self.ktot + 1), dtype=np.float64)
-        wc[:, :, :self.ktot] = w[i0:i0 + ni, j0:j0 + nj, :]
+        if (nk is None or nk == self.ktot) and not top:
+            uc = u[i0:i0 + ni + 1, j0:j0 + nj, :].copy()
+            vc = v[i0:i0 + ni, j0:j0 + nj + 1, :].copy()
+            wc = np.zeros((ni, nj, self.ktot + 1), dtype=np.float64)
+            wc[:, :, :self.ktot] = w[i0:i0 + ni, j0:j0 + nj, :]
+            return uc, vc, wc
+        nk = self.ktot if nk is None else int(nk)
+        nuv = nk + 1 if top else nk
+        if nk < 1 or nuv > self.ktot:
+            raise ValueError(
+                f"a child of {nk} cells{' with a nested top' if top else ''} needs "
+                f"{nuv} parent u/v levels; the parent has {self.ktot}"
+                + (" -- a nested top needs parent air above the child lid" if top else ""))
+        # the parent's whole w column, with its zero lid zh(ktot + 1) appended
+        wfull = np.zeros((ni, nj, self.ktot + 1), dtype=np.float64)
+        wfull[:, :, :self.ktot] = w[i0:i0 + ni, j0:j0 + nj, :]
+        uc = u[i0:i0 + ni + 1, j0:j0 + nj, :nuv].copy()
+        vc = v[i0:i0 + ni, j0:j0 + nj + 1, :nuv].copy()
+        wc = wfull[:, :, :nuv + 1].copy()
         return uc, vc, wc
 
 
@@ -532,8 +560,9 @@ class CoarsenedFieldDump:
     def read_level(self, n: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         return coarsen_staggered(*self.dump.read_level(n), factor=self.factor)
 
-    def child_block(self, u, v, w, i0: int, j0: int, ni: int, nj: int):
-        return FieldDump.child_block(self, u, v, w, i0, j0, ni, nj)
+    def child_block(self, u, v, w, i0: int, j0: int, ni: int, nj: int,
+                    nk: Optional[int] = None, top: bool = False):
+        return FieldDump.child_block(self, u, v, w, i0, j0, ni, nj, nk=nk, top=top)
 
     def close(self) -> None:
         self.dump.close()
@@ -727,9 +756,14 @@ class NestParent:
         return out
 
     def child_block(self, u: np.ndarray, v: np.ndarray, w: np.ndarray,
-                    i0: int, j0: int, ni: int, nj: int
+                    i0: int, j0: int, ni: int, nj: int,
+                    nk: Optional[int] = None, top: bool = False
                     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """The box *is* the child block; only check that it is the one asked for."""
+        if top or (nk is not None and nk != u.shape[2]):
+            raise NotImplementedError(
+                "the &NESTPARENT box is the child's full height; a child lower than "
+                "the parent (V8) is cut from full field dumps only")
         if (i0, j0, ni, nj) != (self.i0, self.j0, self.ni, self.nj):
             raise ValueError(
                 f"the child window (cells {i0}..{i0 + ni - 1} x {j0}..{j0 + nj - 1}) is "
