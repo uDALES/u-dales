@@ -34,6 +34,8 @@ module modEB
   character(80) :: Tname = "facT.xxx.nc", EBname = 'facEB.xxx.nc'
   character(80),dimension(1,4) :: tncstatT, tncstatEB
   real, allocatable :: varsT(:,:,:), varsEB(:,:)
+  real, allocatable :: lwemis(:), lwradj(:), lwirr(:), lwirrold(:) !calclw work arrays
+  logical :: lwwarm = .false. !calclw: facLWin holds a previous solution to start from
 
   save
 
@@ -248,12 +250,51 @@ contains
 
   subroutine initEB
     !initialise everything necessary to calculate the energy balance
-    use modglobal, only:AM, BM,CM,DM,EM,FM,GM, HM, IDM, inAM, bb,w,dumv,Tdash, nfcts,nfaclyrs
-    use modmpi, only:myid
+    use modglobal, only:AM, BM,CM,DM,EM,FM,GM, HM, IDM, inAM, bb,w,dumv,Tdash, nfcts,nfaclyrs, boltz, dtEB
+    use modmpi, only:myid, comm3d, mpierr, abort_all_ranks
     use modstat_nc,only: open_nc, define_nc,ncinfo,writestat_dims_nc
-    integer :: j,m
+    use initfac, only: facem, faccp, facd, facT, facets
+    use netcdf, only: nf90_redef, nf90_enddef, nf90_put_att, nf90_get_att, nf90_global, nf90_noerr
+    integer :: j,m,n,nunstable,iret
+    logical :: badem
+    real :: tau, taumin
+    character(80) :: convention
 
     if (.not. lEB) return
+
+    !checks on the facet radiation parameters (facet data live on rank 0)
+    badem = .false.
+    if (myid == 0) then
+      nunstable = count(facem(1:nfcts) < 0. .or. facem(1:nfcts) > 1.)
+      if (nunstable > 0) then
+        n = findloc(facem(1:nfcts) < 0. .or. facem(1:nfcts) > 1., .true., dim=1)
+        write(0, '(A,I0,A,I0,A,I0,A,ES12.4,A)') 'ERROR: ', nunstable, ' facets have a longwave emissivity '// &
+          'outside [0, 1] in factypes.inp (first: facet ', n, ', type ', facets(n), ', emissivity ', facem(n), ')'
+        badem = .true.
+      end if
+
+      !Facet emission is explicit (calclw), so the surface layer must not relax
+      !radiatively within one EB step: warn when dtEB exceeds the radiative
+      !relaxation time tau = C1 d1 / (2 * 4 eps sigma T^3) of the outer layer.
+      !Instability sets in above about 1.2 tau (more for conductive layers).
+      nunstable = 0
+      taumin = huge(1.)
+      do n = 1, nfcts
+        if (facets(n) < -100 .or. facem(n) <= 0.) cycle
+        tau = faccp(n, 1)*facd(n, 1)/(2.*4.*facem(n)*boltz*max(facT(n, 1), 300.)**3)
+        if (dtEB > tau) then
+          nunstable = nunstable + 1
+          taumin = min(taumin, tau)
+        end if
+      end do
+      if (nunstable > 0) then
+        write(*, '(A,I0,A,F10.1,A,F10.1,A)') 'WARNING: dtEB exceeds the radiative relaxation time of the outer layer of ', &
+          nunstable, ' facets (shortest ', taumin, ' s, dtEB = ', dtEB, &
+          ' s); facet temperatures may oscillate. Reduce dtEB below that time.'
+      end if
+    end if
+    call MPI_BCAST(badem, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+    if (badem) call abort_all_ranks(1)
 
     allocate(AM(1:nfaclyrs+1,1:nfaclyrs+1))
     allocate(inAM(1:nfaclyrs+1,1:nfaclyrs+1))
@@ -307,8 +348,10 @@ contains
       allocate(ncstatEB(nstatEB,4))
       call ncinfo(tncstatEB(1,:),'t', 'Time', 's', 'time')
       !facet radiation in the K_down, K_up, L_down, L_up convention: incident and
-      !outgoing fluxes, so K* = Kin - Kout = netsw and L* = LWin - LWout. All
-      !terms are means over the interval ending at the record time.
+      !outgoing fluxes, so K* = Kin - Kout = netsw and L* = LWin - LWout. The
+      !terms are those applied over the EB interval ending at the record time:
+      !hf, ef are interval means, longwave is evaluated from the facet
+      !temperatures at the start of the interval (the previous facT record).
       call ncinfo(ncstatEB( 1,:),'netsw', 'Net shortwave', 'W/m^2','ft')
       call ncinfo(ncstatEB( 2,:),'LWin', 'Incoming longwave', 'W/m^2','ft')
       call ncinfo(ncstatEB( 3,:),'LWout', 'Outgoing longwave (emitted + reflected)', 'W/m^2','ft')
@@ -322,6 +365,16 @@ contains
       if (myid==0) then
         call open_nc(Tname, ncidT, nrecT, nfcts=nfcts, nlyrs=nfaclyrs+1)
         call open_nc(EBname, ncidEB, nrecEB, nfcts=nfcts)
+        if (nrecEB > 0) then
+          !appending (warm start): files from before uDALES #445 hold absorbed
+          !longwave without reflections in LWin and emission in LWout
+          iret = nf90_get_att(ncidEB, nf90_global, 'radiation_convention', convention)
+          if (iret /= nf90_noerr) then
+            write(*, '(A)') 'WARNING: '//trim(EBname)//' was written before uDALES #445; the records '// &
+              'appended now use the Kdown/Kup/Ldown/Lup convention (LWin incoming, LWout emitted + '// &
+              'reflected) and add Kin/Kout. udbase.load_seb converts the older records.'
+          end if
+        end if
         if (nrecT==0) then
           call define_nc( ncidT, 1, tncstatT)
           call writestat_dims_nc(ncidT)
@@ -332,6 +385,11 @@ contains
         end if
         call define_nc( ncidT, nstatT, ncstatT)
         call define_nc( ncidEB, nstatEB, ncstatEB)
+        if (nrecEB == 0) then
+          iret = nf90_redef(ncidEB)
+          iret = nf90_put_att(ncidEB, nf90_global, 'radiation_convention', 'Kdown_Kup_Ldown_Lup')
+          iret = nf90_enddef(ncidEB)
+        end if
       endif !myid==0
     end if
 
@@ -346,8 +404,10 @@ contains
     !   L_up_n   = eps_n sigma T_n^4 + (1 - eps_n) L_down_n
     !   L_down_n = svf_n L_sky + sum_m F_nm L_up_m
     !
-    !with F_nm the view factor from n to m. This is solved by Jacobi iteration,
-    !which converges with contraction factor max_n (1 - eps_n)(1 - svf_n) < 1.
+    !with F_nm the view factor from n to m. This is solved by Jacobi iteration
+    !on L_down, which contracts by max_n (1 - eps_n) sum_m F_nm < 1 per pass
+    !(= (1 - eps)(1 - svf) for closed view factors). It starts from the previous
+    !solution, which changes little between EB steps.
     !On exit facLWin = L_down and facLWout = L_up, so the net longwave of a facet
     !is L* = facLWin - facLWout = eps_n (L_down_n - sigma T_n^4).
     !Given reciprocity (A_n F_nm = A_m F_mn) and closure (sum_m F_nm + svf_n = 1),
@@ -357,27 +417,31 @@ contains
     use modglobal, only:nfcts, boltz, skyLW, nnz
     use initfac, only:facem, vf, svf, facT, facLWin, facLWout, vfsparse, ivfsparse, jvfsparse
     integer, parameter :: maxiter = 1000
-    real, parameter :: reltol = 1.e-12
-    real, allocatable :: emis(:), radj(:), irr(:), irrold(:)
-    real :: change, scale
+    real, parameter :: reltol = 1.e-10
+    real :: change, irrmax
     integer :: it
     logical :: converged
 
-    allocate(emis(nfcts), radj(nfcts), irr(nfcts), irrold(nfcts))
+    if (.not. allocated(lwemis)) then
+      allocate(lwemis(nfcts), lwradj(nfcts), lwirr(nfcts), lwirrold(nfcts))
+    end if
 
-    emis = facem(1:nfcts)*boltz*facT(1:nfcts, 1)**4
+    lwemis = facem(1:nfcts)*boltz*facT(1:nfcts, 1)**4
 
-    radj = emis
-    call irradiance(radj, irr)
+    if (lwwarm) then
+      lwirr = facLWin(1:nfcts)
+    else
+      call irradiance(lwemis, lwirr)
+    end if
     converged = .false.
     change = 0.
     do it = 1, maxiter
-      irrold = irr
-      radj = emis + (1. - facem(1:nfcts))*irrold
-      call irradiance(radj, irr)
-      change = maxval(abs(irr - irrold))
-      scale = max(maxval(abs(irr)), tiny(1.))
-      if (change <= reltol*scale) then
+      lwirrold = lwirr
+      lwradj = lwemis + (1. - facem(1:nfcts))*lwirrold
+      call irradiance(lwradj, lwirr)
+      change = maxval(abs(lwirr - lwirrold))
+      irrmax = max(maxval(abs(lwirr)), tiny(1.))
+      if (change <= reltol*irrmax) then
         converged = .true.
         exit
       end if
@@ -387,10 +451,9 @@ contains
         maxiter, ' iterations (max change ', change, ' W/m2)'
     end if
 
-    facLWin(1:nfcts) = irr
-    facLWout(1:nfcts) = emis + (1. - facem(1:nfcts))*irr
-
-    deallocate(emis, radj, irr, irrold)
+    facLWin(1:nfcts) = lwirr
+    facLWout(1:nfcts) = lwemis + (1. - facem(1:nfcts))*lwirr
+    lwwarm = .true.
 
   contains
 
@@ -541,7 +604,7 @@ contains
             i=i+1
           end do
           CM(nfaclyrs+1,nfaclyrs+1)=1.
-          BM(1,1)=0.
+          !BM(1,1) stays 0 (set in initEB): emission is explicit, see bb(1)
 
 
           w = matmul(EM, matmul(inAM,bb))*tEB !easier than loop and sum

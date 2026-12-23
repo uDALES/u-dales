@@ -458,9 +458,9 @@ class UDComfRadiation:
         """Read one EB record and interpolate saved sky LW to its timestamp.
 
         uDALES writes LWout = emissivity*sigma*T_surface**4 + (1 - emissivity)*LWin,
-        the outgoing (emitted + reflected) longwave averaged over the EB
-        interval ending at the record time (uDALES #445; older files hold the
-        emission only). LWin is incoming longwave at the facet, not a source
+        the outgoing (emitted + reflected) longwave over the EB interval ending
+        at the record time, evaluated from the facet temperatures at its start
+        (uDALES #445; older files hold the emission at the record time). LWin is incoming longwave at the facet, not a source
         radiance for pedestrian receptors. ``facet_source`` is ``facEB`` or the
         warm-start ``merged_facEB``.
         """

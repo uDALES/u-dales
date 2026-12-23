@@ -30,7 +30,7 @@ All switches and frequency parameters below live in the `&OUTPUT`, `&TREES`, `&W
 | **Facets** | | | |
 | `fac.<expnr>.nc` | `lwritefac` (`&WALLS`) | `dtfac` | Facet momentum and heat-transfer data per facet, averaged over the `dtfac` window: surface shear stresses `tau_x`, `tau_y`, `tau_z`, pressure and pressure fluctuation, heat transfer coefficients. |
 | `facT.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet layer temperature (`T`) and temperature gradient (`dTdz`) per facet and facet layer. |
-| `facEB.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet surface energy-balance terms per facet, means over the `dtEB` interval ending at each record: `netsw` (net shortwave $K^*$), `Kin`/`Kout` (incoming/reflected shortwave $K_\downarrow$, $K_\uparrow$), `LWin`/`LWout` (incoming/outgoing longwave $L_\downarrow$, $L_\uparrow$), `hf`, `ef` (sensible and latent heat flux into the facet), `WGR` (soil water content). See below. |
+| `facEB.<expnr>.nc` | `lwriteEBfiles` (requires `lEB`) | `dtEB` | Facet surface energy-balance terms per facet, as applied over the `dtEB` interval ending at each record: `netsw` (net shortwave $K^*$), `Kin`/`Kout` (incoming/reflected shortwave $K_\downarrow$, $K_\uparrow$), `LWin`/`LWout` (incoming/outgoing longwave $L_\downarrow$, $L_\uparrow$), `hf`, `ef` (sensible and latent heat flux into the facet), `WGR` (soil water content). See below. |
 
 Facet radiation follows the $K_\downarrow, K_\uparrow, L_\downarrow, L_\uparrow$
 convention: `Kin` and `LWin` are the fluxes arriving at the facet (from the sun,
@@ -39,9 +39,13 @@ the fluxes leaving it. `LWout` $= \varepsilon\sigma T_s^4 + (1-\varepsilon)L_\do
 is emitted plus reflected longwave. The facet balance is
 $K^* + L^* + H + E = G$ with $K^*$ = `netsw` = `Kin` − `Kout`,
 $L^*$ = `LWin` − `LWout`, and $G = -\lambda\,\partial T/\partial z$ the conduction
-into the facet from `facT`; it closes exactly per facet. Longwave is exchanged
-between facets by solving the grey, diffuse radiosity system, so the net
-longwave of all facets equals their exchange with the sky. `udbase.load_seb`
+into the facet from `facT`; it closes exactly for every facet with an energy
+balance (facets of type < -100 keep their temperature, have $G = 0$, but still
+emit and reflect). `hf` and `ef` are means over the interval; the radiative
+terms are evaluated from the facet temperatures at its start (the previous
+`facT` record). Longwave is exchanged between facets by solving the grey,
+diffuse radiosity system, so the net longwave of all facets equals their
+exchange with the sky. `udbase.load_seb`
 also returns the emitted (`Lemit`) and reflected (`Lrefl`) longwave. Files
 written before [issue #445](https://github.com/uDALES/u-dales/issues/445) have no
 `Kin`/`Kout`; there `LWin` was the absorbed longwave without facet reflections

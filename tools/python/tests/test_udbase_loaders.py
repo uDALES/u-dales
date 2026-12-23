@@ -350,7 +350,8 @@ class TestRadiationInputLoaders(_CaseBase):
 class TestLoadSeb(_CaseBase):
     """load_seb assembles facEB + facT + material conductivity into the SEB dict."""
 
-    def _write_seb_inputs(self, n_facets=2, n_time=2, lam=0.4, legacy=False):
+    def _write_seb_inputs(self, n_facets=2, n_time=2, lam=0.4, legacy=False,
+                          legacy_records=0):
         fct = list(range(n_facets))
         time = list(range(n_time))
         lyr = [0, 1, 2]
@@ -365,8 +366,13 @@ class TestLoadSeb(_CaseBase):
         }
         if not legacy:
             # albedo 0.2 in _factypes_row: Kin = netsw / 0.8, Kout = Kin - netsw
-            eb_vars["Kin"] = (("time", "fct"), 6.25 * ones_ft)
-            eb_vars["Kout"] = (("time", "fct"), 1.25 * ones_ft)
+            kin = 6.25 * ones_ft
+            kout = 1.25 * ones_ft
+            # records a warm start appended to a pre-#445 file: Kin/Kout missing
+            kin[:legacy_records] = np.nan
+            kout[:legacy_records] = np.nan
+            eb_vars["Kin"] = (("time", "fct"), kin)
+            eb_vars["Kout"] = (("time", "fct"), kout)
         _write_nc(self.workdir / "facEB.001.nc", eb_vars, {"time": time, "fct": fct})
         T = 300.0 * np.ones((n_time, len(lyr), n_facets))
         dTdz = np.ones((n_time, len(lyr), n_facets))  # layer-0 gradient == 1
@@ -418,6 +424,15 @@ class TestLoadSeb(_CaseBase):
         np.testing.assert_allclose(seb["Lrefl"], 0.0)
         np.testing.assert_allclose(seb["Lemit"], seb["Lout"])
         np.testing.assert_allclose(seb["Lstar"], 3.0)
+
+    def test_load_seb_mixed_file_converts_only_old_records(self):
+        self._write_seb_inputs(n_facets=2, n_time=3, lam=0.4, legacy_records=1)
+        with self.assertWarnsRegex(UserWarning, "1 of 3 records"):
+            seb = self._sim().load_seb()
+        np.testing.assert_allclose(seb["Lrefl"][:, 0], 0.0)
+        np.testing.assert_allclose(seb["Lrefl"][:, 1:], 0.1 * 4.0)
+        np.testing.assert_allclose(seb["Kin"], 6.25)
+        np.testing.assert_allclose(seb["Kout"], 1.25)
 
     def test_load_seb_missing_file_raises(self):
         # No facEB file present.

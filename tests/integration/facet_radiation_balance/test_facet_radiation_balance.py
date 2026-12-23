@@ -7,7 +7,9 @@ the answer is known exactly:
   (sum_m F_nm + svf_n = 1), so radiation can neither appear nor disappear in
   the exchange itself;
 * facets are spread over three types with emissivities 0.95, 0.7 and 0.4, so
-  reflected longwave is a large part of the exchange.
+  reflected longwave is a large part of the exchange; every 50th facet is a
+  pure reflector (emissivity 0) and every 50th (offset 25) has no energy
+  balance (type < -100: fixed temperature, still part of the exchange).
 
 Two short MPI runs are made: dense view factors with every facet at T0 and
 L_sky = sigma T0^4, and sparse view factors (lvfsparse) with random initial
@@ -22,8 +24,13 @@ facet temperatures. facEB/facT are then checked for:
 * local radiosity: LWin (L_down) and LWout (L_up) of every facet agree with
   a direct solve of the radiosity system from the facet temperatures at the
   start of each energy-balance interval;
-* local surface energy balance: netsw + LWin - LWout + hf + ef equals the
-  conductive flux into the facet, -lambda dT/dz at the surface;
+* surface flux output consistency: netsw + LWin - LWout + hf + ef equals
+  the conductive flux into the facet, -lambda dT/dz at the surface (facEB
+  holds the fluxes the column solve was given);
+* column heat storage: between records, the storage the facet column scheme
+  conserves changes by the conduction through the surface minus that through
+  the inner boundary, so no heat is lost inside the wall;
+* facets of type < -100 keep their temperature;
 * shortwave: Kin - Kout = netsw and Kout = albedo * Kin.
 
 facEB/facT are written in single precision, so tolerances are relative ~1e-5.
@@ -60,7 +67,9 @@ T0 = 295.0
 RUNTIME = 6.0            # dtEB = 2 s in examples/201: three EB records
 NFACLYRS = 5
 # facet type -> emissivity; facets are assigned round-robin
-EMISSIVITY = {1: 0.95, 2: 0.7, 3: 0.4}
+EMISSIVITY = {1: 0.95, 2: 0.7, 3: 0.4, 5: 0.0, -102: 0.85}
+# types not in the fixture, copied from fixture type 1 (z0 etc. unchanged)
+NEW_TYPES = {5: 1, -102: 1}
 RTOL = 2e-5              # single-precision output
 
 
@@ -97,11 +106,22 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         F, cls.area = _read_inputs()
         cls.F, cls.svf = _reciprocal_closed(F, cls.area)
         nfcts = len(cls.area)
-        cls.types = np.array([1 + n % 3 for n in range(nfcts)])
+        types = [1 + n % 3 for n in range(nfcts)]
+        for n in range(nfcts):
+            if n % 50 == 0:
+                types[n] = 5
+            elif n % 50 == 25:
+                types[n] = -102
+        cls.types = np.array(types)
         cls.em = np.array([EMISSIVITY[t] for t in cls.types])
+        cls.seb = cls.types > -100           # facets with an energy balance
 
         factypes = np.loadtxt(FIXTURE / f"factypes.inp.{CASE}", comments="#")
         rows = {int(r[0]): r for r in factypes}
+        for new, src in NEW_TYPES.items():
+            rows[new] = rows[src].copy()
+            rows[new][0] = new
+        cls.rows = rows
         cls.albedo = np.array([rows[t][4] for t in cls.types])
         cls.lam1 = np.array([rows[t][6 + 2 * NFACLYRS] for t in cls.types])
 
@@ -143,13 +163,20 @@ class FacetRadiationBalanceTest(unittest.TestCase):
             lines[n + 1] = "  ".join(parts)
         (case_dir / f"facets.inp.{CASE}").write_text("\n".join(lines) + "\n")
 
-        out = []
+        out, source_rows = [], {}
         for line in (FIXTURE / f"factypes.inp.{CASE}").read_text().splitlines():
             parts = line.split()
-            if parts and not line.lstrip().startswith("#") and int(parts[0]) in EMISSIVITY:
-                parts[5] = f"{EMISSIVITY[int(parts[0])]:.4f}"
-                line = "  ".join(parts)
+            if parts and not line.lstrip().startswith("#"):
+                source_rows[int(parts[0])] = list(parts)
+                if int(parts[0]) in EMISSIVITY:
+                    parts[5] = f"{EMISSIVITY[int(parts[0])]:.4f}"
+                    line = "  ".join(parts)
             out.append(line)
+        for new, src in NEW_TYPES.items():
+            parts = list(source_rows[src])
+            parts[0] = str(new)
+            parts[5] = f"{EMISSIVITY[new]:.4f}"
+            out.append("  ".join(parts))
         (case_dir / f"factypes.inp.{CASE}").write_text("\n".join(out) + "\n")
 
         np.savetxt(case_dir / f"Tfacinit.inp.{CASE}", tinit, fmt="%.10f",
@@ -194,12 +221,15 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         out = {"skylw": skylw}
         with Dataset(case_dir / f"facEB.{CASE}.nc") as ds:
             ds.set_auto_mask(False)
+            out["convention"] = getattr(ds, "radiation_convention", None)
+            out["t"] = np.asarray(ds.variables["t"][:], dtype=float)
             for name in ds.variables:
                 if ds.variables[name].dimensions == ("time", "fct"):
                     out[name] = np.asarray(ds.variables[name][:], dtype=float)
         with Dataset(case_dir / f"facT.{CASE}.nc") as ds:
             ds.set_auto_mask(False)
             T = np.asarray(ds.variables["T"][:], dtype=float)        # (time, lyr, fct)
+            out["T"] = T
             out["dTdz"] = np.asarray(ds.variables["dTdz"][:], dtype=float)
         # surface temperature at the start of each EB interval
         out["Tstart"] = np.vstack([np.asarray(tinit)[None, :], T[:-1, 0, :]])
@@ -248,13 +278,15 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                     np.testing.assert_allclose(run["LWin"][k], ldown, rtol=RTOL)
                     np.testing.assert_allclose(run["LWout"][k], lup, rtol=RTOL)
 
-    def test_local_surface_energy_balance_closes(self):
+    def test_surface_flux_output_is_consistent(self):
+        # facEB holds exactly the fluxes the column solve was given:
+        # -lambda dT/dz at the surface (facT) equals their sum.
         for name, run in self.runs.items():
             for k in range(run["LWin"].shape[0]):
                 with self.subTest(run=name, record=k):
-                    terms = [run[v][k] for v in ("netsw", "LWin", "LWout", "hf", "ef")]
+                    terms = [run[v][k][self.seb] for v in ("netsw", "LWin", "LWout", "hf", "ef")]
                     netsw, lin, lout, hf, ef = terms
-                    G = -self.lam1 * run["dTdz"][k, 0, :]   # conduction into the facet
+                    G = -self.lam1[self.seb] * run["dTdz"][k, 0, self.seb]
                     residual = netsw + lin - lout + hf + ef - G
                     scale = sum(np.abs(t) for t in terms) + np.abs(G)
                     worst = int(np.argmax(np.abs(residual) / scale))
@@ -262,6 +294,76 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                         np.all(np.abs(residual) <= RTOL * scale),
                         f"facet {worst}: residual {residual[worst]:.4g} W/m2",
                     )
+
+    def _column(self, facet_type):
+        """Storage weights and interface conductivities of the column scheme.
+
+        Mirrors modEB/initfac: the heat the scheme conserves is
+        E = sum over the layer rows of F T, F = C + D A^-1 B, and
+        F (T_new - T_old) = dt E_m T'_new sums to
+        dt (lam_{N+1} T'_{N+1} - lam_1 T'_1).
+        """
+        row = self.rows[facet_type]
+        N = NFACLYRS
+        d = row[6:6 + N]
+        C = row[6 + N:6 + 2 * N]
+        lcol = row[6 + 2 * N:6 + 3 * N]
+        lam = np.empty(N + 1)
+        lam[0] = lcol[0]
+        lam[1:N] = 0.5 * (lcol[:-1] + lcol[1:])
+        lam[N] = lam[N - 1]
+        A = np.zeros((N + 1, N + 1))
+        B = np.zeros((N + 1, N + 1))
+        Cm = np.zeros((N + 1, N + 1))
+        D = np.zeros((N + 1, N + 1))
+        A[0, 0] = 1.0
+        for j in range(N):
+            A[j + 1, j] = A[j + 1, j + 1] = 0.5
+            B[j + 1, j] = -1.0 / d[j]
+            B[j + 1, j + 1] = 1.0 / d[j]
+            Cm[j, j] = Cm[j, j + 1] = C[j] * d[j] / 2.0
+            D[j, j] = C[j] * d[j] ** 2 / 12.0
+            D[j, j + 1] = -D[j, j]
+        F = Cm + D @ np.linalg.solve(A, B)
+        return F[:N], lam
+
+    def test_column_heat_storage_is_conserved(self):
+        for name, run in self.runs.items():
+            for k in range(1, run["T"].shape[0]):
+                with self.subTest(run=name, record=k):
+                    dt = run["t"][k] - run["t"][k - 1]
+                    worst = 0.0
+                    for ftype in np.unique(self.types[self.seb]):
+                        F, lam = self._column(ftype)
+                        idx = np.flatnonzero(self.types == ftype)
+                        Tn, To = run["T"][k][:, idx], run["T"][k - 1][:, idx]
+                        Tp = run["dTdz"][k][:, idx]
+                        storage = (F @ (Tn - To)).sum(axis=0)
+                        conduction = dt * (lam[-1] * Tp[-1] - lam[0] * Tp[0])
+                        # single-precision T and dT/dz: rounding of the stored values
+                        eps32 = 2.0 ** -23
+                        noise = (np.abs(F) @ (np.abs(Tn) + np.abs(To))).sum(axis=0) * eps32 \
+                            + dt * (lam[-1] * np.abs(Tp[-1]) + lam[0] * np.abs(Tp[0])) * eps32
+                        ratio = np.abs(storage - conduction) / (2.0 * noise)
+                        worst = max(worst, float(ratio.max()))
+                        self.assertTrue(
+                            np.all(ratio <= 1.0),
+                            f"type {ftype}: storage change {storage[ratio.argmax()]:.6g} J/m2 vs "
+                            f"conduction {conduction[ratio.argmax()]:.6g} J/m2",
+                        )
+
+    def test_facets_without_energy_balance_keep_their_temperature(self):
+        skipped = ~self.seb
+        self.assertTrue(skipped.any())
+        for name, run in self.runs.items():
+            with self.subTest(run=name):
+                T = run["T"][:, :, skipped]
+                np.testing.assert_array_equal(T, np.broadcast_to(T[:1], T.shape))
+
+    def test_file_records_radiation_convention(self):
+        for name, run in self.runs.items():
+            with self.subTest(run=name):
+                self.assertEqual(run["convention"], "Kdown_Kup_Ldown_Lup")
 
     def test_shortwave_components(self):
         for name, run in self.runs.items():
