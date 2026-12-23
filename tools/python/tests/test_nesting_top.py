@@ -214,8 +214,9 @@ class TestT1TopGeometry(unittest.TestCase):
 
 class TestT2SchemaThreeRoundTrip(_TmpCase):
 
-    def test_default_schema_is_three(self):
-        self.assertEqual(SCHEMA_VERSION, 3)
+    def test_default_schema_is_four(self):
+        # schema 4 (v2 WP7, scalars) is schema 3 plus the scalars attributes
+        self.assertEqual(SCHEMA_VERSION, 4)
 
     def test_round_trip_without_top(self):
         data = lateral_only(random_top_data())
@@ -224,7 +225,7 @@ class TestT2SchemaThreeRoundTrip(_TmpCase):
         attrs = validate_nesting_file(path)
         for key in REQUIRED_GLOBAL_ATTRIBUTES_V3:
             self.assertIn(key, attrs)
-        self.assertEqual(int(attrs["udales_nesting_schema"]), 3)
+        self.assertEqual(int(attrs["udales_nesting_schema"]), SCHEMA_VERSION)
         self.assertEqual(int(attrs["has_top"]), 0)
         self.assertEqual(int(attrs["nzone_top"]), 0)
         self.assertEqual(float(attrs["fluid_top_area"]), 0.0)
