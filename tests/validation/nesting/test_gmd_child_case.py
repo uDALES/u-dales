@@ -295,6 +295,15 @@ class TestChildSections(unittest.TestCase):
                                  runtime=150.0, trestart=12.5, nprocx=8, nprocy=9,
                                  stl_name=f"geom.{nr}.stl"), box, dtmax_child
 
+    def test_child_starts_cold_whatever_the_parent_did(self):
+        # the parent's warm start is on the parent's grid and would disable
+        # nest_linitfromparent
+        self.parent_sections["RUN"]["lwarmstart"] = True
+        self.parent_sections["RUN"]["startfile"] = "initd0000100_567.nc"
+        sec, _, _ = self._sections(r=1)
+        self.assertIs(sec["RUN"]["lwarmstart"], False)
+        self.assertNotIn("startfile", sec["RUN"])
+
     def test_bc_and_nesting_switches(self):
         sec, box, dtmax_child = self._sections(r=1)
         self.assertEqual(sec["BC"]["BCxm"], 4)
@@ -359,6 +368,29 @@ class TestChildSections(unittest.TestCase):
         self.assertIs(sec["INPS"]["stl_ground"], True)
 
 
+class TestChildRuntime(unittest.TestCase):
+    """nest_lendabort: the child must not outlive the parent record."""
+
+    def test_runtime_is_the_record_span_minus_one_parent_interval(self):
+        times = 100.0 + 2.5 * np.arange(21)          # span 50 s, interval 2.5 s
+        self.assertAlmostEqual(gc.child_runtime(times, 2.5), 47.5)
+
+    def test_a_record_of_one_interval_is_refused(self):
+        with self.assertRaises(RuntimeError):
+            gc.child_runtime(np.array([0.0, 2.5]), 2.5)
+
+    def test_namoptions_runtime_is_rewritten_in_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent_dir = _write_synthetic_parent(Path(tmp))
+            path = parent_dir / f"namoptions.{gc.PARENT_EXPNR}"
+            before = gc.read_namoptions_sections(path)
+            gc.set_namoptions_runtime(path, 47.5)
+            after = gc.read_namoptions_sections(path)
+            self.assertEqual(after["RUN"]["runtime"], 47.5)
+            after["RUN"]["runtime"] = before["RUN"]["runtime"]
+            self.assertEqual(after, before)
+
+
 class TestEndToEnd(unittest.TestCase):
     """The full build (preprocessing + nesting file) against the real, run parent."""
 
@@ -371,6 +403,12 @@ class TestEndToEnd(unittest.TestCase):
             casedir = gc.build(parent_dir, Path(tmp), "901", refine=1)
             self.assertTrue((casedir / "nesting.inp.901.nc").exists())
             self.assertTrue((casedir / "manifest.json").exists())
+            import json
+            manifest = json.loads((casedir / "manifest.json").read_text())
+            run = gc.read_namoptions_sections(casedir / "namoptions.901")["RUN"]
+            self.assertAlmostEqual(run["runtime"], manifest["runtime"])
+            self.assertLess(manifest["runtime"], manifest["parent_record_span"])
+            self.assertIs(run["lwarmstart"], False)
 
 
 if __name__ == "__main__":
