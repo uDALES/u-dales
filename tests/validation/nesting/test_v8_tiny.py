@@ -32,7 +32,7 @@ printed with a ``[V8]`` prefix.
 Run directly, or through ``tests/run_tests.py nesting-validation``:
 
     module purge && module load tools/prod Python/3.9.6-GCCcore-11.2.0
-    /rds/general/user/mvr/home/udales/.venv/bin/python tests/validation/nesting/test_v8_tiny.py
+    python tests/validation/nesting/test_v8_tiny.py
 
 Environment: ``UDALES_BUILD`` (solver binary), ``UDALES_RUNTIME_MODULES``,
 ``MPIEXEC``, ``VIEW3D_EXE``, ``UDALES_V8_RUNDIR`` (where to work; kept if set),

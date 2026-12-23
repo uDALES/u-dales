@@ -87,11 +87,9 @@
 
 set -e
 
-# The worktree this campaign was built in -- NOT the main checkout.  Every
-# other nesting submit script defaults to $HOME/udales/u-dales; this one
-# defaults to the worktree on purpose, so a bare `qsub` (no -v UDALES_REPO=...)
-# still runs the code this file was reviewed and tested against.
-REPO=${UDALES_REPO:-/rds/general/ephemeral/user/mvr/ephemeral/claude-worktrees/v0c}
+# Repository checkout to run from: UDALES_REPO, else the directory `qsub` was
+# run from.
+REPO=${UDALES_REPO:-${PBS_O_WORKDIR:?set UDALES_REPO, or qsub from the repo root}}
 RUNDIR=${UDALES_V0C_RUNDIR:-$EPHEMERAL/nesting-v0c}
 V1DIR=${UDALES_V1_CONVERGED:-$EPHEMERAL/nesting-v1-converged}
 RESTARTDIR=${UDALES_V0C_RESTARTDIR:-$V1DIR/903}
@@ -135,7 +133,7 @@ export UDALES_RUNTIME_MODULES="tools/prod intel/2021a netCDF/4.8.0-iimpi-2021a n
 module purge
 module load tools/prod
 module load Python/3.9.6-GCCcore-11.2.0
-source "${UDALES_VENV:-$HOME/udales/.venv}/bin/activate"
+source "${UDALES_VENV:?set UDALES_VENV to the Python venv}/bin/activate"
 
 export HDF5_USE_FILE_LOCKING=FALSE
 # /tmp has a small per-user quota on the compute nodes and the slab cut writes

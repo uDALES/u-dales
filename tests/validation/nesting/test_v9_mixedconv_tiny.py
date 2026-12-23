@@ -50,7 +50,7 @@ Every number is printed with a ``[V9]`` prefix.  Run directly, or through
 ``tests/run_tests.py nesting-validation``:
 
     module purge && module load tools/prod Python/3.9.6-GCCcore-11.2.0
-    /rds/general/user/mvr/home/udales/.venv/bin/python tests/validation/nesting/test_v9_mixedconv_tiny.py
+    python tests/validation/nesting/test_v9_mixedconv_tiny.py
 
 Environment: ``UDALES_BUILD``, ``UDALES_RUNTIME_MODULES``, ``MPIEXEC``,
 ``VIEW3D_EXE``, ``UDALES_V9_RUNDIR`` (where to work; kept if set),

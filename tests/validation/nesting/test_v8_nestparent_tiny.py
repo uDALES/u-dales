@@ -14,7 +14,7 @@ does: it must refuse, not fall back to a rigid lid.
 Run directly, or through ``tests/run_tests.py nesting-validation``:
 
     module purge && module load tools/prod && module load Python/3.9.6-GCCcore-11.2.0
-    /rds/general/user/mvr/home/udales/.venv/bin/python tests/validation/nesting/test_v8_nestparent_tiny.py
+    python tests/validation/nesting/test_v8_nestparent_tiny.py
 
 Environment: ``UDALES_BUILD`` (solver binary), ``VIEW3D_EXE``,
 ``UDALES_V8NP_RUNDIR`` (where to work; kept if set), ``UDALES_V8NP_KEEP=1``.
@@ -103,7 +103,7 @@ class TestV8NestParentTopBand(unittest.TestCase):
     def test_the_parent_wrote_a_top_band(self):
         self.assertIn("top band: child lid at z = ", self.production_log)
         with NestParent(self.parent_dir, self.preset.parent_expnr, self.preset.dx) as np_:
-            self.assertEqual(np_.schema, 2)
+            self.assertEqual(np_.schema, 3)
             self.assertTrue(np_.has_top)
             # the band's ghost cell is the child's own ghost cell
             self.assertEqual(np_.top_k2, self.preset.child_ktot)

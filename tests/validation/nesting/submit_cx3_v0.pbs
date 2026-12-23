@@ -134,7 +134,7 @@
 
 set -e
 
-REPO=${UDALES_REPO:-$HOME/udales/u-dales}
+REPO=${UDALES_REPO:-${PBS_O_WORKDIR:?set UDALES_REPO, or qsub from the repo root}}
 RUNDIR=${UDALES_V0_RUNDIR:-$EPHEMERAL/nesting-v0}
 # The V1 converged run: its parent is BOTH the reference every child is measured
 # against AND, for the filtered arm, the field that is filtered to drive them.
@@ -185,7 +185,7 @@ export UDALES_RUNTIME_MODULES="tools/prod intel/2021a netCDF/4.8.0-iimpi-2021a n
 module purge
 module load tools/prod
 module load Python/3.9.6-GCCcore-11.2.0
-source "${UDALES_VENV:-$HOME/udales/.venv}/bin/activate"
+source "${UDALES_VENV:?set UDALES_VENV to the Python venv}/bin/activate"
 
 export HDF5_USE_FILE_LOCKING=FALSE
 # /tmp has a small per-user quota on the compute nodes and the slab cut writes

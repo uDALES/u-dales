@@ -184,7 +184,7 @@ the properties the composed scheme is supposed to have.
 ```bash
 ./tools/build_executable.sh icl release      # and 'debug' -- run both
 module purge && module load tools/prod && module load Python/3.9.6-GCCcore-11.2.0
-source ~/udales/.venv/bin/activate           # or tools/python/.venv, see AGENTS.md
+source <venv>/bin/activate                  # or tools/python/.venv, see AGENTS.md
 UDALES_BUILD=$PWD/build/release/u-dales TMPDIR=$EPHEMERAL \
   python tests/integration/nesting/test_nesting_cases.py
 ```

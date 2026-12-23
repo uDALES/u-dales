@@ -16,7 +16,7 @@
 
 Run directly:
 
-    /rds/general/user/mvr/home/udales/.venv/bin/python tests/validation/nesting/test_scalar_plumbing.py
+    python tests/validation/nesting/test_scalar_plumbing.py
 """
 
 from __future__ import annotations
