@@ -171,6 +171,22 @@
     "nest_fluxtol": 1e-10,
     "nest_lfluxassert": true,
     "nest_lfluxcheckall": false,
-    "nest_linitfromparent": false
+    "nest_linitfromparent": false,
+    "nest_statint": -1.0,
+    "nest_lendabort": true,
+    "nest_topguardwidth": 0.0,
+    "nest_topzonewidth": 0.0
+  },
+  "nestparent": {
+    "lnestparent": false,
+    "tnestparent": 1.0,
+    "nestparent_x0": 0.0,
+    "nestparent_y0": 0.0,
+    "nestparent_xsize": -1.0,
+    "nestparent_ysize": -1.0,
+    "nestparent_nzone": 0,
+    "nestparent_linit": true,
+    "nestparent_ztop": -1.0,
+    "nestparent_nzone_top": 0
   }
 }

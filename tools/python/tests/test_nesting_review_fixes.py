@@ -13,7 +13,7 @@ TESTS_DIR = Path(__file__).resolve().parent
 if str(TESTS_DIR) not in sys.path:
     sys.path.insert(0, str(TESTS_DIR))
 
-from _common import PYTHON_DIR  # noqa: E402
+from _common import PYTHON_DIR, REPO_ROOT  # noqa: E402
 
 if str(PYTHON_DIR) not in sys.path:
     sys.path.insert(0, str(PYTHON_DIR))
@@ -22,6 +22,8 @@ from exceptions import ConfigurationError  # noqa: E402
 
 from test_nesting_top import _TmpCase, random_top_data  # noqa: E402
 from udprep.nesting import (  # noqa: E402
+    NESTPARENT_SPEC,
+    SPEC as NESTING_SPEC,
     NestGrid,
     NestingAlignmentError,
     NestingSchemaError,
@@ -124,6 +126,29 @@ class TestEndpointAlignment(unittest.TestCase):
         with self.assertRaises(NestingAlignmentError):
             check_alignment(parent, ghost)
         check_alignment(parent, ghost, ghost_top=True)
+
+
+class TestNamelistDefaults(unittest.TestCase):
+    """defaults.json carries every key of the Fortran &NESTING / &NESTPARENT namelists."""
+
+    @staticmethod
+    def fortran_keys(namelist):
+        import re
+        src = (REPO_ROOT / "src" / "in_readnamelists.f90").read_text()
+        match = re.search(rf"namelist/{namelist}/((?:[^\n]*&\s*\n)*[^\n]*)", src)
+        return {k for k in re.sub(r"[&\s]", "", match.group(1)).split(",") if k}
+
+    def test_every_namelist_key_has_a_default(self):
+        for namelist, spec in (("NESTING", NESTING_SPEC), ("NESTPARENT", NESTPARENT_SPEC)):
+            keys = self.fortran_keys(namelist)
+            self.assertGreater(len(keys), 5)
+            self.assertEqual(keys, set(spec.fields), namelist)
+
+    def test_defaults_match_the_solver(self):
+        d = NESTING_SPEC.defaults
+        self.assertEqual((d["nest_topguardwidth"], d["nest_topzonewidth"], d["nest_statint"]),
+                         (0.0, 0.0, -1.0))
+        self.assertIs(d["nest_lendabort"], True)
 
 
 if __name__ == "__main__":

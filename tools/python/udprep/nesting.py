@@ -514,6 +514,12 @@ FIELDS = list(DEFAULTS.keys())
 
 SPEC = SectionSpec(name="nesting", fields=FIELDS, defaults=DEFAULTS, section_cls=Section)
 
+# The parent-side zone dump (&NESTPARENT, src/nesting_parent.f90), set in the
+# parent run's namoptions.
+NESTPARENT_DEFAULTS: Dict[str, Any] = Section.load_defaults_json().get("nestparent", {})
+NESTPARENT_SPEC = SectionSpec(name="nestparent", fields=list(NESTPARENT_DEFAULTS.keys()),
+                              defaults=NESTPARENT_DEFAULTS, section_cls=Section)
+
 
 class NestingSchemaError(DataFormatError):
     """A nesting file does not match the schema of the implementation contract."""
