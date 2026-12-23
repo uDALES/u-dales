@@ -11,7 +11,7 @@ Rationale for every design choice is in the design document; this file is the in
 ## 1. Build and verify
 
 ```bash
-cd /rds/general/user/mvr/home/udales/u-dales
+cd <path-to>/u-dales
 ./tools/build_executable.sh icl release      # ifort 2021.2; ~3 min; must end "Built target u-dales"
 ```
 
@@ -20,7 +20,7 @@ A pre-change baseline binary is at `build/u-dales.baseline`.
 Python (separate module stack — `module purge` first):
 ```bash
 module load tools/prod && module load Python/3.9.6-GCCcore-11.2.0
-source /rds/general/user/mvr/home/udales/.venv/bin/activate
+source <venv>/bin/activate
 python -m unittest discover -s tools/python/tests -p 'test_nesting*.py'
 ```
 

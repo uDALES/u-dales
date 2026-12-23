@@ -32,7 +32,7 @@ the metrics.  What this covers, specific to V0c:
 Run directly, or through ``tests/run_tests.py nesting-validation``:
 
     module purge && module load tools/prod && module load Python/3.9.6-GCCcore-11.2.0
-    source ~/udales/.venv/bin/activate
+    source <venv>/bin/activate
     python tests/validation/nesting/test_v0c_tiny.py
 
 Environment: ``UDALES_BUILD`` (solver binary), ``UDALES_RUNTIME_MODULES``,
@@ -161,9 +161,8 @@ class TestV0cSuiteConfiguration(unittest.TestCase):
         return manifest, run_tests
 
     def test_v0c_is_in_nesting_validation_and_nowhere_else(self):
-        """"V0c" only -- "V0c16" (the 16-core variant, its own test file/suite)
-        has its own label and must not be counted here, the same way V0's own
-        test excludes V0b/V0c with a lookahead rather than a bare substring."""
+        """"V0c" only, matched with a lookahead rather than a bare substring, the
+        same way V0's own test excludes V0b/V0c."""
         manifest, run_tests = self._groups()
         labels = {g: [s["label"] for s in run_tests._expand_groups(manifest, g)]
                   for g in manifest["groups"]}

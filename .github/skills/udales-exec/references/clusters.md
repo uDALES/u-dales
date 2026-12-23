@@ -129,7 +129,7 @@ bash tests/integration/mpi_operators/run_test.sh
   `libpython3.9.so.1.0: cannot open shared object file`:
   ```bash
   module purge && module load tools/prod && module load Python/3.9.6-GCCcore-11.2.0
-  source ~/udales/.venv/bin/activate
+  source <venv>/bin/activate
   ```
 - Debug builds (`./tools/build_executable.sh icl debug`) run the in-solver test
   runmodes fine and are worth using: Intel's `-check bounds` catches array
@@ -207,7 +207,7 @@ bash tests/integration/mpi_operators/run_test.sh
 ### Reproducing the GitHub CI compiler locally on CX3 (2026-09)
 
 CI builds with gfortran; the CX3 default stack is Intel, and **Intel accepts code
-gfortran rejects**. The nesting branch hit this: `use mpi` gives gfortran one
+gfortran rejects**. `use mpi` gives gfortran one
 implicit interface per MPI routine per file, so mixing scalar and rank-1 actual
 arguments to `MPI_ALLREDUCE` in a single file is a hard error there and silent
 under ifort. Worth building both before pushing.
@@ -248,7 +248,7 @@ Intel log by itself. See "Compiler warning gate" in `tests/README.md`.
 ### CX3 addendum (2026-09, V1 converged run and the V2 sweep sizing)
 
 Measured stage times of the V1 "Big Brother" nesting validation, `converged`
-preset, PBS job 3991175, one node, `ncpus=64:mpiprocs=64:mem=128gb`, walltime
+preset, one node, `ncpus=64:mpiprocs=64:mem=128gb`, walltime
 used 4:08. Parent 256 x 256 x 64 (4.19e6 cells, 228 cubes, `nfcts = 12992`),
 child 128 x 128 x 64, 3600 dumped levels at `dtdump = 3 s`:
 
@@ -344,14 +344,14 @@ layouts carry the same plan area density.
 ### CX3 addendum (2026-09, nesting test-suite blockers)
 
 - **GitHub runner compilers, read from a CI job log** (`gh run view <id>
-  -R uDALES/u-dales --log`, run 34050854706): `ubuntu-latest` has gfortran
+  -R uDALES/u-dales --log`): `ubuntu-latest` has gfortran
   13.2.0 (`4:13.2.0-7ubuntu1`), `macos-latest` Homebrew GCC 16.2.0; both
   install Open MPI. The local `foss/2023a` recipe above is gfortran 12.3.0, so
   the three majors report different warning sets (12 flags `-Wunused-value`
   in `modstatsdump`, 13 and 16 do not) and
   `tests/lint/build_warnings_baseline.txt` is recorded per major. `gh` needs
-  `-R uDALES/u-dales` here: the worktrees under `$EPHEMERAL` are on another
-  filesystem and git refuses to discover the repo across the mount.
+  `-R uDALES/u-dales` in a worktree on another filesystem, where git
+  cannot discover the repo.
 - **`MPI_Abort(comm, 1)` and `stop 1` both give `mpiexec` exit 1** under Intel
   MPI 2021.2 and Open MPI 4.1.5, on 1 and 2 ranks (two-line probe program).
 - **A fresh `git worktree` has no submodules**: `cmake` fails with
@@ -371,7 +371,7 @@ layouts carry the same plan area density.
   `View3D executable not found at <worktree>/tools/preprocessing/build/bin/view3d`.
   Either run `./tools/build_preprocessing.sh icl` in the worktree or point
   `VIEW3D_EXE` at the main checkout's binary
-  (`~/udales/u-dales/tools/preprocessing/build/bin/view3d`); with that the
+  (`<main-checkout>/tools/preprocessing/build/bin/view3d`); with that the
   suite passes (63 s) and the whole stream is green.  The IBM `f2py`
   extension is likewise absent and `caselib.run_preprocessing` falls back to
   the `IBM_preproc` executable by itself.
@@ -396,7 +396,7 @@ layouts carry the same plan area density.
   (`./tools/build_preprocessing.sh common`) together with
   `CMake/3.22.1-GCCcore-11.2.0`, which matches the venv's own
   `Python/3.9.6-GCCcore-11.2.0` toolchain and does not touch `PATH`'s Python.
-- With numpy 2.0.2 and setuptools 82 in `~/udales/.venv`, `numpy.f2py -c`
+- With numpy 2.0.2 and setuptools 82 in the project venv, `numpy.f2py -c`
   refuses the legacy distutils backend and requires `--backend meson`.
   `tools/preprocessing/CMakeLists.txt` does not pass that flag, so on this
   venv the f2py modules (`ibm_preproc_f2py`, `directshortwave_f2py`) have to
@@ -413,59 +413,6 @@ layouts carry the same plan area density.
   rebuild View3D after any submodule update rather than trusting a stale
   `build/bin/view3d`.
 
-  Recorded from the integration gate that rebuilt both Intel debug/release
-  solver builds from clean and reran `nesting-unit`,
-  `test_nestparent_tiny.py`, and `test_v1_tiny.py` against them.
-
-### GitHub Actions run 34116796155 (PR #376, commit 80ed05e4): two unrelated CI breaks
-
-`macos-latest Debug`/`Release` and `ubuntu-latest Release` failed; `ubuntu-latest
-Debug`, `python-viz` and `docs` passed. The fix (originally intended as its own
-commit) landed inside `998cdbe0` ("nesting: record V3/V4 job ids in the README
-status block") because two agents shared this checkout and a `git commit`
-without `-a` still commits whatever another process left staged in the index --
-worth remembering before running unattended agents against one working tree.
-CI run 34122779017 on that commit is green on all four matrix legs plus
-python-viz and docs.
-
-- **macOS Debug and Release, all 8 `nesting-unit` suites**: every one failed
-  `setUpClass` the same way --
-  `RuntimeError: UDALES_REQUIRE_LAUNCHER=1, so an unusable launcher is a
-  failure, not a skip: MPI launcher is not usable here
-  (/opt/homebrew/opt/open-mpi/bin/mpiexec --oversubscribe): ... prterun was
-  unable to launch the specified application as it could not access an
-  executable: Executable: /bin/true`. `UDALES_REQUIRE_LAUNCHER` is new on this
-  branch; before it, `launch.require_launcher()`'s probe (`mpiexec
-  --oversubscribe -n 1 /bin/true`) failing on macOS just raised `SkipTest`,
-  which `run_tests.py` reports as PASS, so this Homebrew Open MPI 5 / PRRTE
-  problem was already there and already silent. It is a runner/toolchain
-  issue, not a uDALES bug: `mpiexec -n 1 /bin/true` fails the same way with no
-  uDALES build in the loop. Fix: `tests/test_suites.yml`'s `nesting-unit`
-  suites (7 unit runmodes + the I5 2x2 case) are now `platform: linux`, not
-  `any` -- the same restriction the file already applies to the I1 baseline
-  suite and to omitting `mpi operators`/`processor boundaries` from
-  `supported-macos`, for the same underlying reason. Revisit once the runner
-  image or Homebrew's `open-mpi` fixes the launcher.
-- **ubuntu-latest Release, `TestI1NoOpSmallCase`**: failed with `AssertionError:
-  ... : with lnesting = .false. the branch changed the answer`, plus `the small
-  case is not bitwise reproducible against itself` comparing two runs of the
-  *baseline* (`origin/master`) binary to each other. Since both sides of that
-  second comparison are pre-branch code, nothing in this branch can be the
-  cause. `ipoiss` here selects the FFTW-based Poisson solver, which plans with
-  `FFTW_MEASURE` (`src/modpois.f90`) -- a wall-clock-timed benchmark with no
-  bitwise-reproducibility guarantee run to run, the same cause
-  `TestI1NoOpExistingCase` (case 526, right below it in
-  `tests/integration/nesting/test_nesting_cases.py`) already documents and
-  works around with a "no worse than the baseline's own run-to-run spread"
-  comparison instead of byte equality. `TestI1NoOpSmallCase` assumed this case
-  was small enough to always be bit-identical and asserted so directly; it is
-  now reworked to use the same tolerance-based comparison. Verified locally
-  with the `foss/2023a` gfortran 12.3.0 Debug build recipe above
-  (`build/gnu-cifix`): the small case is still bitwise-identical there (spread
-  0.0 on every field), so the loosened assertions do not mask anything on this
-  toolchain -- they only add headroom for the Release-build/busy-runner
-  variance actually observed in CI. All 9 `nesting-unit`
-  `NestingUnitRunmodes` tests also passed against that build (735 s).
 ### ICL (RDS/EPHEMERAL) — CX3 gather post-processing (2026-09-12)
 
 The gather job uses the GCC/OpenMPI-based NCO stack independently of the

@@ -27,7 +27,7 @@ What is exercised:
 Run directly, or through ``tests/run_tests.py nesting-validation``:
 
     module purge && module load tools/prod && module load Python/3.9.6-GCCcore-11.2.0
-    source /rds/general/user/mvr/home/udales/.venv/bin/activate
+    source <venv>/bin/activate
     python tests/validation/nesting/test_c0_tiny.py
 
 Environment: ``UDALES_BUILD`` (solver binary), ``UDALES_RUNTIME_MODULES``,

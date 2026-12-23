@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Build the GMD 2024 indoor-outdoor nested child case (plan:
-``~/udales/gmd-indoor-plan-2026-09-10.md``, "Child box" and "Decisions").
+"""Build the GMD 2024 indoor-outdoor nested child case.
 
 Parent: experiment 567, the paper-resolution run (1024 x 512 x 128 cells on
 3.42 x 1.80 x 0.96 m, stretched vertical), driven by the synthetic-inflow
