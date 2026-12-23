@@ -2726,14 +2726,14 @@ def sync_initial_condition(
         component = _FACE_NORMAL_COMPONENT[face]
         index = -1 if _FACE_UPPER[face] else 0
         if _FACE_AXIS[face] == 0:
-            fields[component][index, :, :] = faces[face][0]
+            fields[component][index, :, :] = faces[face][0] * _face_mask(data, masks, face)
         else:
-            fields[component][:, index, :] = faces[face][0]
+            fields[component][:, index, :] = faces[face][0] * _face_mask(data, masks, face)
     if close_lid:
         fields["w"][:, :, 0] = 0.0
         fields["w"][:, :, -1] = 0.0
     if TOP_FACE in faces:
-        fields["w"][:, :, -1] = faces[TOP_FACE][0].T
+        fields["w"][:, :, -1] = (faces[TOP_FACE][0] * _face_mask(data, masks, TOP_FACE)).T
     _, _, _, before, after = project_initial_condition(data.grid, fields)
     return before, after
 
