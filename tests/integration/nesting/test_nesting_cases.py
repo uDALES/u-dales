@@ -1810,6 +1810,79 @@ class TestI11NestedTop(_NestingCase):
         self.assertLess(top, 0.1 * floor, "the top band drifts as much as the floor")
 
 
+class TestI11UnbalancedLid(_NestingCase):
+    """The pressure solver's top pin under a nested top with ``Phi != 0``.
+
+    The FFT solver regularises its singular Neumann problem by giving the
+    horizontal-mean mode a Dirichlet row across the top cell (design F3,
+    section 3.2). With the lid ``w`` imposed and never pressure-corrected, an
+    unbalanced boundary flux therefore does not stop the solve: it is left
+    behind as a horizontally UNIFORM divergence in the TOP cell layer only, of
+    size (net outflow) / (Lx Ly dzf(ktot)). This is why the five-face flux
+    assertion is the only guard, and the test shows it is the right one: the
+    stagnation flow with its lid outflow halved (``w = b z``, ``b = a/2``),
+    stored uncorrected, assertion off.
+    """
+
+    SPEC = TestI11NestedTop.SPEC
+    U0, A, B = 1.0, 0.02, 0.01
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.run_dir = cls.root / "i11_unbalanced"
+        mcf.write_case(cls.run_dir, cls.SPEC, "stagnation", times=(0.0, 1.0e6),
+                       correct=False, uprof=cls.U0, U0=cls.U0, a=cls.A, b=cls.B,
+                       edits={"runtime": "2.", "dtmax": "0.25", "trestart": "2.",
+                              "nest_lfluxassert": ".false.", "nest_fluxtol": "1.e30"})
+        done = run_solver(cls.run_dir)
+        cls.output = (done.stdout or "") + (done.stderr or "")
+        cls.returncode = done.returncode
+
+    def setUp(self) -> None:
+        if self.returncode != 0:
+            self.fail("I11 unbalanced run failed\n" + _tail("output", self.output))
+
+    def test_residual_is_uniform_and_confined_to_the_top_layer(self) -> None:
+        sp = self.SPEC
+        f = read_restart_fields(self.run_dir, sp, 1, 1)
+        g = sp.grid()
+        # restart layout [k, j+1, i+1] -> the writer's (i, j, k) staggered sets,
+        # including the east/north faces held in the outer ghost planes
+        u = np.transpose(f["u0"][:sp.ktot, 1:-1, 1:], (2, 1, 0))
+        v = np.transpose(f["v0"][:sp.ktot, 1:, 1:-1], (2, 1, 0))
+        w = np.transpose(f["w0"][:sp.ktot + 1, 1:-1, 1:-1], (2, 1, 0))
+        div = mcf.discrete_divergence(g, (u, v, w))          # (itot, jtot, ktot)
+        below = float(np.max(np.abs(div[:, :, :-1])))
+        top = div[:, :, -1]
+        # predicted by the design's section 3.2 from the parent data alone
+        expected = (self.B - self.A) * sp.zsize / sp.dz
+        spread = float(np.max(top) - np.min(top))
+        print(f"\n[I11 unbalanced] max|div| below the top layer = {below:.3e}; top layer "
+              f"mean = {float(np.mean(top)):.6e} (predicted {expected:.6e}), "
+              f"horizontal spread = {spread:.3e}", flush=True)
+        self.assertLessEqual(below, 1.0e-12, "the imbalance leaked below the top layer")
+        self.assertLessEqual(spread, 1.0e-12, "the top-layer residual is not horizontally uniform")
+        self.assertAlmostEqual(float(np.mean(top)), expected, delta=1.0e-12 * abs(expected),
+                               msg="the top-layer residual is not the boundary imbalance")
+
+    def test_the_solver_reports_the_imbalance(self) -> None:
+        sp = self.SPEC
+        stats = parse_nesting_stats(self.output)
+        self.assertTrue(stats, "no nesting diagnostics in the output")
+        net_out = (self.B - self.A) * sp.zsize * sp.xlen * sp.ylen
+        # "Phi (norm)" is the net OUTFLOW over the total fluid boundary area,
+        # floor included (area_bnd in nesting_scheme)
+        area_bnd = 2.0 * (sp.xlen + sp.ylen) * sp.zsize + 2.0 * sp.xlen * sp.ylen
+        expected = net_out / area_bnd
+        phis = [s["phi"] for s in stats]
+        print(f"\n[I11 unbalanced] reported Phi (norm) = {phis[0]:.6e} .. {phis[-1]:.6e}, "
+              f"parent data: net outflow {net_out:.6e} m3/s / {area_bnd:g} m2 = {expected:.6e}",
+              flush=True)
+        for phi in phis:
+            self.assertAlmostEqual(phi, expected, delta=1.0e-9 * abs(expected))
+
+
 # --------------------------------------------------------------------------- #
 # I5 on 2x2 with a real zone and a cube -- the multi-rank case that runs in CI
 # --------------------------------------------------------------------------- #

@@ -602,8 +602,13 @@ the ghost centres $z_f(ktot{+}1)$ — with a vertical relaxation zone under the 
 That is what a child sitting *inside* a parent that resolves the whole ABL needs: the lid is then an
 interior surface of the parent, not a wall, and $u, v$ there are as well defined as $w$. Requires
 `BCtopm = BCtopm_freeslip` (overridden by the nesting at the lid) and `igrw_damp = 0` (§7 C8).
-The offline correction and the runtime assertion cover all five faces. Scalars are not nested at
-the top yet (v3). Verified by unit runmode 1015 (U51–U55) and integration case I11.
+The offline correction and the runtime assertion cover all five faces. The pressure solver is
+untouched: the mean-mode top pin of F3 stays, and with the lid $w$ fixed (`tderive` never corrects
+$w_{ktot+1}$) case C behaves exactly like case A above — with $\Phi=0$ the pin only sets the
+pressure constant, with $\Phi\ne0$ the imbalance is a uniform divergence in the top cell layer.
+The difference from A is only that the lid term is part of $\Phi$. Scalars are not nested at the
+top yet (v3). Verified by unit runmode 1015 (U51–U55) and integration cases I11
+(`TestI11NestedTop`, and `TestI11UnbalancedLid` for the pin with $\Phi\ne0$).
 
 ### 3.3 The three options in the brief
 

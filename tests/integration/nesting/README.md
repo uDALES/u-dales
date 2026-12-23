@@ -211,6 +211,7 @@ way; the case-526 half is `platform: hpc`.
 | I9 | `TestI9ColdStartFromParent` | passes |
 | I10 | `TestI10LeakyLid` | passes |
 | I11 (CI) | `TestI11NestedTop` | passes: nested top (v2, case C), stagnation flow with a third of the outflow through the lid; `Phi` 5e-15, `divmax` 1e-15, lid `w` and ghost `u`, `v` within 3e-16 of the parent, 2x2 == 1x1 exactly. The interior drifts 1.6e-4 from the floor's molecular no-slip stress (pre-existing, not nesting); the top band stays below 1e-5. ~40 s on an Intel Debug build |
+| I11 (CI) | `TestI11UnbalancedLid` | passes: the FFT solver's mean-mode top pin (design F3) with a nested lid and `Phi != 0` (lid outflow halved, uncorrected, assertion off). The imbalance stays as a horizontally uniform divergence in the top cell layer only: -0.16 1/s predicted from the parent data, measured to all printed digits, spread 6e-16, below it 4e-16. Reported `Phi (norm)` = net outflow / total fluid boundary area (floor included) |
 
 ## Cases and fixtures
 

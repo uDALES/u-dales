@@ -386,6 +386,15 @@ sets to $t^{n+1}$ at the first substep, so all three RK3 substeps of a step rela
   contributes zero), exactly the rigid-lid path. `check_stored_flux` validates the five-face
   `flux_residual` against `area_lat + area_top`, and its recompute path adds the lid term from
   `w_top`.
+* **Pressure.** Unchanged. The FFT solver keeps its regularisation (design F3, `modpois.f90`
+  `initpois`): the horizontal-mean mode has a Dirichlet row across the top cell (mean `p = 0` on the
+  lid face), every other mode is Neumann. Because `tderive` never corrects `w(ke+1)`, the lid stays
+  at the parent's value, and with `Phi = 0` the mean-mode Dirichlet row only fixes the pressure
+  constant (the implied lid gradient is `Phi`-proportional, hence zero). With `Phi != 0` the solve
+  still succeeds and the imbalance stays behind as a horizontally uniform divergence
+  `Phi/(itot jtot dx dy dzf(ktot))` (`Phi` the net outflow, m3 s-1) in the top cell layer (design
+  section 3.2), which is why the five-face flux assertion is the guard. Integration case I11 (`TestI11UnbalancedLid`) checks this.
+  The child's pressure is referenced to its own lid, not to the parent's.
 * **Scalars** are not nested at the top either: with `nest_top` the scalar top BCs
   (`BCtopT`, `BCtopq`, `BCtops`) apply unchanged, and air entering through the lid carries the
   interior's scalar values. Stated at init.

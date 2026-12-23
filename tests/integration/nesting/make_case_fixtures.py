@@ -242,13 +242,19 @@ def mixed_mode(g: NestGrid, t: float = 0.0, A: float = 1.0) -> Fields:
     return u, v, w
 
 
-def stagnation(g: NestGrid, t: float = 0.0, U0: float = 1.0, a: float = 0.02) -> Fields:
-    """Steady stagnation-point flow through the west and east faces and the lid."""
+def stagnation(g: NestGrid, t: float = 0.0, U0: float = 1.0, a: float = 0.02,
+               b: Optional[float] = None) -> Fields:
+    """Steady stagnation-point flow through the west and east faces and the lid.
+
+    ``b`` (default ``a``) sets the vertical strain, ``w = b z``; ``b != a``
+    makes the field divergent and its boundary flux unbalanced by
+    ``(b - a) H Lx Ly`` net outflow -- the I11 pressure-pin case.
+    """
     x, _, _ = _mesh(g, "u")
     u = U0 - a * (x - 0.5 * g.xlen)
     v = np.zeros(g.component_shape("v"))
     _, _, z = _mesh(g, "w")
-    w = a * z
+    w = (a if b is None else b) * z
     return u, v, w
 
 
