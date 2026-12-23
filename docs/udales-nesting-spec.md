@@ -11,11 +11,9 @@ Rationale for every design choice is in the design document; this file is the in
 ## 1. Build and verify
 
 ```bash
-cd <path-to>/u-dales
-./tools/build_executable.sh icl release      # ifort 2021.2; ~3 min; must end "Built target u-dales"
+cd <repository root>
+./tools/build_executable.sh <system> release   # must end "Built target u-dales"; see docs/udales-installation.md
 ```
-
-A pre-change baseline binary is at `build/u-dales.baseline`.
 
 Python (separate module stack — `module purge` first):
 ```bash
@@ -46,9 +44,14 @@ integer, parameter :: TEST_NESTING_IO       = 1010
 integer, parameter :: TEST_NESTING_FLUX     = 1011
 integer, parameter :: TEST_NESTING_UPDATE   = 1012
 integer, parameter :: TEST_NESTING_INIT     = 1013
+integer, parameter :: TEST_NESTING_PROLONG  = 1014
+integer, parameter :: TEST_NESTING_TOP      = 1015
+integer, parameter :: TEST_NESTING_SCALARS  = 1016
 ```
 
-## 4. Namelist `&NESTING` (read in `modstartup`, broadcast to all ranks)
+## 4. Namelists `&NESTING` and `&NESTPARENT` (read and broadcast in `src/in_readnamelists.f90`)
+
+The `&NESTING` variables are owned by `nesting_scheme` and the `&NESTPARENT` ones by `nesting_parent` (section 9); `readnamelists` reads both groups and `broadcast_nesting_parameters` sends every key to all ranks. The `&NESTING` keys, with their defaults, are:
 
 | Name | Type | Default | Meaning |
 |---|---|---|---|
@@ -73,6 +76,7 @@ integer, parameter :: TEST_NESTING_INIT     = 1013
 | `nest_linitfromparent` | logical | `.false.` | **Cold start only.** Fill `u0`/`um`, `v0`/`vm`, `w0`/`wm` from the file's full-domain initial-condition block instead of from `prof.inp`. Requires a schema 2 file with `has_initial_condition = 1`; errors otherwise. Ignored, with a message, on a warm start — the restart file already holds a state consistent with the parent and overwriting it would break restart parity. |
 
 `checkinitvalues` must, when `lnesting`:
+0. stop if `BCxm == BCxm_nesting .or. BCym == BCym_nesting` while `lnesting = .false.` (the parent field would never be imposed);
 1. require `ipoiss == POISS_FFT2D`, else stop;
 2. require `BCxm == BCxm_nesting .or. BCym == BCym_nesting`, else stop;
 3. **not** force `BCtopm = BCtopm_pressure` (unlike the `BCxm_profile`/`BCxm_driver` branches);
@@ -84,7 +88,7 @@ integer, parameter :: TEST_NESTING_INIT     = 1013
 
 ## 5. File format `nesting.inp.<expnr>.nc`
 
-**Two schema versions are normative.** Version 1 is the original file. Version 2 adds
+**Four schema versions are normative** (`udales_nesting_schema = 1..4`; the reader's `NESTIO_SCHEMA_MIN`/`NESTIO_SCHEMA_MAX` are 1 and 4, and a file outside that range is rejected). Version 1 is the original file. Version 2 adds
 
 * `flux_residual(time)` — the net boundary flux of the data **as stored**, i.e. *after* any
   divergence correction — together with the `fluid_lateral_area` attribute giving the area it was
@@ -159,10 +163,14 @@ velocity-only. The value check (non-finite or fill) covers the scalar slabs and 
 
 A file with `scalars = ""` is a schema 3 file in every respect except the attribute values.
 
-**All versions must load and run.** A version 1 file has neither addition and behaves exactly as
+**All versions must load and run.** A version 1 file has none of the additions and behaves exactly as
 before: the solver recomputes the residual from the boundary slabs, with a warning, and
-`nest_linitfromparent` is an error against it. Everything version 2 adds is therefore optional on
-read and required only of a file that declares `udales_nesting_schema = 2`.
+`nest_linitfromparent` is an error against it. Everything a later version adds is therefore optional
+on read: version 2's `flux_residual`/`fluid_lateral_area`/`has_initial_condition` are required only
+of a file declaring schema >= 2, `has_top`/`nzone_top`/`fluid_top_area` only of schema >= 3, and
+`scalars`/`nscalar` only of schema 4. With `has_top = 0` or `scalars = ""` the file behaves like the
+previous version; a schema 4 file with `scalars = ""` additionally prints a WARNING that the scalars
+are not nested. A file with top slabs run with `nest_top = .false.` ignores them, with a note.
 
 CDL dimension order below; **Fortran sees the reverse**. The decomposed index is deliberately the
 outermost spatial dimension so a rank's hyperslab is one contiguous run.
@@ -181,13 +189,13 @@ variables:
                                    // Post-correction it is ~1e-16 and carries no information,
                                    // so readers must NOT assume this variable is zero.
 
-  // SCHEMA 2 ONLY, required:
+  // SCHEMA >= 2, required:
   double flux_residual(time) ;     // net boundary flux of the data AS STORED, same functional
                                    // and same sign convention as net_volume_flux. This is what
                                    // the solver validates at init, normalised by its own total
                                    // fluid boundary area, instead of re-reading the slabs.
 
-  // SCHEMA 2 ONLY, present iff has_initial_condition = 1:
+  // SCHEMA >= 2, present iff has_initial_condition = 1:
   double u_init(xh, yf, zf) ;      u_init:stagger = "xh yf zf" ;
   double v_init(xf, yh, zf) ;      v_init:stagger = "xf yh zf" ;
   double w_init(xf, yf, zh) ;      w_init:stagger = "xf yf zh" ;
@@ -212,7 +220,7 @@ variables:
   //  ... u_north, v_north, w_north
 
 // global attributes (all required):
-  :Conventions = "CF-1.8" ;  :udales_nesting_schema = 1 or 2 ;
+  :Conventions = "CF-1.8" ;  :udales_nesting_schema = 1, 2, 3 or 4 ;
   :divergence_corrected = 1 ;
   :itot = ; :jtot = ; :ktot = ; :nzone = ; :xlen = ; :ylen = ;
   :parent_model = ; :parent_dx = ; :parent_dt = ;
@@ -222,7 +230,8 @@ variables:
   :parent_dy = ; :parent_dz = ;   // OPTIONAL: smallest parent spacings in y and z; the writer's
                                   // spatial-refinement guard is the largest per-axis ratio it knows
 
-// SCHEMA 2 ONLY, both required:
+// SCHEMA >= 2, both required (schema 3 adds has_top, nzone_top, fluid_top_area and schema 4
+// adds scalars, nscalar; both are described above):
   :has_initial_condition = 0 or 1 ;   // whether u_init/v_init/w_init are present
   :fluid_lateral_area = ;             // GEOMETRIC (no density) fluid area of the four lateral
                                       // boundary faces that flux_residual was summed over. The
@@ -270,12 +279,15 @@ Must not `use nesting`. Standalone and separately compilable.
 module nesting_read
   implicit none;  save;  private
   public :: nestio_open, nestio_validate, nestio_read, nestio_read_block, &
-            nestio_read_top, nestio_close, nestio_hdr, nestio_header_type
+            nestio_read_top, nestio_close
+  public :: nestio_hdr, nestio_header_type, nestio_tread
+  public :: nestio_check_values, nestio_fill_value
+  public :: nestio_nwords, nestio_word, nestio_has_scalar
 
   !> Schema versions this reader understands. A schema 1 file must keep loading
-  !! and running exactly as before, so everything schema 2 adds is OPTIONAL here.
+  !! and running exactly as before, so everything later schemas add is OPTIONAL here.
   integer, parameter :: NESTIO_SCHEMA_MIN = 1
-  integer, parameter :: NESTIO_SCHEMA_MAX = 3
+  integer, parameter :: NESTIO_SCHEMA_MAX = 4
 
   type nestio_header_type
     integer :: schema = 0, itot = 0, jtot = 0, ktot = 0, nzone = 0, ntime = 0
@@ -284,9 +296,15 @@ module nesting_read
     logical :: has_flux_residual = .false.      ! schema 2
     real    :: fluid_lateral_area = 0.          ! schema 2
     logical :: has_initial_condition = .false.  ! schema 2
+    logical :: has_top = .false.                ! schema 3
+    integer :: nzone_top = 0                    ! schema 3
+    real    :: fluid_top_area = 0.              ! schema 3: geometric lid area
+    real, allocatable :: zt_top(:), zm_top(:)   ! schema 3
+    character(len=512) :: scalars = ''          ! schema 4: space-separated, thl qt s1..sN
+    integer :: nscalar = 0                      ! schema 4
     real, allocatable :: time(:), xf(:), xh(:), yf(:), yh(:), zf(:), zh(:)
     real, allocatable :: rhobf(:), rhobh(:), net_volume_flux(:), flux_residual(:)
-  end type
+  end type nestio_header_type
   type(nestio_header_type) :: nestio_hdr
 
   !> Open read-only on every rank and populate nestio_hdr. ierr/=0 on failure.
@@ -333,6 +351,17 @@ module nesting_read
 end module
 ```
 
+Further public entities, documented at their definition in `src/nesting_read.f90`:
+`nestio_check_values` (the non-finite and fill-value check of section 5, applied to every read),
+`nestio_fill_value` (a variable's `_FillValue`, from the metadata cache), and `nestio_nwords`,
+`nestio_word`, `nestio_has_scalar` (parse and query `nestio_hdr%scalars`).
+
+**Metadata cache.** A variable's id, dimension lengths and `_FillValue` are looked up once and cached
+(`NVCACHE = 160` slots, enough for every variable a schema 4 file can carry: 18 velocity variables
+plus six per scalar for up to 22 scalars: `thl`, `qt` and 20 passive), so a slab read issues no uncached metadata
+calls on a shared filesystem. `nestio_open` closes the file again on any error return, and the
+schema >= 2 header block is only read for schemas up to `NESTIO_SCHEMA_MAX`.
+
 `nestio_read` must report the elapsed wall time cumulatively in a public
 `real :: nestio_tread = 0.` so the I/O fraction can be reported (design §6.2).
 
@@ -340,12 +369,32 @@ end module
 
 **Call order (normative).** `nesting_init` must be called *after* `readinitfiles`, because it
 positions the parent time buffer on `timee` and `readinitfiles` is what assigns `timee`
-(`modglobal.f90:441` declares it with no initialiser). Its own prerequisites `createmasks` and
+(`modglobal.f90:481` declares it with no initialiser). Its own prerequisites `createmasks` and
 `calcfluidvolumes` must still precede it. Getting this wrong traps on a Debug build and silently
 breaks restart parity on a Release one — see design §9.5.
 
-Public surface exactly as in the design document §9.2/§9.3, plus these **test hooks**, which must
-be the same code the solver uses (no duplicated logic):
+The module is `nesting_scheme` (`src/nesting_scheme.f90`). Its public surface, from its `public ::` lines:
+
+* **Scheme routines** (called from `program.f90` and `modboundary`, design §9.3): `nesting_init`,
+  `nesting_update_target`, `nesting_apply`, `nesting_boundary`, `nesting_bcpup`, `nesting_stats`,
+  `nesting_finalize`.
+* **Test hooks**, which must be the same code the solver uses (no duplicated logic) and are exercised
+  by `src/tests.f90`: `nest_shape_fn`, `nest_union`, `nest_stagger_coord`, `nest_flux_residual`,
+  `nest_flux_split`, `nest_time_interp`, `nest_record_end_warnings`, `nest_injection`,
+  `nest_nsolid_zone`, `nest_nscalars`, `nest_scalar_misfit`.
+* **Queries for `modboundary`** (which ghosts nesting owns): `nest_owns_top`, `nest_owns_scalars`.
+* **Namelist variables**: every `&NESTING` key of section 4.
+
+The hooks beyond the first four below, in one line each:
+`nest_time_interp(y1, y2, y3, y4, h1, h2, h3, th, mode)` is the time interpolant for one sample
+(mode 1 linear, mode 2 Hermite; `eval_target` calls the same routines);
+`integer nest_record_end_warnings()` counts the end-of-record warnings issued since `nesting_init` (0 or 1);
+`nest_injection(eguard, erelax, lreset)` returns this rank's energy-injection accumulators and optionally zeroes them;
+`integer nest_nsolid_zone()` is the MPI-reduced number of solid points found inside the zone;
+`integer nest_nscalars(names)` is the number of nested scalars and their names;
+`nest_scalar_misfit(n, rms, npts)` is the MPI-reduced zone rms misfit of scalar `n` and its point count.
+
+The first four, which pin the numerics:
 
 ```fortran
   !> Shape function W(s). ishape: 1 raised cosine, 2 quintic.
@@ -440,7 +489,7 @@ the scalars lets the parent's stratification, moisture and tracer plumes stop at
   `(xf, yf, zf)`, the same bounded union with the top band, the same IBM masking and `nest_nwall`
   erosion, the same building-free rule. All scalars share the one zone list.
 * **Relaxation.** The momentum update verbatim on `thlp`/`thlm`, `qtp`/`qtm` and `svp`/`svm`, with
-  the same `nest_tau` (Maarten, 2026-12-23: one relaxation time), wherever `W > 0` -- inflow and
+  the same `nest_tau` (one relaxation time for velocity and scalars), wherever `W > 0` -- inflow and
   outflow alike.
 * **Ghosts** (`nesting_boundary`, after the scalar BCs, on the nested faces only). Lateral: the
   ghost `i = ib-1` takes the parent value of the first cell `i = ib` (slab `m = 1`), `ie+1` that of
@@ -470,6 +519,23 @@ the scalars lets the parent's stratification, moisture and tracer plumes stop at
 * **Order in the step.** `nesting_apply` overwrites `thlp`/`qtp`/`svp` in the zone like `up`; of the
   routines after it only `purifiers` touches a scalar tendency, and it is a sink placed by the case.
 
+**Behaviours fixed in the PR #376 review round (all in the code above).**
+
+* *`bnd_mask` reads halo-exchanged masks.* `IIu`/`IIv`/`IIw` carry no valid halos, so `build_bnd_masks`
+  builds `bmsk`, the three fluid masks as reals with exchanged halos (the domain-edge faces `u(ie+1)`,
+  `v(je+1)` come from the rank's own mask). A tangential index one past the rank's range reads the
+  neighbour's mask, so the face masking is exact across MPI seams and decomposition independent; the
+  index is clamped back to the edge cell only at a true domain edge, where the halo is a periodic wrap.
+* *`init_from_parent` recomputes the half levels and `thv`.* When it sets the scalars it re-runs
+  `calc_halflev` and `thermodynamics`, so `thv0h`/`thvh`/`thvf` are the parent's on the first substep
+  rather than `prof.inp`'s.
+* *Diagnostic interior.* The grad-p diagnostic's interior excludes solid points, `w` at the ground and
+  eroded zone points; the fluid points outside the zone's geometric footprint are counted.
+* *Reader caching.* The metadata cache holds 160 variables and also caches `_FillValue`
+  (`NVCACHE`, `nestio_fill_value`), so no slab read issues uncached metadata calls.
+* *Parent-side.* Continuation only on a warm start, the schedule moving past the last kept record and
+  the non-periodic-boundary abort are specified in section 9.
+
 **I/O, as implemented.** Every rank opens the file read-only and reads its own hyperslab; the one
 new level at a parent-interval crossing is read synchronously at that crossing. There is no rank-0
 scatter and no read-ahead (design §6.3, as revised).
@@ -489,11 +555,11 @@ qp(i,j,k) = (qnew - qm(i,j,k)) / rk3coef
 | **W1-IO** | `src/nesting_read.f90` |
 | **W1-PY** | `tools/python/udprep/nesting.py`, `tools/python/tests/test_nesting.py` |
 | **W2-CORE** | `src/nesting_scheme.f90` |
-| **W2-INT** | `src/modglobal.f90`, `src/modstartup.f90`, `src/program.f90`, `src/modboundary.f90` |
+| **W2-INT** | `src/modglobal.f90`, `src/modstartup.f90`, `src/in_readnamelists.f90`, `src/program.f90`, `src/modboundary.f90` |
 | **W3-TEST** | `src/tests.f90`, `tests/test_suites.yml`, `tests/integration/nesting/**` |
 | **D1-DUMP** | `src/nesting_parent.f90`, `tests/validation/nesting/test_nestparent_tiny.py` (the parent-side zone dump, section 9) |
 
-`CMakeLists.txt` needs no change (`GLOB_RECURSE` + `CONFIGURE_DEPENDS`).
+`CMakeLists.txt` needs no change: `file(GLOB_RECURSE src_f90 CONFIGURE_DEPENDS "src/*.f90")` picks the nesting sources up (verified; re-run CMake to see a new file). The table is the original work-package split and is kept as a record. The namelist read and broadcast is in `src/in_readnamelists.f90`, not `modstartup`, and the guards of section 4 are in `modstartup::checkinitvalues`.
 
 ## 9. nestparent files `nesting.out.<ipx>.<ipy>.<expnr>.nc`, `nesting.out.init.<ipx>.<ipy>.<expnr>.nc`
 
@@ -539,18 +605,22 @@ variables:
   float u_west(time, zt, yt_west, xm_west) ;   u_west:stagger = "xh yf zf" ;
   float v_west(time, zt, ym_west, xt_west) ;   v_west:stagger = "xf yh zf" ;
   float w_west(time, zm, yt_west, xt_west) ;   w_west:stagger = "xf yf zh" ;
+  float thl_west(time, zt, yt_west, xt_west) ;  thl_west:stagger = "xf yf zf" ;   // schema 3, per scalar,
+  //  ... qt_west, s1_west, ... and the same for _east/_south/_north/_top, each with units from the scalar
   //  each carries i_start, i_end, j_start, j_end (the block's cells, global 1-based),
   //  units = "m/s", _FillValue = -999.f ;  CDL order shown, Fortran sees the reverse
 // global attributes:
-  :udales_nestparent_schema = 2 ;  :itot, :jtot, :ktot, :dx, :dy ;   // 1 before v2
+  :udales_nestparent_schema = 3 ;  :itot, :jtot, :ktot, :dx, :dy ;   // NESTPARENT_SCHEMA; 1 before v2, 2 with the top block
   :box_x0, :box_y0, :box_xsize, :box_ysize ;                 // the namelist box
   :box_i_start, :box_i_end, :box_j_start, :box_j_end, :box_ni, :box_nj ;   // the box in cells
   :nzone = nestparent_nzone ;  :tnestparent ;
   :myidx, :myidy, :nprocx, :nprocy, :rank_i_start, :rank_i_end, :rank_j_start, :rank_j_end ;
+  :has_top, :ztop, :nzone_top, :top_k_start, :top_k_end ;       // see "Top block" below
+  :scalars = "" or "thl qt s1 ..." ;  :nscalar = 0 or the number listed ;   // schema 3
   :index_convention = <the paragraph above, in one line> ;
 ```
 
-**Scalars (schema 3, v2 WP7).** When the parent carries scalars (`thl` if `ltempeq`, `qt` if
+**Scalars (schema 3, v2 WP7).** `NESTPARENT_SCHEMA = 3` in `src/nesting_parent.f90`. When the parent carries scalars (`thl` if `ltempeq`, `qt` if
 `lmoist`, `s1..s{nsv}`) every block -- the four strips, the top block and the initial block --
 also carries `<s><suffix>` at `"xf yf zf"` over the block's cells (`(time, zt, yt, xt)`, top
 `(time, zt_top, yt_top, xt_top)`), and the global attribute `:scalars` lists them as in the nesting
@@ -583,6 +653,23 @@ treat what no block covered as missing (the reader uses `NaN`, so a slab cut or 
 that reaches past the band fails loudly instead of taking zeros).  `time` is single precision, as is
 `fielddump`'s, and the velocities are single precision converted by the netCDF library from the
 solver's doubles exactly as `fielddump`'s are -- a child built from either source is bit-identical.
+
+**Continuation, schedule and box limits (as implemented).**
+
+* *Warm start continues, cold start clobbers.* With `lwarmstart` the existing band and init files are
+  reopened and the series continues from the record at the restart time. On a cold start existing
+  `nesting.out.*` files are **not** continued: they are overwritten, because a new series must not be
+  appended to a stale one.
+* *The schedule moves strictly past the last kept record.* The record at the restart time is kept; if
+  `btime` is an exact multiple of `tnestparent` the first scheduled dump would land on it again and
+  write a near-duplicate level, so `tnextnestparent` is advanced past the last kept record (the same
+  value on every rank).
+* *The child box must not touch a non-periodic parent boundary.* `nestparent` runs after the halo
+  exchange and before `boundary`, so at a non-periodic `BCxm`/`BCym` domain edge the face values it
+  would read are the periodic wrap, not the parent's boundary condition. If the box reaches cell 1 or
+  `itot` (`jtot`) in a non-periodic direction the run aborts; move the box at least one cell in.
+* Every netCDF define and attribute call is checked, so a failed write aborts instead of leaving a
+  silently truncated file.
 
 **Cost accounting.** The parent prints, for the first dump and every 100th, the bytes written over
 all ranks and the wall time of the write calls on the slowest rank, and a run total at exit

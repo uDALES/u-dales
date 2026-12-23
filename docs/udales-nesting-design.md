@@ -2,7 +2,7 @@
 
 **Status:** implemented on branch `nesting` (PR #376); validation campaign in progress, see §10.5.
 **Code inspected:** uDALES `master` @ `1f8ff3e8`; DALES `v4.4_openBC` @ `aadd296d`; PALM `v23.04`.
-**Scope of v1:** aligned Cartesian grids, offline parent data, one-way, velocity only; scalars keep the existing inlet and outflow treatment. Refinement
+**Scope of v1:** aligned Cartesian grids, offline parent data, one-way, velocity only; scalars keep the existing inlet and outflow treatment. *(Historical: v2 has since added the nested top, §3.2 case C, and scalar nesting, file schema 4. The interface contract in `udales-nesting-spec.md` is current; this document is the design record, and where it speaks of "v1" it records the original reasoning and measurements.)* Refinement
 ratios $r>1$ are **validated end to end at $r=2$** (V0c, §10.5: criterion A $0.0479$ against the
 $0.05$ bound, beside a matched-resolution control at $0.0392$); $r=4$ misses the bound at $0.0746$.
 That validation is on **box-filtered** parents — a coarse parent constructed from a fine run.
@@ -17,7 +17,7 @@ configuration is not validated at the shipped settings. See the note under §10.
 The zone is not required to be accurate. Errors near an imposed boundary are unavoidable — the
 parent cannot know what the child is doing — and the design accepts them.
 
-**v1 limitation: only the velocity is nested.** Scalars (temperature, humidity, passive scalars)
+**v1 limitation: only the velocity is nested** *(historical: lifted in v2 by schema 4 files, spec §7 "Scalar nesting"; the behaviour described next is what a run still does with a schema 1-3 file, plus a WARNING)*. Scalars (temperature, humidity, passive scalars)
 are not imposed from the parent: under `BCxm_nesting`/`BCym_nesting` they keep the profile inlet
 plus convective outflow treatment they had before, with the single domain-mean outflow velocity
 `uouttot`, so a face where the parent flow reverses extrapolates scalars rather than importing them.
@@ -606,8 +606,8 @@ The offline correction and the runtime assertion cover all five faces. The press
 untouched: the mean-mode top pin of F3 stays, and with the lid $w$ fixed (`tderive` never corrects
 $w_{ktot+1}$) case C behaves exactly like case A above — with $\Phi=0$ the pin only sets the
 pressure constant, with $\Phi\ne0$ the imbalance is a uniform divergence in the top cell layer.
-The difference from A is only that the lid term is part of $\Phi$. Scalars are not nested at the
-top yet (v3). Verified by unit runmode 1015 (U51–U55) and integration cases I11
+The difference from A is only that the lid term is part of $\Phi$. *(Historical: scalars were not nested at the
+top when this was first written. With a schema 4 file they now are: the scalar ghost at $k_e+1$ takes the top slab's ghost level, overriding `BCtopT`/`BCtopq`/`BCtops`; spec §7, "Scalar nesting".)* Verified by unit runmode 1015 (U51–U55) and integration cases I11
 (`TestI11NestedTop`, and `TestI11UnbalancedLid` for the pin with $\Phi\ne0$).
 
 ### 3.3 The three options in the brief
@@ -1110,9 +1110,11 @@ enough (§7 C6)?
 | `docs/udales-boundary-conditions.md` | document `BCxm = 4`, `BCym = 3` |
 
 `CMakeLists.txt` needs no change (`file(GLOB_RECURSE ... CONFIGURE_DEPENDS "src/*.f90")`,
-[CMakeLists.txt:103](../CMakeLists.txt#L103)).
+[CMakeLists.txt:111](../CMakeLists.txt#L111)).
 
 ### 9.2 `nesting` — structure
+
+*(The module is `nesting_scheme` in `src/nesting_scheme.f90`; its public surface has grown beyond the sketch below, see spec §7.)*
 
 ```fortran
 module nesting
@@ -1169,7 +1171,7 @@ proportional to the zone rather than the domain, and makes the inner loop a sing
 
 | Routine | Called from | Contract |
 |---|---|---|
-| `nesting_init` | `program.f90`, after `createmasks`/`calcfluidvolumes`, before `readinitfiles` | Read and **validate** the file header against the run (abort on mismatch); build $W_q$ and the three zone lists; verify $\Phi=0$ for every stored time and abort if not; load the first `nslot` time levels; optionally initialise `u0/um` from the parent. |
+| `nesting_init` | `program.f90`, after `createmasks`/`calcfluidvolumes` **and `readinitfiles`** (the original plan said before; §9.5 explains why it must follow) | Read and **validate** the file header against the run (abort on mismatch); build $W_q$ and the three zone lists; verify $\Phi=0$ for every stored time and abort if not; load the first `nslot` time levels; optionally initialise `u0/um` from the parent. |
 | `nesting_update_target` | `program.f90`, after `timedep` | If `timee` has crossed into a new parent interval, roll the buffer and trigger the read for the level **one interval ahead** (§6.2). Evaluate `tgtu/tgtv/tgtw` and the imposed face values at the current time. |
 | `nesting_apply` | `program.f90`, between `grwdamp` and `poisson` | The §1.2 update over the three zone lists. **Overwrites** `up/vp/wp` at zone points; nothing may be inserted between this and `poisson`. |
 | `nesting_boundary` | `modboundary::boundary` | Fill the ghost planes of `u0/um`, `v0/vm`, `w0/wm` from the parent, in the `xmi_driver` pattern ([modboundary.f90:720](../src/modboundary.f90#L720)). |
@@ -1275,7 +1277,7 @@ the 2026-09 review pass, since reconstruction from `timee` is exact and I6 pins 
 is called from `program.f90` at the end of the run and closes the parent file.
 
 **The call order is load-bearing.** `nesting_init` reads `timee`, and `readinitfiles` is what
-assigns it — `real :: timee` at `modglobal.f90:441` has no initialiser. Calling `nesting_init`
+assigns it — `real :: timee` at `modglobal.f90:481` has no initialiser. Calling `nesting_init`
 first, as the first implementation did, leaves `set_interval`/`eval_target` operating on an
 undefined value: on a Debug build (`-init=snan -fpe0`, `CMakeLists.txt:62-66`) every nested case
 trapped immediately in `eval_target`, and on a Release build a warm start silently read `timee` as
@@ -1294,12 +1296,14 @@ $\sim10^{-7}$.
 | **M5** | Full path; decomposition, restart and IBM parity. | **I5–I8** |
 | **M6** | Validation campaign. | **V1–V7** |
 
-**Status: M0–M5 complete, and the §10.6 follow-ups with them.** 43 unit
-assertions across six runmodes on four decompositions, 59 Python writer tests,
-and the I1–I10 matrix all pass against Release; the matrix also passes against
-Debug (`-init=snan -fpe0`), with the two I1-vs-baseline comparisons skipped
-since they need a Release binary. M5 found one real defect, the `nesting_init`
-call order (§9.5), which is fixed. M6 has not been started.
+**Status: M0–M5 complete, and the §10.6 follow-ups with them; the M6 validation campaign has been run (V0–V7, §10.4 and §10.5).**
+*(Historical, as of the end of M5: 43 unit assertions across six runmodes on four decompositions,
+59 Python writer tests, and the I1–I10 matrix all passed against Release; the matrix also passed
+against Debug (`-init=snan -fpe0`), with the two I1-vs-baseline comparisons skipped since they need a
+Release binary. M5 found one real defect, the `nesting_init` call order (§9.5), which was fixed.)*
+The unit tests have since grown to U61 over runmodes 1008–1016 (nested top, scalars, prolongation);
+`tests/test_suites.yml` is authoritative for what runs where. The v2 work (nested top, scalars,
+schema 4) follows the spec rather than the M0–M6 stages above.
 
 ---
 
@@ -1464,16 +1468,15 @@ $\mathcal{D}\mathbf{u}=\frac{h^2}{24}k_xk_y(k_x^2-k_y^2)\cos k_xx_f\cos k_yy_f+O
 | V6 | Does mass drift over long runs? | 10⁵-step run | **DONE — PASS (job 4001085).** ~100 590 steps (an estimate from sampled interval-mean timesteps, not an exact counter), 37 999 s simulated. `nest_lendabort = .false.` freezes the boundary on the last stored parent level for ~99 % of the run, so nothing at the boundary varies and any growth is numerical. All nine diagnostics — `divmax`, `divtot`, $\Phi$ and its lid/closed split, the zone misfit, $\|\mathcal{G}p\|$ over zone and interior and their ratio — are **bounded with no trend**: every fitted slope is under $1.9$ standard errors from zero and moves its series by at most 6 % of its own range over the whole run. The freeze warning fired exactly once, as designed. *A defect in the acceptance logic was found afterwards and fixed*: `analyse_v6` returned PASS whenever nothing said FAIL, so an empty log passed. PASS now requires positive evidence — every series finite and resolved, a minimum sample count, the intended duration reached, the freeze warning seen once, no abort — and a failing verdict now propagates to a non-zero exit status. The production run's PASS was re-checked against the stricter logic and stands |
 | V7 | Does the I/O cost anything? | production-sized case | **FAILS the stated bound — §10.5.** V0c's three children report `read time` at $48.2$, $45.7$ and $49.2\,\%$ of runtime against a $<1\,\%$ criterion, and the solver's own `WARNING parent I/O exceeds 1 %` fires on every arm. The remedy the row names — switch container, §6.3 — is therefore **live and unevaluated**; §6.3's conclusion that the simpler design stands was drawn from a smaller case |
 
-**Refinement ratio 1 is a deliberate simplification, and a temporary one.** V1 and V2 both run
+**Refinement ratio 1 is a deliberate simplification, and a temporary one.** *(Historical: written before V0 was run. V0 and V0c are now DONE, row V0 above and §10.5: $r=2$ validated, $r=4$ misses the bound.)* V1 and V2 both run
 parent and child on the *same* grid. That is the right way to start — at $r=1$ the prolongation is
 the identity, so anything the experiment finds is attributable to the scheme rather than to the
 interpolation, and the interpolation has its own unit coverage in P1–P17. But the point of nesting
-is to run the child at *higher* resolution than the parent, and **no end-to-end result exists yet
-for that**: the V0 harness is built and validated at tiny scale, but its production run has not
-completed. V1 and V2 must not be read as validating refinement.
+is to run the child at *higher* resolution than the parent, and **no end-to-end result existed
+at the time of V1 and V2** (the V0 harness has since been run, see above). V1 and V2 on their own must not be read as validating refinement.
 
-V0 above is that test, and it is listed first because it is the most important one outstanding, not
-because it is next in sequence. Two of its results are not predictable from what has been measured
+V0 above is that test (now completed). It was listed first because it was the most important one outstanding, not
+because it was next in sequence. Two of its results are not predictable from what has been measured
 so far: the deficit V1 found is in the 8–64 m band, which at $r>1$ straddles the parent's filter
 scale, and the child would there be asked to *generate* structure the parent never resolved rather
 than to reproduce structure the parent had. That could go either way — the child has more capacity
@@ -2007,14 +2010,17 @@ slab-cut, not this: the child reads the same boundary file either way. So the co
 
 ### 10.6 Wiring
 
-Two groups in `tests/test_suites.yml`. `nesting-unit` (included by `supported` and
-`supported-macos`, so it runs on all four CI legs): the unit runmodes on one rank, the abort and
-message cases, and the one multi-rank case in CI, I5 on 2×2 with a ramp, $\tau>0$ and a cube. The I1
-small case is in `supported` directly (Linux legs), against a baseline the driver builds from
+Three groups in `tests/test_suites.yml`; the manifest is authoritative (`docs/udales-testing.md` summarises it). `nesting-unit` (included by `supported` and
+`supported-macos`): the unit runmodes 1008-1016 on one rank (U1-U61), the abort and message cases,
+the I1 stdout filter and the warm-started parent-writer test, all `platform: any`, so they run on every CI leg; and the two
+multi-rank cases, I5 on 2×2 with a ramp, $\tau>0$ and a cube, and I11 (nested top), which are `platform: linux`
+and so run on the Linux legs only. The I1
+small case is in `supported` directly (`platform: linux`), against a baseline the driver builds from
 `origin/master`. Every suite in the gate carries `UDALES_REQUIRE_LAUNCHER=1`: an unusable MPI
 launcher there is a failure, not a skip. `nesting` holds the rest of the integration matrix as
 `class: experimental`, `platform: hpc` -- verified on the cluster, not in CI; `run_tests.py --list`
-shows which is which. System/validation is `heavy`, never in GitHub Actions. Fixtures under
+shows which is which. `nesting-validation` is the on-demand V/C0/D1 campaign, not included by `all`.
+Fixtures under
 `tests/cases/`; the analytic-field generator lives in `tools/python/udprep/nesting.py` so the tests
 and the production writer cannot drift apart.
 

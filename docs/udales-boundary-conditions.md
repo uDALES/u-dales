@@ -35,6 +35,7 @@ Determined by `BCxm`. Possible values:
 - 1: periodic
 - 2: inflow-outflow, fixed profile
 - 3: inflow-outflow, inflow given by time-varying profile from precursor simulation
+- 4: nested in a parent simulation (`BCxm_nesting`). Both x faces are imposed from the parent's boundary data and a relaxation zone inside them; the convective outflow is not used. Requires `lnesting = .true.` (otherwise the run stops), `ipoiss = 2` (FFT2D) and `nest_lateral(1:2)` both `.true.`. Unlike the other inflow-outflow options it does not force `BCtopm = 3`: the lid keeps its own condition (see [Nesting](udales-nesting-design.md) and the [file and interface contract](udales-nesting-spec.md)).
 
 ### y
 
@@ -42,6 +43,9 @@ Determined by `BCym`. Possible values:
 
 - 1: periodic
 - 2: inflow-outflow, fixed profile
+- 3: nested in a parent simulation (`BCym_nesting`), as `BCxm = 4` but for the two y faces; requires `lnesting = .true.` and `nest_lateral(3:4)` both `.true.`.
+
+`BCxm = 4` and `BCym = 3` may be used independently, but a nested run needs at least one of them. The nesting namelists (`&NESTING`, `&NESTPARENT`), the input file `nesting.inp.<expnr>.nc` and the parent-side output are described in the [nesting design](udales-nesting-design.md) and [nesting specification](udales-nesting-spec.md). On a nested direction the scalars (temperature, moisture, passive scalars) are also taken from the parent if the nesting file is schema 4; with a file of schema 1-3 the scalars are not nested: the child's own scalar boundary conditions (profile inlet, convective outflow) apply and `nesting_init` prints a WARNING.
 
 ## Temperature
 

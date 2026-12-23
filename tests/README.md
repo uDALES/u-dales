@@ -62,13 +62,18 @@ Today, GitHub Actions runs the curated `supported` selection:
 
 - `.github/workflows/ci.yml` installs system dependencies including `gfortran`,
   MPI, NetCDF, Graphviz, and FFTW
-- the workflow then runs `tests/run_tests.py supported`
-- this supported selection currently includes lightweight Python unit tests,
-  solver-facing integration checks, preprocessing/tooling integration checks,
-  and the older branch-comparison regression harness
-- on macOS, CI currently runs the lighter `supported-macos` selection instead,
-  which excludes the branch-comparison regression while `master` remains
-  incompatible with the newer Homebrew CMake helper-project path
+- on Linux the workflow runs `tests/run_tests.py supported --platform linux`
+- this supported selection includes the Python unit tests, the compiler-warning
+  gate (`lint`), the in-solver nesting unit runmodes and other nesting checks
+  (`nesting-unit`), solver-facing integration checks, preprocessing/tooling
+  integration checks, and the older branch-comparison regression harness
+- on macOS, CI runs the lighter `supported-macos` selection with
+  `--platform macos` instead. It shares `python-library`, `lint` and
+  `nesting-unit` with `supported` but excludes the branch-comparison
+  regression (and the nesting I1 no-op suite) while `master` remains
+  incompatible with the newer Homebrew CMake helper-project path, and the
+  fixed-2x2 IBM sparse-input suite; suites labelled `platform: linux` are
+  skipped there
 - experimental and heavy tests are not part of the required merge gate
 
 CI has a **single trigger per change**: pull requests, and pushes to `master`.
@@ -78,25 +83,37 @@ per push); open a draft PR if you want CI on a branch.
 
 ### What is CI-verified and what is HPC-verified
 
-Every suite in `supported` runs on the four CI legs (Ubuntu and macOS, Debug
-and Release), so the claims those suites make are verified on every pull
-request. Suites labelled `platform: hpc` are verified only when someone runs
+CI runs `supported` on the two Linux legs and `supported-macos` on the two
+macOS legs (Debug and Release each), filtered by `--platform`. A suite is
+therefore verified on every pull request only on the legs whose selection
+includes it and whose `platform:` label admits it; the summary prints any
+other suite as `SKIP`. Suites labelled `platform: hpc` are verified only when someone runs
 them on the cluster with `--platform hpc`; `python tests/run_tests.py all
 --list` shows which is which. For the nesting feature specifically:
 
-- CI-verified: the in-solver unit runmodes (U1-U43) on one rank; the I5
+- CI-verified on all four legs (group `nesting-unit`, `platform: any`): the
+  in-solver unit runmodes 1008-1016 on one rank, which cover U1-U61 (weights,
+  geometry, io, flux, update, cold-start init, prolongation, nested top,
+  scalars); the Python-side abort-case and reported-diagnostics suites; the I1
+  stdout filter; and the warm-started parent-writer continuation test.
+- CI-verified on the Linux legs only (`platform: linux`): the I5
   decomposition-parity case on 2x2 ranks with a ramp, `tau > 0` and a cube
-  (`tests/cases/064`); and the I1 no-op guarantee on a small periodic case,
-  against a baseline built from `origin/master` by the driver itself
-  (Linux legs only, for the same reason the regression suite is Linux only).
+  (`tests/cases/064`); I11 (nested top, stagnation flow through the lid on 1x1
+  and 2x2, and the pressure pin when unbalanced); and the I1 no-op guarantee on
+  a small periodic case, against a baseline built from `origin/master` by the
+  driver itself (Linux only, for the same reason the regression suite is Linux
+  only; I1 is in `supported` but not in `supported-macos`).
 - HPC-verified only: the unit runmodes on 2x1, 1x2 and 2x2; I2-I4, I7, I9,
   I10; I5 on the analytic fields; I6 restart parity (one rank, and 2x2 with a
   cube); I8; and I1 on the existing case 526 with 4 ranks. These are in the
-  `nesting` group, `platform: hpc`.
+  `nesting` group, `class: experimental`, `platform: hpc`. The validation
+  campaign (V0-V4, C0, D1) is the separate `nesting-validation` group, run by
+  name only.
 
 ### MPI launcher failures are failures in the gate
 
-The nesting drivers probe the launcher (`mpiexec -n 1 /bin/true`, after the
+The nesting drivers probe the launcher (`mpiexec -n 1 true`, with `true`
+resolved by `shutil.which` because it is `/usr/bin/true` on macOS; after the
 module stack loads) before running anything. Ad hoc, an unusable launcher
 skips the suite, which is the useful behaviour on a laptop without MPI. In
 the merge gate a skip would be a silent pass -- `unittest` exits 0 on a
@@ -123,6 +140,10 @@ unless you are on the target machine and say so:
 python tests/run_tests.py all --platform hpc --branch-a master --branch-b HEAD   # on CX3 etc.
 python tests/run_tests.py all --list                                             # show the selection, run nothing
 ```
+
+A selection that runs **zero** suites under the chosen `--platform` (every
+suite filtered out, or an empty group) is an error: `run_tests.py` exits with
+status 3 instead of reporting PASS.
 
 The default `--platform` is the machine's own OS, which is what CI passes
 explicitly. `hpc` is never a synonym for "needs MPI": CI runners have MPI, and a
@@ -415,8 +436,8 @@ Platform notes:
   `-l select=1:ncpus=4:mpiprocs=4` so that both the allocation and the
   launcher see four slots; the helper reads `NCPUS` and `PBS_NODEFILE`.
 - **GitHub Actions.** `.github/workflows/ci.yml` runs `supported` on Linux
-  (4 vCPUs, hardware threads counted as CPUs) and `supported-macos` on macOS
-  (3 CPUs). Nothing is oversubscribed there either.
+  (4 vCPUs, hardware threads counted as CPUs, `--platform linux`) and
+  `supported-macos` on macOS (`--platform macos`, 3 CPUs). Nothing is oversubscribed there either.
 
 A typical cluster job then runs
 

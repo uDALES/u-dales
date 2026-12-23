@@ -51,9 +51,15 @@ python tests/run_tests.py experimental
 python tests/run_tests.py all --platform hpc      # on an HPC machine: also the suites too large for CI
 ```
 
-Suites labelled `platform: hpc` in the manifest are too large for a GitHub
-runner. They are skipped -- reported as `SKIP`, never silently dropped -- unless
-`--platform hpc` is given; CI passes `--platform linux` or `macos` explicitly.
+Every suite carries a `platform:` label, and `--platform` enforces it. `any`
+runs everywhere; `linux`/`macos` run on that OS; `hpc` marks a suite too large
+for a GitHub runner. Suites that do not match are skipped -- reported as `SKIP`,
+never silently dropped -- and `--platform hpc` additionally runs the `hpc`
+suites (and the host OS's own) on the target machine. The default is the host
+OS, which CI passes explicitly (`--platform linux` or `--platform macos`);
+`--platform any` runs everything regardless of label. A selection that ends up
+running **zero** suites (everything filtered out, or an empty group) is an
+error (exit status 3), not a pass.
 
 - `python-library` — `tools/python` unit tests plus the Python-driven
   integration/reference suites (directshortwave, udprep integration,
@@ -68,18 +74,30 @@ runner. They are skipped -- reported as `SKIP`, never silently dropped -- unless
   and says so. Included by `supported` and `supported-macos`. See "Compiler
   warning gate" in `tests/README.md` for how to produce a log with the CI
   compiler and how to refresh the baseline.
-- `nesting-unit` — the in-solver nesting unit runmodes (U1-U43) on one
-  rank, plus the one multi-rank nesting case in CI: decomposition parity on
-  2x2 ranks with a relaxation ramp, `tau > 0` and a cube, oversubscribed on
-  a 2-4 core runner. Included by `supported` and `supported-macos`. Every
-  suite here carries `UDALES_REQUIRE_LAUNCHER=1`: an MPI launcher that
-  cannot start a one-rank job is a failure, not a skip.
+- `nesting-unit` — the nesting tests that run in CI, all `class: supported`.
+  Nine in-solver unit-runmode suites on one rank, runmodes 1008-1016, which
+  together cover U1-U61 (weights, geometry, io, flux, update, cold-start init,
+  prolongation, nested top, scalars); the Python-side abort-case and
+  reported-diagnostics suites; the I1 stdout-filter check; and the
+  warm-started parent-writer continuation test. These are `platform: any`,
+  so they run on Linux and macOS. Two more suites are multi-rank and
+  `platform: linux`, so they run on the Linux legs only: I5 decomposition
+  parity on 2x2 ranks with a relaxation ramp, `tau > 0` and a cube
+  (oversubscribed on a 2-4 core runner), and I11 (nested top, stagnation flow
+  through the lid on 1x1 and 2x2, and the pressure pin when unbalanced).
+  Included by `supported` and `supported-macos`. Every suite here carries
+  `UDALES_REQUIRE_LAUNCHER=1`: an MPI launcher that cannot start a one-rank
+  job is a failure, not a skip.
 - `supported` — the curated merge-gating selection: `python-library`,
-  `lint` and `nesting-unit`, plus the branch-comparison regression harness,
-  the solver/MPI-driven integration suites (IBM sparse input, MPI operators,
-  processor boundaries), and the nesting no-op guarantee (I1) on a small
-  periodic case against a baseline the driver builds itself from
-  `origin/master` with the compiler and build type of the build under test.
+  `lint` and `nesting-unit`, plus the branch-comparison regression harness
+  (`platform: linux`), the solver/MPI-driven integration suites (IBM sparse
+  input, vertical grid metrics, MPI operators, processor boundaries, stretched
+  grid, SGS TKE top BC, geostrophic forcing, fielddump diagnostics, `lchem`,
+  `periodicEBcorr`, kslice receptor levels), the tooling checks (execute-script
+  output directories, synthetic inflow), and the nesting no-op guarantee (I1)
+  on a small periodic case (`platform: linux`) against a baseline the driver
+  builds itself from `origin/master` with the compiler and build type of the
+  build under test.
   These need a compiled uDALES build; the MPI suites read the build path
   from `UDALES_BUILD` (set per suite by the manifest as
   `build/<build-type-lower>/u-dales`) and launch through `tools/mpi_env.sh` /
@@ -90,18 +108,29 @@ runner. They are skipped -- reported as `SKIP`, never silently dropped -- unless
   `--branch-a`/`--branch-b` (default `master`/`HEAD`) and builds both
   branches itself.
 - `supported-macos` — a temporary macOS compatibility selection:
-  `python-library`, `lint` and `nesting-unit` plus only the IBM sparse-input
-  suite, excluding the branch-comparison regression (and the I1 no-op suite,
-  which builds `master` the same way) until an unrelated macOS/Homebrew
-  CMake incompatibility on `master` is fixed.
-- `nesting` — the rest of the nesting integration matrix (I1 on the existing
-  case 526, I2-I10, I6 on 2x2 with a cube, the unit runmodes on every
-  decomposition), all `platform: hpc`: verified on the cluster, not in CI.
+  `python-library`, `lint` and `nesting-unit` (whose `platform: linux`
+  suites, I5 and I11, are skipped on macOS) plus a subset of the solver and
+  tooling suites: `lchem`, `periodicEBcorr`, kslice receptor levels, execute
+  script output directories, synthetic inflow, vertical grid metrics,
+  geostrophic forcing and stretched grid. It leaves out the branch-comparison
+  regression and the I1 no-op suite (which builds `master` the same way) until
+  an unrelated macOS/Homebrew CMake incompatibility on `master` is fixed, and
+  the fixed-2x2 IBM sparse-input suite, since the macOS runner has three CPUs
+  and uDALES never oversubscribes.
+- `nesting` — `nesting-unit` plus the rest of the nesting integration matrix
+  (I1 on the existing case 526 with 4 ranks, I2-I4, I5 on the analytic fields,
+  I6 restart parity on one rank and on 2x2 with a cube, I7-I10, and the unit
+  runmodes on every decomposition). Apart from the `nesting-unit` part, all of
+  it is `class: experimental`, `platform: hpc`: verified on the cluster, not in CI.
+- `nesting-validation` — the on-demand validation campaign (V0-V4, C0, D1 and
+  harness smoke tests, plus the GMD indoor-geometry check). It is deliberately
+  not included by `all`, `supported` or `nesting`; ask for it by name. Almost
+  all of it is `platform: hpc`.
 - `experimental` — coverage not yet in the merge gate: slower
   directshortwave unit/periodic checks, the vegetation-module-vs-`v2.2.0`
   regression, and the MPI averaging regression; also solver/branch-build
   dependent.
-- `all` — `supported` + `experimental`.
+- `all` — `supported` + `experimental` + `nesting`.
 
 `--python` (or `UDALES_TEST_PYTHON`) selects the interpreter used to launch
 child suites; by default it's whatever interpreter you invoked
@@ -136,8 +165,9 @@ branch. It has four jobs:
   dependencies (`gfortran`, MPI, NetCDF, Graphviz, FFTW) and the conda
   `udales` environment, builds the preprocessing tools and installs
   `tools/python` editable, builds uDALES with CMake, summarises compiler
-  warnings (see below), then runs `tests/run_tests.py supported` — except on
-  `macos-latest`, which currently runs `supported-macos` instead.
+  warnings (see below), then runs `tests/run_tests.py supported --platform
+  linux` on `ubuntu-latest`, or `tests/run_tests.py supported-macos --platform
+  macos` on `macos-latest`.
 - **`python-viz`** — Linux-only; installs headless OpenGL/Xvfb and the
   optional Plotly backend, then runs `test_udbase_vis.py` off-screen with
   both the PyVista and Plotly backends via `xvfb-run`.
