@@ -207,6 +207,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported: facet radiation and surface energy balance closure"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/facet_radiation_balance/test_facet_radiation_balance.py"
       - label: "supported: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
         class: supported
         kind: integration
@@ -242,6 +252,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported-macos: facet radiation and surface energy balance closure"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/facet_radiation_balance/test_facet_radiation_balance.py"
       - label: "supported-macos: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
         class: supported
         kind: integration
