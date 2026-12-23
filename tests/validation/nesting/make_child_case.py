@@ -698,6 +698,10 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
                 # the instant of level 0 (nesting_parent writes both from the
                 # same field).  It also stands in for the profile.
                 iu, iv, iw = dump.read_init()
+                if lower:
+                    # the whole box at the parent's full height: the child's own levels
+                    iu, iv, iw = dump.child_block(iu, iv, iw, pi0, pj0, pni, pnj, **cut_kw)
+                    iu, iv, iw = iu[:, :, :nkc], iv[:, :, :nkc], iw[:, :, :nkc + 1]
                 if abs(float(dump.init_time) - float(all_times[0])) > 1.0e-6:
                     raise RuntimeError(
                         f"nestparent_init is stamped t = {dump.init_time} but the first "

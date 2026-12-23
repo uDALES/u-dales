@@ -158,6 +158,7 @@ sampling.  Two things follow:
 | `test_v0_tiny.py` | the `v0-tiny` suite as a unittest -- the V0 harness smoke test, plus the coarsening/prolongation invariants and the production suite's configuration |
 | `test_nestparent_tiny.py` | the parent-side zone dump (D1) on the `tiny` parent: both outputs at one cadence, bit-identical child builds from each, the storage ratio, the parent's I/O accounting, and a refined child built from a band-only driver |
 | `test_v8_tiny.py` | V8 (nesting v2, design case C): the `v8` / `v8-rigid` presets -- TINY's parent driving a child cut at half its height, nested top against a rigid lid; flux and divergence at round-off, lid `w` imposed, top-band `<u>` against the parent (see "V8" at the end) |
+| `test_v8_nestparent_tiny.py` | V8, parent side (v2 WP6): the `v8` parent run with `nestparent_ztop`/`nestparent_nzone_top` writes a top band; the child file built from the band dump is bit-identical to the one from full field dumps (23 variables, `u/v/w_top` included), and a band cut for a different lid is refused (about 17 min) |
 | `submit_cx3.pbs` | the V1 production job for CX3, 64 cores / 8 h.  **Review before submitting.** |
 | `submit_cx3_v2.pbs` | the V2 sweep job for CX3, 64 cores / 8 h, reusing the V1 parent.  **Review before submitting.** |
 | `submit_cx3_c0b.pbs` | the C0b job for CX3, 64 cores / 4 h / 128 GB: the fine-cadence parent warm-started from the V1 restart, six children, the table.  **Review before submitting.**  C0a goes through `submit_cx3_v2.pbs` with `UDALES_V2_SWEEP=c0`. |

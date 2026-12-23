@@ -484,7 +484,14 @@ class Preset:
             ("nestparent_ysize", float(c.child_ylen)),
             ("nestparent_nzone", int(self.nestparent_nzone(c))),
             ("nestparent_linit", True),
-        ])
+        ] + ([
+            # v2 nested top: the top band for a child lid inside the parent, at
+            # the parent face zh(child_ktot + 1) (vertical ratio 1), as deep as
+            # the child's stored top zone plus the one-cell margin the lateral
+            # band carries; the band adds the ghost cell above the lid itself.
+            ("nestparent_ztop", float(c.child_zsize)),
+            ("nestparent_nzone_top", int(c.nzone_top) + 1),
+        ] if c.nested_top else []))
 
     @property
     def t_start(self) -> float:

@@ -617,6 +617,8 @@ class NestParent:
         self._open: Dict[Path, Any] = {}
         #: per band file: list of (suffix, i1, i2, j1, j2), 0-based inclusive cells
         self._pieces: Dict[Path, List[Tuple[str, int, int, int, int]]] = {}
+        #: per band file holding a top block: (i1, i2, j1, j2), 0-based inclusive
+        self._top: Dict[Path, Tuple[int, int, int, int]] = {}
         self.times: np.ndarray = np.zeros(0)
         self._probe()
 
@@ -676,6 +678,10 @@ class NestParent:
                     if name in ds.variables:
                         pieces.append((f"_{face}",) + self._block_range(ds.variables[name]))
                 self._pieces[path] = pieces
+                # nestparent schema 2 (v2): the optional top block over the whole
+                # box, cells top_k_start..top_k_end (the last is the child's ghost)
+                if "u_top" in ds.variables:
+                    self._top[path] = self._block_range(ds.variables["u_top"])
                 t = np.asarray(ds.variables["time"][:], dtype=float)
             if times is None or t.size < times.size:
                 times = t
@@ -689,6 +695,13 @@ class NestParent:
         self.nj = int(header["box_j_end"]) - self.j0
         self.nzone = int(header["nzone"])
         self.tnestparent = float(header["tnestparent"])
+        self.schema = int(header.get("udales_nestparent_schema", 1))
+        self.has_top = bool(int(header.get("has_top", 0)))
+        #: 0-based: u/v top cells k1..k2 (k2 is the child's ghost cell), w faces k1..k2+1
+        self.top_k1 = int(header.get("top_k_start", 0)) - 1
+        self.top_k2 = int(header.get("top_k_end", 0)) - 1
+        if self.has_top and not self._top:
+            raise ValueError("has_top = 1 but no band file carries a top block")
         self.times = times if times is not None else np.zeros(0)
 
     @property
@@ -707,8 +720,12 @@ class NestParent:
         return u, v, w
 
     def _place(self, out, ds, name: str, i1: int, i2: int, j1: int, j2: int,
-               n: Optional[int]) -> None:
-        """Copy block ``name`` of ``ds`` into the box arrays ``out = (u, v, w)``."""
+               n: Optional[int], k1: int = 0) -> None:
+        """Copy block ``name`` of ``ds`` into the box arrays ``out = (u, v, w)``.
+
+        ``k1`` is the block's first level (0-based); the lateral strips and the
+        initial block start at the ground, the top block at ``top_k1``.
+        """
         u, v, w = out
         ia, ja = i1 - self.i0, j1 - self.j0
         ni, nj = i2 - i1 + 1, j2 - j1 + 1
@@ -720,7 +737,11 @@ class NestParent:
             if ia < 0 or ja < 0 or ia + ni + di > arr.shape[0] or ja + nj + dj > arr.shape[1]:
                 raise ValueError(f"block {comp}{name} at cells {i1}..{i2} x {j1}..{j2} "
                                  f"falls outside the box")
-            arr[ia:ia + ni + di, ja:ja + nj + dj, :] = block
+            nk = block.shape[2]
+            if k1 + nk > arr.shape[2]:
+                raise ValueError(f"block {comp}{name} levels {k1}..{k1 + nk - 1} fall "
+                                 f"outside the box")
+            arr[ia:ia + ni + di, ja:ja + nj + dj, k1:k1 + nk] = block
 
     def read_level(self, n: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Box ``(u, v, w)`` at time level ``n``; ``NaN`` outside the band."""
@@ -729,6 +750,9 @@ class NestParent:
             ds = self._dataset(path)
             for suffix, i1, i2, j1, j2 in self._pieces[path]:
                 self._place(out, ds, suffix, i1, i2, j1, j2, n)
+            if path in self._top:
+                self._place(out, ds, "_top", *self._top[path], n,
+                            k1=self.top_k1)
         return out
 
     def read_init(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -759,11 +783,30 @@ class NestParent:
                     i0: int, j0: int, ni: int, nj: int,
                     nk: Optional[int] = None, top: bool = False
                     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """The box *is* the child block; only check that it is the one asked for."""
-        if top or (nk is not None and nk != u.shape[2]):
-            raise NotImplementedError(
-                "the &NESTPARENT box is the child's full height; a child lower than "
-                "the parent (V8) is cut from full field dumps only")
+        """The box *is* the child block; only check that it is the one asked for.
+
+        A child lower than the parent (``nk`` cells, v2) is cut vertically like
+        :meth:`FieldDump.child_block`. With ``top`` (a nested top) the parent must
+        have written a top band for exactly that lid -- ``nestparent_ztop`` at the
+        parent face ``zh(nk + 1)``, i.e. the band's ghost cell is ``nk`` (0-based)
+        -- and the columns reach the ghost centre (``u``, ``v``: ``nk + 1`` levels)
+        and the face above it (``w``: ``nk + 2``).
+        """
+        full = nk is None or nk == self.ktot
+        if top or not full:
+            nk = self.ktot if nk is None else int(nk)
+            if top:
+                if not self.has_top:
+                    raise ValueError(
+                        "a nested-top child needs a parent run with nestparent_ztop set; "
+                        "these band files carry no top block")
+                if self.top_k2 != nk:
+                    raise ValueError(
+                        f"the parent's top band is for a child lid at parent face "
+                        f"{self.top_k2 + 1} (1-based), but this child has {nk} cells: "
+                        "rebuild the parent with nestparent_ztop at the child's lid")
+            nuv = nk + 1 if top else nk
+            u, v, w = u[:, :, :nuv], v[:, :, :nuv], w[:, :, :nuv + 1]
         if (i0, j0, ni, nj) != (self.i0, self.j0, self.ni, self.nj):
             raise ValueError(
                 f"the child window (cells {i0}..{i0 + ni - 1} x {j0}..{j0 + nj - 1}) is "

@@ -934,6 +934,19 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/validation/nesting/test_v8_tiny.py"
+      # V8, parent side (v2 WP6): the parent writes a top band below the
+      # child's lid (nestparent_ztop), and the child file built from the band
+      # dump is bit-identical to the one built from full field dumps.
+      - label: "nesting-validation: V8 nestparent top band (parent dump below a nested lid)"
+        class: experimental
+        kind: system
+        component: nesting
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/validation/nesting/test_v8_nestparent_tiny.py"
 
   supported-macos:
     includes:
