@@ -29,6 +29,14 @@
 !!  right before this routine runs (program.f90: halos, then fielddump, then
 !!  nestparent).  The full-box initial block follows the same rule.
 !!
+!!  Top band (v2, design case C).  With nestparent_ztop > 0 the child's lid
+!!  sits inside the parent at the parent z-face zh(klid) = nestparent_ztop,
+!!  and a fifth block, 'top', covers the whole box horizontally over the
+!!  nestparent_nzone_top parent cells below the lid PLUS cell klid above it,
+!!  which holds the child's ghost level (u, v at its centre, w up to its top
+!!  face zh(klid+1)).  The lid must therefore be strictly below the parent's
+!!  own (klid <= ktot).  The four strips stay full height.
+!!
 !!  Files.  nesting.out.<ipx>.<ipy>.<expnr>.nc, one per rank that writes, with
 !!  time as the unlimited dimension; nesting.out.init.<ipx>.<ipy>.<expnr>.nc, one
 !!  per rank whose subdomain meets the box, written once at the first dump
@@ -71,7 +79,8 @@ module nesting_parent
   private
   public :: initnestparent, nestparent, exitnestparent
   public :: lnestparent, tnestparent, nestparent_x0, nestparent_y0, nestparent_xsize, &
-            nestparent_ysize, nestparent_nzone, nestparent_linit
+            nestparent_ysize, nestparent_nzone, nestparent_linit, &
+            nestparent_ztop, nestparent_nzone_top
   save
 
   ! --- namelist &NESTPARENT ------------------------------------------------- !
@@ -83,10 +92,14 @@ module nesting_parent
   real    :: nestparent_ysize = -1.
   integer :: nestparent_nzone = 0       !< band thickness inside each lateral face, parent cells
   logical :: nestparent_linit = .true.  !< write the whole box once, at the first dump
+  real    :: nestparent_ztop  = -1.     !< child lid height [m], a parent z-face; <= 0: no top band
+  integer :: nestparent_nzone_top = 0   !< top band depth below the lid, parent cells
 
   ! --- module state -------------------------------------------------------- !
-  integer, parameter :: NESTPARENT_SCHEMA = 1
-  character(len=5), parameter :: facename(4) = (/ 'west ', 'east ', 'south', 'north' /)
+  !> 2 adds the optional 'top' block (v2); a file without one is a schema 1 file
+  integer, parameter :: NESTPARENT_SCHEMA = 2
+  integer, parameter :: NPIECE = 5, PTOP = 5
+  character(len=5), parameter :: facename(NPIECE) = (/ 'west ', 'east ', 'south', 'north', 'top  ' /)
   real(kind=4), parameter :: nestparent_fill = -999.
 
   !> One strip of the band, restricted to this rank.  Index ranges are global
@@ -96,7 +109,10 @@ module nesting_parent
     integer :: i1 = 0, i2 = 0, j1 = 0, j2 = 0
     integer :: vid_u = -1, vid_v = -1, vid_w = -1
   end type piece_type
-  type(piece_type) :: piece(4)
+  type(piece_type) :: piece(NPIECE)
+  logical :: ltop = .false.        !< a top band is written (nestparent_ztop > 0)
+  integer :: klid = 0              !< zh(klid) = nestparent_ztop
+  integer :: kt1 = 0, kt2 = 0      !< top band cells; w on faces kt1..kt2+1
 
   integer :: ilo = 0, ihi = 0, jlo = 0, jhi = 0  !< box cells, global
   integer :: bi1 = 0, bi2 = 0, bj1 = 0, bj2 = 0  !< this rank's part of the box
@@ -123,7 +139,8 @@ contains
   !> Locate the box on the parent grid, work out this rank's pieces and open
   !! the band file.  Called after readinitfiles (timee/btime are known).
   subroutine initnestparent
-    use modglobal, only : cexpnr, itot, jtot, xh, yh, dx, dy, btime, kb, ke, tinstantstart
+    use modglobal, only : cexpnr, itot, jtot, ktot, xh, yh, zh, dzf, dx, dy, btime, kb, ke, &
+                          tinstantstart
     use modmpi,    only : myid, cmyidx, cmyidy
     use decomp_2d, only : zstart, zend
     implicit none
@@ -160,6 +177,22 @@ contains
     call set_piece(piece(2), ihi - nestparent_nzone + 1, ihi, jlo, jhi, ig1, ig2, jg1, jg2)
     call set_piece(piece(3), ilo, ihi, jlo, jlo + nestparent_nzone - 1, ig1, ig2, jg1, jg2)
     call set_piece(piece(4), ilo, ihi, jhi - nestparent_nzone + 1, jhi, ig1, ig2, jg1, jg2)
+
+    ! The top band: the whole box over the cells below the child's lid and the
+    ! ghost cell above it.
+    ltop = nestparent_ztop > 0.
+    if (ltop) then
+      if (nestparent_nzone_top < 1) call nestparent_abort('nestparent_nzone_top must be >= 1 '// &
+        'when nestparent_ztop is set')
+      klid = face_index(zh(kb:ke+1), ktot, minval(dzf(kb:ke)), nestparent_ztop, 'ztop')
+      if (klid > ktot) call nestparent_abort('nestparent_ztop must be below the parent''s own '// &
+        'lid: the child''s ghost cell above it has to lie inside the parent')
+      kt1 = klid - nestparent_nzone_top
+      kt2 = klid
+      if (kt1 < 1) call nestparent_abort('nestparent_nzone_top reaches below the ground: '// &
+        'it exceeds the parent cells under nestparent_ztop')
+      call set_piece(piece(PTOP), ilo, ihi, jlo, jhi, ig1, ig2, jg1, jg2)
+    end if
     lband = any(piece(:)%active)
 
     ! Same anchor and rule as out_instants::instant_init (see the header).
@@ -214,6 +247,10 @@ contains
       write(*, '(a,i0,a,f0.4,a)') '   band thickness: ', nestparent_nzone, &
         ' parent cells; cadence ', tnestparent, ' s'
       write(*, '(a,l1)') '   initial block over the whole box: ', nestparent_linit
+      if (ltop) write(*, '(a,f0.5,a,i0,a,i0,a,i0,a)') '   top band: child lid at z = ', &
+        nestparent_ztop, ' m (parent face ', klid, '), cells k = ', kt1, '..', kt2, &
+        ' (the last is the child''s ghost cell)'
+      write(*, '(a,i0)') '   nestparent schema ', NESTPARENT_SCHEMA
       if (lkeptinit) write(*, '(a)') '   continuing an existing output series: the'// &
         ' original initial block is kept, not rewritten'
     end if
@@ -275,6 +312,23 @@ contains
         call check(iret, 'put w_'//trim(facename(n)))
         nbytes = nbytes + block_bytes(l2 - l1 + 1, m2 - m1 + 1, nk)
       end do
+      if (piece(PTOP)%active) then
+        l1 = piece(PTOP)%i1 - zstart(1) + 1
+        l2 = piece(PTOP)%i2 - zstart(1) + 1
+        m1 = piece(PTOP)%j1 - zstart(2) + 1
+        m2 = piece(PTOP)%j2 - zstart(2) + 1
+        ! global k == local k (kb = 1)
+        iret = nf90_put_var(ncid, piece(PTOP)%vid_u, u0(l1:l2+1, m1:m2, kt1:kt2), &
+                            start=(/ 1, 1, 1, nrec /), count=(/ l2-l1+2, m2-m1+1, kt2-kt1+1, 1 /))
+        call check(iret, 'put u_top')
+        iret = nf90_put_var(ncid, piece(PTOP)%vid_v, v0(l1:l2, m1:m2+1, kt1:kt2), &
+                            start=(/ 1, 1, 1, nrec /), count=(/ l2-l1+1, m2-m1+2, kt2-kt1+1, 1 /))
+        call check(iret, 'put v_top')
+        iret = nf90_put_var(ncid, piece(PTOP)%vid_w, w0(l1:l2, m1:m2, kt1:kt2+1), &
+                            start=(/ 1, 1, 1, nrec /), count=(/ l2-l1+1, m2-m1+1, kt2-kt1+2, 1 /))
+        call check(iret, 'put w_top')
+        nbytes = nbytes + block_bytes(l2 - l1 + 1, m2 - m1 + 1, kt2 - kt1 + 1)
+      end if
       iret = nf90_sync(ncid)
       call check(iret, 'sync')
     end if
@@ -386,6 +440,11 @@ contains
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_nj', nj)
     iret = nf90_put_att(id, NF90_GLOBAL, 'nzone', nestparent_nzone)
     iret = nf90_put_att(id, NF90_GLOBAL, 'tnestparent', tnestparent)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'has_top', merge(1, 0, ltop))
+    iret = nf90_put_att(id, NF90_GLOBAL, 'ztop', nestparent_ztop)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'nzone_top', nestparent_nzone_top)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'top_k_start', kt1)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'top_k_end', kt2)
     iret = nf90_put_att(id, NF90_GLOBAL, 'myidx', myidx)
     iret = nf90_put_att(id, NF90_GLOBAL, 'myidy', myidy)
     iret = nf90_put_att(id, NF90_GLOBAL, 'nprocx', nprocx)
@@ -494,7 +553,7 @@ contains
   subroutine open_band_file(ni, nj, kb, ke)
     use modglobal, only : zf, zh, timee
     integer, intent(in) :: ni, nj, kb, ke
-    integer :: iret, n, ztid, zmid, timeid, recid, ntimes
+    integer :: iret, n, ztid, zmid, timeid, recid, ntimes, zttid, zmtid
     real(kind=4), allocatable :: xtimes(:)
     logical :: exans
 
@@ -537,6 +596,14 @@ contains
         iret = nf90_inq_varid(ncid, 'w_'//trim(facename(n)), piece(n)%vid_w)
         call check(iret, 'inq w_'//trim(facename(n)))
       end do
+      if (piece(PTOP)%active) then
+        iret = nf90_inq_varid(ncid, 'u_top', piece(PTOP)%vid_u)
+        call check(iret, 'inq u_top (continuing a band file written without a top band?)')
+        iret = nf90_inq_varid(ncid, 'v_top', piece(PTOP)%vid_v)
+        call check(iret, 'inq v_top')
+        iret = nf90_inq_varid(ncid, 'w_top', piece(PTOP)%vid_w)
+        call check(iret, 'inq w_top')
+      end if
       return
     end if
 
@@ -560,10 +627,33 @@ contains
                         piece(n)%j1, piece(n)%j2, ztid, zmid, timeid, &
                         piece(n)%vid_u, piece(n)%vid_v, piece(n)%vid_w)
     end do
+    if (piece(PTOP)%active) then
+      iret = nf90_def_dim(ncid, 'zt_top', kt2 - kt1 + 1, zttid)
+      iret = nf90_def_dim(ncid, 'zm_top', kt2 - kt1 + 2, zmtid)
+      call check(iret, 'def top z dims')
+      call def_coord(ncid, 'zt_top', zttid, 'Vertical displacement of cell centers, top band')
+      call def_coord(ncid, 'zm_top', zmtid, 'Vertical displacement of cell edges, top band')
+      call define_block(ncid, '_top', piece(PTOP)%i1, piece(PTOP)%i2, &
+                        piece(PTOP)%j1, piece(PTOP)%j2, zttid, zmtid, timeid, &
+                        piece(PTOP)%vid_u, piece(PTOP)%vid_v, piece(PTOP)%vid_w)
+      iret = nf90_put_att(ncid, piece(PTOP)%vid_u, 'k_start', kt1)
+      iret = nf90_put_att(ncid, piece(PTOP)%vid_u, 'k_end', kt2)
+      iret = nf90_put_att(ncid, piece(PTOP)%vid_v, 'k_start', kt1)
+      iret = nf90_put_att(ncid, piece(PTOP)%vid_v, 'k_end', kt2)
+      iret = nf90_put_att(ncid, piece(PTOP)%vid_w, 'k_start', kt1)
+      iret = nf90_put_att(ncid, piece(PTOP)%vid_w, 'k_end', kt2 + 1)
+      call check(iret, 'top k attributes')
+    end if
     iret = nf90_enddef(ncid)
     call check(iret, 'enddef')
     call put_coord(ncid, 'zt', zf(kb:ke))
     call put_coord(ncid, 'zm', zh(kb:ke+1))
+    if (piece(PTOP)%active) then
+      call put_coord(ncid, 'zt_top', zf(kt1:kt2))
+      call put_coord(ncid, 'zm_top', zh(kt1:kt2+1))
+      call write_block_coords(ncid, '_top', piece(PTOP)%i1, piece(PTOP)%i2, &
+                              piece(PTOP)%j1, piece(PTOP)%j2)
+    end if
     do n = 1, 4
       if (.not. piece(n)%active) cycle
       call write_block_coords(ncid, '_'//trim(facename(n)), piece(n)%i1, piece(n)%i2, &

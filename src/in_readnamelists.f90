@@ -58,7 +58,8 @@ use mpi
                               nest_lfluxcheckall, nest_linitfromparent, nest_statint, &
                               nest_lendabort, nest_topguardwidth, nest_topzonewidth
    use nesting_parent, only : lnestparent, tnestparent, nestparent_x0, nestparent_y0, &
-                              nestparent_xsize, nestparent_ysize, nestparent_nzone, nestparent_linit
+                              nestparent_xsize, nestparent_ysize, nestparent_nzone, nestparent_linit, &
+                             nestparent_ztop, nestparent_nzone_top
 
    implicit none
    ! private
@@ -152,7 +153,7 @@ use mpi
       nest_topguardwidth, nest_topzonewidth
    namelist/NESTPARENT/ &
       lnestparent, tnestparent, nestparent_x0, nestparent_y0, nestparent_xsize, nestparent_ysize, &
-      nestparent_nzone, nestparent_linit
+      nestparent_nzone, nestparent_linit, nestparent_ztop, nestparent_nzone_top
 
 contains
    subroutine read_namelist_inputs
@@ -502,6 +503,8 @@ contains
       call MPI_BCAST(nestparent_ysize, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(nestparent_nzone, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(nestparent_linit, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nestparent_ztop, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nestparent_nzone_top, 1, MPI_INTEGER, 0, comm3d, mpierr)
    end subroutine broadcast_nesting_parameters
 
    !-----------------------------------------------------------------|

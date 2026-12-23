@@ -445,6 +445,8 @@ produces it from full field dumps.
 | `nestparent_xsize`, `nestparent_ysize` | `-1.` | child box size [m]; the far faces must be parent faces too |
 | `nestparent_nzone` | `0` | band thickness in **parent** cells inside each lateral face of the box: the child's guard + ramp (or its stored `nzone`, whichever is wider) on the parent grid, rounded up, **plus one cell** for the tangential-slope stencil of `udprep.nesting.conservative_interpolate`; `2 * nestparent_nzone` must be below the box size |
 | `nestparent_linit` | `.true.` | write the whole box once, at the first dump, for the child's initial condition |
+| `nestparent_ztop` | `-1.` | **v2, nested top.** The child's lid height [m] in parent coordinates; **must be a parent z-face** `zh(klid)` with `klid <= ktot` (strictly below the parent's own lid, so the child's ghost cell lies inside the parent), else the run aborts. `<= 0`: no top band (a full-depth child) |
+| `nestparent_nzone_top` | `0` | top band depth in **parent** cells below the lid (>= 1 when `nestparent_ztop` is set): the child's `nzone_top` on the parent grid, rounded up, plus one for the prolongation stencil; the band also takes the ghost cell `klid` above the lid |
 
 **Index convention.** Global 1-based parent cell indices, as `itot`/`jtot` count them. `u(i)` is the
 x-face `xh(i)` west of cell `i`, `v(j)` the y-face `yh(j)` south of cell `j`, `w(k)` the z-face
@@ -472,13 +474,29 @@ variables:
   //  each carries i_start, i_end, j_start, j_end (the block's cells, global 1-based),
   //  units = "m/s", _FillValue = -999.f ;  CDL order shown, Fortran sees the reverse
 // global attributes:
-  :udales_nestparent_schema = 1 ;  :itot, :jtot, :ktot, :dx, :dy ;
+  :udales_nestparent_schema = 2 ;  :itot, :jtot, :ktot, :dx, :dy ;   // 1 before v2
   :box_x0, :box_y0, :box_xsize, :box_ysize ;                 // the namelist box
   :box_i_start, :box_i_end, :box_j_start, :box_j_end, :box_ni, :box_nj ;   // the box in cells
   :nzone = nestparent_nzone ;  :tnestparent ;
   :myidx, :myidy, :nprocx, :nprocy, :rank_i_start, :rank_i_end, :rank_j_start, :rank_j_end ;
   :index_convention = <the paragraph above, in one line> ;
 ```
+
+**Top block (schema 2, v2).** With `nestparent_ztop` set, every rank whose subdomain meets the box
+writes a fifth block `top` over its part of the whole box, cells `kt1 = klid - nestparent_nzone_top`
+.. `kt2 = klid` (the last is the child's ghost cell), with its own vertical dimensions:
+
+```
+dimensions:  zt_top = kt2-kt1+1 ;  zm_top = kt2-kt1+2 ;  xt_top, xm_top, yt_top, ym_top ;
+variables:   float zt_top(zt_top) = zf(kt1:kt2), zm_top(zm_top) = zh(kt1:kt2+1) ;
+             float u_top(time, zt_top, yt_top, xm_top), v_top(time, zt_top, ym_top, xt_top),
+                   w_top(time, zm_top, yt_top, xt_top) ;  // + k_start, k_end (w: kt2+1)
+// global attributes (all files, schema 2):  :has_top = 0|1 ;  :ztop ;  :nzone_top ;
+//                                           :top_k_start = kt1 ;  :top_k_end = kt2 ;
+```
+
+The four strips stay full height. A schema 2 file with `has_top = 0` is a schema 1 file in every
+other respect. Assembling the top: as for the box below, over `kt1..kt2` (`w`: `kt1..kt2+1`).
 
 **Initial-block file** `nesting.out.init.<ipx>.<ipy>.<expnr>.nc`, one per rank whose subdomain meets the
 box, written once at the first dump time (the instant of the band's first record, from the same
