@@ -449,6 +449,7 @@ groups:
           - "{tests_dir}/integration/nesting/test_nesting_cases.py"
           - "TestI11NestedTop"
           - "TestI11UnbalancedLid"
+          - "TestI12ScalarNesting"
 
       # Not a nesting feature: it lives alongside the nesting suites because it
       # shares their launch harness (tests/integration/nesting/_launch.py) and
