@@ -180,7 +180,7 @@ def child_sections(preset: Preset, runtime: float) -> "OrderedDict":
             ("lfielddump", True),
             # The child's own dump interval, not the parent's: a 0.5 s parent
             # (C0b) drives children whose statistics are still taken at 3 s.
-            ("tfielddump", preset.child_dtdump),
+            ("tinstantdump", preset.child_dtdump),
             ("fieldvars", "u0,v0,w0"),
         ])),
         ("INP", OrderedDict([

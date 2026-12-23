@@ -152,6 +152,33 @@ class ForcingSection(Section):
         self.sim.pr = pr
         self.write_prof(force=True)  # overwrite prof.inp with updated profiles
 
+    @staticmethod
+    def _driver_profile_on_grid(zdriver: np.ndarray, values: np.ndarray, ztarget: np.ndarray) -> np.ndarray:
+        """Return a driver profile on the cell centres *ztarget* of this case.
+
+        The driver and the driven simulation may use different vertical grids
+        (different ktot or stretching). Copying by level index would then assign
+        values to the wrong heights, so the profile is interpolated linearly
+        unless the two sets of cell centres coincide. Target levels outside the
+        driver range take the nearest driver value.
+        """
+        zdriver = np.asarray(zdriver, dtype=float).reshape(-1)
+        values = np.asarray(values, dtype=float).reshape(-1)
+        ztarget = np.asarray(ztarget, dtype=float).reshape(-1)
+        if zdriver.size != values.size:
+            raise ValueError(
+                f"driver profile has {values.size} levels but its zt coordinate has {zdriver.size}"
+            )
+        if zdriver.size == ztarget.size and np.allclose(zdriver, ztarget, rtol=1e-5, atol=1e-8):
+            return values.copy()
+        if ztarget.min() < zdriver.min() - 1e-8 or ztarget.max() > zdriver.max() + 1e-8:
+            warnings.warn(
+                "Target grid extends beyond the driver cell centres "
+                f"({zdriver.min():.6g}..{zdriver.max():.6g} m); nearest driver values are used there.",
+                stacklevel=2,
+            )
+        return np.interp(ztarget, zdriver, values)
+
     def update_prof_from_driver(
         self,
         driverjobnr: str,
@@ -159,7 +186,7 @@ class ForcingSection(Section):
         drivertimeidx: Optional[int]) -> None:
         """Overwrite prof.inp columns 1-5 with time-averaged driver simulation output.
 
-        Loads xytdump.<driverjobnr>.nc from *driveroutpath* and replaces the thl,
+        Loads stats_xyt.<driverjobnr>.nc from *driveroutpath* and replaces the thl,
         qt, u, v, and tke columns of *pr* with the slice at *drivertimeidx*.
         Issues a warning and leaves *pr* unchanged if the file is missing or the
         index is out of range.
@@ -175,7 +202,7 @@ class ForcingSection(Section):
         else:
             raise FileNotFoundError(f"prof.inp file {path} not found for updating from driver output.")
         
-        path = Path(driveroutpath) / f"xytdump.{driverjobnr}.nc"
+        path = Path(driveroutpath) / f"stats_xyt.{driverjobnr}.nc"
         if not path.exists():
             warnings.warn(
                 f"Driver output file {path} not found; original prof.inp is kept without updating.",
@@ -184,23 +211,22 @@ class ForcingSection(Section):
             return
 
         simdriver = UDBase(driverjobnr, driveroutpath, load_geometry=False, suppress_load_warnings=True)
-        u   = simdriver.load_stat_xyt('uxyt')
-        v   = simdriver.load_stat_xyt('vxyt')
-        thl = simdriver.load_stat_xyt('thlxyt')
-        qt  = simdriver.load_stat_xyt('qtxyt')
-        tke = simdriver.load_stat_xyt('tketxyc')
+        u   = simdriver.load_stat_xyt('u')
+        v   = simdriver.load_stat_xyt('v')
+        thl = simdriver.load_stat_xyt('thl')
+        qt  = simdriver.load_stat_xyt('qt')
+        tke = simdriver.load_stat_xyt('tke')
 
         if drivertimeidx is not None and 0 < drivertimeidx <= u.shape[1]:
             warnings.warn(
-                f"Using driver simulation output xytdump.{driverjobnr}.nc data "
+                f"Using driver simulation output stats_xyt.{driverjobnr}.nc data "
                 "for prof.inp generation.",
                 stacklevel=1,
             )
-            pr[:, 1] = thl[:, drivertimeidx - 1]
-            pr[:, 2] = qt[:,  drivertimeidx - 1]
-            pr[:, 3] = u[:,   drivertimeidx - 1]
-            pr[:, 4] = v[:,   drivertimeidx - 1]
-            pr[:, 5] = tke[:, drivertimeidx - 1]
+            zdriver = np.asarray(simdriver.load_stat_xyt('zt'), dtype=float).reshape(-1)
+            columns = (thl, qt, u, v, tke)
+            for col, data in enumerate(columns, start=1):
+                pr[:, col] = self._driver_profile_on_grid(zdriver, data[:, drivertimeidx - 1], pr[:, 0])
         else:
             warnings.warn(
                 "drivertimeidx is not set or out of bounds for driver output; "

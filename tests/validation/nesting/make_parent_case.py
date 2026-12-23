@@ -140,7 +140,7 @@ def parent_sections(preset: Preset, *, warmstart: bool, startfile: str,
         ])),
         ("OUTPUT", OrderedDict([
             ("lfielddump", production and preset.writes_fielddump),
-            ("tfielddump", preset.fielddump_interval if production else 1.0e9),
+            ("tinstantdump", preset.fielddump_interval if production else 1.0e9),
             ("fieldvars", "u0,v0,w0"),
         ])),
         ("NESTPARENT", nestparent),

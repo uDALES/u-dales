@@ -40,9 +40,10 @@ GNU 12 modinlet.f90 -Wcompare-reals 5
 GNU 12 modpois.f90 -Wcompare-reals 4
 GNU 12 modsave.f90 -Wcompare-reals 1
 GNU 12 modstatsdump.f90 -Wcompare-reals 2
-GNU 12 modstatsdump.f90 -Wunused-value 2
 GNU 12 modsubgrid.f90 -Wcompare-reals 1
 GNU 12 modthermodynamics.f90 -Wcompare-reals 1
+GNU 12 out_stats.f90 -Wcompare-reals 2
+GNU 12 out_stats.f90 -Wunused-function 1
 GNU 13 modchecksim.f90 -Wcompare-reals 1
 GNU 13 modinlet.f90 -Wcompare-reals 5
 GNU 13 modpois.f90 -Wcompare-reals 4
@@ -50,6 +51,8 @@ GNU 13 modsave.f90 -Wcompare-reals 1
 GNU 13 modstatsdump.f90 -Wcompare-reals 2
 GNU 13 modsubgrid.f90 -Wcompare-reals 1
 GNU 13 modthermodynamics.f90 -Wcompare-reals 1
+GNU 13 out_stats.f90 -Wcompare-reals 2
+GNU 13 out_stats.f90 -Wunused-function 1
 GNU 16 modchecksim.f90 -Wcompare-reals 1
 GNU 16 modinlet.f90 -Wcompare-reals 5
 GNU 16 modpois.f90 -Wcompare-reals 4
@@ -57,3 +60,5 @@ GNU 16 modsave.f90 -Wcompare-reals 1
 GNU 16 modstatsdump.f90 -Wcompare-reals 2
 GNU 16 modsubgrid.f90 -Wcompare-reals 1
 GNU 16 modthermodynamics.f90 -Wcompare-reals 1
+GNU 16 out_stats.f90 -Wcompare-reals 2
+GNU 16 out_stats.f90 -Wunused-function 1

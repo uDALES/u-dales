@@ -369,7 +369,7 @@ class _TinyRun(unittest.TestCase):
                             f"{r.key}: no &NESTPARENT band files")
             self.assertTrue(list(casedir.glob(f"nesting.out.init.*.{nr}.nc")),
                             f"{r.key}: no &NESTPARENT init block")
-            self.assertTrue(list(casedir.glob(f"fielddump.*.{nr}.nc")),
+            self.assertTrue(caselib.field_dump_files(casedir, nr),
                             f"{r.key}: parent_output = 'both' but no &OUTPUT dumps")
             preset_json = json.loads((casedir / "preset.json").read_text())
             self.assertEqual(preset_json["parent_output"], "both", r.key)

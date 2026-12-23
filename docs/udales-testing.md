@@ -82,8 +82,11 @@ runner. They are skipped -- reported as `SKIP`, never silently dropped -- unless
   `origin/master` with the compiler and build type of the build under test.
   These need a compiled uDALES build; the MPI suites read the build path
   from `UDALES_BUILD` (set per suite by the manifest as
-  `build/<build-type-lower>/u-dales`) and the launcher from `UDALES_MPIEXEC`
-  (then `MPIEXEC`, then `PATH`). The regression suite additionally needs
+  `build/<build-type-lower>/u-dales`) and launch through `tools/mpi_env.sh` /
+  `tests/integration/mpi_env.py` (`MPIEXEC`, else `mpiexec` on `PATH`; one rank
+  per CPU, never oversubscribed; see `tests/README.md`). The nesting drivers
+  keep their own launcher (`UDALES_MPIEXEC`, then `MPIEXEC`, then `PATH`) and
+  oversubscribe the 2x2 parity case. The regression suite additionally needs
   `--branch-a`/`--branch-b` (default `master`/`HEAD`) and builds both
   branches itself.
 - `supported-macos` — a temporary macOS compatibility selection:

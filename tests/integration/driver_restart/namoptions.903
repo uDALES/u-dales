@@ -1,7 +1,7 @@
 ! Template for tests/integration/driver_restart/test_driver_restart.py.
 !
-! Grid, DOMAIN and DYNAMICS are based on tests/integration/nesting/namoptions.1012,
-! but runmode here is RUN_COLDSTART (1), not TEST_NESTING_PROLONG (1012): that
+! Grid, DOMAIN and DYNAMICS are based on tests/integration/nesting/namoptions.1014,
+! but runmode here is RUN_COLDSTART (1), not TEST_NESTING_PROLONG (1014): that
 ! nesting runmode dispatches straight into an in-solver unit test and returns
 ! before the time loop ever runs (see execute_runmode_actions in
 ! src/program.f90), whereas this test needs a real, fixed-timestep
@@ -30,7 +30,7 @@
 ! driver-written planes actual, non-zero content instead of a trivial all-zero
 ! field, without needing an extra namelist block here.
 !
-! ktot = 32, not the 16 of tests/integration/nesting/namoptions.1012: the
+! ktot = 32, not the 16 of tests/integration/nesting/namoptions.1014: the
 ! idriver == 1 monitor-file diagnostic in src/modtstep.f90 (around "elseif
 ! (idriver == 1)") hardcodes u0(irecydriver,1,32), so any grid with ktot < 32
 ! trips an out-of-bounds read of u0 under a bounds-checked (debug) build --

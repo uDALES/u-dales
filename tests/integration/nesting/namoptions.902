@@ -84,7 +84,7 @@ nest_linitfromparent = .false.
 
 &OUTPUT
 lfielddump   = .false.
-tfielddump   = 1.e9
+tinstantdump = 1.e9
 fieldvars    = 'u0,v0,w0'
 /
 

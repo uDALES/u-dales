@@ -370,7 +370,7 @@ class TestC0Tiny(unittest.TestCase):
         self.assertRegex(nml, r"(?im)^\s*lwarmstart\s*=\s*\.true\.")
         m = re.search(r"(?im)^\s*startfile\s*=\s*'(initd\d{8}_000_000\.%s)'" % nr, nml)
         self.assertIsNotNone(m, "startfile not set to the linked restart")
-        self.assertRegex(nml, r"(?im)^\s*tfielddump\s*=\s*0\.5\b")
+        self.assertRegex(nml, r"(?im)^\s*tinstantdump\s*=\s*0\.5\b")
         self.assertRegex(nml, r"(?im)^\s*runtime\s*=\s*120\b")
         self.assertFalse((self.fine_dir / f"namoptions_spinup.{nr}").exists())
         links = sorted(self.fine_dir.glob(f"initd????????_???_???.{nr}"))

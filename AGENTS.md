@@ -1,5 +1,19 @@
 # uDALES Agent Notes
 
+## Session Preflight (60 seconds, every session)
+
+1. `git fetch origin` BEFORE branching, diffing, or reading guidance — the
+   skills, agent notes, and code evolve on master. Working from a stale base
+   has caused an 81-commit rebase and a full re-benchmark before.
+2. Confirm what your branch is based on (`git log --oneline master..HEAD` /
+   `git merge-base HEAD origin/master`).
+3. Route your task via "Agent Skills" below (detect/exec/perf) and read the
+   relevant skill before build/run/benchmark work.
+4. Know this quirk: `tools/View3D` is a git submodule. A `M tools/View3D
+   (new commits)` in `git status` usually means an accidental pointer update,
+   not real work — restore with `git checkout -- tools/View3D` and do not
+   commit it unless you intended a submodule bump.
+
 ## What This Repo Is
 
 uDALES is an urban large-eddy simulation codebase centered on a Fortran MPI
@@ -26,7 +40,7 @@ Key Fortran files under `src/`:
 
 - `program.f90`: main entry point and runmode dispatch
 - `modglobal.f90`: global parameters/state
-- `modstartup.f90`, `readinput.f90`: startup and input parsing
+- `modstartup.f90`, `in_readnamelists.f90`, `in_readsparsefiles.f90`: startup and input parsing
 - `modfields.f90`, `modsave.f90`, `modfielddump.f90`, `modstatsdump.f90`, `modstat_nc.f90`: field/state/output handling
 - `modboundary.f90`, `modinlet*.f90`, `moddriver.f90`: boundaries, inflow, driver runs
 - `modforces.f90`, `modthermodynamics.f90`, `modsubgrid*.f90`, `modpois.f90`: core physics/numerics
@@ -43,6 +57,7 @@ Key Fortran files under `src/`:
 - `udbase.py`: main analysis/postprocessing interface
 - `udprep/`: preprocessing modules for grid, radiation, vegetation, scalars, IBM, SEB, and initialization
 - `udgeom/`: geometry generation, manipulation, and viewing
+- `udblend/`: reusable uDALES-to-Blender export, look presets (`styles.py`), and headless Cycles GPU scene builder
 - `tests/`: Python unit tests
 - `examples/`: notebooks and tutorial scripts
 - `namelists.json`: tooling-facing namelist metadata
@@ -101,7 +116,54 @@ Placement guidance:
 - Put exploratory, visual, or solver-development scripts in
   `tools/python/examples/` or a dedicated dev area, not in the automated test suites.
 
+## Fast Validation Ladder ("did I break it?")
+
+In increasing order of cost — climb only as far as the change warrants:
+
+1. **Compile both build types** (debug catches what release hides: bounds,
+   FPE traps, `-warn all`). A release-only compile is not validation.
+2. **Smoke run**: a small case (`examples/`, or `simulations/
+   benchmark-standard-900` scaled down) for ~50 steps; check it completes,
+   divergence stays at machine level, no NaN/oscillation in the log.
+3. **Integration tests**: `tests/integration/` entry points (see
+   `tests/README.md`).
+4. **Branch regression**: `python tests/run_tests.py supported --branch-a
+   <a> --branch-b <b> ...` for solver-behaviour changes.
+5. **Physics-equivalence check** (refactors/optimizations that must not
+   change results): run both versions ~50 steps with `trestart` set to write
+   restart files at the end, compare fields (see
+   `.github/skills/udales-perf/scripts/compare_restarts.py`). EXPECTATION:
+   agreement at ~1e-15 relative L-inf, NOT bitwise — default Intel
+   `-fp-model fast` reassociates restructured loops. Diffs at ~1e-15 are
+   compiler roundoff; diffs well above that are real behaviour changes.
+
+## Key Docs
+
+- `docs/udales-namoptions-overview.md` — every namelist parameter; consult
+  before touching any `namoptions.*`.
+- `docs/udales-simulation-setup.md` — case setup workflow (config.sh, DA_*
+  variables, preprocessing, submission).
+- `docs/udales-pre-processing.md`, `docs/udales-post-processing.md` — the
+  MATLAB/Python tooling workflows.
+- `docs/CONTRIBUTING.md` — contribution/PR conventions.
+- `simulations/README.md` — curated real-case setups (benchmarks, reference
+  simulations) and the rules for using them.
+
+## Workflow Automation Scripts (`tools/*.sh`)
+
+The shell wrappers in `tools/` automate the whole simulation lifecycle
+(build -> copy_inputs -> write_inputs -> execute -> gather) and are the
+PREFERRED interface — use them before hand-rolling cmake/mpiexec/qsub
+commands. They read a per-case `config.sh` and support the two production
+platforms (ICL CX3 = PBS, ARCHER2 = Slurm) with a documented recipe for
+porting to others. Details: `tools/README.md`.
+
 ## Build And Run
+
+(Raw commands below for understanding/debugging; prefer the wrapper
+scripts above for actual workflows. For repeated compiles while editing
+source, `cd build/<type> && make -j4` — with the build's module environment
+loaded — skips the configure step and is much faster; see tools/README.md.)
 
 Typical debug build:
 
@@ -132,9 +194,16 @@ Post-build contract for coding agents:
 
 For cluster work, prefer the repo wrappers in `tools/` over ad hoc module and
 launcher combinations. In particular, use `tools/build_executable.sh`,
-`tools/build_preprocessing.sh`, `tools/hpc_execute.sh`, and
-`tools/hpc_gather.sh` as the source of truth for build and run environment
-selection.
+`tools/build_preprocessing.sh`, and the machine-specific run/gather scripts
+(`tools/hpc_execute.sh`/`tools/hpc_gather.sh` for CX3 and HX1,
+`tools/archer_execute.sh`/`tools/archer_gather.sh` for ARCHER2,
+`tools/ecmwf_execute.sh`/`tools/ecmwf_gather.sh` for ECMWF HPC2020,
+`tools/local_execute.sh` for workstations) as the source of truth for build
+and run environment selection. `bin/ud_run <machine> sim|gather <case>` is
+the user-facing entry point that dispatches to those scripts; `<machine>` uses
+the `build_executable.sh` names (`icl`, `hx1`, `archer`, `ecmwf`, `common`).
+Keep the module lines in each `*_execute.sh`/`*_gather.sh` in step with the
+matching `build_executable.sh` block.
 
 ## Python Environment
 
@@ -176,16 +245,35 @@ selection.
 
 ## Agent Skills (Repo-Local)
 
-This repo includes repo-local skills for cluster detection and execution:
+This repo includes repo-local skills for cluster detection, execution, and
+performance work:
 
-- `.github/skills/udales-exec/`: execution/runbook guidance
+- `.github/skills/udales-exec/`: execution/runbook guidance; per-cluster
+  module stacks and gotchas in its `references/clusters.md`
 - `.github/skills/udales-detect/`: environment detection and site lookup
+- `.github/skills/udales-perf/`: performance commissioning of a machine —
+  compiler-flag audit, MPI viability probes per node class, benchmark timing
+  (frozen cases in `simulations/`) and scaling; per-machine profiles in its
+  `references/machines.md`
+- `.github/skills/udales-viz/`: scientific visualisation & Blender/Cycles
+  pipeline (`udblend`) — calibrated uDALES house style, physics-honesty rules,
+  simulation output checklists, and HX1 GPU render-farm recipes
 
 Routing rule:
 
 - For user questions about how to install/build/run on "this machine" (including
   Windows vs WSL vs Linux vs cluster), use `udales-detect` first, then route
   execution/build commands to `udales-exec`.
+- For "how fast is this machine" / benchmarking / compiler-flag or scaling
+  questions, use `udales-perf`.
+- For Blender visualisations, showcase films, publication renders, or
+  `udblend` look-dev / render-farm work, use `udales-viz`.
+
+Self-update rule:
+
+- When you discover new machine/cluster facts, append them to the relevant
+  skill's `references/` file — that is the shared record across agents and
+  sessions. Fetch origin before branching; these files evolve on master.
 
 Compatibility note:
 

@@ -27,9 +27,9 @@ program uDALES
   use mpi
   use modmpi,            only : initmpi,exitmpi,starttimer,myid
   use modglobal,         only : initglobal,rk3step,timeleft
-  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS
+  use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS,TEST_ZGRID_METRICS,TEST_SGS_STATS
   use modglobal,         only : TEST_NESTING_WEIGHTS,TEST_NESTING_GEOMETRY,TEST_NESTING_IO,TEST_NESTING_FLUX,TEST_NESTING_UPDATE,TEST_NESTING_INIT,TEST_NESTING_PROLONG
-  use modstartup,        only : readnamelists,init2decomp,checkinitvalues,readinitfiles,exitmodules
+  use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
   use modboundary,       only : initboundary,boundary,grwdamp,halos
@@ -44,24 +44,30 @@ program uDALES
   use initfac,           only : readfacetfiles
   use modEB,             only : initEB,EB
   use moddriver,         only : initdriver
+  use modchecksim,       only : initchecksim,checksim
+  use modtimedep,        only : inittimedep,timedep
   use modadvection,      only : advection
   use modtstep,          only : tstep_update,tstep_integrate
   use modscalsource,     only : createscals,scalsource
   use nesting_scheme,        only : nesting_init,nesting_update_target,nesting_apply,nesting_stats,nesting_finalize
 
-!----------------------------------------------------------------
-!     0.1     USE STATEMENTS FOR ADDONS STATISTICAL ROUTINES
-!----------------------------------------------------------------
-  use modchecksim,     only : initchecksim,checksim
-  use modstat_nc,      only : initstat_nc
-  use modfielddump,    only : initfielddump,fielddump,exitfielddump
-  use nesting_parent,     only : initnestparent,nestparent,exitnestparent
-  use modstatsdump,    only : initstatsdump,statsdump,exitstatsdump    !tg3315
-  use modtimedep,      only : inittimedep,timedep
-  use tests,           only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators
-  use tests,           only : tests_nesting_weights,tests_nesting_geometry,tests_nesting_io, &
-                              tests_nesting_flux,tests_nesting_update,tests_nesting_init, &
-                              tests_nesting_prolong
+!------------------------------------------------------------------------------
+!     0.1     USE STATEMENTS FOR STATISTICAL AND INSTANTANEOUS OUTPUT ROUTINES
+!------------------------------------------------------------------------------
+  use modstatsdump,      only : initstatsdump,statsdump,exitstatsdump    !tg3315
+  use stats,             only : stats_init,stats_main,stats_exit
+  use instant,           only : instant_init,instant_main,instant_exit
+  use nesting_parent,    only : initnestparent,nestparent,exitnestparent
+  
+!------------------------------------------------------------------------------
+!     0.2     USE STATEMENTS FOR TESTS
+!------------------------------------------------------------------------------
+  use tests,             only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators
+  use tests,             only : init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics
+  use tests,             only : tests_nesting_weights,tests_nesting_geometry,tests_nesting_io, &
+                                tests_nesting_flux,tests_nesting_update,tests_nesting_init, &
+                                tests_nesting_prolong
+
   implicit none
 
   real    :: stime
@@ -73,7 +79,11 @@ program uDALES
   stime = MPI_Wtime()
 
   !call startup
-  call readnamelists
+  call initrunparams
+
+  ! TEST_ROUNDTRIP is dispatched before init2decomp because it manages its
+  ! own decomposition setup and teardown in init_tests/exit_tests.
+  call execute_early_runmode_actions
 
   call init2decomp
 
@@ -120,17 +130,16 @@ program uDALES
 !---------------------------------------------------------
   call initchecksim ! Could be deprecated
 
-  call initstat_nc ! Could be deprecated
-
   call initstatsdump
+  call stats_init
+  call instant_init
 
   call initEB
 
   call inittimedep
 
-  call initfielddump
-
-  ! After initfielddump: the zone dump of a nesting parent (docs/udales-nesting-design.md 6.2)
+  ! After the field-dump initialisation (instant_init): the zone dump of a
+  ! nesting parent (docs/udales-nesting-design.md 6.2)
   call initnestparent
 
   call boundary
@@ -140,8 +149,6 @@ program uDALES
   call createpurifiers
 
   call init_heatpump
-
-  !call fielddump
 
   call print_time('After initialization')
 
@@ -229,11 +236,11 @@ program uDALES
 
     call checksim
 
-    call fielddump
+    call statsdump     ! will depricate soon; contains tke budget only(not working)
+    call stats_main
+    call instant_main
 
     call nestparent
-
-    call statsdump
 
     call nesting_stats(p)
 
@@ -260,10 +267,11 @@ program uDALES
 !--------------------------------------------------------
 !    4    FINALIZE ADD ONS AND THE MAIN PROGRAM
 !-------------------------------------------------------
-  call exitfielddump
-  call exitnestparent
   call exitstatsdump     !tg3315
   call exit_heatpump
+  call stats_exit
+  call instant_exit
+  call exitnestparent
   call nesting_finalize  ! closes the parent file; a no-op unless lnesting
   !call exitmodules
   !call exittest
@@ -273,6 +281,18 @@ program uDALES
   call exitmpi
 
 contains
+  subroutine execute_early_runmode_actions
+    select case (runmode)
+      case (TEST_ROUNDTRIP)
+        call init_tests
+        call tests_roundtrip
+        call exit_tests
+        stop
+      case default
+        return
+    end select
+  end subroutine execute_early_runmode_actions
+
   subroutine print_time(phase_name)
     use modmpi, only : comm3d, mpierr
     implicit none
@@ -301,8 +321,15 @@ contains
         test_failed = .not. tests_read_sparse_ijk()
       case (TEST_MPI_OPERATORS)
         test_failed = .not. tests_mpi_operators()
+      case (TEST_ZGRID_METRICS)
+        test_failed = .not. tests_zgrid_metrics()
+      case (TEST_SGS_STATS)
+        test_failed = .not. tests_sgs_statistics()
       case (TEST_2DCOMP_INIT_EXIT)
         call tests_2decomp_init_exit
+      case (TEST_IO)
+        write(*,*) 'TEST_IO mode not yet implemented'
+        invalid_runmode = .true.
       ! Nesting unit tests, docs/udales-nesting-design.md section 10.1.
       ! See tests/integration/nesting/README.md for the fixtures and the
       ! namoptions each runmode expects.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver for the in-solver nesting unit tests (runmodes 1006-1011).
+"""Driver for the in-solver nesting unit tests (runmodes 1008-1013).
 
 Builds the fixtures with the production Python writer
 (``tools/python/udprep/nesting.py``), then runs each nesting runmode on
@@ -67,13 +67,13 @@ CONFIGS: Dict[str, Tuple[int, int]] = {
 }
 
 RUNMODES = {
-    1006: "weights (U1-U7)",
-    1007: "geometry (U8-U14)",
-    1008: "io (U15-U19, U21-U22, U44, U46-U47)",
-    1009: "flux (U23-U28, U35-U39, U48)",
-    1010: "update (U29-U34, U45, U49)",
-    1011: "cold-start init from the parent (U40-U43)",
-    1012: "prolongation vs the Python specification (U50)",
+    1008: "weights (U1-U7)",
+    1009: "geometry (U8-U14)",
+    1010: "io (U15-U19, U21-U22, U44, U46-U47)",
+    1011: "flux (U23-U28, U35-U39, U48)",
+    1012: "update (U29-U34, U45, U49)",
+    1013: "cold-start init from the parent (U40-U43)",
+    1014: "prolongation vs the Python specification (U50)",
 }
 
 #: Cases that must abort. Each entry is
@@ -81,43 +81,43 @@ RUNMODES = {
 ABORT_CASES = [
     (
         "U13 building-free enforcement",
-        1007,
+        1009,
         {"nest_lparentgeom": ".false."},
         "solid points found inside the relaxation zone",
     ),
     (
         "U22 header validation: schema",
-        1008,
+        1010,
         {"nestfile": f"'bad_schema.{EXPNR}.nc'"},
         "mismatch in udales_nesting_schema",
     ),
     (
         "U22 header validation: itot",
-        1008,
+        1010,
         {"nestfile": f"'bad_itot.{EXPNR}.nc'"},
         "mismatch in itot",
     ),
     (
         "U22 header validation: xlen",
-        1008,
+        1010,
         {"nestfile": f"'bad_xlen.{EXPNR}.nc'"},
         "mismatch in xlen",
     ),
     (
         "U22 header validation: zf",
-        1008,
+        1010,
         {"nestfile": f"'bad_zf.{EXPNR}.nc'"},
         "mismatch in zf",
     ),
     (
         "U22 header validation: stagger tag",
-        1008,
+        1010,
         {"nestfile": f"'bad_stagger.{EXPNR}.nc'"},
         "stagger: file =",
     ),
     (
         "U27 flux assertion fires",
-        1009,
+        1011,
         {"nestfile": f"'assertfire.{EXPNR}.nc'"},
         "not flux balanced",
     ),
@@ -125,7 +125,7 @@ ABORT_CASES = [
     # stored residual does not describe the data it stored.
     (
         "flux: a lying stored residual is caught by nest_lfluxcheckall",
-        1009,
+        1011,
         {"nestfile": f"'assertfire_lying.{EXPNR}.nc'",
          "nest_lfluxcheckall": ".true."},
         "not flux balanced",
@@ -134,26 +134,26 @@ ABORT_CASES = [
     # lateral area the file advertises is not this run's.
     (
         "flux: an area mismatch forces the full recompute",
-        1009,
+        1011,
         {"nestfile": f"'assertfire_area.{EXPNR}.nc'"},
         "does not match this run",
     ),
     # design 10.6 item 4: the cold-start switch and its three failure modes.
     (
         "init: switch on but the file has no initial-condition block",
-        1011,
+        1013,
         {"nestfile": f"'nesting_analytic.{EXPNR}.nc'"},
         "carries no initial-condition block",
     ),
     (
         "init: initial-condition block at the wrong shape",
-        1011,
+        1013,
         {"nestfile": f"'bad_initdims.{EXPNR}.nc'"},
         "mismatch in u_init",
     ),
     (
         "init: initial-condition block at the wrong stagger",
-        1011,
+        1013,
         {"nestfile": f"'bad_initstag.{EXPNR}.nc'"},
         "u_init stagger: file =",
     ),
@@ -166,19 +166,19 @@ ABORT_CASES = [
     # MPI -- the abort cases run on 1 rank for that reason among others.
     (
         "F5 poisoned slab",
-        1009,
+        1011,
         {"nestfile": f"'assertfire_nan.{EXPNR}.nc'"},
         "non-finite or fill",
     ),
     (
         "F4 run outlasts the record",
-        1008,
+        1010,
         {"runtime": "1000."},
         "extends past the end of the parent record",
     ),
     (
         "F3 partial nest_lateral",
-        1007,
+        1009,
         {"nest_lateral": ".true.,.false.,.true.,.true."},
         "needs both x faces",
     ),
@@ -193,7 +193,7 @@ ABORT_CASES = [
     # help.
     (
         "partial face set is not certified by the four-face residual",
-        1009,
+        1011,
         {"BCym": "1"},
         "imposes only some of the four lateral faces",
     ),
@@ -202,26 +202,26 @@ ABORT_CASES = [
 #: Cases that must succeed and whose output must contain a given string.
 #: Each entry is (label, runmode, namelist edits, needle).
 OUTPUT_CASES = [
-    ("U14 narrow-zone warning", 1007, {}, "WARNING zone is only"),
-    ("U14 wide-zone warning", 1007, {}, "WARNING zone occupies"),
-    ("U13 warning half", 1007, {}, "solid points inside the relaxation zone (allowed"),
+    ("U14 narrow-zone warning", 1009, {}, "WARNING zone is only"),
+    ("U14 wide-zone warning", 1009, {}, "WARNING zone occupies"),
+    ("U13 warning half", 1009, {}, "solid points inside the relaxation zone (allowed"),
     # design 10.6 item 3: the cheap path must say so, and a schema 1 file must
     # say why it is falling back rather than doing it silently.
-    ("flux: the cheap check reports itself", 1009, {},
+    ("flux: the cheap check reports itself", 1011, {},
      "flux balanced (from the stored residual, no slab read)"),
-    ("flux: a schema 1 file warns and recomputes", 1009, {},
+    ("flux: a schema 1 file warns and recomputes", 1011, {},
      "predates schema 2"),
-    ("flux: the recompute reports itself", 1009, {},
+    ("flux: the recompute reports itself", 1011, {},
      "flux balanced (recomputed from the boundary slabs)"),
     # design 10.6 item 4.
-    ("init: the cold start says where it came from", 1011, {},
+    ("init: the cold start says where it came from", 1013, {},
      "cold start initialised from the parent"),
-    ("init: a warm start says it is ignoring the switch", 1011, {},
+    ("init: a warm start says it is ignoring the switch", 1013, {},
      "the restart file wins"),
     # review 2026-09-06 items F4 and F2: the frozen-boundary warning under
     # nest_lendabort = .false. (U44), and the solid-face mask count (U45).
-    ("F4 freeze warning", 1008, {}, "the boundary now freezes on that level"),
-    ("F2 masked faces", 1010, {}, "masked west faces = 16 (0 still carried a value)"),
+    ("F4 freeze warning", 1010, {}, "the boundary now freezes on that level"),
+    ("F2 masked faces", 1012, {}, "masked west faces = 16 (0 still carried a value)"),
 ]
 
 
@@ -311,19 +311,19 @@ class NestingUnitRunmodes(unittest.TestCase):
     # -- one method per runmode, serial: the unit layer ------------------- #
 
     def test_runmode_1006_weights(self) -> None:
-        self._assert_runmode(1006, "serial", 1, 1)
-
-    def test_runmode_1007_geometry(self) -> None:
-        self._assert_runmode(1007, "serial", 1, 1)
-
-    def test_runmode_1008_io(self) -> None:
         self._assert_runmode(1008, "serial", 1, 1)
 
-    def test_runmode_1009_flux(self) -> None:
+    def test_runmode_1007_geometry(self) -> None:
         self._assert_runmode(1009, "serial", 1, 1)
 
-    def test_runmode_1010_update(self) -> None:
+    def test_runmode_1008_io(self) -> None:
         self._assert_runmode(1010, "serial", 1, 1)
+
+    def test_runmode_1009_flux(self) -> None:
+        self._assert_runmode(1011, "serial", 1, 1)
+
+    def test_runmode_1010_update(self) -> None:
+        self._assert_runmode(1012, "serial", 1, 1)
 
     def test_runmode_1012_prolong(self) -> None:
         """The in-solver prolongation must reproduce udprep.nesting exactly.
@@ -331,10 +331,10 @@ class NestingUnitRunmodes(unittest.TestCase):
         Serial only: it is pure numerics on fixtures, with no decomposition to
         get wrong, so running it on four layouts would only cost time.
         """
-        self._assert_runmode(1012, "serial", 1, 1)
+        self._assert_runmode(1014, "serial", 1, 1)
 
     def test_runmode_1011_init(self) -> None:
-        self._assert_runmode(1011, "serial", 1, 1)
+        self._assert_runmode(1013, "serial", 1, 1)
 
     # -- every runmode on every decomposition: the integration layer ------ #
 

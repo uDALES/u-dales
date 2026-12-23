@@ -378,7 +378,7 @@ contains
     ! E = max(0,(1-vegetation%) * rhoa * (qa-qsat(TGR)*hu) * (1/(rs+ra))
 
     use modglobal, only:nfcts, rlv, rlvi, rhoa, wfc, wwilt, rsmin, GRLAI, tEB, rsmax, lconstW
-    use initfac, only:netSW, fachurel, faclGR, facwsoil, facf, facT, facefi, facqsat, facd, faca, qsat
+    use initfac, only:netSW, fachurel, faclGR, facwater, facwsoil, facf, facT, facefi, facqsat, facd, faca, qsat
 
     integer :: n
     real :: dum
@@ -405,6 +405,14 @@ contains
         facf(n, 4) = min(rsmin/GRLAI*facf(n, 1)*facf(n, 2)*facf(n, 3), rsmax)
         !store resistance for soil
         facf(n, 5) = min(rsmin*facf(n, 2), rsmax)
+        dum = facT(n, 1)
+        facqsat(n) = qsat(dum)
+
+      else if (facwater(n)) then
+        !water body: same conversion of the accumulated moisture flux to a mean
+        !energy flux; the surface stays saturated at the current skin
+        !temperature and needs no resistance or soil-moisture bookkeeping
+        facefi(n) = facefi(n)/tEB/faca(n)*rhoa*rlv
         dum = facT(n, 1)
         facqsat(n) = qsat(dum)
       end if
@@ -542,12 +550,12 @@ contains
       end if !myid==0
 
       !write (*, *) "bcasting facT"
-      call MPI_BCAST(facT(0:nfcts, 1:nfaclyrs+1), (nfaclyrs+1)*(nfcts + 1), MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(facT(1:nfcts, 1:nfaclyrs+1), (nfaclyrs+1)*nfcts, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(tnextEB, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(facqsat(0:nfcts), nfcts + 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(facf(0:nfcts, 1:5), (nfcts + 1)*5, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(fachurel(0:nfcts), nfcts + 1, MY_REAL, 0, comm3d, mpierr)
-      !call MPI_BCAST(facwsoil(0:nfcts), nfcts + 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(facqsat(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(facf(1:nfcts, 1:5), nfcts*5, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(fachurel(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
+      !call MPI_BCAST(facwsoil(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
     end if !time>tnextEB
 
   end subroutine EB

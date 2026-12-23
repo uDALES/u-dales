@@ -2,7 +2,7 @@
 
 Two layers live in this directory:
 
-* **`test_nesting.py`** -- the in-solver unit runmodes 1006-1011 (U1-U43 of
+* **`test_nesting.py`** -- the in-solver unit runmodes 1008-1013 (U1-U43 of
   `docs/udales-nesting-design.md` sections 10.1 and 10.6), which exercise one
   mechanism at a time through the public test hooks.
 * **`test_nesting_cases.py`** -- the integration matrix I1-I10 of section 10.3,
@@ -11,7 +11,7 @@ Two layers live in this directory:
 
 ---
 
-## Unit tests (runmodes 1006-1011)
+## Unit tests (runmodes 1008-1013)
 
 In-solver unit tests for the one-way nesting feature, implementing the U1-U43
 matrix of `docs/udales-nesting-design.md` sections 10.1 and 10.6. They call the
@@ -25,12 +25,12 @@ passed) or 1.
 
 | Runmode | Function | Covers |
 |---|---|---|
-| 1006 | `tests_nesting_weights` | U1-U7: shape function value/range/monotonicity, C1 and C2 joints with zero slope at both ends, bounded-union bounds/symmetry/degeneracy, the integral identity `int W ds = L_imp + L_rel/2` |
-| 1007 | `tests_nesting_geometry` | U8-U14: stagger coordinates against an independent global formula, zone membership and `sum W` against a serial global reference, IBM masking, wall erosion, the building-free rule, width reporting |
-| 1008 | `tests_nesting_io` | U15-U22: spatial read against the analytic field, per-rank hyperslab equals the full read bitwise, time-interpolation exactness, Hermite C1, buffer roll vs full reload, restart repositioning, header validation |
-| 1009 | `tests_nesting_flux` | U23-U28: `nest_flux_residual` against an analytic net flux, decomposition invariance, fluid-face masking, a corrected file giving `Phi = 0`, the assertion firing on an uncorrected one, linearity of `Phi` in time. U35-U39 (section 10.6 items 3 and 5): the lid split of `nest_flux_split`, a closed lid contributing nothing, the stored `flux_residual` against the stored slabs, a schema 1 file still loading, and what the cheap init check costs |
-| 1010 | `tests_nesting_update` | U29-U34: bitwise no-op off zone, Dirichlet limit, linear limit, full-step composition `exp(-W dt/tau)`, stability over `dt/tau` in `[1e-3, 1e6]`, solid points untouched |
-| 1011 | `tests_nesting_init` | U40-U43 (section 10.6 item 4): the cold-start block read back point by point against the analytic field, the switch off leaving the fields bitwise unchanged, a warm start not being touched, and the three abort cases |
+| 1008 | `tests_nesting_weights` | U1-U7: shape function value/range/monotonicity, C1 and C2 joints with zero slope at both ends, bounded-union bounds/symmetry/degeneracy, the integral identity `int W ds = L_imp + L_rel/2` |
+| 1009 | `tests_nesting_geometry` | U8-U14: stagger coordinates against an independent global formula, zone membership and `sum W` against a serial global reference, IBM masking, wall erosion, the building-free rule, width reporting |
+| 1010 | `tests_nesting_io` | U15-U22: spatial read against the analytic field, per-rank hyperslab equals the full read bitwise, time-interpolation exactness, Hermite C1, buffer roll vs full reload, restart repositioning, header validation |
+| 1011 | `tests_nesting_flux` | U23-U28: `nest_flux_residual` against an analytic net flux, decomposition invariance, fluid-face masking, a corrected file giving `Phi = 0`, the assertion firing on an uncorrected one, linearity of `Phi` in time. U35-U39 (section 10.6 items 3 and 5): the lid split of `nest_flux_split`, a closed lid contributing nothing, the stored `flux_residual` against the stored slabs, a schema 1 file still loading, and what the cheap init check costs |
+| 1012 | `tests_nesting_update` | U29-U34: bitwise no-op off zone, Dirichlet limit, linear limit, full-step composition `exp(-W dt/tau)`, stability over `dt/tau` in `[1e-3, 1e6]`, solid points untouched |
+| 1013 | `tests_nesting_init` | U40-U43 (section 10.6 item 4): the cold-start block read back point by point against the analytic field, the switch off leaving the fields bitwise unchanged, a warm start not being touched, and the three abort cases |
 
 ## Running
 
@@ -63,7 +63,7 @@ To run one runmode by hand:
 ```bash
 python tests/integration/nesting/make_fixtures.py <rundir>
 cp tests/integration/nesting/{namoptions.*,prof.inp.901} <rundir>
-cd <rundir> && mpiexec -n 4 .../build/release/u-dales namoptions.1008
+cd <rundir> && mpiexec -n 4 .../build/release/u-dales namoptions.1010
 ```
 
 (set `nprocx`/`nprocy` in the namoptions to match `-n`).
@@ -83,7 +83,7 @@ drift apart. Nothing is committed; the files are regenerated on every run.
 | `nesting_corrected.901.nc` | the same field with the offline divergence correction (U26). |
 | `assertfire.901.nc` | a copy of the uncorrected file, run at the production tolerance so the flux assertion must fire (U27). |
 | `nesting_nonlinear.901.nc` | analytic in space, **non**-linear in time: stored level `n` holds the field at pseudo-time `s_n = t_n^2/t_max`. U18 and U19 need this -- a field linear in `t` is reproduced exactly by every interpolant and so cannot separate linear from Hermite. |
-| `nesting_initial.901.nc` | the analytic field plus the schema 2 **full-domain** initial-condition block, uncorrected, so the block is exactly `analytic_field()` and runmode 1011 can predict every value it reads. |
+| `nesting_initial.901.nc` | the analytic field plus the schema 2 **full-domain** initial-condition block, uncorrected, so the block is exactly `analytic_field()` and runmode 1013 can predict every value it reads. |
 | `nesting_v1.901.nc` | the corrected field written as **schema 1**: no `flux_residual`, no initial condition. The backwards-compatibility fixture (U38). |
 | `assertfire_lying.901.nc` | schema 2, data not flux balanced, but with `flux_residual` overwritten with zeros. The cheap init check believes it (U39); `nest_lfluxcheckall` does not (abort case). |
 | `assertfire_area.901.nc` | the same, plus a corrupted `fluid_lateral_area`, so the reader distrusts the stored residual on its own and falls back to the recompute -- which aborts. |
@@ -122,7 +122,7 @@ the non-zero exit and the message:
 
 | Case | Namelist selector | Expected message |
 |---|---|---|
-| U13 | `nest_lparentgeom = .false.` (runmode 1007) | `solid points found inside the relaxation zone` |
+| U13 | `nest_lparentgeom = .false.` (runmode 1009) | `solid points found inside the relaxation zone` |
 
 The driver requires, for each case, the exit code `UDALES_ABORT_EXIT_CODE`
 (default 1 -- see the table above), the message, and **no crash signature**
@@ -132,16 +132,16 @@ run that printed the message and then died of a bounds error on the way
 out. An exit code of 128 or more is rejected as a signal death whatever the
 configured value. The message cases must exit 0 as well as print their line.
 
-| U22 | `nestfile = 'bad_*.901.nc'` (runmode 1008) | `mismatch in <field>` |
-| U27 | `nestfile = 'assertfire.901.nc'` (runmode 1009) | `not flux balanced` |
-| U39a | `nestfile = 'assertfire_lying.901.nc'`, `nest_lfluxcheckall = .true.` (1009) | `not flux balanced` |
-| U39b | `nestfile = 'assertfire_area.901.nc'` (1009) | `does not match this run` |
-| U43a | `nestfile = 'nesting_analytic.901.nc'` (runmode 1011) | `carries no initial-condition block` |
-| U43b | `nestfile = 'bad_initdims.901.nc'` (1011) | `mismatch in u_init` |
-| U43c | `nestfile = 'bad_initstag.901.nc'` (1011) | `u_init stagger: file =` |
+| U22 | `nestfile = 'bad_*.901.nc'` (runmode 1010) | `mismatch in <field>` |
+| U27 | `nestfile = 'assertfire.901.nc'` (runmode 1011) | `not flux balanced` |
+| U39a | `nestfile = 'assertfire_lying.901.nc'`, `nest_lfluxcheckall = .true.` (1011) | `not flux balanced` |
+| U39b | `nestfile = 'assertfire_area.901.nc'` (1011) | `does not match this run` |
+| U43a | `nestfile = 'nesting_analytic.901.nc'` (runmode 1013) | `carries no initial-condition block` |
+| U43b | `nestfile = 'bad_initdims.901.nc'` (1013) | `mismatch in u_init` |
+| U43c | `nestfile = 'bad_initstag.901.nc'` (1013) | `u_init stagger: file =` |
 
-Runmodes 1009 and 1011 select their abort cases the same way 1008 does: 1009 on
-`index(nestfile, 'assertfire') > 0`, 1011 on the file *not* being
+Runmodes 1011 and 1013 select their abort cases the same way 1010 does: 1011 on
+`index(nestfile, 'assertfire') > 0`, 1013 on the file *not* being
 `nesting_initial.<expnr>.nc`.  `nest_reinit` pins `nest_lfluxcheckall` and
 `nest_linitfromparent` to `.false.`, so every in-runmode subtest exercises the
 path it names rather than whatever the namelist happened to select.
@@ -152,7 +152,7 @@ path it names rather than whatever the namelist happened to select.
 `build_eroded_mask` used to read `prev(i+di, j+dj, k+dk)` one plane past the
 upper bound at `k = ke+kh`, which aborted a Debug build and silently wiped the
 `k = ke` zone layer in a Release build once `nest_nwall >= 2`. It now clamps
-`k+dk` into `kb-kh:ke+kh`. Runmodes 1006-1011
+`k+dk` into `kb-kh:ke+kh`. Runmodes 1008-1013
 pass against **both** the Release and the Debug build, on 1x1, 2x1, 1x2 and
 2x2, as of this writing.
 
@@ -375,7 +375,7 @@ allows.
 
 The `t = 0` claim needs care: a restart file can only be written *after* a
 step, so the field at `t = 0` is not directly readable from a run. It is pinned
-two ways instead. Runmode 1011 (U40) reads `u0`/`um`, `v0`/`vm`, `w0`/`wm`
+two ways instead. Runmode 1013 (U40) reads `u0`/`um`, `v0`/`vm`, `w0`/`wm`
 straight after `nesting_init` and compares every point against the stored block
 -- a non-separable analytic 3-D field, on all four decompositions; measured max
 error **1.1e-16**. End to end, I9 requires the parent-initialised run to be
@@ -462,9 +462,9 @@ suite was deliberately not weakened around either.
 ### The defect
 
 `program.f90:79` dispatches `execute_runmode_actions`, so the unit runmodes
-1006-1010 return before `nesting_init` is ever called -- which is why the
+1008-1012 return before `nesting_init` is ever called -- which is why the
 34 unit tests of the time passed against both builds and could never have
-caught this. (The same is true of runmode 1011, which calls `nesting_init`
+caught this. (The same is true of runmode 1013, which calls `nesting_init`
 itself.)
 
 `nesting_init` was called from `program.f90:103`. `readinitfiles`, which is
@@ -608,7 +608,7 @@ keeping in the loop.
 Against `build/release/u-dales` on this branch: **35 tests, 35 pass** (439 s).
 Against `build/debug/u-dales`: **29 tests, 29 pass** (954 s) before I1 learned
 to build its own baseline; with that, I1 runs against Debug too. The unit
-runmodes (1006-1011) pass against both builds (9 driver tests, 334 s
+runmodes (1008-1013) pass against both builds (9 driver tests, 334 s
 Release / 340 s Debug). On the gfortran Debug build (`foss/2023a`):
 `TestI5CubeParity2x2` 35 s, `TestI1NoOpSmallCase` 76 s including the baseline
 build, `TestI8IbmInteraction` 72 s, `TestI6CubeRestartParity2x2` 65 s.

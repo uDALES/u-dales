@@ -57,7 +57,7 @@ module nesting_scheme
    public :: nest_shape_fn, nest_union, nest_stagger_coord, nest_flux_residual, &
              nest_flux_split, nest_time_interp, nest_record_end_warnings,        &
              nest_injection, nest_nsolid_zone
-   ! Namelist variables: read and broadcast by modstartup.
+   ! Namelist variables: read and broadcast by readnamelists (in_readnamelists.f90).
    public :: lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau,   &
              nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
              nest_lparentgeom, nest_fluxtol, nest_lfluxassert,                &

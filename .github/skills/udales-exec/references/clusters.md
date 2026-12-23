@@ -66,7 +66,11 @@ build stack, so load it in its own step for the Python/test phase.
 
 MPI launcher notes:
 - prefer the module-provided `mpiexec`
-- if Open MPI is used, set `TMPDIR=/tmp` and `--oversubscribe` for login-node runs
+- never oversubscribe: the runners check the requested ranks against the CPUs granted
+  (`tools/mpi_env.sh`, `tests/integration/mpi_env.py`) and fail with both numbers; run
+  multi-rank tests inside an allocation with as many CPUs as ranks
+- with Open MPI the session directory is placed under `TMPDIR` (default `/tmp`) by the
+  same helpers
 - interactive runs can be slow; prefer repo wrappers
 
 Gotchas (learned the hard way):
@@ -78,7 +82,10 @@ Gotchas (learned the hard way):
   this compiler" errors. `rm -f *.mod *__genmod.f90` in the repo root to clear them.
 - Debug builds land in `build/debug` (lowercase, from the `debug` arg), not `build/Debug`.
 - `git push` from a plain shell here has no GitHub credential (HTTPS remote, no helper/
-  token) — push from VSCode Source Control / a VSCode integrated terminal instead.
+  token). Two options: push from VSCode Source Control / a VSCode integrated terminal, or
+  use the gh CLI's credential helper without changing config:
+  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin <branch>`
+  (requires `gh auth status` to show a logged-in account).
 
 Tests (`--platform hpc` is what makes the CX3-only suites run; without it they are
 listed as SKIP, which is by design -- they are the ones too large for GitHub CI):
@@ -459,3 +466,81 @@ python-viz and docs.
   toolchain -- they only add headroom for the Release-build/busy-runner
   variance actually observed in CI. All 9 `nesting-unit`
   `NestingUnitRunmodes` tests also passed against that build (735 s).
+### ICL (RDS/EPHEMERAL) — CX3 gather post-processing (2026-09-12)
+
+The gather job uses the GCC/OpenMPI-based NCO stack independently of the
+Intel solver stack. Load the production module tree explicitly so the job also
+works from a clean module environment:
+
+```bash
+module load tools/prod
+module load NCO/5.2.9-foss-2024a
+```
+
+## ECMWF Atos HPC2020 (added 2026-09-16)
+
+Host patterns:
+- login nodes such as `ac6-101.bullx`; compute nodes `ac4-*`, `ac5-*`, `ac6-*`
+- `$HOME` under `/etc/ecmwf/nfs/dh2_home_*`; `$SCRATCH=/ec/res4/scratch/<user>`,
+  `$HPCPERM=/ec/res4/hpcperm/<user>`, `$PERM=/perm/<user>`
+- Slurm (`sbatch`, no `qsub`); Lmod tree under `/usr/local/apps/modulefiles`
+
+Module stack (default session has `prgenv/gnu` + `gcc/8.5.0` loaded):
+```bash
+module load prgenv/intel intel/2021.4.0 hpcx-openmpi/2.21.3 netcdf4/4.10.0 fftw/3.3.10 cmake/4.2.4
+# -> mpif90 (wraps ifort 2021.4.0); netCDF C + Fortran share
+#    /usr/local/apps/netcdf4/4.10.0/INTEL/2021.4
+```
+`prgenv/intel` switches the library modules to their Intel-built flavours
+(`.../INTEL/2021.4`). The netcdf4 module exports `NETCDF4_DIR`, not `NETCDF_DIR`.
+
+Solver build (verified 2026-09-16, release, links the libraries above):
+```bash
+./tools/build_executable.sh ecmwf release
+```
+CMake 4.2.4 prints `cmake_minimum_required` deprecation warnings (harmless).
+Configure `git clone`s findFFTW, so build on a login node (internet access).
+
+Run / gather:
+```bash
+./bin/ud_run ecmwf sim <case>      # tools/ecmwf_execute.sh
+./bin/ud_run ecmwf gather <case>   # tools/ecmwf_gather.sh (nco/5.3.7 + netcdf4)
+```
+- Nodes: 128 physical cores (256 hyperthreads), 240 GB. Jobs use
+  `--ntasks-per-node=$NCPU --hint=nomultithread`, `srun`; NCPU <= 128.
+- QOS: required in config.sh for the simulation, no default. `np` = exclusive
+  parallel (240 GB/node, no --mem emitted); `nf` = shared, 1 node, MaxTRES
+  cpu=128,mem=128G (shared pool DefMemPerNode=8000, so MEM is required and
+  --mem is emitted for any non-np QOS). np/nf max walltime 2 days. Also `ni`
+  (interactive-style: 1 job, 32 cores / 32 GB, max 7 days), `ef` (ECS only) and
+  `ng`/`dg` (GPU, unused by uDALES).
+  ecmwf_gather.sh hardcodes --qos=nf and ignores QOS (one NCO process; np would
+  bill a whole 128-core node).
+- `ecmwf_execute.sh` refuses `DA_WORKDIR` outside `$SCRATCH` (50 TB, purged 30
+  days after last access). MEM accepts `16G` or `16gb` (any case) and is
+  normalised to Slurm units; a bare number is rejected.
+- Slurm account is fixed by `ACCOUNT=` in both scripts (`account` lists them;
+  it only affects billing).
+- Validate job files without queueing: put a stub `sbatch` first on `PATH` that
+  calls `/usr/local/bin/sbatch --test-only "$@"`.
+
+
+## ICL — HX1 (`v1_a100` GPU nodes, added 2026-12-20)
+
+Host patterns:
+- `login*.hx1.hpc.ic.ac.uk`, compute nodes `hx1-*-gpu-*`
+- PBS Pro (`qsub` / `qstat`); HX1 has no `$EPHEMERAL` filesystem — place large simulation, export, and render data under `~/tmp/<name>`
+- Hard per-user GPU ceiling: **12 concurrent GPUs** (shared across simulations, tests, and Blender renders)
+
+GPU solver scaling & memory datapoint (verified 2026-12-20 on `case/957`):
+- Grid: `1024 × 512 × 192` (**100.7M cells**, `dx = dy = 0.25 m`, `dz = 0.25 m` uniform to `36 m` then stretched to `128 m`, `ipoiss = 3`, `147,016` STL building facets, `stl_ground = .false.`, `83,947` vegetation cells, `nsv = 1`, `lEB = .false.`).
+- Fits cleanly on **1 × A100 80 GB** (`select=1:ncpus=8:mpiprocs=1:mem=128gb:ngpus=1:gpu_type=A100`):
+  - Peak GPU VRAM: **`33.0 GiB`**
+  - Peak host RAM: **`88.7 GiB`**
+  - Wallclock speed: **`0.593 s/step`** (`divmax ≈ 1.07e-14`), **`4.85` A100 GPU-hours** for `270.6 s` simulated (`240 s` spin-up + `30.6 s` 8 Hz recording).
+- Always run a short `~2 s` GPU benchmark first when scaling to a new grid to verify VRAM and host RAM before submitting long spin-ups.
+
+Preprocessing (`udprep`) & post-processing gotchas:
+- At ~100M cells (`1024 × 512 × 192`), `udprep` IBM preprocessing takes **`~64 min`** on 8 OpenMP threads (`64 GB` RAM) — submit it as a PBS compute job rather than running on a login node.
+- Module conflict: `Python/3.13.1-GCCcore-14.2.0` and `FFmpeg/7.1.2-GCCcore-14.3.0` cannot be loaded together (`GCCcore` clash); load them in separate steps/subshells.
+- For headless Blender 4.5 LTS GPU rendering on HX1, see `.github/skills/udales-viz/references/hx1-blender-farm.md`.

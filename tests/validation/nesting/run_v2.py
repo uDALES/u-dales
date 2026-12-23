@@ -60,7 +60,7 @@ import analyse
 import make_child_case
 import make_parent_case
 import sweep_summary
-from caselib import run_solver
+from caselib import field_dump_files, run_solver
 from config import Sweep, SweepPoint, get_sweep
 
 STAGES = ("parent", "child-case", "child", "analysis", "summary")
@@ -119,7 +119,7 @@ def _check_reused(point: SweepPoint, casedir: Path) -> Dict[str, object]:
             else float(manifest.get("parent_dt_median", float("nan"))))
     if not (abs(have - p.cadence) <= 0.05 * p.cadence):
         problems.append(f"boundary cadence {have!r} s != {p.cadence!r} s")
-    if not list(casedir.glob(f"fielddump.???.???.{p.child_expnr}.nc")):
+    if not field_dump_files(casedir, p.child_expnr):
         problems.append("no field dumps")
     if problems:
         raise RuntimeError(
@@ -154,7 +154,7 @@ def _disk_estimate(sweep: Sweep) -> str:
 
 
 def _parent_has_dumps(parent_dir: Path, expnr: str) -> bool:
-    return bool(list(Path(parent_dir).glob(f"fielddump.???.???.{expnr}.nc")))
+    return bool(field_dump_files(Path(parent_dir), expnr))
 
 
 def run_parent(rundir: Path, sweep: Sweep, parent_dir: Path, restart_dir: Path,

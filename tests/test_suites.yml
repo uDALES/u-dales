@@ -115,6 +115,24 @@ groups:
       - lint
       - nesting-unit
     suites:
+      - label: "supported: execute scripts protect existing output directories"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
+          - "bash"
+          - "{tests_dir}/integration/execute_output_dir/run_test.sh"
+      - label: "supported: synthetic inflow generator build and integration"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/synthetic_inflow/test_synthetic_inflow.py"
       - label: "supported: regression"
         class: supported
         kind: regression
@@ -137,6 +155,16 @@ groups:
         command:
           - "bash"
           - "{tests_dir}/integration/ibm_sparse_input/run_test.sh"
+      - label: "supported: vertical grid metrics integration"
+        class: supported
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "bash"
+          - "{tests_dir}/integration/zgrid_metrics/run_test.sh"
       - label: "supported: mpi operators integration"
         class: supported
         kind: integration
@@ -157,6 +185,76 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/processor_boundaries/test_processor_boundaries.py"
+      - label: "supported: stretched grid integration"
+        class: supported
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/stretched_grid/test_stretched_grid.py"
+      - label: "supported: SGS TKE top boundary condition"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/tke_top_bc/test_tke_top_bc.py"
+      - label: "supported: geostrophic forcing needs lcoriol"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/geostrophic_forcing/test_geostrophic_forcing.py"
+      - label: "supported: fielddump output-time diagnostics"
+        class: supported
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/fielddump_diagnostics/test_fielddump_diagnostics.py"
+      - label: "supported: lchem chemistry update carried between time steps"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported: kslice must bracket the receptor heights without ltdump"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/kslice_receptor_levels/test_kslice_receptor_levels.py"
       # The no-op guarantee on a small periodic case, against a baseline the
       # driver builds itself from origin/master with the compiler, build type
       # and libraries of the build under test (tests/integration/nesting/
@@ -201,7 +299,7 @@ groups:
   # once the runner image or Homebrew's open-mpi fixes this upstream.
   nesting-unit:
     suites:
-      - label: "nesting: weights unit runmode 1006 (U1-U7)"
+      - label: "nesting: weights unit runmode 1008 (U1-U7)"
         class: supported
         kind: unit
         component: nesting
@@ -213,7 +311,7 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_runmode_1006_weights"
-      - label: "nesting: geometry unit runmode 1007 (U8-U14)"
+      - label: "nesting: geometry unit runmode 1009 (U8-U14)"
         class: supported
         kind: unit
         component: nesting
@@ -225,7 +323,7 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_runmode_1007_geometry"
-      - label: "nesting: io unit runmode 1008 (U15-U19, U21-U22, U44, U46-U47)"
+      - label: "nesting: io unit runmode 1010 (U15-U19, U21-U22, U44, U46-U47)"
         class: supported
         kind: unit
         component: nesting
@@ -237,7 +335,7 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_runmode_1008_io"
-      - label: "nesting: flux unit runmode 1009 (U23-U28, U35-U39, U48)"
+      - label: "nesting: flux unit runmode 1011 (U23-U28, U35-U39, U48)"
         class: supported
         kind: unit
         component: nesting
@@ -249,7 +347,7 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_runmode_1009_flux"
-      - label: "nesting: update unit runmode 1010 (U29-U34, U45, U49)"
+      - label: "nesting: update unit runmode 1012 (U29-U34, U45, U49)"
         class: supported
         kind: unit
         component: nesting
@@ -261,7 +359,7 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_runmode_1010_update"
-      - label: "nesting: cold-start init unit runmode 1011 (U40-U43)"
+      - label: "nesting: cold-start init unit runmode 1013 (U40-U43)"
         class: supported
         kind: unit
         component: nesting
@@ -804,16 +902,90 @@ groups:
       - lint
       - nesting-unit
     suites:
-      - label: "supported: ibm sparse input integration"
+      - label: "supported-macos: lchem chemistry update carried between time steps"
         class: supported
         kind: integration
-        component: ibm
+        component: solver
         platform: any
-        cost: medium
+        cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
+          - "{python}"
+          - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported-macos: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported-macos: kslice must bracket the receptor heights without ltdump"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/kslice_receptor_levels/test_kslice_receptor_levels.py"
+      - label: "supported-macos: execute scripts protect existing output directories"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
           - "bash"
-          - "{tests_dir}/integration/ibm_sparse_input/run_test.sh"
+          - "{tests_dir}/integration/execute_output_dir/run_test.sh"
+      - label: "supported-macos: synthetic inflow generator build and integration"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/synthetic_inflow/test_synthetic_inflow.py"
+      # The hosted macOS runner has three CPUs and uDALES never oversubscribes:
+      # the ibm sparse input test needs its fixed 2x2 decomposition and runs on
+      # Linux and HPC only; the other MPI tests run here on at most two ranks.
+      - label: "supported: vertical grid metrics integration"
+        class: supported
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        env_ZGRID_MODES: "uniform stretched stretched_badpois"
+        command:
+          - "bash"
+          - "{tests_dir}/integration/zgrid_metrics/run_test.sh"
+      - label: "supported: geostrophic forcing needs lcoriol"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/geostrophic_forcing/test_geostrophic_forcing.py"
+      - label: "supported: stretched grid integration"
+        class: supported
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        env_UDALES_TEST_NPROCX: "1"
+        env_UDALES_TEST_NPROCY: "2"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/stretched_grid/test_stretched_grid.py"
 
   experimental:
     suites:
@@ -870,6 +1042,26 @@ groups:
           - "v2.2.0"
           - "{branch_b}"
           - "{build_type}"
+      - label: "experimental: warmstart facet continuity integration"
+        class: experimental
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "bash"
+          - "{tests_dir}/integration/warmstart_facets/run_test.sh"
+      - label: "experimental: sgs statistics integration"
+        class: experimental
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "bash"
+          - "{tests_dir}/integration/sgs_statistics/run_test.sh"
       - label: "experimental: mpi averaging regression"
         class: experimental
         kind: regression

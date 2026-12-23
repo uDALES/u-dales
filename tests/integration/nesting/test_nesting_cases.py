@@ -1899,7 +1899,7 @@ class TestI9ColdStartFromParent(_NestingCase):
     not directly readable from a run.  It is pinned instead in two independent
     ways:
 
-    * runmode 1011 (U40) reads `u0`/`um`, `v0`/`vm`, `w0`/`wm` straight after
+    * runmode 1013 (U40) reads `u0`/`um`, `v0`/`vm`, `w0`/`wm` straight after
       `nesting_init` and compares every point against the stored block -- a
       non-separable analytic 3-D field, on 1x1, 2x1, 1x2 and 2x2.  Measured
       max error 1.1e-16.

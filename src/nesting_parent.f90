@@ -36,10 +36,14 @@
 !!  from the rank files without knowing the decomposition.  The format is
 !!  specified in docs/udales-nesting-spec.md (section "nestparent files").
 !!
-!!  Cadence.  The next dump is due at tnextnestparent = btime + tnestparent, then
-!!  every tnestparent, tested at rk3step == 3 exactly like modfielddump, so that
-!!  lfielddump and lnestparent at the same interval write the same instants.
-!!  When tnestparent is at or below the timestep every step is written.
+!!  Cadence.  Dumps follow the absolute schedule tinstantstart + n*tnestparent,
+!!  the rule the instantaneous output (out_instants.f90) uses for its field
+!!  dumps, also across warm starts: the first dump of a run is the first
+!!  schedule instant at or after btime.  Tested at rk3step == 3 like the field
+!!  dump, so lfielddump and lnestparent at the same interval write the same
+!!  instants (test_nestparent_tiny builds a child from each and requires them
+!!  bit-identical).  When tnestparent is at or below the timestep every step is
+!!  written.
 !!
 !!  \author Maarten van Reeuwijk, Imperial College London
 !
@@ -119,7 +123,7 @@ contains
   !> Locate the box on the parent grid, work out this rank's pieces and open
   !! the band file.  Called after readinitfiles (timee/btime are known).
   subroutine initnestparent
-    use modglobal, only : cexpnr, itot, jtot, xh, yh, dx, dy, btime, kb, ke
+    use modglobal, only : cexpnr, itot, jtot, xh, yh, dx, dy, btime, kb, ke, tinstantstart
     use modmpi,    only : myid, cmyidx, cmyidy
     use decomp_2d, only : zstart, zend
     implicit none
@@ -158,7 +162,12 @@ contains
     call set_piece(piece(4), ilo, ihi, jhi - nestparent_nzone + 1, jhi, ig1, ig2, jg1, jg2)
     lband = any(piece(:)%active)
 
-    tnextnestparent = btime + tnestparent
+    ! Same anchor and rule as out_instants::instant_init (see the header).
+    if (tinstantstart <= btime) then
+      tnextnestparent = tinstantstart + ceiling((btime - tinstantstart)/tnestparent)*tnestparent
+    else
+      tnextnestparent = tinstantstart
+    end if
     linitdone = .not. nestparent_linit
     ndump = 0
 
@@ -220,8 +229,8 @@ contains
   end subroutine initnestparent
 
   !> Write the band (and, once, the initial block) when a dump is due.
-  !! Placed right after fielddump in the time loop: same instant, same
-  !! criterion, so both dumps of one run are the same field.
+  !! Placed right after instant_main (the field dump) in the time loop: same
+  !! instant, same criterion, so both dumps of one run are the same field.
   subroutine nestparent
     use modglobal, only : rk3step, timee, kb, ke
     use modfields, only : u0, v0, w0
@@ -508,7 +517,8 @@ contains
         ! Keep every record up to and INCLUDING the restart time, and drop
         ! only those after it (from a segment this run abandons).  The record
         ! at t = timee was written from the same state the restart file holds,
-        ! and the next dump is scheduled at btime + tnestparent, so treating it
+        ! and the next dump is the first schedule instant at or after btime,
+        ! reached no earlier than the first step of this run, so treating it
         ! as re-emittable -- the >= convention modstat_nc::open_nc uses for
         ! period-averaged statistics -- overwrites it with a later sample and
         ! loses that boundary level from the record for good.

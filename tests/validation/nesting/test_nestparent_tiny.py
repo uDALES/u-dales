@@ -173,7 +173,7 @@ class TestNestParentTiny(unittest.TestCase):
 
     def test_the_band_files_are_much_smaller_than_the_field_dumps(self):
         nr = self.preset.parent_expnr
-        field = _size(self.parent_dir.glob(f"fielddump.???.???.{nr}.nc"))
+        field = _size(caselib.field_dump_files(self.parent_dir, nr))
         band = _size(self.parent_dir.glob(f"nesting.out.???.???.{nr}.nc"))
         init = _size(self.parent_dir.glob(f"nesting.out.init.???.???.{nr}.nc"))
         self.assertGreater(band, 0)
@@ -240,7 +240,7 @@ class TestNestParentTiny(unittest.TestCase):
                          int(np.ceil(child.nzone * child.dx / driver.dx)) + 1)
         rundir = self.rundir / "refined"
         driver_dir = _run_parent(rundir, driver, nestparent_child=child)
-        self.assertFalse(list(driver_dir.glob(f"fielddump.*.{driver.parent_expnr}.nc")),
+        self.assertFalse(caselib.field_dump_files(driver_dir, driver.parent_expnr),
                          "the band-only driver wrote field dumps")
         driving = DrivingParent.refined(driver_dir, point, source="nestparent")
         try:

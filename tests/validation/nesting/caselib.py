@@ -248,10 +248,20 @@ def run_preprocessing(casedir: Path, ibm_backend: str = "auto") -> None:
 # --------------------------------------------------------------------------- #
 
 
-class FieldDump:
-    """Assemble the per-rank ``fielddump.XXX.YYY.<expnr>.nc`` into global fields.
+def field_dump_files(rundir: Path, expnr: Any) -> List[Path]:
+    """The field dump files of run ``expnr`` under ``rundir``: master's
+    ``ins_field.XXX.<expnr>.nc`` (one per x-processor column), else the legacy
+    per-rank ``fielddump.XXX.YYY.<expnr>.nc``."""
+    rundir = Path(rundir)
+    files = sorted(rundir.glob(f"ins_field.???.{expnr}.nc"))
+    return files or sorted(rundir.glob(f"fielddump.???.???.{expnr}.nc"))
 
-    ``modfielddump`` writes ``u0(ib:ie, jb:je, kb:ke)``, so the returned arrays
+
+class FieldDump:
+    """Assemble the field dumps (``ins_field.XXX.<expnr>.nc``, or the legacy
+    per-rank ``fielddump.XXX.YYY.<expnr>.nc``) into global fields.
+
+    The instant output (like ``modfielddump`` before it) writes ``u0(ib:ie, jb:je, kb:ke)``, so the returned arrays
     carry ``u`` at ``xh(1..itot)``, ``v`` at ``yh(1..jtot)`` and ``w`` at
     ``zh(1..ktot)``: the upper face of each direction (``u(itot+1)``,
     ``v(jtot+1)``, ``w(ktot+1)``) is **not** in the file.  For a periodic parent
@@ -265,10 +275,16 @@ class FieldDump:
         self.rundir = Path(rundir)
         self.expnr = str(expnr)
         self.dx = float(dx)
-        self.files = sorted(self.rundir.glob(f"fielddump.???.???.{self.expnr}.nc"))
+        # master's instant output (out_instants.f90, Statsout #275) writes one
+        # ``ins_field.XXX.<expnr>.nc`` per x-processor column carrying the full
+        # y extent; the retired modfielddump wrote one ``fielddump.XXX.YYY.<expnr>.nc``
+        # per rank.  Both carry the block's own xm/ym/zm and (time, z, y, x)
+        # variables, so the offset-based assembly below reads either.
+        self.files = field_dump_files(self.rundir, self.expnr)
         if not self.files:
             raise FileNotFoundError(
-                f"no fielddump.???.???.{self.expnr}.nc under {self.rundir}"
+                f"no ins_field.???.{self.expnr}.nc (or legacy "
+                f"fielddump.???.???.{self.expnr}.nc) under {self.rundir}"
             )
         self._offsets: Dict[Path, Tuple[int, int]] = {}
         self._shapes: Dict[Path, Tuple[int, int, int]] = {}

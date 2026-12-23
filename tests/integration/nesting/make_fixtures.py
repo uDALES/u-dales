@@ -25,7 +25,7 @@ Files written into the target directory:
                                  distinguish linear from Hermite.
   nesting_initial.<expnr>.nc     the analytic field with the schema 2 FULL-DOMAIN
                                  initial-condition block, uncorrected so the block
-                                 is exactly analytic_field() (runmode 1011,
+                                 is exactly analytic_field() (runmode 1013,
                                  U35-U37 and the cold-start abort cases).
   nesting_v1.<expnr>.nc          the corrected field written as SCHEMA 1: no
                                  flux_residual, no initial condition. The
@@ -43,7 +43,7 @@ Files written into the target directory:
   bad_zf.<expnr>.nc
   bad_stagger.<expnr>.nc
   bad_initdims.<expnr>.nc        an initial-condition block at the wrong shape and
-  bad_initstag.<expnr>.nc        at the wrong stagger (runmode 1011 abort cases).
+  bad_initstag.<expnr>.nc        at the wrong stagger (runmode 1013 abort cases).
   nesting_maskwest.<expnr>.nc    the analytic field, divergence corrected over the
                                  FLUID lateral faces only, with the west faces
                                  j = 5..8, k = 3..6 (1-based) declared solid: the
@@ -61,7 +61,7 @@ Files written into the target directory:
                                  level 2. The cheap init-time flux check passes
                                  (the stored residual is clean), so the abort has
                                  to come from the slab validator when the level is
-                                 read (F5 abort case, runmode 1009).
+                                 read (F5 abort case, runmode 1011).
 """
 
 from __future__ import annotations
@@ -218,7 +218,7 @@ def write_all(outdir: Path) -> None:
         override=True,
     )
 
-    # --- schema 2: the full-domain initial condition (runmode 1011) ---
+    # --- schema 2: the full-domain initial condition (runmode 1013) ---
     initial = outdir / f"nesting_initial.{EXPNR}.nc"
     write_nesting_file(initial, _data(TIMES, initial=True), override=True)
 
@@ -299,7 +299,7 @@ def _mid(a):
 
 
 def write_prolong_fixtures(outdir: Path) -> list:
-    """Reference output of ``conservative_interpolate`` for runmode 1012.
+    """Reference output of ``conservative_interpolate`` for runmode 1014.
 
     The Python is the specification for ``src/nesting_prolong.f90``; these
     fixtures are how the Fortran port is held to it.  Coverage is deliberately

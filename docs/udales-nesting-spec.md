@@ -40,12 +40,12 @@ python -m unittest discover -s tools/python/tests -p 'test_nesting*.py'
 integer, parameter :: BCxm_nesting = 4
 integer, parameter :: BCym_nesting = 3
 
-integer, parameter :: TEST_NESTING_WEIGHTS  = 1006
-integer, parameter :: TEST_NESTING_GEOMETRY = 1007
-integer, parameter :: TEST_NESTING_IO       = 1008
-integer, parameter :: TEST_NESTING_FLUX     = 1009
-integer, parameter :: TEST_NESTING_UPDATE   = 1010
-integer, parameter :: TEST_NESTING_INIT     = 1011
+integer, parameter :: TEST_NESTING_WEIGHTS  = 1008
+integer, parameter :: TEST_NESTING_GEOMETRY = 1009
+integer, parameter :: TEST_NESTING_IO       = 1010
+integer, parameter :: TEST_NESTING_FLUX     = 1011
+integer, parameter :: TEST_NESTING_UPDATE   = 1012
+integer, parameter :: TEST_NESTING_INIT     = 1013
 ```
 
 ## 4. Namelist `&NESTING` (read in `modstartup`, broadcast to all ranks)
@@ -370,7 +370,7 @@ produces it from full field dumps.
 | Name | Default | Meaning |
 |---|---|---|
 | `lnestparent` | `.false.` | switch |
-| `tnestparent` | `1.` | dump interval [s]; tested at `rk3step == 3` like `tfielddump`, first dump at `btime + tnestparent`; at or below the timestep every step is written |
+| `tnestparent` | `1.` | dump interval [s]; tested at `rk3step == 3` on the absolute schedule `tinstantstart + n*tnestparent` the instantaneous field dump uses (`out_instants.f90`), the first dump being the first schedule instant at or after `btime`; at or below the timestep every step is written |
 | `nestparent_x0`, `nestparent_y0` | `0.` | child box origin, parent coordinates [m]; **must coincide with parent cell faces** (`xh`, `yh`) or the run aborts |
 | `nestparent_xsize`, `nestparent_ysize` | `-1.` | child box size [m]; the far faces must be parent faces too |
 | `nestparent_nzone` | `0` | band thickness in **parent** cells inside each lateral face of the box: the child's guard + ramp (or its stored `nzone`, whichever is wider) on the parent grid, rounded up, **plus one cell** for the tangential-slope stencil of `udprep.nesting.conservative_interpolate`; `2 * nestparent_nzone` must be below the box size |

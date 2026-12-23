@@ -14,7 +14,7 @@ counting from the cold `tdriverstart`, logging "Driver record continued: N
 records already written".
 
 This test builds a small, periodic (no IBM), fixed-timestep case -- based on
-tests/integration/nesting/namoptions.1012's grid/BC and prof.inp.901, see
+tests/integration/nesting/namoptions.1014's grid/BC and prof.inp.901, see
 namoptions.903 for what was changed and why -- and runs the solver three
 times:
 

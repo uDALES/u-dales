@@ -250,7 +250,7 @@ module modibm
 
 
    subroutine initibmnorm(fname, solid_info)
-     use readinput, only : read_sparse_ijk
+     use readsparsefiles, only : read_sparse_ijk
 
      character(11), intent(in) :: fname
 
@@ -272,11 +272,11 @@ module modibm
 
    subroutine initibmwallfun(fname_bnd, fname_sec, dir, bound_info)
      use modglobal, only : ifinput, ib, itot, ih, jb, jtot, jh, kb, ke, ktot, kh, &
-                           xf, yf, zf, xh, yh, zh, dx, dy, dzf, xhat, yhat, zhat, eps1
+                           xf, yf, zf, xh, yh, zh, dx, dy, xhat, yhat, zhat, eps1
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
      use initfac,   only : facnorm, facz0
      use decomp_2d, only : zstart, zend
-     use readinput, only : read_sparse_ijk
+     use readsparsefiles, only : read_sparse_ijk
 
      character(20), intent(in) :: fname_bnd, fname_sec
      type(bound_info_type) :: bound_info
@@ -297,7 +297,7 @@ module modibm
      real, dimension(6,3) :: inter
      real, dimension(6) :: inter_dists
      real :: xc, yc, zc, xl, yl, zl, xu, yu, zu
-     integer n, m, norm_align, dir_align, pos, p
+     integer n, m, norm_align, dir_align, pos, p, kc
      character(80) :: chmess
 
      integer, dimension(:), allocatable :: ids_loc
@@ -367,6 +367,16 @@ module modibm
        end do
        close (ifinput)
 
+       ! The facet arrays run from 1 to nfcts, so a facet id outside that range would be
+       ! read out of bounds by the wall functions. Reject it here with a clear message.
+       do n = 1, bound_info%nfctsecs
+         if ((bound_info%secfacids(n) < 1) .or. (bound_info%secfacids(n) > ubound(facz0, 1))) then
+           write (0, *) 'ERROR: ', trim(fname_sec), ' line ', n + 1, ': facet id ', bound_info%secfacids(n), &
+             ' is outside 1..', ubound(facz0, 1)
+           call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
+         end if
+       end do
+
        do n = 1,bound_info%nfctsecs
          m = bound_info%secbndptids(n)
          !bound_info%bndvec(n,1) = xgrid(bound_info%bndpts(m,1)) - bound_info%intpts(n,1)
@@ -403,8 +413,20 @@ module modibm
            xu = xc + dx/2.
            yl = yc - dy/2.
            yu = yc + dy/2.
-           zl = zc - dzf(1)/2. ! assumes equidistant
-           zu = zc + dzf(1)/2. ! assumes equidistant
+           ! vertical edges from the grid itself, so that stretched grids are handled:
+           ! a cell centred on zf(kc) spans zh(kc)..zh(kc+1); one centred on zh(kc) spans zf(kc-1)..zf(kc)
+           kc = bound_info%bndpts(m,3)
+           if (dir_align == 3) then
+             if (kc > kb) then
+               zl = zf(kc-1)
+             else
+               zl = 2.*zh(kb) - zf(kb) ! mirror image of zf(kb) below the bottom face
+             end if
+             zu = zf(kc)
+           else
+             zl = zh(kc)
+             zu = zh(kc+1)
+           end if
 
            ! points on planes
            pxl = (/xl, yc, zc/)
@@ -415,7 +437,9 @@ module modibm
            pzu = (/xc, yc, zu/)
 
            p0 = (/xc, yc, zc/)
-           p1 = p0 + norm * sqrt(3.)*(dx*dy*dzf(1))**(1./3.)
+           ! segment as long as the cell diagonal, so it always leaves the cell. This is never shorter
+           ! than the former sqrt(3)*(dx*dy*dz)**(1/3), so intersections found before are unchanged.
+           p1 = p0 + norm * sqrt(dx**2 + dy**2 + (zu - zl)**2)
 
            call plane_line_intersection(xhat, pxl, p0, p1, inter(1,:), check(1), inter_dists(1))
            call plane_line_intersection(xhat, pxu, p0, p1, inter(2,:), check(2), inter_dists(2))
@@ -1185,31 +1209,24 @@ module modibm
 
    subroutine ibmwallfun
      use modglobal, only : libm, iwallmom, xhat, yhat, zhat, ltempeq, lmoist, &
-                           ib, ie, ih, ihc, jb, je, jh, jhc, kb, ke, kh, khc, nsv, totheatflux, totqflux, nfcts, rk3step, timee, nfcts, lwritefac, dt, dtfac, tfac, tnextfac
-     use modfields, only : thl0, qt0, sv0, up, vp, wp, thlp, qtp, svp, &
-                           tau_x, tau_y, tau_z, thl_flux
+                           ih, ihc, jh, jhc, kh, khc, nsv, totheatflux, totqflux, nfcts, rk3step, timee, lwritefac, dt, dtfac, tfac, tnextfac
+     use modfields, only : thl0, qt0, sv0, up, vp, wp, thlp, qtp, svp
      use modmpi, only : myid
      use modstat_nc, only : writestat_nc, writestat_1D_nc, writestat_2D_nc
 
-     real, allocatable :: rhs(:,:,:)
      integer n
 
       if (.not. libm) return
 
-      allocate(rhs(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
-
+      ! The former whole-field snapshot/diff bookkeeping (rhs = up; wallfun;
+      ! tau_x += up - rhs: ~16 full-grid sweeps + a heap allocation per substep)
+      ! is gone: the wall functions now accumulate their stress/flux deltas
+      ! directly into tau_x/tau_y/tau_z/thl_flux at the facet sections they
+      ! modify, gated on lfielddump (the only consumer; see #330).
       if (iwallmom > 1) then
-        rhs = up
         call wallfunmom(xhat, up, bound_info_u)
-        tau_x(:,:,kb:ke+kh) = tau_x(:,:,kb:ke+kh) + (up - rhs)
-
-        rhs = vp
         call wallfunmom(yhat, vp, bound_info_v)
-        tau_y(:,:,kb:ke+kh) = tau_y(:,:,kb:ke+kh) + (vp - rhs)
-
-        rhs = wp
         call wallfunmom(zhat, wp, bound_info_w)
-        tau_z(:,:,kb:ke+kh) = tau_z(:,:,kb:ke+kh) + (wp - rhs)
 
         ! mom_flux_sum = sum(tau_x(ib:ie,jb:je,kb+1:ke) + tau_y(ib:ie,jb:je,kb+1:ke) + tau_z(ib:ie,jb:je,kb+1:ke))
         ! call MPI_ALLREDUCE(mom_flux_sum, mom_flux_tot, 1, MY_REAL, MPI_SUM, comm3d, mpierr)
@@ -1232,11 +1249,9 @@ module modibm
       call diffw_corr
 
       if (ltempeq .or. lmoist .or. lwritefac) then
-        rhs = thlp
         totheatflux = 0 ! Reset total heat flux to zero so we only account for that in this step.
         totqflux = 0
         call wallfunheat
-        thl_flux(:,:,kb:ke+kh) = thl_flux(:,:,kb:ke+kh) + (thlp - rhs)
         if (ltempeq) call diffc_corr(thl0, thlp, ih, jh, kh)
         if (lmoist)  call diffc_corr(qt0, qtp, ih, jh, kh)
 
@@ -1259,8 +1274,6 @@ module modibm
       do n = 1,nsv
         call diffc_corr(sv0(:,:,:,n), svp(:,:,:,n), ihc, jhc, khc)
       end do
-
-      deallocate(rhs)
 
       if (lwritefac .and. rk3step==3) then
         if (myid == 0) then
@@ -1304,8 +1317,9 @@ module modibm
 
    subroutine wallfunmom(dir, rhs, bound_info)
      use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, xf, yf, zf, xh, yh, zh, &
-                           dx, dy, dzf, iwallmom, xhat, yhat, zhat, vec0, nfcts, lwritefac, rk3step
-     use modfields, only : u0, v0, w0, thl0
+                           dx, dy, dzf, dzh, iwallmom, xhat, yhat, zhat, vec0, nfcts, lwritefac, rk3step, &
+                           lfielddump
+     use modfields, only : u0, v0, w0, thl0, tau_x, tau_y, tau_z
      use initfac,   only : facT, facz0, facz0h, facnorm, faca
      use decomp_2d, only : zstart
      use modmpi,    only : comm3d, mpi_sum, mpierr, my_real
@@ -1318,7 +1332,8 @@ module modibm
      real dist, stress, stress_dir, area, vol, momvol, Tair, &
           utan, ctm, a, a_is, a_xn, a_yn, a_zn, stress_ix, stress_iy, stress_iz, xrec, yrec, zrec
      real, dimension(3) :: uvec, norm, strm, span, stressvec
-     logical :: valid
+     logical :: valid, lwgrid
+     real, dimension(:,:,:), pointer :: tau
      real, dimension(1:nfcts) :: fac_tau_loc, fac_tau
      !real, dimension(:), allocatable :: fac_tau, fac_pres
 
@@ -1329,13 +1344,19 @@ module modibm
      case(1)
        interp_velocity_ptr => interp_velocity_u
        interp_temperature_ptr => interp_temperature_u
+       tau => tau_x
      case(2)
        interp_velocity_ptr => interp_velocity_v
        interp_temperature_ptr => interp_temperature_v
+       tau => tau_y
      case(3)
        interp_velocity_ptr => interp_velocity_w
        interp_temperature_ptr => interp_temperature_w
+       tau => tau_z
      end select
+
+     ! w lives on zh(k), so its control volume is dzh(k) thick; u and v live on zf(k) (dzf(k)).
+     lwgrid = (alignment(dir) == 3)
 
      fac_tau_loc = 0.
 
@@ -1427,9 +1448,14 @@ module modibm
 
        stress_dir = sign(stress_dir, dot_product(uvec, dir))
 
-       vol = dx*dy*dzf(k)
+       if (lwgrid) then
+         vol = dx*dy*dzh(k)
+       else
+         vol = dx*dy*dzf(k)
+       end if
        momvol = stress_dir * area / vol
        rhs(i,j,k) = rhs(i,j,k) - momvol
+       if (lfielddump) tau(i,j,k) = tau(i,j,k) - momvol ! stress delta for fielddump (see #330)
        fac_tau_loc(fac) = fac_tau_loc(fac) + stress_dir * area ! output stresses on facets
      end do
 
@@ -1453,12 +1479,13 @@ module modibm
 
 
    subroutine wallfunheat
-     use modglobal, only : ib, ie, jb, je, xf, yf, zf, xh, yh, zh, dx, dy, dzh, &
-                           xhat, yhat, zhat, vec0, ltempeq, lmoist, iwalltemp, iwallmoist, lEB, lwritefac, nfcts, rk3step, totheatflux, totqflux
-     use modfields, only : u0, v0, w0, thl0, thlp, qt0, qtp, pres0
-     use initfac,   only : facT, facz0, facz0h, facnorm, fachf, facef, facqsat, fachurel, facf, faclGR, faca
+     use modglobal, only : ib, ie, jb, je, xf, yf, zf, xh, yh, zh, dx, dy, dzf, &
+                           xhat, yhat, zhat, vec0, ltempeq, lmoist, iwalltemp, iwallmoist, lEB, lwritefac, nfcts, rk3step, totheatflux, totqflux, &
+                           lfielddump
+     use modfields, only : u0, v0, w0, thl0, thlp, qt0, qtp, pres0, thl_flux
+     use initfac,   only : facT, facz0, facz0h, facnorm, fachf, facef, facqsat, fachurel, facf, faclGR, facwater, faca
      use modmpi,    only : comm3d, mpi_sum, mpierr, my_real
-     use modibmdata, only : bctfxm, bctfxp, bctfyp, bctfz
+     use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz
      use decomp_2d, only : zstart
 
      integer i, j, k, sec, fac
@@ -1547,7 +1574,7 @@ module modibm
              flux = bctfyp
            !elseif (all(abs(norm + yhat) < eps1)) then
            elseif (is_equal(norm, -yhat)) then
-             flux = bctfxm
+             flux = bctfym
            !elseif (all(abs(norm - zhat) < eps1)) then
            elseif (is_equal(norm, zhat)) then
              flux = bctfz
@@ -1562,7 +1589,9 @@ module modibm
          ! flux [Km/s]
          ! fluid volumetric sensible heat source/sink = flux * area / volume [K/s]
          ! facet sensible heat flux = volumetric heat capacity of air * flux * sectionarea / facetarea [W/m^2]
-         thlp(i,j,k) = thlp(i,j,k) - flux * area / (dx*dy*dzh(k))
+         ! volume of the scalar cell centred on zf(k) is dx*dy*dzf(k) (dzh(k) is the centre-to-centre distance)
+         thlp(i,j,k) = thlp(i,j,k) - flux * area / (dx*dy*dzf(k))
+         if (lfielddump) thl_flux(i,j,k) = thl_flux(i,j,k) - flux * area / (dx*dy*dzf(k)) ! flux delta for fielddump (see #330)
 
          totheatflux = totheatflux + flux*area ! [Km^3s^-1] This sums the flux over all facets (unconditional, mirrors totqflux; decouples periodicEBcorr from lEB)
 
@@ -1572,7 +1601,7 @@ module modibm
        end if
 
        ! Latent heat
-       if (lmoist .and. faclGR(fac)) then
+       if (lmoist .and. (faclGR(fac) .or. facwater(fac))) then
          if (iwallmoist == 1) then ! probably remove this eventually, only relevant to grid-aligned facets
            if     (is_equal(norm, xhat)) then
              flux = bcqfxp
@@ -1589,12 +1618,17 @@ module modibm
          elseif (iwallmoist == 2) then
             if (abs(htc*abs(utan)) > 0.) then
                qwall = facqsat(fac) ! saturation humidity
-               hurel = fachurel(fac) ! relative humidity
                resa = 1./(htc*abs(utan)) ! aerodynamic resistance
-               resc = facf(fac,4) ! canopy resistance
-               ress = facf(fac,5) ! soil resistance
-               cveg = 0.8 ! vegetation fraction
-               flux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
+               if (facwater(fac)) then
+                  ! open water: saturated surface, aerodynamic resistance only
+                  flux = moist_flux(0., resa, qtair, qwall, 1., 0., 0.)
+               else
+                  hurel = fachurel(fac) ! relative humidity
+                  resc = facf(fac,4) ! canopy resistance
+                  ress = facf(fac,5) ! soil resistance
+                  cveg = 0.8 ! vegetation fraction
+                  flux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
+               end if
             end if
          end if
 
@@ -1602,7 +1636,7 @@ module modibm
          ! fluid volumetric latent heat source/sink = flux * area / volume [kg/kg / s]
          ! facet latent heat flux = volumetric heat capacity of air * flux * sectionarea / facetarea [W/m^2]
          totqflux = totqflux + flux*area ! [Km^3s^-1] This sums the flux over all facets
-         qtp(i,j,k) = qtp(i,j,k) - flux * area / (dx*dy*dzh(k))
+         qtp(i,j,k) = qtp(i,j,k) - flux * area / (dx*dy*dzf(k))
 
          if (lEB) then
            facef(fac) = facef(fac) + flux * area ! [Km^2/s] (will be divided by facetarea(fac) in modEB)
@@ -1762,7 +1796,7 @@ module modibm
 
      interp_velocity_u(1) = u0(i,j,k)
      interp_velocity_u(2) = 0.25 * (v0(i,j,k) + v0(i,j+1,k) + v0(i-1,j,k) + v0(i-1,j+1,k))
-     interp_velocity_u(3) = 0.25 * (w0(i,j,k) + w0(i,j,k+1) + w0(i-1,j,k) + w0(i-1,j,k+1)) !only for equidistant grid!
+     interp_velocity_u(3) = 0.25 * (w0(i,j,k) + w0(i,j,k+1) + w0(i-1,j,k) + w0(i-1,j,k+1)) ! zf(k) is the midpoint of zh(k), zh(k+1): exact on any grid
 
      return
    end function interp_velocity_u
@@ -1776,7 +1810,7 @@ module modibm
 
      interp_velocity_v(1) = 0.25 * (u0(i,j,k) + u0(i+1,j,k) + u0(i,j-1,k) + u0(i+1,j-1,k))
      interp_velocity_v(2) = v0(i,j,k)
-     interp_velocity_v(3) = 0.25 * (w0(i,j,k) + w0(i,j,k+1) + w0(i,j-1,k) + w0(i,j-1,k+1)) !only for equidistant grid!
+     interp_velocity_v(3) = 0.25 * (w0(i,j,k) + w0(i,j,k+1) + w0(i,j-1,k) + w0(i,j-1,k+1)) ! zf(k) is the midpoint of zh(k), zh(k+1): exact on any grid
 
      return
    end function interp_velocity_v
@@ -1784,13 +1818,18 @@ module modibm
 
    function interp_velocity_w(i, j, k)
      ! interpolates the velocity at w-grid location i,j,k
+     use modglobal, only :  dzf, dzh
      use modfields, only :  u0, v0, w0
      real ::  interp_velocity_w(3)
      integer, intent(in) :: i, j, k
 
-     interp_velocity_w(1) = 0.25 * (u0(i,j,k) + u0(i+1,j,k) + u0(i,j-1,k) + u0(i+1,j-1,k))
-     interp_velocity_w(2) = v0(i,j,k)
-     interp_velocity_w(3) = 0.25 * (w0(i,j,k) + w0(i,j,k+1) + w0(i,j-1,k) + w0(i,j-1,k+1)) !only for equidistant grid!
+     ! zh(k) is not midway between zf(k-1) and zf(k) on a stretched grid: linear
+     ! interpolation weights level k by dzf(k-1) and level k-1 by dzf(k) (sum 2*dzh(k))
+     interp_velocity_w(1) = 0.5 * ((u0(i,j,k  ) + u0(i+1,j,k  ))*dzf(k-1) &
+                                 + (u0(i,j,k-1) + u0(i+1,j,k-1))*dzf(k  )) / (2.*dzh(k))
+     interp_velocity_w(2) = 0.5 * ((v0(i,j,k  ) + v0(i,j+1,k  ))*dzf(k-1) &
+                                 + (v0(i,j,k-1) + v0(i,j+1,k-1))*dzf(k  )) / (2.*dzh(k))
+     interp_velocity_w(3) = w0(i,j,k)
 
      return
    end function interp_velocity_w
@@ -1838,12 +1877,21 @@ module modibm
 
    real function interp_temperature_w(i, j, k)
      ! interpolates the temperature at w-grid location i,j,k
+     use modglobal, only :  dzf
      use modfields, only :  thl0
      integer, intent(in) :: i, j, k
+     real :: wk, wkm
 
-     !interp_temperature_w = 0.5 * (thl0(i,j,k) + thl0(i,j,k-1))
-     interp_temperature_w = 0.5 * (thl0(i,j,k  )*mask_c(i,j,k  )*(2.-mask_c(i,j,k-1)) &
-                                +  thl0(i,j,k-1)*mask_c(i,j,k-1)*(2.-mask_c(i,j,k  )))
+     ! linear interpolation between zf(k-1) and zf(k) to zh(k) weights level k by
+     ! dzf(k-1) and level k-1 by dzf(k); a solid neighbour (mask_c = 0) drops out and
+     ! the fluid value is used on its own, as before
+     wk  = dzf(k-1)*mask_c(i,j,k  )
+     wkm = dzf(k  )*mask_c(i,j,k-1)
+     if (wk + wkm > 0.) then
+       interp_temperature_w = (thl0(i,j,k)*wk + thl0(i,j,k-1)*wkm) / (wk + wkm)
+     else
+       interp_temperature_w = 0.
+     end if
 
      return
    end function interp_temperature_w
@@ -2019,9 +2067,9 @@ module modibm
       !kind of obsolete when road facets are being used
       !vegetated floor not added (could simply be copied from vegetated horizontal facets)
       use modwallfunctions, only:wfuno, wfmneutral
-      use modglobal, only:ib, ie, ih, jh, kb,ke,kh, jb, je, kb, nsv, &
-         dzf, dzfi, ltempeq, lmoist, BCbotT, BCbotq, BCbotm, BCbots, dzh2i
-      use modfields, only : u0,v0,e120,e12m,thl0,qt0,sv0,up,vp,wp,thlp,qtp,svp,momfluxb,tfluxb,tau_x,tau_y,tau_z,thl_flux
+      use modglobal, only:ib, ie, ih, jh, kb, kh, jb, je, nsv, &
+         dzf, dzfi, ltempeq, lmoist, BCbotT, BCbotq, BCbotm, BCbots, dzh2i, lfielddump
+      use modfields, only : u0,v0,e120,e12m,thl0,qt0,sv0,up,vp,thlp,qtp,svp,momfluxb,tfluxb,tau_x,tau_y,tau_z,thl_flux
       use modsurfdata, only:wtsurf, wqsurf, thls, z0, z0h
       use modsubgriddata, only:ekh
       implicit none
@@ -2031,10 +2079,22 @@ module modibm
       e12m(:, :, kb - 1) = e12m(:, :, kb)
       ! wm(:, :, kb) = 0. ! SO moved to modboundary
       ! w0(:, :, kb) = 0.
-      tau_x(:,:,kb:ke+kh) = up
-      tau_y(:,:,kb:ke+kh) = vp
-      tau_z(:,:,kb:ke+kh) = wp
-      thl_flux(:,:,kb:ke+kh) = thlp
+
+      ! tau_*/thl_flux are per-substep stress/flux deltas consumed only by
+      ! fielddump; ibmwallfun accumulates into them after this reset. The
+      ! bottom wall functions modify the kb plane only, so the former 8
+      ! full-field snapshot/diff sweeps reduce to plane copies (#330).
+      if (lfielddump) then
+         tau_x = 0.
+         tau_y = 0.
+         tau_z = 0.
+         thl_flux = 0.
+         if (lbottom) then
+            tau_x(:,:,kb) = up(:,:,kb)
+            tau_y(:,:,kb) = vp(:,:,kb)
+            thl_flux(:,:,kb) = thlp(:,:,kb)
+         end if
+      end if
 
       !if (.not.(libm)) then
       if (lbottom) then
@@ -2110,10 +2170,11 @@ module modibm
 
       end if
 
-      tau_x(:,:,kb:ke+kh) = up - tau_x(:,:,kb:ke+kh)
-      tau_y(:,:,kb:ke+kh) = vp - tau_y(:,:,kb:ke+kh)
-      tau_z(:,:,kb:ke+kh) = wp - tau_z(:,:,kb:ke+kh)
-      thl_flux(:,:,kb:ke+kh) = thlp - thl_flux(:,:,kb:ke+kh)
+      if (lfielddump .and. lbottom) then
+         tau_x(:,:,kb) = up(:,:,kb) - tau_x(:,:,kb)
+         tau_y(:,:,kb) = vp(:,:,kb) - tau_y(:,:,kb)
+         thl_flux(:,:,kb) = thlp(:,:,kb) - thl_flux(:,:,kb)
+      end if
 
       return
    end subroutine bottom
