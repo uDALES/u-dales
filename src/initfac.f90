@@ -55,7 +55,8 @@
       real, allocatable    :: vf(:, :) !viewfactors between facets
       real, allocatable    :: svf(:) !sky-viewfactor of facets
       real, allocatable    :: netsw(:) !net shortwave radiation on facets
-      real, allocatable    :: facLWin(:) !incoming longwave on facets [W/m2]
+      real, allocatable    :: facLWin(:) !incident longwave L_down on facets (sky + other facets, incl. reflections) [W/m2]
+      real, allocatable    :: facLWout(:) !outgoing longwave L_up = eps*sigma*T^4 + (1-eps)*L_down (radiosity) [W/m2]
       real, allocatable    :: vfsparse(:)
       ! facet indices of the sparse view-factor entries: integer, matching the
       ! `%d %d %.6f` layout written by the pre-processing.
@@ -120,7 +121,7 @@
 
         ! only used by SEB
         if (myid==0) then
-          !allocate (facalb(1:nfcts)); facalb = 0.
+          allocate (facalb(1:nfcts)); facalb = 0.
           allocate (facem(1:nfcts)); facem = 0.
           allocate (facd(1:nfcts, nfaclyrs)); facd = 0.
           allocate (faccp(1:nfcts, nfaclyrs)); faccp = 0.
@@ -154,6 +155,7 @@
              allocate (svf(1:nfcts)); svf = 0.
              allocate (netsw(1:nfcts)); netsw = 0.
              allocate (facLWin(1:nfcts)); facLWin = 0.
+             allocate (facLWout(1:nfcts)); facLWout = 0.
              if (lvfsparse) then
                 allocate(ivfsparse(1:nnz)); ivfsparse = 0
                 allocate(jvfsparse(1:nnz)); jvfsparse = 0
@@ -219,7 +221,7 @@
                 facwater(n) = (facets(n) <= -20) .and. (facets(n) > -30) !water bodies: reserved walltype band
                 facz0(n) = factypes(i, 3)  !surface momentum roughness
                 facz0h(n) = factypes(i, 4) !surface heat & moisture roughness
-                !facalb(n) = factypes(i, 5) !surface shortwave albedo
+                facalb(n) = factypes(i, 5) !surface shortwave albedo
                 facem(n) = factypes(i, 6)  !surface longwave emissivity
 
                 if (facets(n) < -100) then !it's a bounding wall, or more generally a facet for which we don't want to model SEB

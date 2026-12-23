@@ -29,7 +29,7 @@ module modEB
   implicit none
   public :: EB, initEB, intqH, updateGR
 
-  integer :: nstatT=2, nstatEB=6, ncidT, ncidEB, nrecT=0, nrecEB=0
+  integer :: nstatT=2, nstatEB=8, ncidT, ncidEB, nrecT=0, nrecEB=0
   character(80), allocatable :: ncstatT(:,:), ncstatEB(:,:)
   character(80) :: Tname = "facT.xxx.nc", EBname = 'facEB.xxx.nc'
   character(80),dimension(1,4) :: tncstatT, tncstatEB
@@ -306,12 +306,17 @@ contains
 
       allocate(ncstatEB(nstatEB,4))
       call ncinfo(tncstatEB(1,:),'t', 'Time', 's', 'time')
+      !facet radiation in the K_down, K_up, L_down, L_up convention: incident and
+      !outgoing fluxes, so K* = Kin - Kout = netsw and L* = LWin - LWout. All
+      !terms are means over the interval ending at the record time.
       call ncinfo(ncstatEB( 1,:),'netsw', 'Net shortwave', 'W/m^2','ft')
       call ncinfo(ncstatEB( 2,:),'LWin', 'Incoming longwave', 'W/m^2','ft')
-      call ncinfo(ncstatEB( 3,:),'LWout', 'Outgoing longwave', 'W/m^2','ft')
+      call ncinfo(ncstatEB( 3,:),'LWout', 'Outgoing longwave (emitted + reflected)', 'W/m^2','ft')
       call ncinfo(ncstatEB( 4,:),'hf', 'Sensible heat', 'W/m^2','ft')
       call ncinfo(ncstatEB( 5,:),'ef', 'Latent heat', 'W/m^2','ft')
       call ncinfo(ncstatEB( 6,:),'WGR','Water content', '?','ft')
+      call ncinfo(ncstatEB( 7,:),'Kin', 'Incoming shortwave', 'W/m^2','ft')
+      call ncinfo(ncstatEB( 8,:),'Kout', 'Outgoing (reflected) shortwave', 'W/m^2','ft')
 
 
       if (myid==0) then
@@ -333,32 +338,77 @@ contains
   end subroutine initEB
 
   subroutine calclw
-    !calculate the longwave exchange between facets
+    !Longwave exchange between facets and the sky, including multiple reflections.
+    !
+    !Facets are grey, diffuse (Lambertian) surfaces. The incident longwave
+    !(irradiance) L_down and outgoing longwave (radiosity) L_up of facet n satisfy
+    !
+    !   L_up_n   = eps_n sigma T_n^4 + (1 - eps_n) L_down_n
+    !   L_down_n = svf_n L_sky + sum_m F_nm L_up_m
+    !
+    !with F_nm the view factor from n to m. This is solved by Jacobi iteration,
+    !which converges with contraction factor max_n (1 - eps_n)(1 - svf_n) < 1.
+    !On exit facLWin = L_down and facLWout = L_up, so the net longwave of a facet
+    !is L* = facLWin - facLWout = eps_n (L_down_n - sigma T_n^4).
+    !Given reciprocity (A_n F_nm = A_m F_mn) and closure (sum_m F_nm + svf_n = 1),
+    !   sum_n A_n L*_n = sum_n A_n svf_n (L_sky - L_up_n),
+    !i.e. the net longwave gain of the surface is exactly its exchange with the
+    !sky. Uniform T with L_sky = sigma T^4 gives L* = 0 on every facet.
     use modglobal, only:nfcts, boltz, skyLW, nnz
-    use initfac, only:facem, vf, svf, facT, facLWin, vfsparse, ivfsparse, jvfsparse
-    integer :: n, m, i, j
-    real :: ltemp = 0.
+    use initfac, only:facem, vf, svf, facT, facLWin, facLWout, vfsparse, ivfsparse, jvfsparse
+    integer, parameter :: maxiter = 1000
+    real, parameter :: reltol = 1.e-12
+    real, allocatable :: emis(:), radj(:), irr(:), irrold(:)
+    real :: change, scale
+    integer :: it
+    logical :: converged
 
-    if (lvfsparse) then
-         facLWin = svf*skyLW*facem(1:nfcts)
-         do n=1,nnz
-            i = ivfsparse(n)
-            j = jvfsparse(n)
-            facLWin(i) = facLWin(i) + vfsparse(n)*facem(i)*facem(j)*boltz*facT(j,1)**4
-         end do
+    allocate(emis(nfcts), radj(nfcts), irr(nfcts), irrold(nfcts))
 
-      else
-         do n = 1, nfcts
-            !if (facets(n) < -100) cycle
-            ltemp = 0.
-            do m = 1, nfcts  !for n, sum over all other m facets
-               !ltemp = ltemp + vf(m, n)*faca(m)/faca(n)*facem(m)*boltz*facT(m, 1)**4 ![W/m2]
-               ltemp = ltemp + vf(n, m)*facem(m)*boltz*facT(m, 1)**4 ![W/m2]
-            end do
-            facLWin(n) = (ltemp + svf(n)*skyLW)*facem(n)
+    emis = facem(1:nfcts)*boltz*facT(1:nfcts, 1)**4
 
-         end do
+    radj = emis
+    call irradiance(radj, irr)
+    converged = .false.
+    change = 0.
+    do it = 1, maxiter
+      irrold = irr
+      radj = emis + (1. - facem(1:nfcts))*irrold
+      call irradiance(radj, irr)
+      change = maxval(abs(irr - irrold))
+      scale = max(maxval(abs(irr)), tiny(1.))
+      if (change <= reltol*scale) then
+        converged = .true.
+        exit
       end if
+    end do
+    if (.not. converged) then
+      write(0, '(A,I0,A,ES10.3,A)') 'WARNING: calclw longwave radiosity not converged after ', &
+        maxiter, ' iterations (max change ', change, ' W/m2)'
+    end if
+
+    facLWin(1:nfcts) = irr
+    facLWout(1:nfcts) = emis + (1. - facem(1:nfcts))*irr
+
+    deallocate(emis, radj, irr, irrold)
+
+  contains
+
+    subroutine irradiance(j, i)
+      !irradiance I = svf L_sky + F J
+      real, intent(in) :: j(:)
+      real, intent(out) :: i(:)
+      integer :: n
+
+      i = svf(1:nfcts)*skyLW
+      if (lvfsparse) then
+        do n = 1, nnz
+          i(ivfsparse(n)) = i(ivfsparse(n)) + vfsparse(n)*j(jvfsparse(n))
+        end do
+      else
+        i = i + matmul(vf(1:nfcts, 1:nfcts), j)
+      end if
+    end subroutine irradiance
 
   end subroutine calclw
 
@@ -423,11 +473,10 @@ contains
   subroutine EB
     !calculates the energy balance for every facet
     use modglobal, only: nfcts, boltz, tEB, BM,CM,DM,EM,FM,GM,HM, inAM, bb,w, dumv, timee, dtEB, tnextEB, rk3step, rhoa, cp, lEB, lwriteEBfiles,nfaclyrs
-    use initfac, only: faclam, faccp, netsw, facem, fachfi, facT, facLWin, faca,facefi,facf,facets,facTdash,facqsat,facwsoil,facf,fachurel,facd
+    use initfac, only: faclam, faccp, netsw, fachfi, facT, facLWin, facLWout, facalb, faca,facefi,facf,facets,facTdash,facqsat,facwsoil,facf,fachurel,facd
     use modmpi, only: myid, comm3d, mpierr, MY_REAL
     use modstat_nc, only : writestat_nc, writestat_1D_nc, writestat_2D_nc
     real  :: ca = 0., cb = 0.
-    real  :: ab = 0.
     integer :: n, m,i,j
 
     if (.not. (lEB)) return
@@ -468,8 +517,10 @@ contains
 
           !calculate wallflux and update surface temperature
           !! define time dependent fluxes
-          ab = boltz*facem(n)*(facT(n, 1)**3)/faclam(n, 1) ! ab*T is the Stefan-Boltzman law
-          bb(1) = -(netsw(n) + facLWin(n) + fachfi(n) + facefi(n))/faclam(n, 1) !net surface flux
+          !net surface flux. Longwave is explicit: L* = facLWin - facLWout from the
+          !facet temperatures at the start of the step, the same emission calclw
+          !sends to the other facets and the sky, so the exchange conserves energy.
+          bb(1) = -(netsw(n) + facLWin(n) - facLWout(n) + fachfi(n) + facefi(n))/faclam(n, 1)
 
           !!define the matrices to solve wall heat flux
           !! CREATE MATRICES BASED ON WALL PROPERTIES
@@ -490,7 +541,7 @@ contains
             i=i+1
           end do
           CM(nfaclyrs+1,nfaclyrs+1)=1.
-          BM(1,1)=ab
+          BM(1,1)=0.
 
 
           w = matmul(EM, matmul(inAM,bb))*tEB !easier than loop and sum
@@ -527,11 +578,17 @@ contains
             allocate(varsEB(nfcts,nstatEB))
             varsEB(:,1) = netsw(1:nfcts)
             varsEB(:,2) = facLWin(1:nfcts)
-            varsEB(:,3) = boltz*facem(1:nfcts)*facT(1:nfcts,1)**4
+            varsEB(:,3) = facLWout(1:nfcts)
             varsEB(:,4) = fachfi(1:nfcts)
             varsEB(:,5) = facefi(1:nfcts)
             varsEB(:,6) = facwsoil(1:nfcts)
-            ! add longwave out
+            !incident and reflected shortwave from the absorbed netsw = (1-alb) K_down
+            where (facalb(1:nfcts) < 1.)
+              varsEB(:,7) = netsw(1:nfcts)/(1. - facalb(1:nfcts))
+            elsewhere
+              varsEB(:,7) = 0.
+            end where
+            varsEB(:,8) = varsEB(:,7) - netsw(1:nfcts)
             call writestat_nc(ncidEB,1,tncstatEB,(/timee/),nrecEB,.true.)
             call writestat_1D_nc(ncidEB,nstatEB,ncstatEB,varsEB,nrecEB,nfcts)
             deallocate(varsEB)
