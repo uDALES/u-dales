@@ -80,6 +80,40 @@ class PlazaWindow:
 
 
 @dataclass(frozen=True)
+class FacetHeating:
+    """Facet heating of a mixed-convection case (V9): which facets, how hot.
+
+    The mechanism is uDALES' wall function with **prescribed facet
+    temperatures** (``&WALLS iwalltemp = 2``, ``lEB = .false.``): every facet
+    has a fixed temperature, read from ``Tfacinit.inp.<nr>``, and exchanges
+    heat with the first fluid cell through ``heat_transfer_coef_flux``
+    (``src/modibm.f90``).  Without the energy balance the facet temperatures
+    never change, so the heating is a boundary condition, not a model.  The
+    other options were set aside: ``iwalltemp = 1`` fixes a flux on every
+    ``+z`` facet (it cannot pick facets, and the solver marks it "only relevant
+    to grid-aligned facets, probably remove eventually"); ``lEB`` couples in
+    radiation and facet conduction, far more than a tiny nesting test needs.
+
+    Which facets are heated is decided in one place,
+    :func:`caselib.heated_facets`: **the ground and the roofs** -- the facets
+    whose outward normal is ``+z``, at ``z = 0`` (ground) or at the building
+    height (roofs).  Every other facet (the vertical walls) is held at
+    :attr:`t_air`, the initial air temperature, i.e. not heated.  This is the
+    configuration the uDALES mixed-convection cases use ("we typically only use
+    ground and roof facets").
+    """
+
+    #: Temperature of the unheated facets, = the initial air ``thl`` [K].
+    t_air: float = 288.0
+    #: Temperature of the heated (ground and roof) facets [K].
+    t_hot: float = 298.0
+
+    @property
+    def delta_t(self) -> float:
+        return self.t_hot - self.t_air
+
+
+@dataclass(frozen=True)
 class Preset:
     """Every parameter of one V1 experiment.
 
@@ -293,6 +327,25 @@ class Preset:
     topguardwidth: float = 0.0
     #: ``nest_topzonewidth`` [m], the vertical ramp under the top guard.
     topzonewidth: float = 0.0
+    # -- scalars (nesting v2 WP7; V9) ---------------------------------------- #
+    #: ``&PHYSICS ltempeq``: parent and child carry ``thl``.  ``False`` -- every
+    #: preset before V9 -- leaves every namelist, input file and nesting file
+    #: exactly as it was (no scalar is read, cut or written).
+    ltempeq: bool = False
+    #: ``&PHYSICS lbuoyancy``; needs :attr:`ltempeq`.
+    lbuoyancy: bool = False
+    #: ``&SCALARS nsv``: passive scalars ``s1..s{nsv}``, initialised from
+    #: ``scalar.inp`` with the profile :meth:`initial_scalar_profile`.
+    nsv: int = 0
+    #: How the parent and child are heated (V9); ``None`` is unheated.
+    facet_heating: Optional["FacetHeating"] = None
+    #: Whether the child's nesting file carries the scalars the child carries.
+    #: ``True`` (with no scalars active this changes nothing) nests every one of
+    #: them (schema 4, spec section 7 "Scalar nesting").  ``False`` writes the
+    #: file with ``scalars = ""`` -- V9's control: the solver warns and runs the
+    #: scalars as before nesting had them (profile inlet, convective outlet, the
+    #: child's own top scalar BC).
+    nest_scalars: bool = True
 
     def __post_init__(self) -> None:
         # Frozen, so the two defaults that depend on another field are filled
@@ -386,6 +439,38 @@ class Preset:
     def top_zone_cells(self) -> int:
         """Top zone thickness in child cells, ``L_imp,top + L_rel,top``."""
         return int(np.ceil((self.topguardwidth + self.topzonewidth) / self.dz - 1.0e-9))
+
+    @property
+    def scalar_names(self) -> Tuple[str, ...]:
+        """The scalars parent and child carry, in nesting-file order (``thl``, ``s1``..)."""
+        return (("thl",) if self.ltempeq else ()) + tuple(
+            f"s{n}" for n in range(1, self.nsv + 1))
+
+    @property
+    def nested_scalar_names(self) -> Tuple[str, ...]:
+        """The scalars the child's nesting file carries: all, or none (:attr:`nest_scalars`)."""
+        return self.scalar_names if self.nest_scalars else ()
+
+    @property
+    def fieldvars(self) -> str:
+        """``&OUTPUT fieldvars``: the velocity, plus every scalar carried."""
+        names = ["u0", "v0", "w0"]
+        if self.ltempeq:
+            names.append("th")
+        names += [f"s{n}" for n in range(1, self.nsv + 1)]
+        return ",".join(names)
+
+    def initial_scalar_profile(self, zf: np.ndarray) -> np.ndarray:
+        """``scalar.inp`` profiles of the parent, shape ``(len(zf), nsv)``.
+
+        Every passive scalar starts as the linear profile ``z / zsize`` (0 at
+        the ground, 1 at the parent's lid).  There is no source: the scalar is
+        a tracer of vertical mixing, and the parent's heated convection changes
+        its profile over the run, which is what the child's faces and lid then
+        have to be told.
+        """
+        zf = np.asarray(zf, dtype=float)
+        return np.repeat((zf / self.zsize)[:, None], self.nsv, axis=1)
 
     @property
     def child_xlen(self) -> float:
@@ -850,6 +935,12 @@ class Preset:
                 errors.append(f"nzone_top = {self.nzone_top} exceeds child_ktot")
             if (self.child_ktot - self.top_zone_cells) * self.dz < self.building_height:
                 errors.append("the top zone reaches down into the buildings")
+        if self.lbuoyancy and not self.ltempeq:
+            errors.append("lbuoyancy needs ltempeq")
+        if self.facet_heating is not None and not self.ltempeq:
+            errors.append("facet_heating needs ltempeq")
+        if not 0 <= self.nsv <= 5:
+            errors.append(f"nsv = {self.nsv}: the field dump carries s1..s5 at most")
         if self.geometry not in ("plaza", "uniform"):
             errors.append(f"geometry must be 'plaza' or 'uniform', got {self.geometry!r}")
         if self.parent_output not in ("fielddump", "nestparent", "both"):
@@ -1119,6 +1210,29 @@ V8_RIGID = replace(
     V8, name="v8-rigid", child_expnr="957",
     nzone_top=0, topguardwidth=0.0, topzonewidth=0.0,
 )
+
+# --------------------------------------------------------------------------- #
+# V9 -- a nested mixed-convection case (scalar nesting, nesting v2 WP7)
+# --------------------------------------------------------------------------- #
+
+#: V8's nested-top child, now in **mixed convection**: the parent carries
+#: ``thl`` with buoyancy, heated from its ground and roof facets at 10 K above
+#: the air (:class:`FacetHeating`), and one passive tracer ``s1`` started as
+#: ``z / zsize``.  The parent writes both the full field dumps (the reference)
+#: and the ``&NESTPARENT`` band with the top block and the scalars, and the
+#: child is driven from the band.  ``scalar_names`` = ``("thl", "s1")``, all
+#: nested (schema 4).  Experiments 932-934 (free in the register below).
+V9 = replace(
+    V8, name="v9", parent_expnr="932", child_expnr="933",
+    ltempeq=True, lbuoyancy=True, nsv=1,
+    facet_heating=FacetHeating(t_air=288.0, t_hot=298.0),
+    parent_output="both",
+)
+#: V9's control: the same child from a file **without** scalars
+#: (``scalars = ""``): the solver nests the velocity only and runs ``thl`` and
+#: ``s1`` as before WP7 -- profile inlet, convective outlet, the child's own
+#: zero-flux top scalar BC.
+V9_NOSCALARS = replace(V9, name="v9-noscalars", child_expnr="934", nest_scalars=False)
 
 # --------------------------------------------------------------------------- #
 # V2 -- the falsification sweep (design section 10.4 row V2)
@@ -1460,9 +1574,12 @@ V2_TINY = _v2_sweep(TINY_SWEEP, "v2-tiny", zone_cells_ramp=(4, 9, 12),
 #   955-957          V8 (config.V8, V8_RIGID): the lower child with its lid
 #                    inside the parent -- 955 parent (TINY's), 956 nested-top
 #                    child (case C), 957 the same child under a rigid lid (A).
+#   932-934          V9 (config.V9, V9_NOSCALARS): mixed convection -- 932 the
+#                    heated parent, 933 the scalar-nested child, 934 the same
+#                    child from a file without scalars (the control).
 #
 # 910 and 913-919 are free but sit between V0's two blocks; C0 takes the next
-# clear decade instead.  928/929, 932-939, 958/959 and 982 onward are also free.
+# clear decade instead.  928/929, 935-939, 958/959 and 982 onward are also free.
 
 
 def _c0_sweep(base: Preset, name: str, *, cadences: Sequence[float],
@@ -1599,7 +1716,8 @@ def get_sweep(name: str) -> Sweep:
 
 PRESETS: Dict[str, Preset] = {p.name: p
                               for p in (TINY, TINY_SWEEP, PRODUCTION, CONVERGED,
-                                        C0_FINE, C0_FINE_TINY, V6, V8, V8_RIGID)}
+                                        C0_FINE, C0_FINE_TINY, V6, V8, V8_RIGID,
+                                        V9, V9_NOSCALARS)}
 PRESETS.update({pt.preset.name: pt.preset
                 for sweep in SWEEPS.values() for pt in sweep.points})
 
