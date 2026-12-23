@@ -330,6 +330,11 @@ def child_sections(
     run["trestart"] = float(trestart)
     run["nprocx"] = int(nprocx)
     run["nprocy"] = int(nprocy)
+    # The parent's warm start is on the PARENT's grid: the child starts cold (from
+    # the nesting file's initial condition, nest_linitfromparent), and a kept
+    # lwarmstart would silently disable that.
+    run["lwarmstart"] = False
+    run.pop("startfile", None)
 
     dom = sec["DOMAIN"]
     dom["itot"] = int(box.itot)
@@ -474,6 +479,36 @@ def build_case(
 # --------------------------------------------------------------------------- #
 
 
+def child_runtime(times: np.ndarray, parent_dt: float) -> float:
+    """The child ``runtime`` that a parent record of ``times`` can drive to the end.
+
+    The child clock is the parent's, shifted so the first band level is t = 0;
+    with ``nest_lendabort = .true.`` the solver aborts as soon as it needs a
+    boundary beyond the last level.  So ``runtime`` is the record span minus a
+    safety margin of one parent output interval (``parent_dt``), which keeps the
+    last time interpolation inside the record.
+    """
+    times = np.asarray(times, dtype=np.float64)
+    runtime = float(times[-1] - times[0]) - float(parent_dt)
+    if not runtime > 0.0:
+        raise RuntimeError(
+            f"the parent record spans {float(times[-1] - times[0]):g} s, not more than one "
+            f"parent output interval ({float(parent_dt):g} s): no child runtime is possible")
+    return runtime
+
+
+def set_namoptions_runtime(path: Path, runtime: float) -> None:
+    """Rewrite the ``runtime`` entry of the namoptions at ``path`` in place."""
+    import re
+
+    text = Path(path).read_text(encoding="ascii")
+    new, n = re.subn(r"(?im)^(\s*runtime\s*=\s*)[^!\n]*", lambda m: f"{m.group(1)}{runtime!r}",
+                     text)
+    if n != 1:
+        raise RuntimeError(f"{path}: expected exactly one runtime entry, found {n}")
+    Path(path).write_text(new, encoding="ascii")
+
+
 def build_from_parent_run(parent_dir: Path, case: ChildCase, *,
                           ibm_backend: str = "auto") -> Path:
     """Steps 4-5: preprocessing and the nesting file.
@@ -571,8 +606,13 @@ def build_from_parent_run(parent_dir: Path, case: ChildCase, *,
                                              initial_fields=initial_fields)
                 phi_after[n] = result["flux_residual"]
         diagnostics = writer.diagnostics
+        runtime = child_runtime(times, parent_dt)
     finally:
         dump.close()
+    # nest_lendabort = .true.: a child running past the parent record aborts, so
+    # the namoptions runtime follows the record (written by build_case from the
+    # --runtime default, which knows nothing about the parent's actual length).
+    set_namoptions_runtime(casedir / f"namoptions.{nr}", runtime)
 
     manifest = {
         "case": "gmd2024-indoor-outdoor",
@@ -593,7 +633,8 @@ def build_from_parent_run(parent_dir: Path, case: ChildCase, *,
         "prolongation": prolongation if r > 1 else None,
         "n_parent_levels": int(times.size),
         "t_offset": t_offset,
-        "runtime": float(times[-1] - t_offset),
+        "parent_record_span": float(times[-1] - t_offset),
+        "runtime": runtime,   # span minus one parent output interval; set in namoptions
         "parent_dt_median": parent_dt,
         "child_dtmax": case.dtmax,
         "nprocx": case.nprocx,
