@@ -29,7 +29,7 @@ program uDALES
 #if defined(_GPU)
   use cudafor
   use modcuda,           only : initCUDA, updateDevice, &
-                                updateHostForFielddump, updateHostForStatsdump, &
+                                updateHostForFielddump, updateHostForStatsdump, updateHostForMintdump, &
                                 exitCUDA
 #if defined(UDALES_DEBUG)
   use modcuda,           only : enableDeviceHostChecks
@@ -268,7 +268,7 @@ program uDALES
     call checksim
 
 #if defined(_GPU)
-    if (statsdump_will_sample()) call updateHostForStatsdump
+    if (statsdump_will_sample()) call updateHostForMintdump
 #endif
     call statsdump     ! will depricate soon; contains tke budget only(not working)
 

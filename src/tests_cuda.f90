@@ -55,7 +55,7 @@ module tests_cuda
                          ihc, jhc, khc, dxhci, dxfc, dxfci, dxi, dyi, &
                          dzhci, dzfc, dzfci, dzfi, eps1, &
                          dx, dy, dxf, dxhi, dzf, dzh, dzhi, zh, rslabs, dxdydzfi, dxdydzhi, dvcell, &
-                         lheatpump, lfan_hp, nhppoints, ltempeq, fielddump_wants, &
+                         lheatpump, lfan_hp, nhppoints, ltempeq, fielddump_wants, stats_wants, &
                          lmoist, lnudge, lnudgevel, tnudge, nnudge, &
                          iwallmom, nfcts, xhat, yhat, zhat, &
                          totheatflux, totqflux, lEB, rk3step, iwallmoist, &
@@ -81,6 +81,7 @@ module tests_cuda
    use modchecksim, only : courant_local, diffnr_local, div_local, &
                            diffnrgeom, diffnrgeom_d
    use modtstep,    only : tstep_limits, diffgeom, diffgeom_d
+   use stats,       only : stats_device_selftest
    use modheatpump, only : heatpump, nhppoints_local, idhppts_local_d, &
                            thl_dot_hp, w_hp_exhaust
    use initfac,     only : fachf, facef, fachfi, facefi, facT, facqsat, fachurel, facf, faclGR, facnorm, facz0, facz0h, &
@@ -181,6 +182,7 @@ contains
          call test_checksim_reductions
          call test_tstep_limits
          call test_thermodynamics_device
+         call test_stats_device
          write(*,'(A,I0)') 'CUDA device self-tests passed. rank=', myid
       case ('', '0', 'false', 'FALSE', 'no', 'NO', 'off', 'OFF')
          return
@@ -5138,8 +5140,12 @@ contains
       call updateHostForFielddump
       call updateHostForStatsdump
 
-      if (any(ekm   /= sent_ekm)) call fail_cuda_selftest('the handover did not bring down ekm')
-      if (any(ekh   /= sent_ekh)) call fail_cuda_selftest('the handover did not bring down ekh')
+      ! ekm and ekh come down only for the statistics, and only when a
+      ! statistics reader on the host still needs them: a run without
+      ! statistics, or one that accumulates them on the device, leaves both
+      ! on the card. Both directions are asserted, as for the stresses below.
+      call check_stats_gated('km', ekm, sent_ekm, 'ekm')
+      call check_stats_gated('kh', ekh, sent_ekh, 'ekh')
 
       ! The stresses and the heat flux are pulled only when fielddump names
       ! them, so both directions are asserted: brought down when there is a
@@ -5194,6 +5200,25 @@ contains
          end if
 
       end subroutine check_gated
+
+      !> Assert a statistics-gated field was pulled exactly when a host
+      !> statistics reader needs it.
+      subroutine check_stats_gated(code, host, sentinel, name)
+         implicit none
+         character(len=2), intent(in) :: code
+         real,             intent(in) :: host(:,:,:)
+         real,             intent(in) :: sentinel
+         character(len=*), intent(in) :: name
+
+         if (stats_wants(code)) then
+            if (any(host /= sentinel)) &
+               call fail_cuda_selftest('the handover did not bring down '//name)
+         else
+            if (any(host /= 0.)) &
+               call fail_cuda_selftest('the handover brought down '//name//' with no reader')
+         end if
+
+      end subroutine check_stats_gated
 
    end subroutine test_post_poisson_handover
 
@@ -6100,6 +6125,23 @@ contains
       end subroutine chk1
 
    end subroutine test_thermodynamics_device
+
+   !> The time-averaged statistics accumulated on the device against the
+   !! same sample taken by the host routines of out_stats, from the same
+   !! fields. The comparison lives in out_stats (stats_device_selftest),
+   !! which owns the accumulators; this is the hook that runs it and turns
+   !! a disagreement into a failed self-test.
+   subroutine test_stats_device
+      implicit none
+      logical :: ok
+      character(len=256) :: message
+
+      call stats_device_selftest(ok, message)
+      if (.not. ok) then
+         write(*,'(A,I0,2A)') 'stats self-test rank ', myid, ': ', trim(message)
+         call fail_cuda_selftest('the device statistics sample disagrees with the host sample')
+      end if
+   end subroutine test_stats_device
 
    subroutine fail_cuda_selftest(name)
       implicit none

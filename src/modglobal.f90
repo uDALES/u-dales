@@ -263,6 +263,11 @@ module modglobal
    logical :: ltdump       = .false.  !<  switch to output time-averaged statistics every tstatsdump
    logical :: lmintdump    = .false.  !<  switch to output prognostic statistics every tstatsdump
    logical :: ltkedump     = .false.  !tg3315
+   !> GPU build: the time-averaged statistics accumulate on the device (set by
+   !! out_stats when its device accumulators fit; always false on the CPU build).
+   !! Read by stats_wants and by the debug check in modcuda, so the pull before
+   !! stats_main and the check after it follow the same decision.
+   logical :: lstats_on_device = .false.
    
    real    :: tstatstart   = 0.       !< Starting time of statistic computation
    real    :: tstatsdump   = 10000.   !< Time step for statistics outputs
@@ -1079,5 +1084,75 @@ contains
       end if
 
    end function instant_wants
+
+   !> Does the statistics module (out_stats) read this field at a sampling step?
+   !!
+   !! The same oracle idea as fielddump_wants, for stats_main: the GPU pull
+   !! before stats_main and the debug check after it both ask here, so a field
+   !! cannot be pulled under one condition and read under another. The guards
+   !! restate the ones stats_init derives (lstatsdump, ltavg3d, lstatstavgdump)
+   !! from these namelist switches, and the per-routine reads of out_stats:
+   !!   um, vm, wm, pres0, ekm   every sampling step with any stats output
+   !!   ekh                      SGS fluxes of temperature, moisture or scalars
+   !!   thlm                     ltempeq
+   !!   ql0                      air temperature (ltempeq) and moisture (lmoist)
+   !!   qtm                      lmoist
+   !!   svm                      scalar statistics: stats_t, its slices, stats_yt, stats_y
+   !! ltreedump alone reads only the vegetation arrays (updateVegDiagHost).
+   !! Codes: 'um' 'vm' 'wm' 'p0' 'km' 'kh' 'th' 'ql' 'qt' 'sv'.
+   logical function stats_wants(code)
+      implicit none
+
+      character(len=2), intent(in) :: code
+      logical :: lany3d, lany, lscalar, lhost
+
+      lany3d  = ltdump .or. ltislicedump .or. ltjslicedump .or. ltkslicedump
+      lany    = lany3d .or. lxytdump .or. lxydump .or. lytdump .or. lydump
+      ! With the accumulators on the device the host still forms the
+      ! interpolated fields and SGS fluxes only for stats_xy / stats_y.
+      lhost   = (lxydump .or. lydump) .or. (.not. lstats_on_device)
+      lscalar = (nsv > 0) .and. (lydump .or. ((lany3d .or. lytdump) .and. (.not. lstats_on_device)))
+
+      stats_wants = .false.
+      if (.not. lany) return
+      if (.not. lhost) return
+
+      select case (code)
+      case ('um', 'vm', 'wm', 'p0', 'km')
+         stats_wants = .true.
+      case ('kh')
+         stats_wants = ltempeq .or. lmoist .or. lscalar
+      case ('th')
+         stats_wants = ltempeq
+      case ('ql')
+         stats_wants = ltempeq .or. lmoist
+      case ('qt')
+         stats_wants = lmoist
+      case ('sv')
+         stats_wants = lscalar
+      end select
+
+   end function stats_wants
+
+   !> Does the legacy mintdump (modstatsdump::statsdump) read this field?
+   !! It reads um, vm, wm, pres0, and thlm / qtm with ltempeq / lmoist.
+   logical function mintdump_wants(code)
+      implicit none
+
+      character(len=2), intent(in) :: code
+
+      mintdump_wants = .false.
+      if (.not. lmintdump) return
+
+      select case (code)
+      case ('um', 'vm', 'wm', 'p0')
+         mintdump_wants = .true.
+      case ('th')
+         mintdump_wants = ltempeq
+      case ('qt')
+         mintdump_wants = lmoist
+      end select
+
+   end function mintdump_wants
 
 end module modglobal

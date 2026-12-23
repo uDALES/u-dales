@@ -14,7 +14,7 @@ module modcuda
                              iadv_sv, iadv_thl, iadv_kappa, iadv_upw, &
                              xh, &
                              eps1, numol, prandtlmoli, prandtlturb, grav, fkar2, &
-                             fielddump_wants, instant_wants
+                             fielddump_wants, instant_wants, stats_wants, mintdump_wants
    use modfields,      only: u0, v0, w0, pres0, e120, thl0, thl0c, qt0, sv0, &
                              ql0, ql0h, thl0h, qt0h, presf, presh, exnf, exnh, IIw, &
                              up, vp, wp, e12p, thlp, thlpc, qtp, svp, &
@@ -1338,29 +1338,46 @@ module modcuda
 
       end subroutine updateHostForFielddump
 
-      !> Bring down what statsdump / stats_main is about to read.
+      !> Bring down what stats_main is about to read, and only that: the set
+      !! follows the statistics switches through modglobal::stats_wants, so a
+      !! run with profiles only does not pay for the scalar fields, a dry run
+      !! does not pay for ekh, and ltreedump alone pulls nothing here.
       subroutine updateHostForStatsdump
          implicit none
 
-         call pull_um
-         call pull_vm
-         call pull_wm
-         call pull_pres0
-         call pull_ekm
-         call pull_ekh
-
-         if (ltempeq) then
-            call pull_thlm
-            call pull_ql0
-         end if
-         if (lmoist)  call pull_qtm
-         if (nsv > 0) call pull_svm
+         if (stats_wants('um')) call pull_um
+         if (stats_wants('vm')) call pull_vm
+         if (stats_wants('wm')) call pull_wm
+         if (stats_wants('p0')) call pull_pres0
+         if (stats_wants('km')) call pull_ekm
+         if (stats_wants('kh')) call pull_ekh
+         if (stats_wants('th')) call pull_thlm
+         if (stats_wants('ql')) call pull_ql0
+         if (stats_wants('qt')) call pull_qtm
+         if (stats_wants('sv')) call pull_svm
 
 #if defined(UDALES_DEBUG)
          call assertHostMatchesDevice('statsdump')
 #endif
 
       end subroutine updateHostForStatsdump
+
+      !> Bring down what the legacy mintdump (modstatsdump::statsdump) reads.
+      subroutine updateHostForMintdump
+         implicit none
+
+         if (mintdump_wants('um')) call pull_um
+         if (mintdump_wants('vm')) call pull_vm
+         if (mintdump_wants('wm')) call pull_wm
+         if (mintdump_wants('p0')) call pull_pres0
+         if (mintdump_wants('th')) call pull_thlm
+         if (mintdump_wants('qt')) call pull_qtm
+
+#if defined(UDALES_DEBUG)
+         call assertHostMatchesDevice('mintdump')
+#endif
+
+      end subroutine updateHostForMintdump
 
       !> Bring down what writerestartfiles is about to write.
       subroutine updateHostForRestart
@@ -1712,7 +1729,9 @@ module modcuda
          use modmpi,    only : myid
          use modglobal, only : lfielddump, fieldvars, &
                                lislicedump, ljslicedump, lkslicedump, slicevars, &
-                               lprobedump, probevars
+                               lprobedump, probevars, &
+                               ltdump, ltislicedump, ltjslicedump, ltkslicedump, &
+                               lxytdump, lxydump, lytdump, lydump, lmintdump, lstats_on_device
          implicit none
 
          character(len=*), intent(in) :: label
@@ -1768,23 +1787,36 @@ module modcuda
                call check3(label, 'pwp', pwp, pwp_d)
 
          case ('statsdump')
-            ! The previous-stage fields, both diffusivities and the pressure.
-            call check3(label, 'um', um, um_d)
-            call check3(label, 'vm', vm, vm_d)
-            call check3(label, 'wm', wm, wm_d)
-            call check3(label, 'pres0', pres0, pres0_d)
-            call check3(label, 'ekm', ekm, ekm_d)
-            call check3(label, 'ekh', ekh, ekh_d)
-
-            if (ltempeq) then
-               call check3(label, 'thlm', thlm, thlm_d)
-               call check3(label, 'ql0',  ql0,  ql0_d)
+            ! Derived independently of stats_wants, from the guards stats_main
+            ! itself uses (stats_uses below), so a bug in stats_wants or in
+            ! updateHostForStatsdump aborts here.
+            if (stats_uses('vel')) then
+               call check3(label, 'um', um, um_d)
+               call check3(label, 'vm', vm, vm_d)
+               call check3(label, 'wm', wm, wm_d)
+               call check3(label, 'pres0', pres0, pres0_d)
+               call check3(label, 'ekm', ekm, ekm_d)
             end if
-            if (lmoist)  call check3(label, 'qtm',  qtm,  qtm_d)
-            if (nsv > 0) then
+            if (stats_uses('kh'))  call check3(label, 'ekh',  ekh,  ekh_d)
+            if (stats_uses('thl')) call check3(label, 'thlm', thlm, thlm_d)
+            if (stats_uses('ql'))  call check3(label, 'ql0',  ql0,  ql0_d)
+            if (stats_uses('qt'))  call check3(label, 'qtm',  qtm,  qtm_d)
+            if (stats_uses('sv')) then
                do n = 1, nsv
                   call check3(label, 'svm', svm(:,:,:,n), svm_d(:,:,:,n))
                end do
+            end if
+
+         case ('mintdump')
+            ! modstatsdump::statsdump reads the previous-stage velocities, the
+            ! pressure, and thlm / qtm with the corresponding equations.
+            if (lmintdump) then
+               call check3(label, 'um', um, um_d)
+               call check3(label, 'vm', vm, vm_d)
+               call check3(label, 'wm', wm, wm_d)
+               call check3(label, 'pres0', pres0, pres0_d)
+               if (ltempeq) call check3(label, 'thlm', thlm, thlm_d)
+               if (lmoist)  call check3(label, 'qtm',  qtm,  qtm_d)
             end if
 
          case ('restart')
@@ -1833,6 +1865,32 @@ module modcuda
                            index(trim(slicevars), code) > 0) .or. &
                           (lprobedump .and. index(trim(probevars), code) > 0)
          end function reader_uses
+
+         !> What stats_main reads, restated from its own guards: the velocity
+         !! block under any statistics output (lstatsdump in out_stats), ekh
+         !! under the SGS flux routines, scalars where out_stats computes them
+         !! (ltavg3d .or. lytdump .or. lydump).
+         logical function stats_uses(what)
+            implicit none
+            character(len=*), intent(in) :: what
+            logical :: l3d, lall, lsc, lhost
+            l3d  = ltdump .or. ltislicedump .or. ltjslicedump .or. ltkslicedump
+            lall = l3d .or. lxytdump .or. lxydump .or. lytdump .or. lydump
+            ! stats_main forms the interpolated fields on the host every
+            ! sample unless the device accumulates the time averages, in
+            ! which case only stats_xy / stats_y still need them there.
+            lhost = (lxydump .or. lydump) .or. (.not. lstats_on_device)
+            lsc  = (nsv > 0) .and. (lydump .or. ((l3d .or. lytdump) .and. (.not. lstats_on_device)))
+            select case (what)
+            case ('vel'); stats_uses = lall .and. lhost
+            case ('thl'); stats_uses = lall .and. lhost .and. ltempeq
+            case ('qt');  stats_uses = lall .and. lhost .and. lmoist
+            case ('ql');  stats_uses = lall .and. lhost .and. (ltempeq .or. lmoist)
+            case ('sv');  stats_uses = lall .and. lsc
+            case ('kh');  stats_uses = lall .and. lhost .and. (ltempeq .or. lmoist .or. lsc)
+            case default; stats_uses = .false.
+            end select
+         end function stats_uses
 
          !> Bring one device field down into scratch and require exact equality.
          !!

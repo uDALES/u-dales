@@ -40,6 +40,13 @@ module stats
                          IIuw, IIuws, IIuwt, IIvw, IIvws, IIuv, IIuvs
   use modsubgrid, only : ekh, ekm
   use modthermodynamics, only : air_temperature, relative_humidity
+#if defined(_GPU)
+  use modglobal,    only : lstats_on_device
+  use stats_device, only : stats_device_init, stats_device_exit, stats_device_sample, stats_device_reset, &
+                           stats_device_download_vel, stats_device_download_temp, stats_device_download_moist, &
+                           stats_device_download_rh, stats_device_download_scalar, stats_device_download_pss, &
+                           stats_device_download_ws
+#endif
   use vegetation, only : veg, vegp, npts_u, npts_v, npts_w, ijk_u, ijk_v, ijk_w, veg_up, veg_vp, veg_wp
   use modmpi,     only : cmyidx, cmyidy, myid, myidx, myidy, spatial_avg, mpierr
   use mpi
@@ -54,6 +61,9 @@ module stats
   public :: stats_init, stats_main, stats_exit, stats_sgs_fluxes
 #if defined(_GPU)
   public :: stats_will_sample
+#if defined(UDALES_DEBUG)
+  public :: stats_device_selftest
+#endif
 #endif
   save
 
@@ -79,6 +89,11 @@ module stats
   character(80)              :: pedestrianWindVars(2,4)
   integer                    :: tVarsCount, xytVarsCount, xyVarsCount, ytVarsCount, yVarsCount, treeVarsCount
   logical                    :: lstatsprepared = .false.  !< accumulators allocated and files created (done lazily at tstatstart)
+  !> The host forms the interpolated fields and SGS fluxes of a sample. Always
+  !! on the CPU build; on the GPU build only while something on the host reads
+  !! them (stats_xy, stats_y, or time averages that did not fit on the device).
+  logical :: lhost_interp = .true.
+  logical :: lhost_scalar = .false.  !< likewise for the scalar interpolations
   integer                    :: ctrt,    ncidt,    nrect, &
                                 ctrxyt,  ncidxyt,  nrecxyt, &
                                 ctrxy,   ncidxy,   nrecxy, &
@@ -573,6 +588,11 @@ module stats
         
         deallocate(treeVars)
       end if
+
+      lhost_scalar = (nsv > 0) .and. (ltavg3d .or. lytdump .or. lydump)
+#if defined(_GPU)
+      call stats_device_setup
+#endif
     end subroutine stats_prepare
 
 
@@ -609,30 +629,16 @@ module stats
       if (tsamplep >= tsample) then        ! at every stats sampling instance
         tstatsdumppi = 1./tstatsdumpp
 
-        if(lstatsdump) then
-          call stats_interpolate_and_sgs_vel
-          if (ltempeq) call stats_interpolate_and_sgs_temp
-          if (lmoist)  call stats_interpolate_and_sgs_moist
-          if (ltempeq) call stats_calculate_air_temperature
-          if (lrh)     call stats_calculate_relative_humidity
+        call stats_sample_interp_host
+#if defined(_GPU)
+        if (lstats_on_device) then
+          call stats_device_sample(tsamplep, tstatsdumpp, tstatsdumppi)
+        else
+          call stats_sample_tavg_host
         end if
-        if(ltavg3d .or. lytdump .or. lydump) then
-          if (nsv>0)   call stats_interpolate_and_sgs_scalar
-        end if
-
-        if(lstatstavgdump) then
-          call stats_compute_tavg_vel
-          if (ltdump .or. ltkslicedump) call stats_compute_tavg_pedestrian_wind
-          if (ltempeq) call stats_compute_tavg_temp
-          if (lmoist)  call stats_compute_tavg_moist
-          if (lrh)     call stats_compute_tavg_relative_humidity
-        end if
-        if(ltavg3d .or. lytdump) then
-          if (nsv>0) call stats_compute_tavg_scalar
-        end if
-        if(ltavg3d) then
-          if ((lchem) .and. (nsv>2)) call stats_compute_tavg_PSS
-        end if
+#else
+        call stats_sample_tavg_host
+#endif
 
         if(lxydump) then
           call stats_compute_xyavg_vel
@@ -687,6 +693,9 @@ module stats
           write(*,*) "---------------------------------"
         end if
         
+#if defined(_GPU)
+        if (lstats_on_device) call stats_device_to_host
+#endif
         if(ltdump) then
           if (myidy == 0) call writestat_nc(ncidt, 'time', timee, nrect, .true.)
           call stats_write_tavg
@@ -765,6 +774,9 @@ module stats
           if (lmoist)  call stats_reset_tree_moist
           if (nsv>0)   call stats_reset_tree_scalar
         end if
+#if defined(_GPU)
+        if (lstats_on_device) call stats_device_reset
+#endif
 
       else
         tstatsdumpp = tstatsdumpp + dt
@@ -2957,6 +2969,9 @@ module stats
       implicit none
       if(.not.(lstatsdump .or. ltreedump)) return
       if(.not. lstatsprepared) return
+#if defined(_GPU)
+      call stats_device_exit
+#endif
 
       if (lstatsdump) then
         deallocate(uik,wik,vjk,wjk,uij,vij,uc,vc,wc,usgs,vsgs,wsgs)
@@ -3045,4 +3060,244 @@ module stats
         if (myidy==0) call exitstat_nc(ncidtree)
       end if
     end subroutine stats_exit
+
+    !> The interpolated fields, SGS fluxes and derived fields of one sample,
+    !! on the host. lhost_interp / lhost_scalar are true on the CPU build and
+    !! on the GPU build whenever the host reads them (stats_xy, stats_y, or
+    !! the time averages accumulating on the host).
+    subroutine stats_sample_interp_host
+      implicit none
+      if(lstatsdump .and. lhost_interp) then
+        call stats_interpolate_and_sgs_vel
+        if (ltempeq) call stats_interpolate_and_sgs_temp
+        if (lmoist)  call stats_interpolate_and_sgs_moist
+        if (ltempeq) call stats_calculate_air_temperature
+        if (lrh)     call stats_calculate_relative_humidity
+      end if
+      if (lhost_scalar) call stats_interpolate_and_sgs_scalar
+    end subroutine stats_sample_interp_host
+
+    !> The running means of one sample, on the host.
+    subroutine stats_sample_tavg_host
+      implicit none
+      if(lstatstavgdump) then
+        call stats_compute_tavg_vel
+        if (ltdump .or. ltkslicedump) call stats_compute_tavg_pedestrian_wind
+        if (ltempeq) call stats_compute_tavg_temp
+        if (lmoist)  call stats_compute_tavg_moist
+        if (lrh)     call stats_compute_tavg_relative_humidity
+      end if
+      if(ltavg3d .or. lytdump) then
+        if (nsv>0) call stats_compute_tavg_scalar
+      end if
+      if(ltavg3d) then
+        if ((lchem) .and. (nsv>2)) call stats_compute_tavg_PSS
+      end if
+    end subroutine stats_sample_tavg_host
+
+#if defined(_GPU)
+    !> Hand the time averages to the device, if they fit there. Called once
+    !! from stats_prepare, after the host accumulators exist and after every
+    !! other device allocation of the run; the self-test calls it again to
+    !! restore a fresh state.
+    subroutine stats_device_setup
+      implicit none
+      integer :: idum(1)
+      real    :: rdum(1)
+      logical :: ldum(1), ldum3(ib:ie,jb:je,1), ldum2(ib:ie,jb:je)
+      integer :: nsvacc
+
+      idum = 0 ; rdum = 0. ; ldum = .false. ; ldum3 = .false. ; ldum2 = .false.
+      nsvacc = 0
+      if (ltavg3d .or. lytdump) nsvacc = nsv
+      if (lstatstavgdump) then
+        if (ltdump .or. ltkslicedump) then
+          call stats_device_init(ltempeq, lmoist, lrh, nsvacc, (ltavg3d .and. lchem .and. nsv>2), &
+                                 .true., size(wind_heights), ws_local_klo, ws_local_khi, ws_local_weight, &
+                                 ws_local_available, ws_local_valid, &
+                                 ws_10_klo, ws_10_khi, ws_10_weight, ws_10_available, ws_10_valid)
+        else
+          call stats_device_init(ltempeq, lmoist, lrh, nsvacc, (ltavg3d .and. lchem .and. nsv>2), &
+                                 .false., 0, idum, idum, rdum, ldum, ldum3, 0, 0, 0., .false., ldum2)
+        end if
+      end if
+      lhost_interp = (lxydump .or. lydump) .or. (.not. lstats_on_device)
+      lhost_scalar = (nsv > 0) .and. (lydump .or. ((ltavg3d .or. lytdump) .and. (.not. lstats_on_device)))
+    end subroutine stats_device_setup
+
+    !> The device accumulators into the host ones, before a dump writes them.
+    subroutine stats_device_to_host
+      implicit none
+      call stats_device_download_vel(ut, vt, wt, pt, utik, wtik, uwtik, vtjk, wtjk, vwtjk, &
+                                     utij, vtij, uvtij, utc, vtc, wtc, uutc, vvtc, wwtc, usgst, vsgst, wsgst)
+      if (ltdump .or. ltkslicedump) call stats_device_download_ws(ws_localt, ws_10t)
+      if (ltempeq) call stats_device_download_temp(thlt, tempt, thlti, thltj, thltk, uthlti, vthltj, wthltk, thlthlt, thlsgst)
+      if (lmoist)  call stats_device_download_moist(qtt, qlt, qttk, wqttk, qtqtt, qtsgst)
+      if (lrh)     call stats_device_download_rh(rht)
+      if ((ltavg3d .or. lytdump) .and. nsv > 0) &
+        call stats_device_download_scalar(svt, svti, svtj, svtk, usvti, vsvtj, wsvtk, svsvt, svsgst)
+      if (ltavg3d .and. lchem .and. nsv > 2) call stats_device_download_pss(PSSt)
+    end subroutine stats_device_to_host
+#endif
+
+#if defined(_GPU) && defined(UDALES_DEBUG)
+    !> Debug self-test: one sample accumulated on the device against the same
+    !! sample taken by the host routines, from the same fields.
+    !!
+    !! Runs from tests_cuda after initCUDA, before the time loop. It prepares
+    !! the statistics (which the first sample would otherwise do), brings the
+    !! fields the host sample reads down from the device, takes the sample on
+    !! both sides with the same counters and compares every accumulator to
+    !! 1e-10 of its scale (the two paths differ only in fused multiply-adds).
+    !! Everything is then put back as a run finds it at its first sample:
+    !! accumulators zero, counters zero, the device state re-created.
+    subroutine stats_device_selftest(ok, message)
+      use modcuda, only : pull_um, pull_vm, pull_wm, pull_pres0, pull_ekm, pull_ekh, &
+                          pull_thlm, pull_ql0, pull_qtm, pull_svm
+      implicit none
+      logical,          intent(out) :: ok
+      character(len=*), intent(out) :: message
+
+      real, parameter :: reltol = 1.e-10
+      type :: field3
+        real, allocatable :: a(:,:,:)
+      end type field3
+      type(field3) :: g(22)
+      real, allocatable :: g4(:,:,:,:,:)
+      real, allocatable :: gws(:,:,:), gws10(:,:)
+      integer :: m, n
+
+      ok = .true.
+      message = ''
+      if (.not. lstatstavgdump) return
+      if (.not. lstatsprepared) call stats_prepare
+      if (.not. lstats_on_device) then
+        if (myid == 0) write(*,*) 'stats self-test: device accumulators not in use, host path only.'
+        return
+      end if
+
+      ! The host sample reads these; make them the device fields.
+      call pull_um ; call pull_vm ; call pull_wm ; call pull_pres0 ; call pull_ekm
+      if (ltempeq .or. lmoist .or. nsv > 0) call pull_ekh
+      if (ltempeq) call pull_thlm
+      if (ltempeq .or. lmoist) call pull_ql0
+      if (lmoist) call pull_qtm
+      if (nsv > 0) call pull_svm
+
+      ! Counters of a sample inside a window, so that both the carried and the
+      ! new term of the running mean are exercised.
+      tsamplep = 0.25 ; tstatsdumpp = 0.75 ; tstatsdumppi = 1./tstatsdumpp
+      ! The host PSS state is allocated without a value; the device one starts
+      ! at zero. Compare like with like.
+      if (allocated(PSS)) PSS = 0.
+
+      ! Host: the full host sample, including the interpolations the device
+      ! path makes unnecessary in production.
+      if (lstatsdump) then
+        call stats_interpolate_and_sgs_vel
+        if (ltempeq) call stats_interpolate_and_sgs_temp
+        if (lmoist)  call stats_interpolate_and_sgs_moist
+        if (ltempeq) call stats_calculate_air_temperature
+        if (lrh)     call stats_calculate_relative_humidity
+      end if
+      if ((ltavg3d .or. lytdump .or. lydump) .and. nsv > 0) call stats_interpolate_and_sgs_scalar
+      call stats_sample_tavg_host
+
+      ! Device: the same sample.
+      call stats_device_sample(tsamplep, tstatsdumpp, tstatsdumppi)
+
+      do m = 1, 22
+        allocate(g(m)%a(ib:ie,jb:je,kb:ke+kh))
+      end do
+      call stats_device_download_vel(g(1)%a, g(2)%a, g(3)%a, g(4)%a, g(5)%a, g(6)%a, g(7)%a, g(8)%a, g(9)%a, g(10)%a, &
+                                     g(11)%a, g(12)%a, g(13)%a, g(14)%a, g(15)%a, g(16)%a, g(17)%a, g(18)%a, g(19)%a, &
+                                     g(20)%a, g(21)%a, g(22)%a)
+      call chk3('ut', ut, g(1)%a)       ; call chk3('vt', vt, g(2)%a)       ; call chk3('wt', wt, g(3)%a)
+      call chk3('pt', pt, g(4)%a)       ; call chk3('utik', utik, g(5)%a)   ; call chk3('wtik', wtik, g(6)%a)
+      call chk3('uwtik', uwtik, g(7)%a) ; call chk3('vtjk', vtjk, g(8)%a)   ; call chk3('wtjk', wtjk, g(9)%a)
+      call chk3('vwtjk', vwtjk, g(10)%a); call chk3('utij', utij, g(11)%a)  ; call chk3('vtij', vtij, g(12)%a)
+      call chk3('uvtij', uvtij, g(13)%a); call chk3('utc', utc, g(14)%a)    ; call chk3('vtc', vtc, g(15)%a)
+      call chk3('wtc', wtc, g(16)%a)    ; call chk3('uutc', uutc, g(17)%a)  ; call chk3('vvtc', vvtc, g(18)%a)
+      call chk3('wwtc', wwtc, g(19)%a)  ; call chk3('usgst', usgst, g(20)%a); call chk3('vsgst', vsgst, g(21)%a)
+      call chk3('wsgst', wsgst, g(22)%a)
+      if (ltdump .or. ltkslicedump) then
+        allocate(gws(ib:ie,jb:je,size(wind_heights)), gws10(ib:ie,jb:je))
+        call stats_device_download_ws(gws, gws10)
+        call chk3('ws_localt', ws_localt, gws)
+        call chk3('ws_10t', reshape(ws_10t, (/ie-ib+1, je-jb+1, 1/)), reshape(gws10, (/ie-ib+1, je-jb+1, 1/)))
+        deallocate(gws, gws10)
+      end if
+      if (ltempeq) then
+        call stats_device_download_temp(g(1)%a, g(2)%a, g(3)%a, g(4)%a, g(5)%a, g(6)%a, g(7)%a, g(8)%a, g(9)%a, g(10)%a)
+        call chk3('thlt', thlt, g(1)%a)      ; call chk3('tempt', tempt, g(2)%a)   ; call chk3('thlti', thlti, g(3)%a)
+        call chk3('thltj', thltj, g(4)%a)    ; call chk3('thltk', thltk, g(5)%a)   ; call chk3('uthlti', uthlti, g(6)%a)
+        call chk3('vthltj', vthltj, g(7)%a)  ; call chk3('wthltk', wthltk, g(8)%a) ; call chk3('thlthlt', thlthlt, g(9)%a)
+        call chk3('thlsgst', thlsgst, g(10)%a)
+      end if
+      if (lmoist) then
+        call stats_device_download_moist(g(1)%a, g(2)%a, g(3)%a, g(4)%a, g(5)%a, g(6)%a)
+        call chk3('qtt', qtt, g(1)%a)     ; call chk3('qlt', qlt, g(2)%a)     ; call chk3('qttk', qttk, g(3)%a)
+        call chk3('wqttk', wqttk, g(4)%a) ; call chk3('qtqtt', qtqtt, g(5)%a) ; call chk3('qtsgst', qtsgst, g(6)%a)
+      end if
+      if (lrh) then
+        call stats_device_download_rh(g(1)%a)
+        call chk3('rht', rht, g(1)%a)
+      end if
+      if ((ltavg3d .or. lytdump) .and. nsv > 0) then
+        allocate(g4(ib:ie,jb:je,kb:ke+kh,nsv,9))
+        call stats_device_download_scalar(g4(:,:,:,:,1), g4(:,:,:,:,2), g4(:,:,:,:,3), g4(:,:,:,:,4), &
+                                          g4(:,:,:,:,5), g4(:,:,:,:,6), g4(:,:,:,:,7), g4(:,:,:,:,8), g4(:,:,:,:,9))
+        do n = 1, nsv
+          call chk3('svt', svt(:,:,:,n), g4(:,:,:,n,1))     ; call chk3('svti', svti(:,:,:,n), g4(:,:,:,n,2))
+          call chk3('svtj', svtj(:,:,:,n), g4(:,:,:,n,3))   ; call chk3('svtk', svtk(:,:,:,n), g4(:,:,:,n,4))
+          call chk3('usvti', usvti(:,:,:,n), g4(:,:,:,n,5)) ; call chk3('vsvtj', vsvtj(:,:,:,n), g4(:,:,:,n,6))
+          call chk3('wsvtk', wsvtk(:,:,:,n), g4(:,:,:,n,7)) ; call chk3('svsvt', svsvt(:,:,:,n), g4(:,:,:,n,8))
+          call chk3('svsgst', svsgst(:,:,:,n), g4(:,:,:,n,9))
+        end do
+        deallocate(g4)
+      end if
+      if (ltavg3d .and. lchem .and. nsv > 2) then
+        call stats_device_download_pss(g(1)%a)
+        call chk3('PSSt', PSSt, g(1)%a)
+      end if
+      do m = 1, 22
+        deallocate(g(m)%a)
+      end do
+
+      ! Back to the state a run has at its first sample.
+      tsamplep = 0. ; tstatsdumpp = 0.
+      if(lstatstavgdump) then
+        call stats_reset_tavg_vel
+        if (ltdump .or. ltkslicedump) call stats_reset_tavg_pedestrian_wind
+        if (ltempeq) call stats_reset_tavg_temp
+        if (lmoist)  call stats_reset_tavg_moist
+        if (lrh)     call stats_reset_tavg_relative_humidity
+      end if
+      if ((ltavg3d .or. lytdump) .and. nsv > 0) call stats_reset_tavg_scalar
+      if (ltavg3d .and. lchem .and. nsv > 2) then
+        call stats_reset_tavg_PSS
+        PSS = 0.
+      end if
+      call stats_device_exit
+      call stats_device_setup
+
+    contains
+      !> Agreement over a whole 3D field, to a fraction of its own scale.
+      subroutine chk3(name, want, got)
+        implicit none
+        character(len=*), intent(in) :: name
+        real,             intent(in) :: want(:,:,:), got(:,:,:)
+        real :: scale, worst
+        scale = maxval(abs(want))
+        worst = maxval(abs(got - want))
+        if (worst > reltol*max(scale, tiny(1.))) then
+          ok = .false.
+          write(message,'(3A,ES12.4,A,ES12.4)') 'accumulator ', trim(name), ' device vs host worst ', worst, &
+                                                 ' scale ', scale
+          write(*,'(A,I0,2A)') 'stats self-test rank ', myid, ': ', trim(message)
+        end if
+      end subroutine chk3
+    end subroutine stats_device_selftest
+#endif
+
 end module stats

@@ -178,6 +178,39 @@ GPU build and launches it through `bind.sh` as well; set `NCPU` to the number
 of GPUs and make sure the `mpiexec` on `PATH` is the one the stack was built
 with (`MPIEXEC` overrides it).
 
+## Outputs on the GPU
+
+A GPU run writes the same files as a CPU run. The fields live on the device
+for the whole time loop and come down to the host only when an output is
+about to read them:
+
+- The instantaneous outputs (`ins_field`, `ins_islice`/`ins_jslice`/`ins_kslice`,
+  `ins_probe`) copy, at their sampling instants, only the fields their
+  variable lists (`fieldvars`, `slicevars`, `probevars`) name. Restart files,
+  the facet outputs and the driver planes are copied at their own write times.
+- The time-averaged statistics (`stats_t` and its slices, `stats_xyt`,
+  `stats_yt`) are accumulated on the device. When the statistics start,
+  `out_stats` allocates one device field per accumulator and checks that the
+  card keeps at least a twentieth of its memory, and never less than 1 GiB,
+  free; otherwise the run prints that the statistics stay on the host and uses
+  the CPU path. Every sample then runs as device kernels with the host
+  arithmetic, and the accumulators are copied to the host once per dump, where
+  the unchanged write routines read them. Fields are still copied every sample
+  for `stats_xy`, `stats_y` and `stats_tree`, which average instantaneous
+  fields on the host.
+
+The accumulators cost one field each: a 512^3 run on 4 GPUs with temperature,
+moisture, three scalars and chemistry allocates 68 of them, 17 GiB per GPU.
+Where they do not fit, for instance a 1024^3 run on 8 A100s, the host path is
+used automatically. On the 512^3 case above, with `ltdump`, `lxytdump` and
+`ltkslicedump` sampled every 2 s, the main loop of a 500-step run takes 387 s
+against 216 s without statistics; the host path took 702 s. Most of what
+remains is the NetCDF write of `stats_t` at each dump.
+
+A Debug build checks, before the time loop, that one device sample agrees with
+the host sample of the same fields to 1e-10 of each accumulator's scale, and
+after every copy that the host fields the statistics read are the device fields.
+
 ## Checking a GPU build
 
 `tests/hpc_run_all_tests.sh gpu` builds the CPU and GPU executables from clean

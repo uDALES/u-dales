@@ -52,6 +52,7 @@
       "ibm-reconstruction",
       "vegetation",
       "vegetation-sveg",
+      "vegetation-tree-only",
       "vegetation-deposition",
       "surface-energy-balance",
       "heatpump",
@@ -60,6 +61,7 @@
       "instant-all",
       "instant-slices-probes",
       "statsdump-averages",
+      "statsdump-profiles",
       "statsdump-slices",
       "stretched-one-equation",
       "stretched-one-equation-poisson-fft",
@@ -100,6 +102,7 @@
       "ibm-reconstruction",
       "vegetation",
       "vegetation-sveg",
+      "vegetation-tree-only",
       "vegetation-deposition",
       "surface-energy-balance",
       "heatpump",
@@ -108,6 +111,7 @@
       "instant-all",
       "instant-slices-probes",
       "statsdump-averages",
+      "statsdump-profiles",
       "statsdump-slices",
       "dry-two-rank-x",
       "dry-two-rank-y",
@@ -797,6 +801,28 @@
       "timeout_seconds": 900
     },
     {
+      "name": "vegetation-tree-only",
+      "case_id": 526,
+      "base_case": "tests/cases/526",
+      "namelist": "tests/integration/gpu/namelists/namoptions.526.tree-only",
+      "nprocs": 1,
+      "required_outputs": [
+        "stats_tree"
+      ],
+      "coverage": [
+        "vegetation",
+        "tree-output",
+        "statsdump-pull-selection"
+      ],
+      "namelist_assertions": {
+        "ltrees": true,
+        "itree_mode": 2,
+        "ltdump": false,
+        "ltreedump": true
+      },
+      "timeout_seconds": 900
+    },
+    {
       "name": "vegetation-deposition",
       "case_id": 526,
       "base_case": "tests/cases/526",
@@ -977,6 +1003,37 @@
         "lydump": true,
         "lytdump": true,
         "lxydump": true,
+        "lmintdump": true,
+        "lmoist": true,
+        "nsv": 3
+      },
+      "timeout_seconds": 600
+    },
+    {
+      "name": "statsdump-profiles",
+      "case_id": 101,
+      "base_case": "tests/cases/101",
+      "namelist": "tests/integration/gpu/namelists/namoptions.101.statsdump-profiles",
+      "overrides": [
+        "tests/integration/gpu/fixtures/statsdump/scalar.inp.101",
+        "tests/integration/gpu/fixtures/statsdump/prof.inp.101"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "stats_xy",
+        "stats_xyt",
+        "mintdump"
+      ],
+      "coverage": [
+        "statsdump-xy-average",
+        "statsdump-minimum",
+        "statsdump-pull-selection"
+      ],
+      "namelist_assertions": {
+        "lydump": false,
+        "lytdump": false,
+        "lxydump": true,
+        "lxytdump": true,
         "lmintdump": true,
         "lmoist": true,
         "nsv": 3
@@ -2113,6 +2170,54 @@
         "thermo-scalar-wall",
         "temperature-kappa",
         "stability-wall"
+      ],
+      "src/out_stats_device.f90:sample_vel": [
+        "debug-device-selftests",
+        "statsdump-averages",
+        "statsdump-profiles",
+        "statsdump-slices",
+        "chemistry",
+        "heatpump"
+      ],
+      "src/out_stats_device.f90:sample_temp": [
+        "debug-device-selftests",
+        "statsdump-averages",
+        "statsdump-slices",
+        "heatpump"
+      ],
+      "src/out_stats_device.f90:sample_moist": [
+        "debug-device-selftests",
+        "statsdump-averages",
+        "statsdump-profiles",
+        "statsdump-slices"
+      ],
+      "src/out_stats_device.f90:sample_rh": [
+        "debug-device-selftests",
+        "statsdump-averages",
+        "statsdump-profiles",
+        "statsdump-slices"
+      ],
+      "src/out_stats_device.f90:sample_scalar": [
+        "debug-device-selftests",
+        "statsdump-averages",
+        "statsdump-slices",
+        "chemistry"
+      ],
+      "src/out_stats_device.f90:sample_pss": [
+        "debug-device-selftests",
+        "chemistry"
+      ],
+      "src/out_stats_device.f90:ws_tavg": [
+        "debug-device-selftests",
+        "statsdump-slices",
+        "chemistry",
+        "heatpump"
+      ],
+      "src/out_stats_device.f90:ws10_tavg": [
+        "debug-device-selftests",
+        "statsdump-slices",
+        "chemistry",
+        "heatpump"
       ]
     }
   }
