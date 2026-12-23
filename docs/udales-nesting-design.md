@@ -594,6 +594,17 @@ a namelist option for a mesoscale parent whose column budget is not closed. C is
 once the lateral scheme is trusted. This choice is not load-bearing for anything else in the
 design — A, B and C differ only in which faces enter $\Phi$ and which are corrected.
 
+**Status (v2, 2026-12-23): Case C is implemented** (`nest_top`, schema 3 top slabs; contract in
+`udales-nesting-spec.md` §5 "Version 3" and §7 "Nested top"). It goes slightly further than the
+paragraph above: the lid gets the parent's $u, v$ as well as $w$ — $w$ on the lid face, $u, v$ at
+the ghost centres $z_f(ktot{+}1)$ — with a vertical relaxation zone under the lid
+(`nest_topguardwidth`, `nest_topzonewidth`) joined to the lateral zones by the same bounded union.
+That is what a child sitting *inside* a parent that resolves the whole ABL needs: the lid is then an
+interior surface of the parent, not a wall, and $u, v$ there are as well defined as $w$. Requires
+`BCtopm = BCtopm_freeslip` (overridden by the nesting at the lid) and `igrw_damp = 0` (§7 C8).
+The offline correction and the runtime assertion cover all five faces. Scalars are not nested at
+the top yet (v3). Verified by unit runmode 1015 (U51–U55) and integration case I11.
+
 ### 3.3 The three options in the brief
 
 1. **Adjust the imposed normal velocity so $\Phi=0$** — yes, but *once at initialisation, per
