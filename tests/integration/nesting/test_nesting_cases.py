@@ -361,6 +361,23 @@ class _I1Base(_NestingCase):
                 worst = max(worst, abs(x - y) / max(abs(x), abs(y), 1.0e-30))
         return worst
 
+    #: Floor of the divmax/divtot gate: |x-y|/max(|x|,|y|) <= 0.9 means the two
+    #: values agree to within a factor of 10 (min/max >= 0.1).  `_spread` can
+    #: never exceed 2, so a floor of 2 would pass anything.  divmax/divtot are
+    #: round-off-sized quantities (printed ~1e-9 or smaller), so two runs that
+    #: differ only in round-off legitimately differ by an O(1) factor -- a
+    #: floor near 0.1 would flake -- while a real change to the no-op path
+    #: moves them by orders of magnitude (spread -> 1).  The factor of 10 is a
+    #: judgement, not a measured value: tighten it once CI has logged the
+    #: "[I1] ... divmax/divtot" spreads printed by the tests below.
+    DIV_GATE_FLOOR = 0.9
+    #: Never let a large baseline-vs-baseline spread widen the gate past this.
+    DIV_GATE_CAP = 0.99
+
+    @classmethod
+    def _div_gate(cls, reference: float) -> float:
+        return min(max(3.0 * reference, cls.DIV_GATE_FLOOR), cls.DIV_GATE_CAP)
+
     @classmethod
     def _field_spread(cls, x: Path, y: Path) -> Dict[str, float]:
         """Largest relative difference per restart record."""
@@ -504,7 +521,7 @@ class TestI1NoOpSmallCase(_I1Base):
         print(f"[I1] small case divmax/divtot: baseline-vs-branch spread {against:.3e}, "
               f"baseline-vs-baseline {self._spread(base_div, self_div):.3e}", flush=True)
         self.assertLessEqual(
-            against, max(3.0 * reference, 2.0),
+            against, self._div_gate(reference),
             "divmax/divtot moved further than the baseline's own run-to-run spread")
 
 
@@ -563,8 +580,8 @@ class TestI1NoOpExistingCase(_I1Base):
     note above -- so the assertion is the strongest one that is well posed:
     the branch must be no further from the baseline than the baseline is from
     itself.  `test_baseline_self_noise` measures that reference spread and
-    prints it, and it also fails if the case turns out to be reproducible after
-    all, at which point this test should demand bitwise identity instead.
+    prints it.  Two baseline runs are only sometimes bitwise equal (FFTW can pick
+    the same plan twice), so that is reported, not asserted.
 
     `ladaptive` is forced off so that a round-off difference cannot feed back
     into a different timestep and turn a 1e-16 difference into a 1e-3 one.
@@ -624,11 +641,14 @@ class TestI1NoOpExistingCase(_I1Base):
         _, db = self._split_divergence(self._filtered_stdout(self.out["base_b"]))
         print(f"[I1] baseline vs baseline divmax/divtot relative spread: "
               f"{self._spread(da, db):.3e}", flush=True)
-        self.assertFalse(
-            bitwise,
-            f"case {self.CASE_ID} turned out to be bitwise reproducible; the comparison "
-            "against the branch should be tightened from 'no worse than self-noise' to "
-            "'bitwise'")
+        if bitwise:
+            # FFTW_MEASURE can pick the same plan twice, so two runs of the
+            # same binary are sometimes bitwise equal.  That is not a failure
+            # and says nothing about the branch: the bound below (and the
+            # branch-vs-baseline test, judged against this spread) still hold.
+            print(f"[I1] case {self.CASE_ID}: the two baseline runs happened to be "
+                  "bitwise identical (same FFTW plan twice); noise bound only",
+                  flush=True)
         # Loose on purpose: `pres0` is an accumulated pressure whose values sit
         # near zero, so normalising by its own peak inflates the ratio.  The
         # point of the bound is only that the spread is round-off and not a real
@@ -669,7 +689,7 @@ class TestI1NoOpExistingCase(_I1Base):
         print(f"[I1] divmax/divtot: baseline-vs-branch spread {against:.3e}, "
               f"baseline-vs-baseline {self._spread(base_div, self_div):.3e}", flush=True)
         self.assertLessEqual(
-            against, max(3.0 * reference, 2.0),
+            against, self._div_gate(reference),
             "divmax/divtot moved further than the baseline's own run-to-run spread")
 
 
@@ -1897,8 +1917,8 @@ class TestI5CubeParity2x2(_NestingCase):
     no buildings, so it never exercises the ramp weights, the relaxation
     factor or the IBM masking on a decomposed zone.  This does: a 3 m guard,
     a 20 m ramp, `tau = 4 s`, and a cube whose windward face sits one cell
-    inside the zone's inner edge -- on one rank and on four, oversubscribed
-    on a 2-4 core runner.  The fields must agree to `PARITY_TOL`.
+    inside the zone's inner edge -- on one rank and on four (needs four CPUs:
+    the launch helper refuses to oversubscribe).  The fields must agree to `PARITY_TOL`.
 
     Sized for CI: `NSTEPS` steps of a 64^3 case take ~15 s (1x1) and ~11 s
     (2x2) on a gfortran Debug build, about half of it initialisation.

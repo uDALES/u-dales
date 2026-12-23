@@ -50,9 +50,9 @@ environment variable with a documented default:
 | Variable | Meaning | Default |
 |---|---|---|
 | `UDALES_BUILD` | the solver | `build/release/u-dales` |
-| `UDALES_RUNTIME_MODULES` | modules loaded in the run shell (ignored where there is no `module`) | the CX3 Intel 2021a stack; empty string loads nothing |
+| `UDALES_RUNTIME_MODULES` | modules loaded in the run shell (ignored where there is no `module`) | the CX3 Intel 2021a stack on CX3, nothing elsewhere; empty string loads nothing |
 | `UDALES_MPIEXEC` | the launcher | `MPIEXEC` (what CI exports), then the `mpiexec` next to `mpiifort`, then `mpiexec` on `PATH` after the modules load |
-| `MPI_LAUNCH_EXTRA_ARGS` | extra launcher arguments | `--oversubscribe` is added for Open MPI |
+| `MPI_LAUNCH_EXTRA_ARGS` | extra launcher arguments | passed through unchanged; never oversubscribed (ranks above the granted CPUs fail in `_launch.run`) |
 | `UDALES_REQUIRE_LAUNCHER` | `1`: an unusable launcher is a failure, not a skip | unset (skip); the manifest sets it for the gate |
 | `UDALES_ABORT_EXIT_CODE` | exit code the abort cases must return | `1` (measured for `MPI_Abort(comm, 1)` and `stop 1` under Intel MPI 2021.2 and Open MPI 4.1.5) |
 | `TMPDIR` | where run directories go (`tempfile.gettempdir()`) | the system default |

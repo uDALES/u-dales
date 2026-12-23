@@ -9,8 +9,9 @@ Everything here is configured from the environment, with documented defaults:
     Module stack loaded in the shell that runs the solver, when a ``module``
     command exists (a GitHub runner has none, so the value is ignored there).
     Default: the CX3 Intel 2021a stack that ``tools/build_executable.sh icl``
-    builds with, see ``DEFAULT_RUNTIME_MODULES``.  Set it to the empty string
-    to load nothing.  For a gfortran build on CX3 use the ``foss/2023a`` stack
+    builds with when running on CX3 (see ``on_cx3``), and nothing elsewhere:
+    another machine with ``module`` (HX1, a laptop with Lmod) must say what to
+    load.  Set it to the empty string to load nothing.  For a gfortran build on CX3 use the ``foss/2023a`` stack
     recorded in ``.github/skills/udales-exec/references/clusters.md``.
 ``UDALES_MPIEXEC``
     The MPI launcher.  Falls back to ``MPIEXEC`` (which
@@ -18,9 +19,10 @@ Everything here is configured from the environment, with documented defaults:
     ``mpiexec`` next to ``mpiifort`` when the Intel stack is on ``PATH``, then
     to a bare ``mpiexec`` resolved in the run shell *after* the modules load.
 ``MPI_LAUNCH_EXTRA_ARGS``
-    Extra launcher arguments.  ``--oversubscribe`` is added automatically when
-    the launcher identifies itself as Open MPI, so that 2x2 runs work on a
-    2-4 core runner or a login node.
+    Extra launcher arguments, passed through unchanged.  uDALES never
+    oversubscribes (``tools/mpi_env.sh``, ``.github/workflows/ci.yml``): ``run``
+    checks the requested ranks against the CPUs granted to the process
+    (``tests/integration/mpi_env.py``) and fails with both numbers instead.
 ``UDALES_REQUIRE_LAUNCHER``
     ``1`` makes an unusable launcher a test **failure** instead of a skip.  The
     manifest sets it for every suite in the merge gate: a suite that skips
@@ -35,9 +37,10 @@ Everything here is configured from the environment, with documented defaults:
 from __future__ import annotations
 
 import os
-import re
 import shutil
+import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,9 +48,34 @@ from typing import Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-#: The CX3 Intel 2021a stack of ``tools/build_executable.sh icl``, applied only
-#: when a ``module`` command exists.  Override with ``UDALES_RUNTIME_MODULES``.
-DEFAULT_RUNTIME_MODULES = (
+# the one-rank-per-CPU pre-flight check shared by the runners
+sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
+import mpi_env  # noqa: E402
+
+def on_cx3() -> bool:
+    """Whether this is Imperial's CX3, detected as ``tools/hpc_execute.sh`` does.
+
+    Hostname ``cx3-*`` (compute) or ``login-*`` (login nodes), else the
+    ``/sw-eb`` EasyBuild tree; HX1 (``hx1-*``, ``/gpfs/easybuild``) is not CX3.
+    """
+    host = socket.gethostname().split(".")[0]
+    if host.startswith("hx1-"):
+        return False
+    return host.startswith(("cx3-", "login-")) or Path("/sw-eb").is_dir()
+
+
+#: The CX3 Intel 2021a stack of ``tools/build_executable.sh icl`` (CMake and git
+#: from GCCcore-10.3.0 to match intel/2021a; the GCCcore-13.3.0 variants make
+#: Lmod swap the compiler runtime and break the netCDF dependencies).  Used only
+#: on CX3 and only when a ``module`` command exists.  Override with
+#: ``UDALES_RUNTIME_MODULES``.
+CX3_RUNTIME_MODULES = (
+    "tools/prod intel/2021a netCDF/4.8.0-iimpi-2021a netCDF-Fortran/4.5.3-iimpi-2021a "
+    "FFTW/3.3.9-intel-2021a CMake/3.20.1-GCCcore-10.3.0 git/2.32.0-GCCcore-10.3.0-nodocs"
+)
+DEFAULT_RUNTIME_MODULES = CX3_RUNTIME_MODULES if on_cx3() else ""
+
+RUNTIME_MODULES = (
     "intel/2021a netCDF/4.8.0-iimpi-2021a netCDF-Fortran/4.5.3-iimpi-2021a "
     "FFTW/3.3.9-intel-2021a CMake/3.29.3-GCCcore-13.3.0 git/2.45.1-GCCcore-13.3.0"
 )
@@ -73,18 +101,8 @@ def find_mpiexec() -> str:
 
 
 def mpi_exec_and_args() -> Tuple[str, str]:
-    mpiexec = find_mpiexec()
-    extra_args = os.environ.get("MPI_LAUNCH_EXTRA_ARGS", "").strip()
-    try:
-        version = subprocess.run(
-            [mpiexec, "--version"], check=False, capture_output=True, text=True
-        ).stdout
-    except OSError:
-        version = ""
-    if (re.search(r"Open MPI|OpenRTE", version, flags=re.IGNORECASE)
-            and "--oversubscribe" not in extra_args):
-        extra_args = f"--oversubscribe {extra_args}".strip()
-    return mpiexec, extra_args
+    """Launcher and ``MPI_LAUNCH_EXTRA_ARGS``; never adds ``--oversubscribe``."""
+    return find_mpiexec(), os.environ.get("MPI_LAUNCH_EXTRA_ARGS", "").strip()
 
 
 def shell_prefix(quiet_intel_diagnostics: bool = False) -> str:
@@ -115,7 +133,12 @@ def run_in_shell(command: str) -> subprocess.CompletedProcess:
 
 def run(run_dir: Path, namelist: str, nprocs: int, executable: Path,
         quiet_intel_diagnostics: bool = False) -> subprocess.CompletedProcess:
-    """Run ``executable namelist`` on ``nprocs`` ranks inside ``run_dir``."""
+    """Run ``executable namelist`` on ``nprocs`` ranks inside ``run_dir``.
+
+    Raises ``RuntimeError`` when ``nprocs`` exceeds the CPUs granted to this
+    process: uDALES runs one rank per CPU and never oversubscribes.
+    """
+    mpi_env.preflight(nprocs)
     mpiexec, extra_args = mpi_exec_and_args()
     command = (
         f"{shell_prefix(quiet_intel_diagnostics)}cd '{run_dir}' && "
@@ -125,9 +148,12 @@ def run(run_dir: Path, namelist: str, nprocs: int, executable: Path,
 
 
 def launcher_unavailable_reason() -> Optional[str]:
-    """``None`` when ``mpiexec -n 1 /bin/true`` works; otherwise why it did not."""
+    """``None`` when ``mpiexec -n 1 true`` works; otherwise why it did not."""
     mpiexec, extra_args = mpi_exec_and_args()
-    probe = run_in_shell(f"{shell_prefix()}'{mpiexec}' {extra_args} -n 1 /bin/true")
+    # `true` by absolute path as found here: /bin/true on Linux, /usr/bin/true
+    # on macOS (a hard-coded /bin/true does not exist there).
+    true_cmd = shutil.which("true") or "true"
+    probe = run_in_shell(f"{shell_prefix()}'{mpiexec}' {extra_args} -n 1 '{true_cmd}'")
     if probe.returncode == 0:
         return None
     return (probe.stderr or probe.stdout or f"exit code {probe.returncode}").strip()
