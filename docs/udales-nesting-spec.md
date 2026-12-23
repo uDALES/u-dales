@@ -457,6 +457,18 @@ the scalars lets the parent's stratification, moisture and tracer plumes stop at
   mean-mode argument under "Pressure" above), so velocities do not depend on it.
 * **Diagnostics.** `nesting_stats` reports the zone rms misfit of each nested scalar next to the
   velocity's. Scalars have no assertion.
+* **The child's own scalar BCs, as implemented.** On a nested direction (`BCxm`/`BCym` = nesting)
+  `modboundary::boundary` skips the scalar inlet routines (`x?i_profile`/`_driver`, which also
+  overwrite the first interior cell) and the convective outlets, so nothing overwrites the nested
+  ghosts. Every halo layer is filled: `ih`/`jh`/`kh` for `thl0`/`qt0` and their `m` fields, `ihc`/`jhc`/
+  `khc` for `sv0`/`svm` and for `thl0c`, the wide-halo copy the kappa scheme advects. The top scalar
+  BC (`BCtopT`/`BCtopq`/`BCtops`) still runs and is then overwritten at a nested top.
+* **`reassure_fluxtop_boundary` (fix, applies to the velocity too).** `closurebc` re-imposes the
+  top flux condition just before the subgrid diffusion; with a nested top that replaced the parent
+  `u`, `v` ghosts at `ke+1` by zero-gradient ones, dropping the parent's shear at the lid from the
+  SGS stress. It now leaves the ghosts nesting owns alone (`nest_owns_top`, `nest_owns_scalars`).
+* **Order in the step.** `nesting_apply` overwrites `thlp`/`qtp`/`svp` in the zone like `up`; of the
+  routines after it only `purifiers` touches a scalar tendency, and it is a sink placed by the case.
 
 **I/O, as implemented.** Every rank opens the file read-only and reads its own hyperslab; the one
 new level at a parent-interval crossing is read synchronously at that crossing. There is no rank-0
@@ -542,7 +554,7 @@ variables:
 `lmoist`, `s1..s{nsv}`) every block -- the four strips, the top block and the initial block --
 also carries `<s><suffix>` at `"xf yf zf"` over the block's cells (`(time, zt, yt, xt)`, top
 `(time, zt_top, yt_top, xt_top)`), and the global attribute `:scalars` lists them as in the nesting
-file. `:udales_nestparent_schema = 3`.
+file (with `:nscalar`, their number). `:udales_nestparent_schema = 3`.
 
 **Top block (schema 2, v2).** With `nestparent_ztop` set, every rank whose subdomain meets the box
 writes a fifth block `top` over its part of the whole box, cells `kt1 = klid - nestparent_nzone_top`

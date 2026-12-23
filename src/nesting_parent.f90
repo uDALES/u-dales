@@ -96,8 +96,10 @@ module nesting_parent
   integer :: nestparent_nzone_top = 0   !< top band depth below the lid, parent cells
 
   ! --- module state -------------------------------------------------------- !
-  !> 2 adds the optional 'top' block (v2); a file without one is a schema 1 file
-  integer, parameter :: NESTPARENT_SCHEMA = 2
+  !> 2 adds the optional 'top' block (v2); 3 adds the scalars thl, qt, s1..sN
+  !! on every block (v2 WP7). A file without either is a schema 1 file.
+  integer, parameter :: NESTPARENT_SCHEMA = 3
+  integer, parameter :: NPMAXSC = 2 + 20     !< thl, qt and up to 20 passive scalars
   integer, parameter :: NPIECE = 5, PTOP = 5
   character(len=5), parameter :: facename(NPIECE) = (/ 'west ', 'east ', 'south', 'north', 'top  ' /)
   real(kind=4), parameter :: nestparent_fill = -999.
@@ -108,11 +110,19 @@ module nesting_parent
     logical :: active = .false.
     integer :: i1 = 0, i2 = 0, j1 = 0, j2 = 0
     integer :: vid_u = -1, vid_v = -1, vid_w = -1
+    integer :: vid_s(NPMAXSC) = -1   !< the scalars, in the order of scname
   end type piece_type
   type(piece_type) :: piece(NPIECE)
   logical :: ltop = .false.        !< a top band is written (nestparent_ztop > 0)
   integer :: klid = 0              !< zh(klid) = nestparent_ztop
   integer :: kt1 = 0, kt2 = 0      !< top band cells; w on faces kt1..kt2+1
+  !> Scalars written on every block: thl when ltempeq, qt when lmoist, then
+  !! s1..s{nsv} -- every scalar the parent carries, the order a schema 4 child
+  !! file lists them in.
+  integer :: nsc = 0
+  character(len=8) :: scname(NPMAXSC) = ''
+  integer :: sckind(NPMAXSC) = 0, scisv(NPMAXSC) = 0
+  character(len=256) :: sclist = ''
 
   integer :: ilo = 0, ihi = 0, jlo = 0, jhi = 0  !< box cells, global
   integer :: bi1 = 0, bi2 = 0, bj1 = 0, bj2 = 0  !< this rank's part of the box
@@ -153,6 +163,8 @@ contains
       'nestparent_xsize and nestparent_ysize must be > 0')
     if (nestparent_nzone < 1) call nestparent_abort('nestparent_nzone must be >= 1')
     if (tnestparent <= 0.) call nestparent_abort('tnestparent must be > 0')
+
+    call setup_np_scalars
 
     ! Box faces must be parent faces.  xh(i) is the west face of cell i.
     ilo = face_index(xh, itot, dx, nestparent_x0, 'x0')
@@ -274,7 +286,7 @@ contains
     use modmpi,    only : myid
     use decomp_2d, only : zstart
     implicit none
-    integer :: n, ierr, iret, l1, l2, m1, m2, nk
+    integer :: n, ierr, iret, l1, l2, m1, m2, nk, isc
     real(kind=8) :: t0, nbytes, nbytes_all, twall, twall_max
 
     if (.not. lnestparent) return
@@ -310,6 +322,9 @@ contains
         iret = nf90_put_var(ncid, piece(n)%vid_w, w0(l1:l2, m1:m2, kb:ke+1), &
                             start=(/ 1, 1, 1, nrec /), count=(/ l2-l1+1, m2-m1+1, nk+1, 1 /))
         call check(iret, 'put w_'//trim(facename(n)))
+        do isc = 1, nsc
+          call put_scalar(ncid, piece(n)%vid_s(isc), isc, l1, l2, m1, m2, kb, ke, nrec)
+        end do
         nbytes = nbytes + block_bytes(l2 - l1 + 1, m2 - m1 + 1, nk)
       end do
       if (piece(PTOP)%active) then
@@ -327,6 +342,9 @@ contains
         iret = nf90_put_var(ncid, piece(PTOP)%vid_w, w0(l1:l2, m1:m2, kt1:kt2+1), &
                             start=(/ 1, 1, 1, nrec /), count=(/ l2-l1+1, m2-m1+1, kt2-kt1+2, 1 /))
         call check(iret, 'put w_top')
+        do isc = 1, nsc
+          call put_scalar(ncid, piece(PTOP)%vid_s(isc), isc, l1, l2, m1, m2, kt1, kt2, nrec)
+        end do
         nbytes = nbytes + block_bytes(l2 - l1 + 1, m2 - m1 + 1, kt2 - kt1 + 1)
       end if
       iret = nf90_sync(ncid)
@@ -376,8 +394,101 @@ contains
   function block_bytes(ni, nj, nk) result(b)
     integer, intent(in) :: ni, nj, nk
     real(kind=8) :: b
-    b = 4.d0*real((ni + 1)*nj*nk + ni*(nj + 1)*nk + ni*nj*(nk + 1), kind=8)
+    b = 4.d0*real((ni + 1)*nj*nk + ni*(nj + 1)*nk + ni*nj*(nk + 1) + nsc*ni*nj*nk, kind=8)
   end function block_bytes
+
+  !> Which scalars the dump carries (all of the parent's, see scname).
+  subroutine setup_np_scalars
+    use modglobal, only : ltempeq, lmoist, nsv
+    integer :: n
+    if (2 + nsv > NPMAXSC) call nestparent_abort('nestparent supports at most 20 passive scalars')
+    nsc = 0
+    sclist = ''
+    if (ltempeq) then
+      nsc = nsc + 1; scname(nsc) = 'thl'; sckind(nsc) = 1; scisv(nsc) = 0
+    end if
+    if (lmoist) then
+      nsc = nsc + 1; scname(nsc) = 'qt'; sckind(nsc) = 2; scisv(nsc) = 0
+    end if
+    do n = 1, nsv
+      nsc = nsc + 1
+      write(scname(nsc), '(a,i0)') 's', n
+      sckind(nsc) = 3; scisv(nsc) = n
+    end do
+    do n = 1, nsc
+      if (n == 1) then
+        sclist = trim(scname(n))
+      else
+        sclist = trim(sclist)//' '//trim(scname(n))
+      end if
+    end do
+  end subroutine setup_np_scalars
+
+  !> Define the scalar variables of one block on the dimensions define_block
+  !! made for it (cell centres: xt, yt, zt).
+  subroutine define_scalars(id, suffix, ztid, timeid, i1, i2, j1, j2, vs)
+    integer,          intent(in)    :: id, ztid, timeid, i1, i2, j1, j2
+    character(len=*), intent(in)    :: suffix
+    integer,          intent(inout) :: vs(NPMAXSC)
+    integer :: n, xtid, ytid, iret
+    character(len=16) :: units
+    character(len=48) :: lname
+
+    iret = nf90_inq_dimid(id, 'xt'//suffix, xtid)
+    call check(iret, 'inq xt'//suffix)
+    iret = nf90_inq_dimid(id, 'yt'//suffix, ytid)
+    call check(iret, 'inq yt'//suffix)
+    do n = 1, nsc
+      if (timeid >= 0) then
+        iret = nf90_def_var(id, trim(scname(n))//suffix, NF90_FLOAT, (/ xtid, ytid, ztid, timeid /), vs(n))
+      else
+        iret = nf90_def_var(id, trim(scname(n))//suffix, NF90_FLOAT, (/ xtid, ytid, ztid /), vs(n))
+      end if
+      call check(iret, 'def '//trim(scname(n))//suffix)
+      select case (sckind(n))
+      case (1)
+        units = 'K'; lname = 'Liquid water potential temperature'
+      case (2)
+        units = 'kg/kg'; lname = 'Total specific humidity'
+      case default
+        units = '-'; lname = 'Passive scalar '//trim(scname(n))
+      end select
+      call put_var_atts(id, vs(n), trim(lname), 'xf yf zf', i1, i2, j1, j2)
+      iret = nf90_put_att(id, vs(n), 'units', trim(units))
+      call check(iret, 'units '//trim(scname(n))//suffix)
+    end do
+  end subroutine define_scalars
+
+  !> Write scalar n over local cells l1:l2, m1:m2, k1:k2; rec > 0 is the time
+  !! record of a band file, rec = 0 a block without a time dimension.
+  subroutine put_scalar(id, vid, n, l1, l2, m1, m2, k1, k2, rec)
+    use modfields, only : thl0, qt0, sv0
+    integer, intent(in) :: id, vid, n, l1, l2, m1, m2, k1, k2, rec
+    integer :: iret, st(4), ct(4)
+    st = (/ 1, 1, 1, rec /)
+    ct = (/ l2 - l1 + 1, m2 - m1 + 1, k2 - k1 + 1, 1 /)
+    select case (sckind(n))
+    case (1)
+      if (rec > 0) then
+        iret = nf90_put_var(id, vid, thl0(l1:l2, m1:m2, k1:k2), start=st, count=ct)
+      else
+        iret = nf90_put_var(id, vid, thl0(l1:l2, m1:m2, k1:k2))
+      end if
+    case (2)
+      if (rec > 0) then
+        iret = nf90_put_var(id, vid, qt0(l1:l2, m1:m2, k1:k2), start=st, count=ct)
+      else
+        iret = nf90_put_var(id, vid, qt0(l1:l2, m1:m2, k1:k2))
+      end if
+    case default
+      if (rec > 0) then
+        iret = nf90_put_var(id, vid, sv0(l1:l2, m1:m2, k1:k2, scisv(n)), start=st, count=ct)
+      else
+        iret = nf90_put_var(id, vid, sv0(l1:l2, m1:m2, k1:k2, scisv(n)))
+      end if
+    end select
+    call check(iret, 'put '//trim(scname(n)))
+  end subroutine put_scalar
 
   !> Index i with h(i) == x within a tolerance of the spacing; aborts otherwise.
   function face_index(h, ntot, spacing, x, label) result(i)
@@ -445,6 +556,8 @@ contains
     iret = nf90_put_att(id, NF90_GLOBAL, 'nzone_top', nestparent_nzone_top)
     iret = nf90_put_att(id, NF90_GLOBAL, 'top_k_start', kt1)
     iret = nf90_put_att(id, NF90_GLOBAL, 'top_k_end', kt2)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'scalars', trim(sclist))
+    iret = nf90_put_att(id, NF90_GLOBAL, 'nscalar', nsc)
     iret = nf90_put_att(id, NF90_GLOBAL, 'myidx', myidx)
     iret = nf90_put_att(id, NF90_GLOBAL, 'myidy', myidy)
     iret = nf90_put_att(id, NF90_GLOBAL, 'nprocx', nprocx)
@@ -553,7 +666,7 @@ contains
   subroutine open_band_file(ni, nj, kb, ke)
     use modglobal, only : zf, zh, timee
     integer, intent(in) :: ni, nj, kb, ke
-    integer :: iret, n, ztid, zmid, timeid, recid, ntimes, zttid, zmtid
+    integer :: iret, n, ztid, zmid, timeid, recid, ntimes, zttid, zmtid, isc
     real(kind=4), allocatable :: xtimes(:)
     logical :: exans
 
@@ -595,6 +708,11 @@ contains
         call check(iret, 'inq v_'//trim(facename(n)))
         iret = nf90_inq_varid(ncid, 'w_'//trim(facename(n)), piece(n)%vid_w)
         call check(iret, 'inq w_'//trim(facename(n)))
+        do isc = 1, nsc
+          iret = nf90_inq_varid(ncid, trim(scname(isc))//'_'//trim(facename(n)), piece(n)%vid_s(isc))
+          call check(iret, 'inq '//trim(scname(isc))//'_'//trim(facename(n))// &
+                     ' (continuing a band file written without scalars?)')
+        end do
       end do
       if (piece(PTOP)%active) then
         iret = nf90_inq_varid(ncid, 'u_top', piece(PTOP)%vid_u)
@@ -603,6 +721,10 @@ contains
         call check(iret, 'inq v_top')
         iret = nf90_inq_varid(ncid, 'w_top', piece(PTOP)%vid_w)
         call check(iret, 'inq w_top')
+        do isc = 1, nsc
+          iret = nf90_inq_varid(ncid, trim(scname(isc))//'_top', piece(PTOP)%vid_s(isc))
+          call check(iret, 'inq '//trim(scname(isc))//'_top')
+        end do
       end if
       return
     end if
@@ -626,6 +748,8 @@ contains
       call define_block(ncid, '_'//trim(facename(n)), piece(n)%i1, piece(n)%i2, &
                         piece(n)%j1, piece(n)%j2, ztid, zmid, timeid, &
                         piece(n)%vid_u, piece(n)%vid_v, piece(n)%vid_w)
+      call define_scalars(ncid, '_'//trim(facename(n)), ztid, timeid, piece(n)%i1, piece(n)%i2, &
+                          piece(n)%j1, piece(n)%j2, piece(n)%vid_s)
     end do
     if (piece(PTOP)%active) then
       iret = nf90_def_dim(ncid, 'zt_top', kt2 - kt1 + 1, zttid)
@@ -636,6 +760,12 @@ contains
       call define_block(ncid, '_top', piece(PTOP)%i1, piece(PTOP)%i2, &
                         piece(PTOP)%j1, piece(PTOP)%j2, zttid, zmtid, timeid, &
                         piece(PTOP)%vid_u, piece(PTOP)%vid_v, piece(PTOP)%vid_w)
+      call define_scalars(ncid, '_top', zttid, timeid, piece(PTOP)%i1, piece(PTOP)%i2, &
+                          piece(PTOP)%j1, piece(PTOP)%j2, piece(PTOP)%vid_s)
+      do isc = 1, nsc
+        iret = nf90_put_att(ncid, piece(PTOP)%vid_s(isc), 'k_start', kt1)
+        iret = nf90_put_att(ncid, piece(PTOP)%vid_s(isc), 'k_end', kt2)
+      end do
       iret = nf90_put_att(ncid, piece(PTOP)%vid_u, 'k_start', kt1)
       iret = nf90_put_att(ncid, piece(PTOP)%vid_u, 'k_end', kt2)
       iret = nf90_put_att(ncid, piece(PTOP)%vid_v, 'k_start', kt1)
@@ -702,7 +832,8 @@ contains
     use modfields, only : u0, v0, w0
     use decomp_2d, only : zstart
     real(kind=8), intent(inout) :: nbytes
-    integer :: id, iret, ztid, zmid, vu, vv, vw, vt, l1, l2, m1, m2, nk
+    integer :: id, iret, ztid, zmid, vu, vv, vw, vt, l1, l2, m1, m2, nk, isc
+    integer :: vs(NPMAXSC)
 
     nk = ke - kb + 1
     iret = nf90_create(trim(fname_init), IOR(NF90_NETCDF4, NF90_CLOBBER), id)
@@ -719,6 +850,8 @@ contains
     call def_coord(id, 'zt', ztid, 'Vertical displacement of cell centers')
     call def_coord(id, 'zm', zmid, 'Vertical displacement of cell edges')
     call define_block(id, '', bi1, bi2, bj1, bj2, ztid, zmid, -1, vu, vv, vw)
+    vs = -1
+    call define_scalars(id, '', ztid, -1, bi1, bi2, bj1, bj2, vs)
     iret = nf90_enddef(id)
     call check(iret, 'enddef (init)')
     call put_coord(id, 'zt', zf(kb:ke))
@@ -736,6 +869,9 @@ contains
     call check(iret, 'put v (init)')
     iret = nf90_put_var(id, vw, w0(l1:l2, m1:m2, kb:ke+1))
     call check(iret, 'put w (init)')
+    do isc = 1, nsc
+      call put_scalar(id, vs(isc), isc, l1, l2, m1, m2, kb, ke, 0)
+    end do
     iret = nf90_close(id)
     call check(iret, 'close (init)')
     nbytes = nbytes + block_bytes(l2 - l1 + 1, m2 - m1 + 1, nk)

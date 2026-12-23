@@ -133,12 +133,19 @@ contains
       use modmpi,         only : slabsum, avey_ibm
       use moddriver,      only : drivergen, driverchunkread
       use modinletdata,   only : ubulk, vbulk
-      use nesting_scheme,     only : nesting_boundary
+      use nesting_scheme,     only : nesting_boundary, nest_owns_scalars
       use decomp_2d,      only : exchange_halo_z
 
       implicit none
       real, dimension(kb:ke) :: uaverage, vaverage
       integer k, n
+      ! Scalar nesting (v2 WP7): on a nested direction nesting_boundary sets the
+      ! scalar ghosts, so the scalar inlet (which also overwrites the first
+      ! interior cell) and the convective outlet must not run there.
+      logical :: lnsx, lnsy
+
+      lnsx = nest_owns_scalars() .and. (BCxm .eq. BCxm_nesting)
+      lnsy = nest_owns_scalars() .and. (BCym .eq. BCym_nesting)
 
      ! if not using massflowrate need to set outflow velocity
      if (luoutflowr) then
@@ -285,7 +292,7 @@ contains
        end select
 
        ! Temperature
-       if (ltempeq) then
+       if (ltempeq .and. .not. lnsx) then
          select case(BCxT)
          case(BCxT_periodic) ! periodic
            ! Handled in halos
@@ -300,7 +307,7 @@ contains
        end if
 
        ! Moisture
-       if (lmoist) then
+       if (lmoist .and. .not. lnsx) then
          select case(BCxq)
          case(BCxq_periodic)
            ! Handled in halos
@@ -315,7 +322,7 @@ contains
        end if
 
        ! Scalars
-       if (nsv > 0) then
+       if (nsv > 0 .and. .not. lnsx) then
          select case(BCxs)
          case(BCxs_periodic)
            ! Handled in halos
@@ -348,7 +355,7 @@ contains
        end select
 
        ! Temperature
-       if (ltempeq) then
+       if (ltempeq .and. .not. lnsy) then
          select case(BCyT)
          case(BCyT_periodic)
            ! Handled in halos
@@ -361,7 +368,7 @@ contains
        end if
 
        ! Moisture
-       if (lmoist) then
+       if (lmoist .and. .not. lnsy) then
          select case(BCyq)
          case(BCyq_periodic)
            ! Handled in halos
@@ -373,7 +380,7 @@ contains
          end select
        end if
 
-       if (nsv > 0) then !scalars
+       if (nsv > 0 .and. .not. lnsy) then !scalars
          select case(BCys)
          case(1)
            ! Handled in halos
@@ -399,17 +406,21 @@ contains
      if (ierank) then
        ! Nesting imposes the far face rather than convecting it (nesting_boundary).
        if ((BCxm .ne. BCxm_periodic) .and. (BCxm .ne. BCxm_nesting)) call xmo_convective
-       if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
-       if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
-       if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
+       if (.not. lnsx) then
+         if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
+         if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
+         if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
+       end if
      end if
 
      if (jerank) then
        ! Nesting imposes the far face rather than convecting it (nesting_boundary).
        if ((BCym .ne. BCym_periodic) .and. (BCym .ne. BCym_nesting)) call ymo_convective
-       if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
-       if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
-       if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       if (.not. lnsy) then
+         if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
+         if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
+         if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       end if
      end if
 
    end subroutine boundary
@@ -423,7 +434,18 @@ contains
     use modfields,      only : u0, v0, um, vm, thl0, thlm, qt0, qtm
     use modsubgriddata, only : ekh, ekm
     use modsurfdata,    only : wttop, wqtop, wsvtop
+    use nesting_scheme, only : nest_owns_top, nest_owns_scalars
     implicit none
+
+    ! Nested top (design case C): the ghosts above the lid are parent values
+    ! set by nesting_boundary -- u and v always, the scalars when they are
+    ! nested. Re-imposing a flux condition here would replace them with
+    ! zero-gradient ghosts for the subgrid diffusion that follows.
+    if (nest_owns_top()) then
+      if (nest_owns_scalars()) return
+      call scalar_fluxtop
+      return
+    end if
 
     select case(BCtopm)
       case(BCtopm_freeslip)
@@ -440,6 +462,11 @@ contains
       case default
     end select
 
+    call scalar_fluxtop
+
+   contains
+
+    subroutine scalar_fluxtop
     if (ltempeq .and. (BCtopT .eq. BCtopT_flux)) then
       call fluxtop(thlm, ekh, wttop)
       call fluxtop(thl0, ekh, wttop)
@@ -454,6 +481,7 @@ contains
       call fluxtopscal(wsvtop)
       call fluxtopscal(wsvtop)
     end if
+    end subroutine scalar_fluxtop
    end subroutine reassure_fluxtop_boundary
 
 

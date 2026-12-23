@@ -43,6 +43,7 @@ module nesting_read
             nestio_close
   public :: nestio_hdr, nestio_header_type, nestio_tread
   public :: nestio_check_values, nestio_fill_value
+  public :: nestio_nwords, nestio_word, nestio_has_scalar
 
   !> Schema versions this reader understands (global attribute
   !! udales_nesting_schema). Version 1 is the original file; version 2 adds the
@@ -54,7 +55,7 @@ module nesting_read
   !! u_top/v_top/w_top, flagged by has_top, with nzone_top and the lid's
   !! fluid_top_area; a version 3 file with has_top = 0 is a version 2 file.
   integer, parameter :: NESTIO_SCHEMA_MIN = 1
-  integer, parameter :: NESTIO_SCHEMA_MAX = 3
+  integer, parameter :: NESTIO_SCHEMA_MAX = 4
 
   !> Relative tolerance used when validating the header against the run.
   real, parameter :: nestio_tol = 1.e-10
@@ -76,6 +77,10 @@ module nesting_read
     integer :: nzone_top = 0
     real    :: fluid_top_area = 0.
     real, allocatable :: zt_top(:), zm_top(:)
+    !> Schema 4: the scalars the file carries on every slab, space-separated,
+    !! in the order thl, qt, s1..sN (spec section 5, "Version 4").
+    character(len=512) :: scalars = ''
+    integer :: nscalar = 0
     real, allocatable :: time(:), xf(:), xh(:), yf(:), yh(:), zf(:), zh(:)
     real, allocatable :: rhobf(:), rhobh(:), net_volume_flux(:), flux_residual(:)
   end type nestio_header_type
@@ -120,7 +125,7 @@ contains
     character(len=*), intent(in)  :: fname
     integer,          intent(out) :: ierr
 
-    integer :: idum, nz, nzh
+    integer :: idum, nz, nzh, nlen, ic
 
     if (lopen) call nestio_close()
 
@@ -252,6 +257,39 @@ contains
       end if
     end if
 
+    ! --- schema 4: the scalars (WP7) ---
+    nestio_hdr%scalars = ''
+    nestio_hdr%nscalar = 0
+    if (nestio_hdr%schema >= 4 .and. nestio_hdr%schema <= NESTIO_SCHEMA_MAX) then
+      ! A file without scalars stores "" -- a zero-length text attribute,
+      ! which nf90_get_att is not asked to read.
+      ierr = nf90_inquire_attribute(ncid, NF90_GLOBAL, 'scalars', len=nlen)
+      if (nestio_failed(ierr, 'nf90_inquire_attribute(scalars)')) return
+      if (nlen > len(nestio_hdr%scalars)) then
+        if (myid == 0) write(*,'(a,i0)') ' nesting_read: the scalars attribute is too long: ', nlen
+        ierr = -1
+        return
+      end if
+      if (nlen > 0) then
+        ierr = nf90_get_att(ncid, NF90_GLOBAL, 'scalars', nestio_hdr%scalars)
+        if (nestio_failed(ierr, 'nf90_get_att(scalars)')) return
+        ! netCDF4-python stores "" as one NUL character, and C-written text
+        ! may be NUL-terminated: neither is part of a scalar name.
+        do ic = 1, len(nestio_hdr%scalars)
+          if (iachar(nestio_hdr%scalars(ic:ic)) == 0) nestio_hdr%scalars(ic:ic) = " "
+        end do
+      end if
+      call nestio_get_att_int('nscalar', nestio_hdr%nscalar, ierr)
+      if (ierr /= nf90_noerr) return
+      if (nestio_nwords(nestio_hdr%scalars) /= nestio_hdr%nscalar) then
+        if (myid == 0) write(*,'(a,a,a,i0,a,a,a)') ' nesting_read: inconsistent scalar list in ', &
+          trim(ncfname), ': nscalar = ', nestio_hdr%nscalar, ', scalars = "', &
+          trim(nestio_hdr%scalars), '"'
+        ierr = -1
+        return
+      end if
+    end if
+
     ! --- internal consistency of the file itself ---
     call nestio_get_dim('nz',  nz,  ierr)
     if (ierr /= nf90_noerr) return
@@ -290,7 +328,8 @@ contains
   subroutine nestio_validate()
     use modglobal, only : itot, jtot, ktot, xlen, ylen, xf, xh, yf, yh, zf, zh
 
-    integer :: nerr
+    integer :: nerr, n
+    character(len=32) :: sname
 
     nerr = 0
 
@@ -353,6 +392,16 @@ contains
       call chk_top('v_top', 'xf yh zf', itot,     jtot + 1)
       call chk_top('w_top', 'xf yf zh', itot,     jtot)
     end if
+
+    ! Schema 4 scalars: every slab the file has, at the cell centre.
+    do n = 1, nestio_hdr%nscalar
+      sname = nestio_word(nestio_hdr%scalars, n)
+      call chk_stagger(trim(sname), 'xf yf zf')
+      call chk_present(trim(sname))
+      if (nestio_hdr%has_top) call chk_top(trim(sname)//'_top', 'xf yf zf', itot, jtot)
+      if (nestio_hdr%has_initial_condition) &
+        call chk_init(trim(sname)//'_init', 'xf yf zf', ktot, jtot, itot)
+    end do
 
     if (nerr > 0) then
       if (myid == 0) then
@@ -521,6 +570,24 @@ contains
       end do
 
     end subroutine chk_stagger
+
+    !> A scalar named in :scalars must be on all four lateral slabs.
+    subroutine chk_present(sname)
+      character(len=*), intent(in) :: sname
+
+      integer :: varid, status, n
+      character(len=5), parameter :: fn(4) = (/ 'west ', 'east ', 'south', 'north' /)
+
+      do n = 1, 4
+        status = nf90_inq_varid(ncid, sname//'_'//trim(fn(n)), varid)
+        if (status /= nf90_noerr) then
+          nerr = nerr + 1
+          if (myid == 0) write(*,'(a,a,a,a)') ' nesting_read: MISMATCH scalar ', sname, &
+            ' is listed in :scalars but has no slab ', sname//'_'//trim(fn(n))
+        end if
+      end do
+
+    end subroutine chk_present
 
 
     subroutine chk_int(name, ifile, irun)
@@ -1048,5 +1115,63 @@ contains
     if (nestio_failed(ierr, 'nf90_get_var('//vname//')')) return
 
   end subroutine nestio_get_var1d
+
+  !> Number of blank-separated words in str.
+  integer function nestio_nwords(str)
+    character(len=*), intent(in) :: str
+    integer :: i
+    logical :: inword
+    nestio_nwords = 0
+    inword = .false.
+    do i = 1, len_trim(str)
+      if (str(i:i) /= ' ') then
+        if (.not. inword) nestio_nwords = nestio_nwords + 1
+        inword = .true.
+      else
+        inword = .false.
+      end if
+    end do
+  end function nestio_nwords
+
+  !> The n-th blank-separated word of str ('' past the end).
+  function nestio_word(str, n) result(w)
+    character(len=*), intent(in) :: str
+    integer,          intent(in) :: n
+    character(len=32) :: w
+    integer :: i, k, i0
+    logical :: inword
+    w = ''
+    k = 0
+    inword = .false.
+    i0 = 1
+    do i = 1, len_trim(str) + 1
+      if (i <= len_trim(str) .and. str(min(i, len(str)):min(i, len(str))) /= ' ') then
+        if (.not. inword) then
+          i0 = i
+          inword = .true.
+        end if
+      else if (inword) then
+        k = k + 1
+        if (k == n) then
+          w = str(i0:i - 1)
+          return
+        end if
+        inword = .false.
+      end if
+    end do
+  end function nestio_word
+
+  !> Whether the open file's :scalars names sname (schema 4).
+  logical function nestio_has_scalar(sname)
+    character(len=*), intent(in) :: sname
+    integer :: n
+    nestio_has_scalar = .false.
+    do n = 1, nestio_hdr%nscalar
+      if (trim(nestio_word(nestio_hdr%scalars, n)) == trim(sname)) then
+        nestio_has_scalar = .true.
+        return
+      end if
+    end do
+  end function nestio_has_scalar
 
 end module nesting_read

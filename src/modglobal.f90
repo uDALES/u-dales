@@ -90,6 +90,7 @@ module modglobal
    integer, parameter :: TEST_NESTING_INIT = 1013
    integer, parameter :: TEST_NESTING_PROLONG = 1014
    integer, parameter :: TEST_NESTING_TOP = 1015
+   integer, parameter :: TEST_NESTING_SCALARS = 1016
    integer :: runmode = RUN_COLDSTART
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start

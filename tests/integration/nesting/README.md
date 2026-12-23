@@ -31,6 +31,8 @@ passed) or 1.
 | 1011 | `tests_nesting_flux` | U23-U28: `nest_flux_residual` against an analytic net flux, decomposition invariance, fluid-face masking, a corrected file giving `Phi = 0`, the assertion firing on an uncorrected one, linearity of `Phi` in time. U35-U39 (section 10.6 items 3 and 5): the lid split of `nest_flux_split`, a closed lid contributing nothing, the stored `flux_residual` against the stored slabs, a schema 1 file still loading, and what the cheap init check costs |
 | 1012 | `tests_nesting_update` | U29-U34: bitwise no-op off zone, Dirichlet limit, linear limit, full-step composition `exp(-W dt/tau)`, stability over `dt/tau` in `[1e-3, 1e6]`, solid points untouched |
 | 1013 | `tests_nesting_init` | U40-U43 (section 10.6 item 4): the cold-start block read back point by point against the analytic field, the switch off leaving the fields bitwise unchanged, a warm start not being touched, and the three abort cases |
+| 1015 | `tests_nesting_top` | U51-U55 (v2, design case C): top-slab read-back, the top band in the bounded union, top-band targets, the lid `w` and ghost `u`, `v`, five-face flux compatibility |
+| 1016 | `tests_nesting_scalars` | U56-U61 (v2 WP7, scalar nesting): `thl`, `qt`, `s1` nested in that order from a schema 4 file; each scalar's zone weight equals the cell-centre reference; Dirichlet targets equal the analytic scalar and the interior is untouched; lateral and top scalar ghosts from the parent; the `<s>_init` blocks; a file without scalars leaves them to the child's own BCs |
 
 ## Running
 
@@ -85,6 +87,8 @@ drift apart. Nothing is committed; the files are regenerated on every run.
 | `nesting_nonlinear.901.nc` | analytic in space, **non**-linear in time: stored level `n` holds the field at pseudo-time `s_n = t_n^2/t_max`. U18 and U19 need this -- a field linear in `t` is reproduced exactly by every interpolant and so cannot separate linear from Hermite. |
 | `nesting_initial.901.nc` | the analytic field plus the schema 2 **full-domain** initial-condition block, uncorrected, so the block is exactly `analytic_field()` and runmode 1013 can predict every value it reads. |
 | `nesting_v1.901.nc` | the corrected field written as **schema 1**: no `flux_residual`, no initial condition. The backwards-compatibility fixture (U38). |
+| `nesting_scalars_analytic.901.nc` | schema 4: the analytic field with top slabs, the initial-condition block and the analytic scalars `thl`, `qt`, `s1` (`udprep.nesting.analytic_scalar_field`) on every slab and block (runmode 1016). |
+| `scalars_missing.901.nc` | the same with `thl`, `qt` only: a child carrying `s1` must refuse it (abort case). |
 | `assertfire_lying.901.nc` | schema 2, data not flux balanced, but with `flux_residual` overwritten with zeros. The cheap init check believes it (U39); `nest_lfluxcheckall` does not (abort case). |
 | `assertfire_area.901.nc` | the same, plus a corrupted `fluid_lateral_area`, so the reader distrusts the stored residual on its own and falls back to the recompute -- which aborts. |
 | `bad_schema/itot/xlen/zf/stagger.901.nc` | one corrupted header item each (U22). |
@@ -139,6 +143,7 @@ configured value. The message cases must exit 0 as well as print their line.
 | U43a | `nestfile = 'nesting_analytic.901.nc'` (runmode 1013) | `carries no initial-condition block` |
 | U43b | `nestfile = 'bad_initdims.901.nc'` (1013) | `mismatch in u_init` |
 | U43c | `nestfile = 'bad_initstag.901.nc'` (1013) | `u_init stagger: file =` |
+| U61a | `nestfile = 'scalars_missing.901.nc'` (runmode 1016) | `the child carries scalars that` |
 
 Runmodes 1011 and 1013 select their abort cases the same way 1010 does: 1011 on
 `index(nestfile, 'assertfire') > 0`, 1013 on the file *not* being

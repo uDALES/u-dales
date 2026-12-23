@@ -99,6 +99,8 @@ NZONE = 12
 # lid plus the ghost level above it; namoptions.1015 sets a top guard and zone
 # that fit inside it.
 NZONE_TOP = 4
+# Scalar nesting (v2 WP7, runmode 1016): what namoptions.1016 carries.
+SCALARS = ("thl", "qt", "s1")
 TIMES = np.array([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
 # West-face footprint of the U45 test box (global, 1-based, inclusive): the
 # j and k extent of nest_set_solid_box(1, 2, 5, 8, 3, 6) in src/tests.f90.
@@ -111,7 +113,7 @@ def grid() -> NestGrid:
 
 
 def _data(times, slab_times=None, corrected=False, initial=False, slabs=None,
-          masks=None, parent_model="analytic", nzone_top=0) -> NestingData:
+          masks=None, parent_model="analytic", nzone_top=0, scalars=()) -> NestingData:
     """The analytic field as a NestingData, optionally corrected.
 
     ``slabs`` replaces the analytic slabs (the solenoidal fixture cuts its own);
@@ -125,11 +127,13 @@ def _data(times, slab_times=None, corrected=False, initial=False, slabs=None,
         grid=g,
         nzone=NZONE,
         times=np.asarray(times, dtype=np.float64),
-        slabs=(analytic_slabs(g, NZONE, slab_times, nzone_top=nzone_top)
+        slabs=(analytic_slabs(g, NZONE, slab_times, nzone_top=nzone_top, scalars=scalars)
                if slabs is None else slabs),
         nzone_top=nzone_top,
-        initial_fields=(analytic_initial_fields(g, float(np.asarray(slab_times)[0]))
+        initial_fields=(analytic_initial_fields(g, float(np.asarray(slab_times)[0]),
+                                                scalars=scalars)
                         if initial else None),
+        scalars=tuple(scalars),
         parent_model=parent_model,
         parent_dx=float(XLEN / ITOT),
         parent_dt=float(np.min(np.diff(times))) if len(times) > 1 else 0.0,
@@ -291,6 +295,16 @@ def write_all(outdir: Path) -> None:
     write_nesting_file(outdir / f"nesting_top_corrected.{EXPNR}.nc",
                        _data(TIMES, corrected=True, nzone_top=NZONE_TOP), override=True)
     shutil.copy2(top_analytic, outdir / f"assertfire_top.{EXPNR}.nc")
+
+    # Scalar nesting (v2 WP7, runmode 1016): the analytic field with top slabs,
+    # the initial-condition block and thl, qt, s1 on every slab and block;
+    # and the same without s1, which a child carrying s1 must refuse.
+    write_nesting_file(outdir / f"nesting_scalars_analytic.{EXPNR}.nc",
+                       _data(TIMES, nzone_top=NZONE_TOP, initial=True,
+                             scalars=SCALARS), override=True)
+    write_nesting_file(outdir / f"scalars_missing.{EXPNR}.nc",
+                       _data(TIMES, nzone_top=NZONE_TOP, initial=True,
+                             scalars=SCALARS[:2]), override=True)
 
 
 def main() -> None:

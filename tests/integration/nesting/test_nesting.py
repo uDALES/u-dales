@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver for the in-solver nesting unit tests (runmodes 1008-1015).
+"""Driver for the in-solver nesting unit tests (runmodes 1008-1016).
 
 Builds the fixtures with the production Python writer
 (``tools/python/udprep/nesting.py``), then runs each nesting runmode on
@@ -75,6 +75,7 @@ RUNMODES = {
     1013: "cold-start init from the parent (U40-U43)",
     1014: "prolongation vs the Python specification (U50)",
     1015: "nested top, design case C (U51-U55)",
+    1016: "scalar nesting, schema 4 (U56-U61)",
 }
 
 #: Cases that must abort. Each entry is
@@ -93,6 +94,13 @@ ABORT_CASES = [
         1015,
         {"nestfile": f"'nesting_corrected.{EXPNR}.nc'"},
         "carries no top slabs",
+    ),
+    # v2 WP7: every scalar the child carries must be in a schema 4 file.
+    (
+        "scalars: the file lacks a scalar the child carries",
+        1016,
+        {"nestfile": f"'scalars_missing.{EXPNR}.nc'"},
+        "the child carries scalars that",
     ),
     (
         "U13 building-free enforcement",
@@ -353,6 +361,9 @@ class NestingUnitRunmodes(unittest.TestCase):
 
     def test_runmode_1015_top(self) -> None:
         self._assert_runmode(1015, "serial", 1, 1)
+
+    def test_runmode_1016_scalars(self) -> None:
+        self._assert_runmode(1016, "serial", 1, 1)
 
     # -- every runmode on every decomposition: the integration layer ------ #
 

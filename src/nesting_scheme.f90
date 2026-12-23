@@ -46,7 +46,8 @@
 module nesting_scheme
 
    use nesting_read, only : nestio_open, nestio_validate, nestio_read, nestio_read_top, &
-                            nestio_read_block, nestio_close, nestio_hdr, nestio_tread
+                            nestio_read_block, nestio_close, nestio_hdr, nestio_tread, &
+                            nestio_nwords, nestio_word, nestio_has_scalar
 
    implicit none
    save
@@ -58,7 +59,9 @@ module nesting_scheme
    ! Test hooks: exercised directly by src/tests.f90 (runmodes TEST_NESTING_*).
    public :: nest_shape_fn, nest_union, nest_stagger_coord, nest_flux_residual, &
              nest_flux_split, nest_time_interp, nest_record_end_warnings,        &
-             nest_injection, nest_nsolid_zone
+             nest_injection, nest_nsolid_zone, nest_nscalars, nest_scalar_misfit
+   ! Queries for modboundary: which ghosts nesting owns.
+   public :: nest_owns_top, nest_owns_scalars
    ! Namelist variables: read and broadcast by readnamelists (in_readnamelists.f90).
    public :: lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau,   &
              nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
@@ -115,13 +118,21 @@ module nesting_scheme
 
    !----------------------------------------------------------------- internals
 
-   integer, parameter :: NCOMP = 3   !< 1 = u, 2 = v, 3 = w
+   !> Components: 1 = u, 2 = v, 3 = w, then the nested scalars 4..nvar in the
+   !! order thl, qt, s1..s{nsv} (v2 WP7). NCOMP is the capacity.
+   integer, parameter :: NMAXSV = 20
+   integer, parameter :: NCOMP = 3 + 2 + NMAXSV
    integer, parameter :: NFACE = 5   !< 1 = west, 2 = east, 3 = south, 4 = north, 5 = top
    integer, parameter :: NLAT  = 4   !< the lateral faces are 1..NLAT
    integer, parameter :: FTOP  = 5   !< the top face (nest_top)
    integer, parameter :: NSLOT = 4   !< buffered parent levels: lo-1, lo, lo+1, lo+2
 
-   character(len=1), parameter :: cmp_name(NCOMP) = (/ 'u', 'v', 'w' /)
+   character(len=8) :: cmp_name(NCOMP) = reshape((/ 'u       ', 'v       ', 'w       ' /), &
+                                                 (/ NCOMP /), pad = (/ '        ' /))
+   integer :: nvar  = 3                     !< components in use: 3 + nscal
+   integer :: nscal = 0                     !< nested scalars (0: velocity only)
+   integer :: scl_kind(NCOMP) = 0           !< 1 thl, 2 qt, 3 sv(:,:,:,scl_isv)
+   integer :: scl_isv(NCOMP)  = 0
    character(len=5), parameter :: fac_name(NFACE) = (/ 'west ', 'east ', 'south', 'north', 'top  ' /)
 
    !> One staggered component's zone: local indices, weight, flat slab offset.
@@ -133,6 +144,9 @@ module nesting_scheme
    end type zone_type
 
    type(zone_type) :: zone_u, zone_v, zone_w
+   !> The cell-centre zone, shared by every nested scalar: all scalar slabs
+   !! have the same layout, so the src offsets of component 4 serve them all.
+   type(zone_type) :: zone_c
 
    !> Flat per-component slab storage: all active faces concatenated.
    type slab_type
@@ -315,12 +329,13 @@ contains
             write(*,'(a,f8.2,a,f8.2,a,f8.2,a)') '   z: ', nest_topguardwidth/dzf(ktot), ' + ', &
                nest_topzonewidth/dzf(ktot), ' = ', ltop/dzf(ktot), ' top cells'
             write(*,'(a,i0,a)') '   file top-slab thickness = ', nzone_top, ' cells'
-            write(*,'(a)') ' nesting: scalars are not nested at the top: BCtopT/BCtopq/BCtops'// &
-               ' apply, and air entering through the lid carries the interior values'
          end if
          if (ltop > (zh(ktot + 1) - zh(ktot + 1 - nzone_top))*(1. + 1.e-12)) call nest_abort( &
             'nest_topguardwidth + nest_topzonewidth exceeds the top-slab thickness stored in the file')
       end if
+
+      ! ---- which scalars are nested (spec section 7, "Scalar nesting") ----
+      call setup_scalars
 
       ! ---- slab layout and zone point lists ----
       call setup_slabs
@@ -329,6 +344,7 @@ contains
       call build_zone(1, zone_u)
       call build_zone(2, zone_v)
       call build_zone(3, zone_w)
+      if (nscal > 0) call build_zone(4, zone_c)
       call report_zone
 
       ! ---- building-free rule (design section 9.4 item 3) ----
@@ -412,9 +428,9 @@ contains
    !! Implements the substep-implicit update of design section 1.2.
    subroutine nesting_apply
       use modglobal, only : rk3step, dt
-      use modfields, only : um, up, vm, vp, wm, wp
+      use modfields, only : um, up, vm, vp, wm, wp, thlm, thlp, qtm, qtp, svm, svp
 
-      integer :: n, i, j, k
+      integer :: n, i, j, k, c, isv
       real    :: rk3coef, rk3coefi, ww, tgt, qstar, qnew, fac
 
       if (.not. lnesting) return
@@ -461,6 +477,27 @@ contains
          qnew  = tgt + (qstar - tgt)*fac
          wp(i,j,k) = (qnew - wm(i,j,k))*rk3coefi
          call accum_injection(ww, qnew, qnew - qstar, k)
+      end do
+
+      ! Scalars (spec section 7): the same update, the same tau, on the shared
+      ! cell-centre zone. No injection bookkeeping -- that is kinetic energy.
+      do n = 1, zone_c%npts
+         ww = zone_c%w(n)
+         if (ww <= 0.) cycle
+         i = zone_c%ijk(n,1); j = zone_c%ijk(n,2); k = zone_c%ijk(n,3)
+         fac = relax_factor(ww, rk3coef)
+         do c = 4, nvar
+            tgt = sbuf(c)%cur(zone_c%src(n))
+            select case (scl_kind(c))
+            case (1)
+               call relax_point(thlm(i,j,k), thlp(i,j,k), tgt, fac, rk3coef, rk3coefi)
+            case (2)
+               call relax_point(qtm(i,j,k), qtp(i,j,k), tgt, fac, rk3coef, rk3coefi)
+            case default
+               isv = scl_isv(c)
+               call relax_point(svm(i,j,k,isv), svp(i,j,k,isv), tgt, fac, rk3coef, rk3coefi)
+            end select
+         end do
       end do
 
    end subroutine nesting_apply
@@ -624,7 +661,106 @@ contains
          end do
       end if
 
+      if (nscal > 0) call scalar_ghosts
+
    end subroutine nesting_boundary
+
+
+   !> Scalar ghosts on the nested faces (spec section 7, "Ghosts"): laterally
+   !! the parent value of the first interior cell (slab m = 1 or nzone), over
+   !! k = kb..ke and the tangential ghost range; at a nested top the top slab's
+   !! ghost-centre level zf(ke+1). Every halo layer is filled (ih for the 0/m
+   !! fields, ihc for sv and the kappa copy thl0c), so a wide-stencil scheme
+   !! sees the parent too. Not IBM-masked: zero is no neutral value for thl.
+   subroutine scalar_ghosts
+      use modglobal, only : ib, ie, ih, ihc, jb, je, jh, jhc, kb, ke, kh, khc, &
+                            ibrank, ierank, jbrank, jerank
+
+      integer :: i, j, k, c, m, nh
+      real    :: val
+
+      do c = 4, nvar
+         nh = ih
+         if (scl_kind(c) == 3) nh = ihc
+
+         if (lface(1) .and. ibrank) then
+            do j = jb - 1, je + 1
+               do k = kb, ke
+                  val = facval(c, 1, 1, k, j)
+                  do m = 1, nh
+                     call scl_set(c, ib - m, j, k, val)
+                  end do
+                  do m = 1, ihc
+                     call scl_set_c(c, ib - m, j, k, val)
+                  end do
+               end do
+            end do
+         end if
+
+         if (lface(2) .and. ierank) then
+            do j = jb - 1, je + 1
+               do k = kb, ke
+                  val = facval(c, 2, nzone, k, j)
+                  do m = 1, nh
+                     call scl_set(c, ie + m, j, k, val)
+                  end do
+                  do m = 1, ihc
+                     call scl_set_c(c, ie + m, j, k, val)
+                  end do
+               end do
+            end do
+         end if
+
+         nh = jh
+         if (scl_kind(c) == 3) nh = jhc
+
+         if (lface(3) .and. jbrank) then
+            do i = ib - 1, ie + 1
+               do k = kb, ke
+                  val = facval(c, 3, 1, k, i)
+                  do m = 1, nh
+                     call scl_set(c, i, jb - m, k, val)
+                  end do
+                  do m = 1, jhc
+                     call scl_set_c(c, i, jb - m, k, val)
+                  end do
+               end do
+            end do
+         end if
+
+         if (lface(4) .and. jerank) then
+            do i = ib - 1, ie + 1
+               do k = kb, ke
+                  val = facval(c, 4, nzone, k, i)
+                  do m = 1, nh
+                     call scl_set(c, i, je + m, k, val)
+                  end do
+                  do m = 1, jhc
+                     call scl_set_c(c, i, je + m, k, val)
+                  end do
+               end do
+            end do
+         end if
+
+         ! after the lateral faces, so the corner ghosts take the top value
+         if (lface(FTOP)) then
+            nh = kh
+            if (scl_kind(c) == 3) nh = khc
+            do j = jb - 1, je + 1
+               do i = ib - 1, ie + 1
+                  val = topval(c, nzone_top + 1, i, j)
+                  do m = 1, nh
+                     call scl_set(c, i, j, ke + m, val)
+                  end do
+                  do m = 1, khc
+                     call scl_set_c(c, i, j, ke + m, val)
+                  end do
+               end do
+            end do
+         end if
+      end do
+
+   end subroutine scalar_ghosts
 
 
    !> Called from modboundary::bcpup. Imposes the parent boundary-normal velocity
@@ -785,6 +921,8 @@ contains
 
       real    :: sl(2), sg(2), rmsmis, twall, frac
       real    :: gl(4), gg(4), gzone, gint, gratio, el(2), eg(2)
+      real    :: srms(NCOMP), snp
+      integer :: n
 
       if (.not. lnesting) return
       if (.not. linit) return
@@ -822,6 +960,10 @@ contains
          gratio = 0.
       end if
 
+      do n = 1, nscal
+         call nest_scalar_misfit(n, srms(n), snp)
+      end do
+
       el(1) = einj_guard
       el(2) = einj_relax
       call MPI_ALLREDUCE(el, eg, 2, MY_REAL, MPI_SUM, comm3d, mpierr)
@@ -840,6 +982,10 @@ contains
          write(*,'(a,es12.4,a,es12.4,a)') ' nesting: Phi lid    = ', phi_lid_max, &
             '  closed faces = ', phi_closed_max, '  (largest since the previous report)'
          write(*,'(a,es12.4)') ' nesting: zone misfit rms [m/s] = ', rmsmis
+         do n = 1, nscal
+            write(*,'(a,a,a,es12.4)') ' nesting: zone misfit rms ', trim(cmp_name(3 + n)), &
+               ' = ', srms(n)
+         end do
          write(*,'(a,es12.4,a,es12.4,a,f8.3)') ' nesting: |grad p| zone = ', gzone, &
             '  interior = ', gint, '  ratio = ', gratio
          write(*,'(a,es12.4,a,es12.4,a)') ' nesting: energy injected guard = ', eg(1), &
@@ -960,7 +1106,8 @@ contains
       if (allocated(zone_u%ijk)) deallocate(zone_u%ijk, zone_u%w, zone_u%src)
       if (allocated(zone_v%ijk)) deallocate(zone_v%ijk, zone_v%w, zone_v%src)
       if (allocated(zone_w%ijk)) deallocate(zone_w%ijk, zone_w%w, zone_w%src)
-      zone_u%npts = 0; zone_v%npts = 0; zone_w%npts = 0
+      if (allocated(zone_c%ijk)) deallocate(zone_c%ijk, zone_c%w, zone_c%src)
+      zone_u%npts = 0; zone_v%npts = 0; zone_w%npts = 0; zone_c%npts = 0
 
       do c = 1, NCOMP
          if (allocated(sbuf(c)%b))   deallocate(sbuf(c)%b)
@@ -1044,6 +1191,8 @@ contains
          x = xf(ig); y = yh(jg); z = zf(k)
       case (3)
          x = xf(ig); y = yf(jg); z = zh(k)
+      case (4)
+         x = xf(ig); y = yf(jg); z = zf(k)
       case default
          x = 0.; y = 0.; z = 0.
       end select
@@ -1443,7 +1592,7 @@ contains
       use modglobal, only : itot, jtot, ktot
       use decomp_2d, only : zstart, zend
 
-      integer :: c, f, n1, n2, n3, idt, glo, ghi, dmax, ds, de, ntot(NCOMP)
+      integer :: c, f, n1, n2, n3, idt, glo, ghi, dmax, ds, de, ntot(NCOMP), nkc
 
       sl_on = .false.
       sn1 = 0; sn2 = 0; sn3 = 0; soff = 0; sds = 1; sdt = 0; sdsy = 1
@@ -1464,24 +1613,27 @@ contains
             if (zend(2) < jtot - nzone) cycle
          end select
 
-         do c = 1, NCOMP
+         do c = 1, nvar
+            ! w on zh carries ktot+1 levels; u, v and the scalars ktot
+            nkc = ktot
+            if (c == 3) nkc = ktot + 1
             if (f <= 2) then
                select case (c)
                case (1)
-                  n1 = nzone + 1; n2 = ktot;     idt = 1
+                  n1 = nzone + 1; n2 = nkc; idt = 1
                case (2)
-                  n1 = nzone;     n2 = ktot;     idt = 2
+                  n1 = nzone;     n2 = nkc; idt = 2
                case default
-                  n1 = nzone;     n2 = ktot + 1; idt = 1
+                  n1 = nzone;     n2 = nkc; idt = 1
                end select
             else
                select case (c)
                case (1)
-                  n1 = nzone;     n2 = ktot;     idt = 4
+                  n1 = nzone;     n2 = nkc; idt = 4
                case (2)
-                  n1 = nzone + 1; n2 = ktot;     idt = 3
+                  n1 = nzone + 1; n2 = nkc; idt = 3
                case default
-                  n1 = nzone;     n2 = ktot + 1; idt = 3
+                  n1 = nzone;     n2 = nkc; idt = 3
                end select
             end if
 
@@ -1517,7 +1669,7 @@ contains
       ! Horizontal extent at each component's stagger: u on xh(1..itot+1),
       ! v on yh(1..jtot+1), everything else on the cell centres.
       if (lface(FTOP)) then
-         do c = 1, NCOMP
+         do c = 1, nvar
             dmax = itot
             if (c == 1) dmax = itot + 1
             ghi  = zend(1)
@@ -1544,7 +1696,7 @@ contains
          end do
       end if
 
-      do c = 1, NCOMP
+      do c = 1, nvar
          sbuf(c)%n = ntot(c)
          if (allocated(sbuf(c)%b))   deallocate(sbuf(c)%b)
          if (allocated(sbuf(c)%cur)) deallocate(sbuf(c)%cur)
@@ -1596,7 +1748,7 @@ contains
       ! it for every rank overlapping the slab's index range, and the face
       ! ranks always do). Reaching here without it is an inconsistency between
       ! the slab layout and the face bookkeeping, not a value to return 0 for.
-      if (.not. sl_on(c,f)) call nest_abort('facval: component '//cmp_name(c)// &
+      if (.not. sl_on(c,f)) call nest_abort('facval: component '//trim(cmp_name(c))// &
          ' of face '//trim(fac_name(f))//' is imposed on a rank that holds no slab for it')
 
       kc = min(max(kk, 1), sn2(c,f))
@@ -1616,7 +1768,7 @@ contains
 
       integer :: il, jl, mc
 
-      if (.not. sl_on(c, FTOP)) call nest_abort('topval: component '//cmp_name(c)// &
+      if (.not. sl_on(c, FTOP)) call nest_abort('topval: component '//trim(cmp_name(c))// &
          ' of the top face is imposed on a rank that holds no top slab for it')
 
       il = min(max(i + zstart(1) - 1 - sds(c, FTOP) + 1, 1), sn2(c, FTOP))
@@ -1629,7 +1781,7 @@ contains
 
    !> IBM mask at the stagger of ivar (1 = fluid, 0 = solid).
    integer function iimask(ivar, i, j, k)
-      use modfields, only : IIu, IIv, IIw
+      use modfields, only : IIu, IIv, IIw, IIc
 
       integer, intent(in) :: ivar, i, j, k
 
@@ -1638,8 +1790,10 @@ contains
          iimask = IIu(i,j,k)
       case (2)
          iimask = IIv(i,j,k)
-      case default
+      case (3)
          iimask = IIw(i,j,k)
+      case default
+         iimask = IIc(i,j,k)
       end select
 
    end function iimask
@@ -1825,15 +1979,17 @@ contains
    !! Points are dropped where the IBM mask is solid or where a solid point lies
    !! within nest_nwall cells, so the trusted interior and the solid points are
    !! left bit-identical by nesting_apply.
-   subroutine build_zone(ivar, zn)
+   subroutine build_zone(c, zn)
       use modglobal, only : ib, ie, jb, je, kb, ke
       use modmpi,    only : comm3d, mpierr, my_real, mpi_sum
       use decomp_2d, only : zstart
 
-      integer,         intent(in)  :: ivar
+      !> Component whose slabs the zone reads (4: the first scalar, whose slab
+      !! layout every scalar shares); its stagger is cstg(c).
+      integer,         intent(in)  :: c
       type(zone_type), intent(out) :: zn
 
-      integer :: i, j, k, ipass, n, f, fbest, m, ig, jg, l, nbad
+      integer :: i, j, k, ipass, n, f, fbest, m, ig, jg, l, nbad, ivar
       real    :: wf(NFACE), ww, wbest
       ! rank-1 of size 1, not scalar: see check_stored_flux -- gfortran's
       ! `use mpi` allows only one rank per MPI_ALLREDUCE argument per file.
@@ -1841,6 +1997,7 @@ contains
       real, allocatable :: msk(:,:,:)
 
       nbad = 0
+      ivar = cstg(c)
       call build_eroded_mask(ivar, msk)
 
       do ipass = 1, 2
@@ -1866,7 +2023,7 @@ contains
                   fbest = 0
                   wbest = -1.
                   do f = 1, NFACE
-                     if (.not. sl_on(ivar,f)) cycle
+                     if (.not. sl_on(c,f)) cycle
                      if (zone_m(ivar, f, ig, jg, k) < 0) cycle
                      if (wf(f) > wbest) then
                         wbest = wf(f)
@@ -1887,15 +2044,15 @@ contains
                      zn%ijk(n,3) = k
                      zn%w(n)     = ww
                      if (fbest == FTOP) then
-                        zn%src(n) = sidx(ivar, FTOP, m, ig - sds(ivar, FTOP) + 1, &
-                                         jg - sdsy(ivar) + 1)
+                        zn%src(n) = sidx(c, FTOP, m, ig - sds(c, FTOP) + 1, &
+                                         jg - sdsy(c) + 1)
                      else
                         if (fbest <= 2) then
                            l = j
                         else
                            l = i
                         end if
-                        zn%src(n) = sidx(ivar, fbest, m, k, dloc(ivar, fbest, l))
+                        zn%src(n) = sidx(c, fbest, m, k, dloc(c, fbest, l))
                      end if
                   end if
                end do
@@ -1942,7 +2099,199 @@ contains
             nint(rg(1)), '/', nint(rg(2)), '/', nint(rg(3)), ' (total ', n, ')'
       end if
 
+      if (nscal > 0) then
+         rl(1) = real(zone_c%npts)
+         call MPI_ALLREDUCE(rl(1:1), rg(1:1), 1, MY_REAL, MPI_SUM, comm3d, mpierr)
+         if (myid == 0) write(*,'(a,i0,a,i0,a)') ' nesting: zone points scalars = ', &
+            nint(rg(1)), ' (shared by ', nscal, ' scalars)'
+      end if
+
    end subroutine report_zone
+
+
+   !> Stagger of component c: 1 u, 2 v, 3 w, 4 the cell centre (every scalar).
+   pure integer function cstg(c)
+      integer, intent(in) :: c
+      cstg = min(c, 4)
+   end function cstg
+
+
+   !> Decide which scalars are nested (spec section 7, "Scalar nesting"):
+   !! every scalar the child carries -- thl when ltempeq, qt when lmoist,
+   !! s1..s{nsv} -- in that order, as components 4..nvar. A schema 4 file must
+   !! name them all; a file of schema 1-3 carries none, and the child then runs
+   !! with its own scalar BCs (v1 behaviour) after a WARNING.
+   subroutine setup_scalars
+      use modglobal, only : ltempeq, lmoist, nsv
+      use modmpi,    only : myid
+
+      character(len=8) :: nm(NCOMP)
+      integer :: kd(NCOMP), is(NCOMP), n, na
+      character(len=512) :: missing
+
+      nscal = 0
+      nvar  = 3
+      scl_kind = 0
+      scl_isv  = 0
+      cmp_name(4:) = ''
+
+      if (nsv > NMAXSV) call nest_abort('scalar nesting supports at most NMAXSV passive scalars;'// &
+         ' raise NMAXSV in nesting_scheme.f90')
+
+      na = 0
+      if (ltempeq) then
+         na = na + 1; nm(na) = 'thl'; kd(na) = 1; is(na) = 0
+      end if
+      if (lmoist) then
+         na = na + 1; nm(na) = 'qt';  kd(na) = 2; is(na) = 0
+      end if
+      do n = 1, nsv
+         na = na + 1
+         write(nm(na), '(a,i0)') 's', n
+         kd(na) = 3; is(na) = n
+      end do
+
+      ! Schema 1-3, or schema 4 with scalars = "" (a schema 3 file in every
+      ! respect, spec section 5): nothing to nest, v1 behaviour.
+      if (nestio_hdr%schema < 4 .or. nestio_hdr%nscalar == 0) then
+         if (na > 0 .and. myid == 0) write(*,'(a,i0,a)') ' nesting: WARNING the input file'// &
+            ' (schema ', nestio_hdr%schema, ') carries no scalars: thl/qt/sv are NOT nested and'// &
+            ' keep the child''s own lateral and top BCs'
+         return
+      end if
+
+      missing = ''
+      do n = 1, na
+         if (.not. nestio_has_scalar(trim(nm(n)))) missing = trim(missing)//' '//trim(nm(n))
+      end do
+      if (len_trim(missing) > 0) call nest_abort('the child carries scalars that '// &
+         trim(nestfile)//' does not:'//trim(missing)//' (every scalar must be nested; '// &
+         'the file has "'//trim(nestio_hdr%scalars)//'")')
+
+      if (myid == 0 .and. nestio_hdr%nscalar > na) write(*,'(a,a,a)') ' nesting: note: the'// &
+         ' file carries scalars this child does not; only those it carries are read (file: "', &
+         trim(nestio_hdr%scalars), '")'
+
+      nscal = na
+      nvar  = 3 + na
+      do n = 1, na
+         cmp_name(3 + n) = nm(n)
+         scl_kind(3 + n) = kd(n)
+         scl_isv(3 + n)  = is(n)
+      end do
+
+      if (myid == 0 .and. nscal > 0) then
+         write(*,'(a,i0,a)', advance='no') ' nesting: ', nscal, ' scalar(s) nested:'
+         do n = 4, nvar
+            write(*,'(1x,a)', advance='no') trim(cmp_name(n))
+         end do
+         write(*,*)
+      end if
+
+   end subroutine setup_scalars
+
+
+   !> Value of nested scalar c at (i,j,k) in the current field (thl0/qt0/sv0).
+   real function scl_val(c, i, j, k)
+      use modfields, only : thl0, qt0, sv0
+      integer, intent(in) :: c, i, j, k
+      select case (scl_kind(c))
+      case (1)
+         scl_val = thl0(i,j,k)
+      case (2)
+         scl_val = qt0(i,j,k)
+      case default
+         scl_val = sv0(i,j,k,scl_isv(c))
+      end select
+   end function scl_val
+
+
+   !> Set nested scalar c at (i,j,k) in the 0 and m fields (the kappa copy
+   !! thl0c, which has wider halos, is scl_set_c).
+   subroutine scl_set(c, i, j, k, val)
+      use modfields, only : thl0, thlm, qt0, qtm, sv0, svm
+      integer, intent(in) :: c, i, j, k
+      real,    intent(in) :: val
+      select case (scl_kind(c))
+      case (1)
+         thl0(i,j,k) = val; thlm(i,j,k) = val
+      case (2)
+         qt0(i,j,k) = val;  qtm(i,j,k) = val
+      case default
+         sv0(i,j,k,scl_isv(c)) = val; svm(i,j,k,scl_isv(c)) = val
+      end select
+   end subroutine scl_set
+
+
+   !> The wide-halo copy of thl the kappa scheme advects (no-op otherwise).
+   subroutine scl_set_c(c, i, j, k, val)
+      use modfields, only : thl0c
+      integer, intent(in) :: c, i, j, k
+      real,    intent(in) :: val
+      if (scl_kind(c) == 1) thl0c(i,j,k) = val
+   end subroutine scl_set_c
+
+
+   !> The relaxation update of design section 1.2 at one point of one field.
+   subroutine relax_point(qm, qp, tgt, fac, rk3coef, rk3coefi)
+      real, intent(in)    :: qm, tgt, fac, rk3coef, rk3coefi
+      real, intent(inout) :: qp
+      real :: qstar, qnew
+      qstar = qm + rk3coef*qp
+      qnew  = tgt + (qstar - tgt)*fac
+      qp    = (qnew - qm)*rk3coefi
+   end subroutine relax_point
+
+
+   !> modboundary: does nesting own the ghost level above the lid (nested top)?
+   logical function nest_owns_top()
+      nest_owns_top = lnesting .and. linit .and. lface(FTOP)
+   end function nest_owns_top
+
+
+   !> modboundary: are the scalars nested (their face ghosts set by nesting)?
+   logical function nest_owns_scalars()
+      nest_owns_scalars = lnesting .and. linit .and. (nscal > 0)
+   end function nest_owns_scalars
+
+
+   !> Test hook: number of nested scalars and their names, in component order.
+   integer function nest_nscalars(names)
+      character(len=8), intent(out), optional :: names(:)
+      integer :: n
+      nest_nscalars = nscal
+      if (present(names)) then
+         names = ''
+         do n = 1, min(nscal, size(names))
+            names(n) = cmp_name(3 + n)
+         end do
+      end if
+   end function nest_nscalars
+
+
+   !> Test hook and diagnostic: MPI-reduced zone rms misfit of scalar n (1-based
+   !! in the order thl, qt, s1..), and the number of zone points it is over.
+   subroutine nest_scalar_misfit(n, rms, npts)
+      use modmpi, only : comm3d, mpierr, my_real, mpi_sum
+      integer, intent(in)  :: n
+      real,    intent(out) :: rms, npts
+      real    :: sl(2), sg(2), d
+      integer :: m, i, j, k, c
+
+      c = 3 + n
+      sl = 0.
+      do m = 1, zone_c%npts
+         if (zone_c%w(m) <= 0.) cycle
+         i = zone_c%ijk(m,1); j = zone_c%ijk(m,2); k = zone_c%ijk(m,3)
+         d = sbuf(c)%cur(zone_c%src(m)) - scl_val(c, i, j, k)
+         sl(1) = sl(1) + d*d
+         sl(2) = sl(2) + 1.
+      end do
+      call MPI_ALLREDUCE(sl, sg, 2, MY_REAL, MPI_SUM, comm3d, mpierr)
+      rms = 0.
+      if (sg(2) > 0.) rms = sqrt(sg(1)/sg(2))
+      npts = sg(2)
+   end subroutine nest_scalar_misfit
 
 
    !> Verify that every stored parent time level is flux balanced.
@@ -2190,14 +2539,14 @@ contains
    !! the writer, with the boundary-normal velocities equal to the slab values
    !! at that time, so the first projection has nothing to clean up.
    subroutine init_from_parent
-      use modglobal, only : ib, ie, jb, je, kb, ke, kh, ktot, &
+      use modglobal, only : ib, ie, jb, je, kb, ke, kh, ktot, ihc, jhc, khc, &
                             ierank, jerank, timee, lwarmstart, lstratstart
       use modfields, only : u0, um, v0, vm, w0, wm, u0av, v0av, &
-                            IIu, IIus, IIv, IIvs
+                            IIu, IIus, IIv, IIvs, thl0, thlm, thl0c, qt0, qtm, sv0, svm
       use modmpi,    only : myid, avexy_ibm
       use decomp_2d, only : zstart, exchange_halo_z
 
-      integer :: ierr, i, j, k, ni, nj, i0, j0
+      integer :: ierr, i, j, k, ni, nj, i0, j0, c
       real, allocatable :: buf(:,:,:)
 
       if (.not. nest_linitfromparent) return
@@ -2278,6 +2627,37 @@ contains
       vm = v0
       wm = w0
 
+      ! Scalars at the cell centre: every rank owns ktot x its own cells.
+      ni = ie - ib + 1
+      nj = je - jb + 1
+      do c = 4, nvar
+         allocate(buf(ktot, nj, ni))
+         call nestio_read_block(trim(cmp_name(c))//'_init', j0, nj, i0, ni, buf, ierr)
+         if (ierr /= 0) call nest_abort('failed to read, or found non-finite or fill values in,'// &
+            ' '//trim(cmp_name(c))//'_init of '//trim(nestfile))
+         do i = 1, ni
+            do j = 1, nj
+               do k = 1, ktot
+                  call scl_set(c, ib + i - 1, jb + j - 1, kb + k - 1, buf(k, j, i))
+                  call scl_set_c(c, ib + i - 1, jb + j - 1, kb + k - 1, buf(k, j, i))
+               end do
+            end do
+         end do
+         deallocate(buf)
+         select case (scl_kind(c))
+         case (1)
+            call exchange_halo_z(thl0)
+            call exchange_halo_z(thlm)
+            call exchange_halo_z(thl0c, opt_zlevel=(/ihc, jhc, khc/))
+         case (2)
+            call exchange_halo_z(qt0)
+            call exchange_halo_z(qtm)
+         case default
+            call exchange_halo_z(sv0(:, :, :, scl_isv(c)), opt_zlevel=(/ihc, jhc, khc/))
+            call exchange_halo_z(svm(:, :, :, scl_isv(c)), opt_zlevel=(/ihc, jhc, khc/))
+         end select
+      end do
+
       ! readinitfiles computed these from the prof.inp fields we have just
       ! replaced, so they would otherwise describe a state the run no longer has.
       call avexy_ibm(u0av(kb:ke+kh), u0(ib:ie,jb:je,kb:ke+kh), ib, ie, jb, je, kb, ke, kh, &
@@ -2301,21 +2681,21 @@ contains
 
       it = min(max(ilev, 1), ntime)
 
-      do c = 1, NCOMP
+      do c = 1, nvar
          do f = 1, NFACE
             if (.not. sl_on(c,f)) cycle
             allocate(tmp(sn1(c,f), sn2(c,f), sn3(c,f)))
             if (f == FTOP) then
-               call nestio_read_top(cmp_name(c)//'_top', it, sds(c,f), sn2(c,f), &
+               call nestio_read_top(trim(cmp_name(c))//'_top', it, sds(c,f), sn2(c,f), &
                                     sdsy(c), sn3(c,f), tmp, ierr)
             else
-               call nestio_read(cmp_name(c)//'_'//trim(fac_name(f)), it, &
+               call nestio_read(trim(cmp_name(c))//'_'//trim(fac_name(f)), it, &
                                 sds(c,f), sn3(c,f), tmp, ierr)
             end if
             if (ierr /= 0) then
                deallocate(tmp)
                call nest_abort('failed to read, or found non-finite or fill values in, slab '// &
-                  cmp_name(c)//'_'//trim(fac_name(f))//' of '//trim(nestfile)// &
+                  trim(cmp_name(c))//'_'//trim(fac_name(f))//' of '//trim(nestfile)// &
                   ' (see the nesting_read line above)')
             end if
             nn = sn1(c,f)*sn2(c,f)*sn3(c,f)
@@ -2346,7 +2726,7 @@ contains
    subroutine set_interval(t)
       real, intent(in) :: t
 
-      integer :: il, ilold, d, s
+      integer :: il, ilold, d, s, c
 
       ilold = it_lo
       il = max(min(it_lo, max(ntime - 1, 1)), 1)
@@ -2372,9 +2752,9 @@ contains
 
       if (d > 0 .and. d < NSLOT) then
          do s = 1, NSLOT - d
-            sbuf(1)%b(:,s) = sbuf(1)%b(:,s + d)
-            sbuf(2)%b(:,s) = sbuf(2)%b(:,s + d)
-            sbuf(3)%b(:,s) = sbuf(3)%b(:,s + d)
+            do c = 1, nvar
+               sbuf(c)%b(:,s) = sbuf(c)%b(:,s + d)
+            end do
          end do
          do s = NSLOT - d + 1, NSLOT
             call read_level(it_lo - 2 + s, s)
@@ -2409,7 +2789,7 @@ contains
       h1 = tlo - nestio_hdr%time(max(it_lo - 1, 1))
       h3 = nestio_hdr%time(min(it_lo + 2, ntime)) - thi
 
-      do c = 1, NCOMP
+      do c = 1, nvar
          if (sbuf(c)%n <= 0) cycle
          if (nest_timeinterp == 1 .or. h2 <= 0.) then
             do m = 1, sbuf(c)%n

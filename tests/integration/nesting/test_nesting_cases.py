@@ -2337,5 +2337,113 @@ class TestI10LeakyLid(_NestingCase):
                              "case B does not leave a divergence-free field")
 
 
+def read_scalar_restart(run_dir: Path, spec: mcf.CaseSpec, nsv: int,
+                        expnr: str = EXPNR) -> np.ndarray:
+    """The passive scalars of a SERIAL run's latest ``inits`` file, as
+    ``(nsv, ktot + 1, jtot + 2, itot + 2)`` laid out like
+    :func:`read_restart_fields` (one ghost ring, levels kb..ke+1)."""
+    files = sorted(run_dir.glob(f"inits*_000_000.{expnr}"))
+    if not files:
+        raise RuntimeError(f"no scalar restart file in {run_dir}")
+    rec = read_fortran_records(files[-1])[0]
+    return np.frombuffer(rec, dtype="<f8").reshape(
+        (nsv, spec.ktot + 1, spec.jtot + 2, spec.itot + 2))
+
+
+class TestI12ScalarNesting(_NestingCase):
+    """Scalar nesting (v2 WP7): uniform flow ``U0`` through the realistic zone
+    (3 m guard + 8 m ramp, tau = 4 s) with buoyancy on, cold-started from the
+    parent, which carries
+
+    * ``thl = 290 + 0.05 z``, stable and horizontally uniform: with buoyancy
+      measured against the child's own mean it is a fixed point, so whatever
+      the nesting does to it shows up directly -- it must stay put, and ``w``
+      must stay zero;
+    * ``s1``, a Gaussian blob (peak 1, sigma 3 m) that starts 6 m outside the
+      west face and is carried in: after 22 s its centre is at x = 16 m, in
+      the middle of the trusted interior, which only the nested west ghost
+      and zone can have put it in.
+
+    The control is the same child from a schema 4 file with no scalars
+    (``scalars = ""``, v1 behaviour): its ``s1`` is the zero of ``scalar.inp``.
+    """
+
+    SPEC = mcf.ZONED
+    U0 = 1.0
+    T_END = 22.0
+    GAMMA = 0.05
+    SCALARS = {"thl": ("stratified", {"gamma": GAMMA}),
+               "s1": ("blob", {"U0": U0})}
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.runs = {}
+        for label, scal in (("nested", cls.SCALARS), ("control", {})):
+            run_dir = cls.root / f"i12_{label}"
+            mcf.write_case(run_dir, cls.SPEC, "uniform", times=(0.0, 1.0e6),
+                           initial=True, uprof=cls.U0, U=cls.U0, scalars=scal, nsv=1,
+                           edits={"runtime": f"{cls.T_END:g}", "dtmax": "0.25",
+                                  "trestart": f"{cls.T_END:g}",
+                                  "nest_linitfromparent": ".true.",
+                                  "ltempeq": ".true.", "lbuoyancy": ".true.", "nsv": "1"})
+            done = run_solver(run_dir)
+            cls.runs[label] = (run_dir, done.returncode,
+                               (done.stdout or "") + (done.stderr or ""))
+
+    def setUp(self) -> None:
+        for label, (_, rc, out) in self.runs.items():
+            if rc != 0:
+                self.fail(f"I12 {label} run failed\n" + _tail("output", out))
+
+    def _s1(self, label: str) -> np.ndarray:
+        run_dir = self.runs[label][0]
+        # (ktot, jtot, itot), [k, j, i]
+        return read_scalar_restart(run_dir, self.SPEC, 1)[0, :self.SPEC.ktot, 1:-1, 1:-1]
+
+    def _interior(self) -> Tuple[slice, slice]:
+        lz = self.SPEC.guardwidth + self.SPEC.zonewidth
+        n = int(math.ceil(lz / self.SPEC.dx))
+        return slice(n, self.SPEC.jtot - n), slice(n, self.SPEC.itot - n)
+
+    def test_the_parent_reports_scalars_nested(self) -> None:
+        out_n = self.runs["nested"][2]
+        out_c = self.runs["control"][2]
+        self.assertIn("scalar(s) nested: thl s1", out_n)
+        self.assertIn("zone misfit rms thl", out_n)
+        self.assertIn("carries no scalars", out_c)
+
+    def test_the_stratification_is_a_fixed_point(self) -> None:
+        g = self.SPEC.grid()
+        f = read_restart_fields(self.runs["nested"][0], self.SPEC, 1, 1,
+                                names=("thl0", "w0"))
+        thl = interior(f["thl0"])[:self.SPEC.ktot]
+        ex = 290.0 + self.GAMMA * g.zf[:, None, None]
+        dthl = float(np.max(np.abs(thl - ex)))
+        wmax = float(np.max(np.abs(interior(f["w0"])[:self.SPEC.ktot + 1])))
+        print(f"\n[I12] stratified thl: max|thl - ex| = {dthl:.3e} K  max|w| = {wmax:.3e}",
+              flush=True)
+        # the floor's molecular flux of a linear profile against a zero-gradient
+        # ghost is ~ numol/Pr * gamma / dz * t ~ 1e-5 K; nesting may add nothing
+        self.assertLessEqual(dthl, 1.0e-3)
+        self.assertLessEqual(wmax, 1.0e-6)
+
+    def test_the_blob_is_carried_in_through_the_west_face(self) -> None:
+        g = self.SPEC.grid()
+        exact = np.transpose(mcf.blob(g, self.T_END, U0=self.U0), (2, 1, 0))
+        js, is_ = self._interior()
+        e_n = self._s1("nested")[:, js, is_] - exact[:, js, is_]
+        e_c = self._s1("control")[:, js, is_] - exact[:, js, is_]
+        peak = float(exact[:, js, is_].max())
+        got = float(self._s1("nested")[:, js, is_].max())
+        rms_n = float(np.sqrt(np.mean(e_n ** 2)))
+        rms_c = float(np.sqrt(np.mean(e_c ** 2)))
+        print(f"\n[I12] blob in the interior: exact peak {peak:.3f}, nested peak {got:.3f}; "
+              f"rms error nested {rms_n:.3e}, control {rms_c:.3e}", flush=True)
+        self.assertGreater(peak, 0.95, "the exact blob should sit in the interior")
+        self.assertLessEqual(abs(got - peak), 0.1, "the nested blob arrived with the wrong peak")
+        self.assertLess(rms_n, 0.1 * rms_c, "scalar nesting did not carry the blob in")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

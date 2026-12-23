@@ -31,7 +31,7 @@ module tests
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
   public :: tests_nesting_weights, tests_nesting_geometry, tests_nesting_io, &
             tests_nesting_flux, tests_nesting_update, tests_nesting_init, &
-            tests_nesting_top
+            tests_nesting_top, tests_nesting_scalars
 
   !> Synthetic solid box used by the nesting IBM subtests (U11-U13, U34, U45).
   !! Defined on GLOBAL indices so that it marks the same physical cells on
@@ -4399,5 +4399,339 @@ contains
     end function cmpn
 
   end function tests_nesting_top
+
+
+  !=============================================================================
+  !  Runmode TEST_NESTING_SCALARS; fixtures nesting_scalars_analytic /
+  !  scalars_missing (tests/integration/nesting/make_fixtures.py).
+  !  v2 WP7, scalar nesting (spec section 7, "Scalar nesting"): U56-U61.
+  !  The namelist carries thl, qt and one passive scalar, and the nested top.
+  !=============================================================================
+  logical function tests_nesting_scalars()
+    use mpi
+    use modglobal,  only : ib, ie, jb, je, kb, ke, itot, jtot, dx, dy, zf, cexpnr, &
+                           ibrank, ierank, jbrank, jerank, rk3step, timee
+    use modfields,  only : initfields, thl0, thlm, thlp, qt0, qtm, qtp, sv0, svm, svp
+    use modibm,     only : createmasks
+    use nesting_scheme, only : nestfile, nest_top, nesting_boundary, nesting_apply, &
+                               nesting_init, nesting_finalize, nest_nscalars, &
+                               nest_linitfromparent, nest_scalar_misfit, nesting_update_target
+    use nesting_read,   only : nestio_hdr
+
+    implicit none
+
+    real, parameter :: tprobe = 1.5
+    integer, parameter :: NS = 3        ! thl, qt, s1
+    logical :: all_passed
+    character(len=128) :: fana, fold
+    real    :: gdg, gdm        ! U59 accumulators, updated by chk_ghost
+
+    call nest_banner('tests_nesting_scalars', 'SCALAR NESTING, SCHEMA 4 (U56-U61)')
+
+    call initfields
+    call createmasks
+    call nest_set_solids(.false.)
+
+    fana = 'nesting_scalars_analytic.'//cexpnr//'.nc'
+    fold = 'nesting_top_analytic.'//cexpnr//'.nc'
+
+    if (.not. nest_top) then
+      call nest_report('runmode needs nest_top = .true. in &NESTING', .false.)
+      tests_nesting_scalars = .false.
+      return
+    end if
+
+    if (index(nestfile, 'scalars_missing') > 0) then
+      if (myid == 0) write(*,'(a,a)') ' U61: nesting_init must abort on ', trim(nestfile)
+      call nest_reinit(trim(nestfile), 0., 4., 2, 0, 1.e30, .false.)
+      call nest_report('U61 nesting_init returned on '//trim(nestfile)//' (must abort)', .false.)
+      tests_nesting_scalars = .false.
+      return
+    end if
+
+    all_passed = .true.
+    if (.not. u56_list())    all_passed = .false.
+    if (.not. u57_weights()) all_passed = .false.
+    if (.not. u58_targets()) all_passed = .false.
+    if (.not. u59_ghosts())  all_passed = .false.
+    if (.not. u60_init())    all_passed = .false.
+    if (.not. u61_old())     all_passed = .false.
+
+    call nesting_finalize
+    call nest_verdict('tests_nesting_scalars', all_passed)
+    tests_nesting_scalars = all_passed
+
+  contains
+
+    !> The writer's analytic scalar (udprep.nesting): n = 1 thl, 2 qt, 2+m s<m>,
+    !!    f = s0 + A (sin(a x + b y) cos(c z) (1 + d t) + e x y z).
+    real function sana(n, x, y, z, t)
+      integer, intent(in) :: n
+      real,    intent(in) :: x, y, z, t
+      real :: s0, aa, a, b, c, d, e, rm
+      select case (n)
+      case (1)
+        s0 = 290.;  aa = 1.;    a = 0.019; b = 0.013; c = 0.031; d = 0.04; e =  3.0e-6
+      case (2)
+        s0 = 0.008; aa = 0.001; a = 0.011; b = 0.017; c = 0.027; d = 0.02; e = -2.0e-6
+      case default
+        rm = real(n - 2)
+        s0 = 1. + rm; aa = 0.5; a = 0.015 + 0.002*rm; b = 0.009 + 0.003*rm
+        c = 0.021 + 0.004*rm; d = 0.03; e = 2.0e-6*rm
+      end select
+      sana = s0 + aa*(sin(a*x + b*y)*cos(c*z)*(1. + d*t) + e*(x*y*z))
+    end function sana
+
+    !> Field `which` (0: s0, 1: sm, 2: sp) of scalar n at (i,j,k).
+    real function sget(n, which, i, j, k)
+      integer, intent(in) :: n, which, i, j, k
+      select case (n*10 + which)
+      case (10); sget = thl0(i,j,k)
+      case (11); sget = thlm(i,j,k)
+      case (12); sget = thlp(i,j,k)
+      case (20); sget = qt0(i,j,k)
+      case (21); sget = qtm(i,j,k)
+      case (22); sget = qtp(i,j,k)
+      case (30); sget = sv0(i,j,k,1)
+      case (31); sget = svm(i,j,k,1)
+      case default; sget = svp(i,j,k,1)
+      end select
+    end function sget
+
+    subroutine sfill(v0, vm, vp)
+      real, intent(in) :: v0, vm, vp
+      thl0 = v0; qt0 = v0; sv0 = v0
+      thlm = vm; qtm = vm; svm = vm
+      thlp = vp; qtp = vp; svp = vp
+    end subroutine sfill
+
+    !> U56: the scalars the child carries are nested, in the order thl, qt, s1.
+    logical function u56_list()
+      character(len=8) :: nm(8)
+      logical :: ok
+      call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
+      ok = (nestio_hdr%schema == 4) .and. (nest_nscalars(nm) == NS)
+      if (ok) ok = trim(nm(1)) == 'thl' .and. trim(nm(2)) == 'qt' .and. trim(nm(3)) == 's1'
+      if (myid == 0) write(*,'(a,i0,a,a,a)') '   schema ', nestio_hdr%schema, ', file scalars "', &
+        trim(nestio_hdr%scalars), '"'
+      call nest_report('U56 thl, qt and s1 are nested, in that order', ok)
+      u56_list = ok
+    end function u56_list
+
+    !> U57: every scalar's zone weight (probed through nesting_apply, as
+    !! nest_probe_weight does for the velocity) is the cell-centre reference,
+    !! lateral faces and top band joined by the bounded union.
+    logical function u57_weights()
+      integer :: n
+      real    :: dmax
+      logical :: ok
+      call nest_reinit(trim(fana), 0., 1., 2, 0, 1.e30, .false.)
+      rk3step = 0
+      dmax = 0.
+      do n = 1, NS
+        call probe_weight(n, dmax)
+      end do
+      dmax = nest_maxall(dmax)
+      ok = dmax < 1.e-10
+      if (myid == 0) write(*,'(a,es12.4)') '   max |W - W_ref| over thl, qt, s1 = ', dmax
+      call nest_report('U57 scalar zone weights equal the cell-centre reference', ok)
+      u57_weights = ok
+    end function u57_weights
+
+    !> nesting_apply from sm = 0 and from sm = 1 (tau = 1, dt_s = 1): the
+    !! difference of the two tendencies is 1 - exp(-W), whatever the target.
+    subroutine probe_weight(n, dmax)
+      integer, intent(in)    :: n
+      real,    intent(inout) :: dmax
+      real, allocatable :: a0(:,:,:)
+      integer :: i, j, k
+      real :: wgot, wref
+      allocate(a0(ib:ie, jb:je, kb:ke))
+      call sfill(0., 0., 0.)
+      call nesting_apply
+      do k = kb, ke
+        do j = jb, je
+          do i = ib, ie
+            a0(i,j,k) = sget(n, 2, i, j, k)
+          end do
+        end do
+      end do
+      call sfill(0., 1., 0.)
+      call nesting_apply
+      do k = kb, ke
+        do j = jb, je
+          do i = ib, ie
+            wgot = a0(i,j,k) - sget(n, 2, i, j, k)
+            if (wgot > 0.) then
+              wgot = -log(1. - wgot)
+            else
+              wgot = 0.
+            end if
+            wref = nest_ref_weight(4, i + zstart(1) - 1, j + zstart(2) - 1, k)
+            dmax = max(dmax, abs(wgot - wref))
+          end do
+        end do
+      end do
+      deallocate(a0)
+    end subroutine probe_weight
+
+    !> U58: with tau = 0 the update is Dirichlet: every zone point takes the
+    !! time-interpolated parent scalar (the analytic field at the cell centre),
+    !! every point outside the zone keeps its tendency.
+    logical function u58_targets()
+      integer :: i, j, k, n
+      real    :: x, y, z, dz, dout, w, rms, np
+      logical :: ok
+      call nest_reinit(trim(fana), 0., 0., 2, 0, 1.e30, .false.)
+      timee = tprobe
+      call nesting_update_target
+      rk3step = 0
+      call sfill(0., 0., -7.)
+      call nesting_apply
+      dz = 0.; dout = 0.
+      do n = 1, NS
+        do k = kb, ke
+          do j = jb, je
+            do i = ib, ie
+              w = nest_ref_weight(4, i + zstart(1) - 1, j + zstart(2) - 1, k)
+              call nest_ref_coord(4, i, j, k, x, y, z)
+              z = zf(k)
+              if (w > 0.) then
+                dz = max(dz, abs(sget(n, 2, i, j, k) - sana(n, x, y, z, tprobe))/scl(n))
+              else
+                dout = max(dout, abs(sget(n, 2, i, j, k) + 7.))
+              end if
+            end do
+          end do
+        end do
+      end do
+      dz = nest_maxall(dz); dout = nest_maxall(dout)
+      ok = (dz < 1.e-12) .and. (dout == 0.)
+      if (myid == 0) write(*,'(a,es12.4,a,es12.4)') '   max |target - analytic|/scale = ', dz, &
+        ', max change outside the zone = ', dout
+      call nest_report('U58 scalar targets equal the analytic field; the interior is untouched', ok)
+      ! the stats diagnostic sees the same field: put the target in s0
+      thl0 = thlp; qt0 = qtp; sv0 = svp
+      call nest_scalar_misfit(1, rms, np)
+      ok = ok .and. (rms < 1.e-10*290.) .and. (np > 0.)
+      if (myid == 0) write(*,'(a,es12.4,a,i0,a)') '   nesting_stats thl misfit = ', rms, ' over ', &
+        nint(np), ' points'
+      call nest_report('U58 the scalar misfit diagnostic reads the same zone', ok)
+      u58_targets = ok
+    end function u58_targets
+
+    real function scl(n)
+      integer, intent(in) :: n
+      select case (n)
+      case (1); scl = 290.
+      case (2); scl = 0.01
+      case default; scl = 1.
+      end select
+    end function scl
+
+    !> U59: the ghosts. nesting_boundary sets the lateral scalar ghosts to the
+    !! parent value of the first interior cell and the top ghost to the parent
+    !! at zf(ke+1) -- in s0 and sm alike -- and touches no interior cell.
+    logical function u59_ghosts()
+      integer :: i, j, k, n, ig, jg
+      real    :: x, y, dg, dm, din
+      logical :: ok
+      call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
+      timee = tprobe
+      call nesting_update_target
+      call sfill(-9., -9., 0.)
+      call nesting_boundary
+      gdg = 0.; gdm = 0.; din = 0.
+      do n = 1, NS
+        do k = kb, ke
+          do j = jb, je
+            jg = j + zstart(2) - 1
+            y = (real(jg) - 0.5)*dy
+            if (ibrank) call chk_ghost(n, ib - 1, j, k, 0.5*dx, y, zf(k))
+            if (ierank) call chk_ghost(n, ie + 1, j, k, (real(itot) - 0.5)*dx, y, zf(k))
+          end do
+          do i = ib, ie
+            ig = i + zstart(1) - 1
+            x = (real(ig) - 0.5)*dx
+            if (jbrank) call chk_ghost(n, i, jb - 1, k, x, 0.5*dy, zf(k))
+            if (jerank) call chk_ghost(n, i, je + 1, k, x, (real(jtot) - 0.5)*dy, zf(k))
+          end do
+        end do
+        do j = jb, je
+          do i = ib, ie
+            call chk_ghost(n, i, j, ke + 1, (real(i + zstart(1) - 1) - 0.5)*dx, &
+                     (real(j + zstart(2) - 1) - 0.5)*dy, zf(ke + 1))
+            do k = kb, ke
+              din = max(din, abs(sget(n, 0, i, j, k) + 9.))
+            end do
+          end do
+        end do
+      end do
+      dg = nest_maxall(gdg); dm = nest_maxall(gdm); din = nest_maxall(din)
+      ok = (dg < 1.e-12) .and. (dm == 0.) .and. (din == 0.)
+      if (myid == 0) write(*,'(a,es12.4,a,es12.4,a,es12.4)') '   max |ghost - parent|/scale = ', dg, &
+        ', max |m - 0| = ', dm, ', interior change = ', din
+      call nest_report('U59 lateral and top scalar ghosts from the parent; interior untouched', ok)
+      u59_ghosts = ok
+    end function u59_ghosts
+
+    subroutine chk_ghost(n, i, j, k, x, y, z)
+      integer, intent(in) :: n, i, j, k
+      real,    intent(in) :: x, y, z
+      gdg = max(gdg, abs(sget(n, 0, i, j, k) - sana(n, x, y, z, tprobe))/scl(n))
+      gdm = max(gdm, abs(sget(n, 1, i, j, k) - sget(n, 0, i, j, k)))
+    end subroutine chk_ghost
+
+    !> U60: nest_linitfromparent sets s0 and sm from the <s>_init blocks.
+    logical function u60_init()
+      integer :: i, j, k, n
+      real    :: d0, dm, x, y
+      logical :: ok
+      call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
+      call nesting_finalize
+      call sfill(-9., -9., 0.)
+      nest_linitfromparent = .true.
+      timee = 0.
+      call nesting_init
+      nest_linitfromparent = .false.
+      d0 = 0.; dm = 0.
+      do n = 1, NS
+        do k = kb, ke
+          do j = jb, je
+            do i = ib, ie
+              x = (real(i + zstart(1) - 1) - 0.5)*dx
+              y = (real(j + zstart(2) - 1) - 0.5)*dy
+              d0 = max(d0, abs(sget(n, 0, i, j, k) - sana(n, x, y, zf(k), nestio_hdr%time(1)))/scl(n))
+              dm = max(dm, abs(sget(n, 1, i, j, k) - sget(n, 0, i, j, k)))
+            end do
+          end do
+        end do
+      end do
+      d0 = nest_maxall(d0); dm = nest_maxall(dm)
+      ok = (d0 < 1.e-12) .and. (dm == 0.)
+      if (myid == 0) write(*,'(a,es12.4)') '   max |s_init - analytic|/scale = ', d0
+      call nest_report('U60 the <s>_init blocks initialise thl, qt and s1', ok)
+      u60_init = ok
+    end function u60_init
+
+    !> U61: a schema 3 file nests no scalars (WARNING, v1 behaviour): the
+    !! scalar ghosts and tendencies are left alone.
+    logical function u61_old()
+      real :: d
+      logical :: ok
+      call nest_reinit(trim(fold), 0., 0., 2, 0, 1.e30, .false.)
+      call sfill(-9., -9., -7.)
+      rk3step = 0
+      call nesting_apply
+      call nesting_boundary
+      d = max(maxval(abs(thl0 + 9.)), maxval(abs(qt0 + 9.)), maxval(abs(sv0 + 9.)), &
+              maxval(abs(thlp + 7.)), maxval(abs(qtp + 7.)), maxval(abs(svp + 7.)))
+      d = nest_maxall(d)
+      ok = (nest_nscalars() == 0) .and. (d == 0.)
+      call nest_report('U61 a schema 3 file leaves the scalars to the child''s own BCs', ok)
+      u61_old = ok
+    end function u61_old
+
+  end function tests_nesting_scalars
 
 end module tests

@@ -47,6 +47,10 @@ igrw_damp    = 0
 dpdx         = 0.
 /
 
+&SCALARS
+nsv          = 0
+/
+
 &NAMSUBGRID
 lvreman      = .true.
 /

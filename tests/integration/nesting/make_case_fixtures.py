@@ -268,6 +268,45 @@ FIELDS: Dict[str, Callable[..., Fields]] = {
 }
 
 
+# --------------------------------------------------------------------------- #
+# Analytic parent scalars (v2 WP7), at the cell centres, (itot, jtot, nk)
+# --------------------------------------------------------------------------- #
+
+
+def stratified(g: NestGrid, t: float = 0.0, theta0: float = 290.0,
+               gamma: float = 0.05) -> np.ndarray:
+    """A stable linear ``thl = theta0 + gamma z``, independent of x, y, t."""
+    _, _, z = _mesh(g, "c")
+    return theta0 + gamma * z
+
+
+def blob(g: NestGrid, t: float = 0.0, U0: float = 1.0, x0: float = -6.0,
+         yc: Optional[float] = None, zc: float = 8.0, sigma: float = 3.0) -> np.ndarray:
+    """A Gaussian passive-scalar blob carried by the uniform flow ``U0``:
+    centre ``(x0 + U0 t, yc, zc)``, peak 1, width ``sigma``."""
+    x, y, z = _mesh(g, "c")
+    yc = g.ylen / 2.0 if yc is None else yc
+    r2 = (x - x0 - U0 * t) ** 2 + (y - yc) ** 2 + (z - zc) ** 2
+    return np.exp(-r2 / sigma ** 2)
+
+
+SCALAR_FIELDS: Dict[str, Callable[..., np.ndarray]] = {
+    "stratified": stratified,
+    "blob": blob,
+}
+
+
+def write_scalar_profiles(rundir: Path, spec: CaseSpec, nsv: int,
+                          expnr: str = EXPNR) -> None:
+    """``scalar.inp``: zero for every passive scalar (the parent sets them)."""
+    zf = spec.grid().zf
+    with (rundir / f"scalar.inp.{expnr}").open("w", encoding="utf-8") as fh:
+        fh.write("# nesting integration case: passive scalars start at zero\n")
+        fh.write("# z " + " ".join(f"sv{n + 1}" for n in range(nsv)) + "\n")
+        for z in zf:
+            fh.write(f"{z:18.11f}" + "".join(f" {0.0:16.9f}" for _ in range(nsv)) + "\n")
+
+
 def discrete_divergence(g: NestGrid, fields: Fields) -> np.ndarray:
     """Cell-centred discrete divergence, the same operator ``fillps`` applies.
 
@@ -286,6 +325,7 @@ def discrete_divergence(g: NestGrid, fields: Fields) -> np.ndarray:
 
 def build_nesting_data(spec: CaseSpec, fieldname: str, times: Sequence[float],
                        correct: bool = True, initial: bool = False,
+                       scalars: Optional[Dict[str, Tuple[str, Dict]]] = None,
                        **kwargs) -> NestingData:
     """Cut the twelve zone slabs out of an analytic child field, per time level.
 
@@ -293,6 +333,10 @@ def build_nesting_data(spec: CaseSpec, fieldname: str, times: Sequence[float],
     the schema 2 initial-condition block, so a cold start can be run with
     ``nest_linitfromparent``.  The correction then projects it (design section
     10.6 item 4); with ``correct=False`` it is stored exactly as built.
+
+    ``scalars`` (schema 4) maps a scalar name (``thl``, ``qt``, ``s1``..) to
+    ``(SCALAR_FIELDS key, kwargs)``; ``{}`` writes a schema 4 file without
+    scalars, the control of a scalar case.
     """
     g = spec.grid()
     fn = FIELDS[fieldname]
@@ -300,8 +344,14 @@ def build_nesting_data(spec: CaseSpec, fieldname: str, times: Sequence[float],
     # With a nested top the field is evaluated on the grid extended by the ghost
     # cell above the lid, which is what the top slab's ghost level samples.
     gf = ghost_extended_grid(g) if spec.nzone_top else g
+    scalars = scalars or {}
+
+    def _scal(grid, t):
+        return {name: SCALAR_FIELDS[key](grid, t, **kw) for name, (key, kw) in scalars.items()}
+
     per_time = [slabs_from_fields(g, spec.nzone, *fn(gf, float(t), **kwargs),
-                                  nzone_top=spec.nzone_top) for t in times]
+                                  nzone_top=spec.nzone_top, scalars=_scal(gf, float(t)))
+                for t in times]
     slabs = {name: np.stack([s[name] for s in per_time], axis=0) for name in per_time[0]}
     data = NestingData(
         grid=g,
@@ -309,8 +359,10 @@ def build_nesting_data(spec: CaseSpec, fieldname: str, times: Sequence[float],
         nzone_top=spec.nzone_top,
         times=times,
         slabs=slabs,
-        initial_fields=(initial_fields_from_fields(g, *fn(g, float(times[0]), **kwargs))
+        initial_fields=(initial_fields_from_fields(g, *fn(g, float(times[0]), **kwargs),
+                                                   scalars=_scal(g, float(times[0])))
                         if initial else None),
+        scalars=tuple(scalars),
         parent_model=f"analytic:{fieldname}",
         parent_dx=spec.dx,
         parent_dt=float(np.min(np.diff(times))) if times.size > 1 else 0.0,
@@ -380,11 +432,14 @@ def write_case(rundir: Path, spec: CaseSpec, fieldname: str,
                times: Sequence[float] = (0.0, 1.0e6),
                edits: Optional[Dict[str, str]] = None,
                uprof: float = 0.0, correct: bool = True, initial: bool = False,
-               expnr: str = EXPNR, **kwargs) -> NestingData:
+               expnr: str = EXPNR, scalars: Optional[Dict[str, Tuple[str, Dict]]] = None,
+               nsv: int = 0, **kwargs) -> NestingData:
     """Write a complete, runnable case directory and return the parent data."""
     rundir.mkdir(parents=True, exist_ok=True)
     data = build_nesting_data(spec, fieldname, times, correct=correct,
-                              initial=initial, **kwargs)
+                              initial=initial, scalars=scalars, **kwargs)
+    if nsv > 0:
+        write_scalar_profiles(rundir, spec, nsv, expnr=expnr)
     write_nesting_file(rundir / f"nesting.inp.{expnr}.nc", data, override=True)
     write_profiles(rundir, spec, uprof=uprof, expnr=expnr)
     (rundir / f"namoptions.{expnr}").write_text(
