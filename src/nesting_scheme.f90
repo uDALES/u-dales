@@ -171,6 +171,7 @@ module nesting_scheme
    integer :: sdsy(NCOMP)         = 1       !< top slab: first y index read (global, 1-based)
 
    logical :: linit    = .false.            !< nesting_init has completed
+   real, allocatable :: bmsk(:,:,:,:)       !< u/v/w fluid masks with exchanged halos (bnd_mask)
    logical :: lface(NFACE) = .false.        !< face active (namelist and BCxm/BCym; 5: nest_top)
    integer :: nzone    = 0                  !< zone thickness in cells, from the file
    integer :: nzone_top = 0                 !< top-slab thickness in cells, from the file
@@ -339,6 +340,8 @@ contains
 
       ! ---- slab layout and zone point lists ----
       call setup_slabs
+
+      call build_bnd_masks
 
       nsolid_zone = 0
       call build_zone(1, zone_u)
@@ -1023,7 +1026,8 @@ contains
 
    !> Accumulate sum(|grad p|^2) and the point count, separately over this
    !! component's zone points (acc 1,2) and over its trusted-interior points
-   !! (acc 3,4), each evaluated at the component's own staggered location.
+   !! (acc 3,4: fluid, outside the zone footprint), each evaluated at the
+   !! component's own staggered location.
    subroutine accum_gradp(zn, ivar, p, acc)
       use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
 
@@ -1033,8 +1037,7 @@ contains
       real,            intent(inout) :: acc(4)
 
       integer :: n, i, j, k
-      real    :: g
-      logical, allocatable :: lz(:,:,:)
+      real    :: g, wf(NFACE), ww
 
       ! Zone points.
       do n = 1, zn%npts
@@ -1045,29 +1048,23 @@ contains
          acc(2) = acc(2) + 1.
       end do
 
-      ! Trusted interior: every point of this rank the zone does not touch.
-      ! Mark the zone points in a scratch mask first -- a per-point search of
-      ! the point list would be O(npts) per interior point.
-      allocate(lz(ib:ie, jb:je, kb:ke))
-      lz = .false.
-      do n = 1, zn%npts
-         if (zn%w(n) <= 0.) cycle
-         i = zn%ijk(n,1); j = zn%ijk(n,2); k = zn%ijk(n,3)
-         if (i >= ib .and. i <= ie .and. j >= jb .and. j <= je .and. &
-             k >= kb .and. k <= ke) lz(i,j,k) = .true.
-      end do
-
+      ! Trusted interior: every fluid point of this rank outside the zone's
+      ! geometric footprint (unmasked weight 0, so points the IBM erosion
+      ! dropped from the list do not count as interior), and not the
+      ! impermeable w at the ground.
       do k = kb, ke
          do j = jb, je
             do i = ib, ie
-               if (lz(i,j,k)) cycle
+               if (ivar == 3 .and. k == kb) cycle
+               if (iimask(ivar, i, j, k) == 0) cycle
+               call zone_weight(ivar, i, j, k, wf, ww)
+               if (ww > 0.) cycle
                g = gradp_at(ivar, i, j, k, p)
                acc(3) = acc(3) + g*g
                acc(4) = acc(4) + 1.
             end do
          end do
       end do
-      deallocate(lz)
 
    end subroutine accum_gradp
 
@@ -1108,6 +1105,7 @@ contains
       if (allocated(zone_w%ijk)) deallocate(zone_w%ijk, zone_w%w, zone_w%src)
       if (allocated(zone_c%ijk)) deallocate(zone_c%ijk, zone_c%w, zone_c%src)
       zone_u%npts = 0; zone_v%npts = 0; zone_w%npts = 0; zone_c%npts = 0
+      if (allocated(bmsk)) deallocate(bmsk)
 
       do c = 1, NCOMP
          if (allocated(sbuf(c)%b))   deallocate(sbuf(c)%b)
@@ -1801,34 +1799,83 @@ contains
 
    !> Fluid mask (1. fluid, 0. solid) of component c at the stagger point
    !! (i,j,k), for masking a domain-boundary face or ghost value: the caller
-   !! passes the index of the FIRST INTERIOR point the value serves. IIu/IIv/IIw
-   !! carry no valid halos, so the indices are clamped to the range that is
-   !! defined for that stagger (u: i up to ie+1, v: j up to je+1, w: k up to
-   !! ke+1, everything else interior). The clamp only ever acts on the ghost
-   !! rows and columns at the domain corners, which enter neither the Poisson
-   !! RHS nor any interior cell's stencil.
+   !! passes the index of the FIRST INTERIOR point the value serves. The masks
+   !! come from bmsk, whose MPI halos are exchanged, so a tangential index one
+   !! past the rank's own range reads the neighbour rank's mask (exact across
+   !! MPI seams, decomposition independent). Only at a true domain edge, where
+   !! the halo holds a periodic wrap rather than geometry, is the index clamped
+   !! back to the edge cell; those are the corner ghosts, which enter neither
+   !! the Poisson RHS nor any interior cell's stencil.
    real function bnd_mask(c, i, j, k)
-      use modglobal, only : ib, ie, jb, je, kb, ke
+      use modglobal, only : ib, ie, jb, je, kb, ke, ibrank, ierank, jbrank, jerank
 
       integer, intent(in) :: c, i, j, k
 
-      integer :: ic, jc, kc
+      integer :: ic, jc, kc, iend, jend
 
-      ic = min(max(i, ib), ie)
-      jc = min(max(j, jb), je)
-      kc = min(max(k, kb), ke)
-      select case (c)
-      case (1)
-         ic = min(max(i, ib), ie + 1)
-      case (2)
-         jc = min(max(j, jb), je + 1)
-      case default
+      iend = ie; jend = je
+      if (c == 1) iend = ie + 1
+      if (c == 2) jend = je + 1
+      ic = min(max(i, ib - 1), ie + 1)
+      jc = min(max(j, jb - 1), je + 1)
+      if (ibrank) ic = max(ic, ib)
+      if (ierank) ic = min(ic, iend)
+      if (jbrank) jc = max(jc, jb)
+      if (jerank) jc = min(jc, jend)
+      if (c == 3) then
          kc = min(max(k, kb), ke + 1)
-      end select
+      else
+         kc = min(max(k, kb), ke)
+      end if
 
-      bnd_mask = real(iimask(c, ic, jc, kc))
+      bnd_mask = bmsk(ic, jc, kc, c)
 
    end function bnd_mask
+
+
+   !> Build bmsk: the u, v and w fluid masks as reals with exchanged halos
+   !! (IIu/IIv/IIw carry no valid halos). The interior is ib..ie x jb..je; the
+   !! domain-edge faces u(ie+1) and v(je+1), which no neighbour owns, are taken
+   !! from the rank's own mask after the exchange.
+   subroutine build_bnd_masks
+      use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, ierank, jerank
+      use decomp_2d, only : exchange_halo_z
+
+      real, allocatable :: tmp(:,:,:)
+      integer :: c, i, j, k
+
+      if (allocated(bmsk)) deallocate(bmsk)
+      allocate(bmsk(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh, 3))
+      allocate(tmp(ib - ih:ie + ih, jb - jh:je + jh, kb - kh:ke + kh))
+      do c = 1, 3
+         tmp = 1.
+         do k = kb, ke + kh
+            do j = jb, je
+               do i = ib, ie
+                  tmp(i,j,k) = real(iimask(c, i, j, k))
+               end do
+            end do
+         end do
+         call exchange_halo_z(tmp)
+         if (c == 1 .and. ierank) then
+            do k = kb, ke + kh
+               do j = jb, je
+                  tmp(ie + 1, j, k) = real(iimask(1, ie + 1, j, k))
+               end do
+            end do
+         end if
+         if (c == 2 .and. jerank) then
+            do k = kb, ke + kh
+               do i = ib, ie
+                  tmp(i, je + 1, k) = real(iimask(2, i, je + 1, k))
+               end do
+            end do
+         end if
+         bmsk(:,:,:,c) = tmp
+      end do
+      deallocate(tmp)
+
+   end subroutine build_bnd_masks
 
 
    !> Build the fluid mask (1 fluid, 0 solid) at the stagger of ivar, eroded by
@@ -2545,6 +2592,7 @@ contains
                             IIu, IIus, IIv, IIvs, thl0, thlm, thl0c, qt0, qtm, sv0, svm
       use modmpi,    only : myid, avexy_ibm
       use decomp_2d, only : zstart, exchange_halo_z
+      use modthermodynamics, only : calc_halflev, thermodynamics
 
       integer :: ierr, i, j, k, ni, nj, i0, j0, c
       real, allocatable :: buf(:,:,:)
@@ -2664,6 +2712,14 @@ contains
                      IIu(ib:ie,jb:je,kb:ke+kh), IIus(kb:ke+kh), .false.)
       call avexy_ibm(v0av(kb:ke+kh), v0(ib:ie,jb:je,kb:ke+kh), ib, ie, jb, je, kb, ke, kh, &
                      IIv(ib:ie,jb:je,kb:ke+kh), IIvs(kb:ke+kh), .false.)
+
+      ! Likewise the half-level scalars and the virtual potential temperature
+      ! (thv0h, thvh, thvf): forces, subgrid and bottom use them on the first
+      ! substep, before the thermodynamics call at its end.
+      if (nvar > 3) then
+         call calc_halflev
+         call thermodynamics
+      end if
 
       if (myid == 0) write(*,'(a,es12.5)') ' nesting: cold start initialised from the'// &
          ' parent initial-condition block at t = ', nestio_hdr%time(1)

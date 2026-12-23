@@ -1314,7 +1314,7 @@ module modstartup
                if (timee>=tdriverstart) then
 
                   tdriverstart_cold = tdriverstart
-                  nrecdriver = driver_records_written()
+                  nrecdriver = driver_records_written(btime - tdriverstart_cold)
 
                   if (nrecdriver > 0) then
                   ! This experiment already started its record before the restart
@@ -1325,7 +1325,11 @@ module modstartup
                   ! record longer than one job impossible.
                      nstepreaddriver = nrecdriver
                      tdriverdump = tdriverstart_cold + nrecdriver*dtdriver
-                     if (trestart > (tdriverstart_cold + (driverstore-1)*dtdriver) - btime) then
+                     ! Checkpoint at the record's end -- unless that is already
+                     ! behind us (warm start at or past it), where clamping would
+                     ! give trestart <= 0 and a restart dump on every step.
+                     if ((tdriverstart_cold + (driverstore-1)*dtdriver) - btime > 0. .and. &
+                         trestart > (tdriverstart_cold + (driverstore-1)*dtdriver) - btime) then
                         trestart = (tdriverstart_cold + (driverstore-1)*dtdriver) - btime
                      end if
                      if (myid==0) then

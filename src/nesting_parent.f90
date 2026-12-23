@@ -132,6 +132,7 @@ module nesting_parent
   logical :: lkeptinit = .false.  !< continuing: the original init block is kept
   integer :: ncid = -1, nrec = 0, vid_time = -1
   real    :: tnextnestparent = 0.
+  real(kind=8) :: tlastkept = -huge(1._8)  !< continuing: time of the last band record kept
   integer :: ndump = 0
   real(kind=8) :: bytes_run = 0.d0, twrite_run = 0.d0
   ! Built by concatenation in initnestparent, NOT by writing into fixed
@@ -150,7 +151,7 @@ contains
   !! the band file.  Called after readinitfiles (timee/btime are known).
   subroutine initnestparent
     use modglobal, only : cexpnr, itot, jtot, ktot, xh, yh, zh, dzf, dx, dy, btime, kb, ke, &
-                          tinstantstart
+                          tinstantstart, lwarmstart, BCxm, BCym, BCxm_periodic, BCym_periodic
     use modmpi,    only : myid, cmyidx, cmyidy
     use decomp_2d, only : zstart, zend
     implicit none
@@ -176,6 +177,13 @@ contains
     if (ni < 1 .or. nj < 1) call nestparent_abort('the child box is empty')
     if (2*nestparent_nzone > min(ni, nj)) call nestparent_abort( &
       'the band would cover the whole box: 2 * nestparent_nzone exceeds the box size in cells')
+    ! nestparent runs after the halo exchange and before boundary, so at a
+    ! non-periodic parent's domain edge the face values it would read are the
+    ! periodic wrap, not the parent's boundary condition. Keep the box inside.
+    if (BCxm /= BCxm_periodic .and. (ilo == 1 .or. ihi == itot)) call nestparent_abort( &
+      'the child box touches the parent''s non-periodic x boundary; move it at least one cell in')
+    if (BCym /= BCym_periodic .and. (jlo == 1 .or. jhi == jtot)) call nestparent_abort( &
+      'the child box touches the parent''s non-periodic y boundary; move it at least one cell in')
 
     ! This rank's subdomain, global cells (2DECOMP z-pencil).
     ig1 = zstart(1); ig2 = zend(1)
@@ -235,8 +243,10 @@ contains
     ! snapshot from an abandoned run.  The band files are written by all band
     ! ranks together, so any one of them settles it for every rank -- ranks
     ! inside the box but off the band have no band file of their own.
+    ! Only a warm start continues: a cold start (lwarmstart = .false.) is a
+    ! new series and clobbers whatever band and init files are lying there.
     exband = .false.
-    if (lband) inquire(file=trim(fname), exist=exband)
+    if (lband .and. lwarmstart) inquire(file=trim(fname), exist=exband)
     ncont = 0
     if (exband) ncont = 1
     call MPI_ALLREDUCE(MPI_IN_PLACE, ncont, 1, MPI_INTEGER, MPI_SUM, MPI_COMM_WORLD, ierr)
@@ -269,6 +279,15 @@ contains
 
     if (lband) call open_band_file(ni, nj, kb, ke)
     if (lkeptinit .and. lband) call check_kept_init
+
+    ! open_band_file keeps the record AT the restart time. When btime is an
+    ! exact schedule multiple the ceiling above lands on it, and the first
+    ! step would dump again just after it -- a near-duplicate level. Move the
+    ! schedule strictly past the last record kept, on every rank alike.
+    call MPI_ALLREDUCE(MPI_IN_PLACE, tlastkept, 1, MPI_DOUBLE_PRECISION, MPI_MAX, MPI_COMM_WORLD, ierr)
+    do while (tnextnestparent <= tlastkept + spacing(tlastkept))
+      tnextnestparent = tnextnestparent + tnestparent
+    end do
 
     n = 0
     if (lband) n = 1
@@ -531,41 +550,77 @@ contains
 
     call date_and_time(cdate, ctime)
     iret = nf90_put_att(id, NF90_GLOBAL, 'history', 'Created on '//trim(cdate)//' at '//trim(ctime))
+    call check(iret, 'nf90_put_att history')
     iret = nf90_put_att(id, NF90_GLOBAL, 'Source', trim(version))
+    call check(iret, 'nf90_put_att Source')
     iret = nf90_put_att(id, NF90_GLOBAL, 'Author', trim(author))
+    call check(iret, 'nf90_put_att Author')
     iret = nf90_put_att(id, NF90_GLOBAL, 'udales_nestparent_schema', NESTPARENT_SCHEMA)
+    call check(iret, 'nf90_put_att udales_nestparent_schema')
     iret = nf90_put_att(id, NF90_GLOBAL, 'itot', itot)
+    call check(iret, 'nf90_put_att itot')
     iret = nf90_put_att(id, NF90_GLOBAL, 'jtot', jtot)
+    call check(iret, 'nf90_put_att jtot')
     iret = nf90_put_att(id, NF90_GLOBAL, 'ktot', ktot)
+    call check(iret, 'nf90_put_att ktot')
     iret = nf90_put_att(id, NF90_GLOBAL, 'dx', dx)
+    call check(iret, 'nf90_put_att dx')
     iret = nf90_put_att(id, NF90_GLOBAL, 'dy', dy)
+    call check(iret, 'nf90_put_att dy')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_x0', nestparent_x0)
+    call check(iret, 'nf90_put_att box_x0')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_y0', nestparent_y0)
+    call check(iret, 'nf90_put_att box_y0')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_xsize', nestparent_xsize)
+    call check(iret, 'nf90_put_att box_xsize')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_ysize', nestparent_ysize)
+    call check(iret, 'nf90_put_att box_ysize')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_i_start', ilo)
+    call check(iret, 'nf90_put_att box_i_start')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_i_end', ihi)
+    call check(iret, 'nf90_put_att box_i_end')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_j_start', jlo)
+    call check(iret, 'nf90_put_att box_j_start')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_j_end', jhi)
+    call check(iret, 'nf90_put_att box_j_end')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_ni', ni)
+    call check(iret, 'nf90_put_att box_ni')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_nj', nj)
+    call check(iret, 'nf90_put_att box_nj')
     iret = nf90_put_att(id, NF90_GLOBAL, 'nzone', nestparent_nzone)
+    call check(iret, 'nf90_put_att nzone')
     iret = nf90_put_att(id, NF90_GLOBAL, 'tnestparent', tnestparent)
+    call check(iret, 'nf90_put_att tnestparent')
     iret = nf90_put_att(id, NF90_GLOBAL, 'has_top', merge(1, 0, ltop))
+    call check(iret, 'nf90_put_att has_top')
     iret = nf90_put_att(id, NF90_GLOBAL, 'ztop', nestparent_ztop)
+    call check(iret, 'nf90_put_att ztop')
     iret = nf90_put_att(id, NF90_GLOBAL, 'nzone_top', nestparent_nzone_top)
+    call check(iret, 'nf90_put_att nzone_top')
     iret = nf90_put_att(id, NF90_GLOBAL, 'top_k_start', kt1)
+    call check(iret, 'nf90_put_att top_k_start')
     iret = nf90_put_att(id, NF90_GLOBAL, 'top_k_end', kt2)
+    call check(iret, 'nf90_put_att top_k_end')
     iret = nf90_put_att(id, NF90_GLOBAL, 'scalars', trim(sclist))
+    call check(iret, 'nf90_put_att scalars')
     iret = nf90_put_att(id, NF90_GLOBAL, 'nscalar', nsc)
+    call check(iret, 'nf90_put_att nscalar')
     iret = nf90_put_att(id, NF90_GLOBAL, 'myidx', myidx)
+    call check(iret, 'nf90_put_att myidx')
     iret = nf90_put_att(id, NF90_GLOBAL, 'myidy', myidy)
+    call check(iret, 'nf90_put_att myidy')
     iret = nf90_put_att(id, NF90_GLOBAL, 'nprocx', nprocx)
+    call check(iret, 'nf90_put_att nprocx')
     iret = nf90_put_att(id, NF90_GLOBAL, 'nprocy', nprocy)
+    call check(iret, 'nf90_put_att nprocy')
     iret = nf90_put_att(id, NF90_GLOBAL, 'rank_i_start', zstart(1))
+    call check(iret, 'nf90_put_att rank_i_start')
     iret = nf90_put_att(id, NF90_GLOBAL, 'rank_i_end', zend(1))
+    call check(iret, 'nf90_put_att rank_i_end')
     iret = nf90_put_att(id, NF90_GLOBAL, 'rank_j_start', zstart(2))
+    call check(iret, 'nf90_put_att rank_j_start')
     iret = nf90_put_att(id, NF90_GLOBAL, 'rank_j_end', zend(2))
+    call check(iret, 'nf90_put_att rank_j_end')
     iret = nf90_put_att(id, NF90_GLOBAL, 'index_convention', &
       'global 1-based parent cell indices; u(i) is the x-face xh(i) west of cell i, '// &
       'v(j) the y-face yh(j) south of cell j, w(k) the z-face zh(k) below cell k; '// &
@@ -586,9 +641,14 @@ contains
     integer :: xtid, xmid, ytid, ymid, iret
 
     iret = nf90_def_dim(id, 'xt'//suffix, i2 - i1 + 1, xtid)
+
+    call check(iret, 'nf90_def_dim xt')
     iret = nf90_def_dim(id, 'xm'//suffix, i2 - i1 + 2, xmid)
+    call check(iret, 'nf90_def_dim xm')
     iret = nf90_def_dim(id, 'yt'//suffix, j2 - j1 + 1, ytid)
+    call check(iret, 'nf90_def_dim yt')
     iret = nf90_def_dim(id, 'ym'//suffix, j2 - j1 + 2, ymid)
+    call check(iret, 'nf90_def_dim ym')
     call check(iret, 'def dims'//suffix)
     call def_coord(id, 'xt'//suffix, xtid, 'West-East displacement of cell centers')
     call def_coord(id, 'xm'//suffix, xmid, 'West-East displacement of cell edges')
@@ -596,17 +656,23 @@ contains
     call def_coord(id, 'ym'//suffix, ymid, 'South-North displacement of cell edges')
     if (timeid >= 0) then
       iret = nf90_def_var(id, 'u'//suffix, NF90_FLOAT, (/ xmid, ytid, ztid, timeid /), vu)
+      call check(iret, 'nf90_def_var u')
       call check(iret, 'def u'//suffix)
       iret = nf90_def_var(id, 'v'//suffix, NF90_FLOAT, (/ xtid, ymid, ztid, timeid /), vv)
+      call check(iret, 'nf90_def_var v')
       call check(iret, 'def v'//suffix)
       iret = nf90_def_var(id, 'w'//suffix, NF90_FLOAT, (/ xtid, ytid, zmid, timeid /), vw)
+      call check(iret, 'nf90_def_var w')
       call check(iret, 'def w'//suffix)
     else
       iret = nf90_def_var(id, 'u'//suffix, NF90_FLOAT, (/ xmid, ytid, ztid /), vu)
+      call check(iret, 'nf90_def_var u')
       call check(iret, 'def u'//suffix)
       iret = nf90_def_var(id, 'v'//suffix, NF90_FLOAT, (/ xtid, ymid, ztid /), vv)
+      call check(iret, 'nf90_def_var v')
       call check(iret, 'def v'//suffix)
       iret = nf90_def_var(id, 'w'//suffix, NF90_FLOAT, (/ xtid, ytid, zmid /), vw)
+      call check(iret, 'nf90_def_var w')
       call check(iret, 'def w'//suffix)
     end if
     call put_var_atts(id, vu, 'West-East velocity', 'xh yf zf', i1, i2, j1, j2)
@@ -619,13 +685,21 @@ contains
     character(len=*), intent(in) :: longname, stagger
     integer :: iret
     iret = nf90_put_att(id, vid, 'longname', longname)
+    call check(iret, 'nf90_put_att longname')
     iret = nf90_put_att(id, vid, 'units', 'm/s')
+    call check(iret, 'nf90_put_att units')
     iret = nf90_put_att(id, vid, 'stagger', stagger)
+    call check(iret, 'nf90_put_att stagger')
     iret = nf90_put_att(id, vid, 'i_start', i1)
+    call check(iret, 'nf90_put_att i_start')
     iret = nf90_put_att(id, vid, 'i_end', i2)
+    call check(iret, 'nf90_put_att i_end')
     iret = nf90_put_att(id, vid, 'j_start', j1)
+    call check(iret, 'nf90_put_att j_start')
     iret = nf90_put_att(id, vid, 'j_end', j2)
+    call check(iret, 'nf90_put_att j_end')
     iret = nf90_put_att(id, vid, '_FillValue', nestparent_fill)
+    call check(iret, 'nf90_put_att _FillValue')
     call check(iret, 'variable attributes')
   end subroutine put_var_atts
 
@@ -664,14 +738,14 @@ contains
 
   !> Create (or reopen on a warm start) the band file of this rank.
   subroutine open_band_file(ni, nj, kb, ke)
-    use modglobal, only : zf, zh, timee
+    use modglobal, only : zf, zh, timee, lwarmstart
     integer, intent(in) :: ni, nj, kb, ke
     integer :: iret, n, ztid, zmid, timeid, recid, ntimes, zttid, zmtid, isc
     real(kind=4), allocatable :: xtimes(:)
     logical :: exans
 
     inquire(file=trim(fname), exist=exans)
-    if (exans) then
+    if (exans .and. lwarmstart) then
       ! Warm start of a phase that already wrote this file: continue after the
       ! last record before the restart time, as modstat_nc::open_nc does.
       iret = nf90_open(trim(fname), NF90_WRITE, ncid)
@@ -698,6 +772,7 @@ contains
           if (xtimes(nrec + 1) > real(timee, kind=4) + spacing(real(timee, kind=4))) exit
           nrec = nrec + 1
         end do
+        if (nrec > 0) tlastkept = real(xtimes(nrec), kind=8)
         deallocate(xtimes)
       end if
       do n = 1, 4

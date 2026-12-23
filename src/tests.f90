@@ -3564,6 +3564,7 @@ contains
     if (myid == 0) write(*,'(a,i0,a,i0,a)') ' U50 prolongation vs the Python'// &
       ' specification: ', nfix - nbad, ' of ', nfix, ' fixtures reproduced'
     if (nbad > 0) tests_nesting_prolong = .false.
+    tests_nesting_prolong = nest_all_ranks(tests_nesting_prolong)
   end function tests_nesting_prolong
 
   subroutine prolong_rd(unit, a)
@@ -4140,6 +4141,7 @@ contains
     call nesting_finalize
     deallocate(pup, pvp, pwp)
 
+    all_passed = nest_all_ranks(all_passed)
     call nest_verdict('tests_nesting_top', all_passed)
     tests_nesting_top = all_passed
 
@@ -4410,8 +4412,11 @@ contains
   logical function tests_nesting_scalars()
     use mpi
     use modglobal,  only : ib, ie, jb, je, kb, ke, itot, jtot, dx, dy, zf, cexpnr, &
-                           ibrank, ierank, jbrank, jerank, rk3step, timee
-    use modfields,  only : initfields, thl0, thlm, thlp, qt0, qtm, qtp, sv0, svm, svp
+                           ibrank, ierank, jbrank, jerank, rk3step, timee, &
+                           ih, jh, kh, ihc, jhc, khc, dzf, dzh
+    use modfields,  only : initfields, thl0, thlm, thlp, qt0, qtm, qtp, sv0, svm, svp, thl0c, &
+                           thl0h, thv0h
+    use modthermodynamics, only : initthermodynamics
     use modibm,     only : createmasks
     use nesting_scheme, only : nestfile, nest_top, nesting_boundary, nesting_apply, &
                                nesting_init, nesting_finalize, nest_nscalars, &
@@ -4424,11 +4429,12 @@ contains
     integer, parameter :: NS = 3        ! thl, qt, s1
     logical :: all_passed
     character(len=128) :: fana, fold
-    real    :: gdg, gdm        ! U59 accumulators, updated by chk_ghost
+    real    :: gdg, gdm, gdc   ! U59 accumulators, updated by chk_ghost
 
     call nest_banner('tests_nesting_scalars', 'SCALAR NESTING, SCHEMA 4 (U56-U61)')
 
     call initfields
+    call initthermodynamics   ! init_from_parent re-runs thermodynamics
     call createmasks
     call nest_set_solids(.false.)
 
@@ -4458,6 +4464,7 @@ contains
     if (.not. u61_old())     all_passed = .false.
 
     call nesting_finalize
+    all_passed = nest_all_ranks(all_passed)
     call nest_verdict('tests_nesting_scalars', all_passed)
     tests_nesting_scalars = all_passed
 
@@ -4611,11 +4618,17 @@ contains
         ', max change outside the zone = ', dout
       call nest_report('U58 scalar targets equal the analytic field; the interior is untouched', ok)
       ! the stats diagnostic sees the same field: put the target in s0
-      thl0 = thlp; qt0 = qtp; sv0 = svp
-      call nest_scalar_misfit(1, rms, np)
-      ok = ok .and. (rms < 1.e-10*290.) .and. (np > 0.)
-      if (myid == 0) write(*,'(a,es12.4,a,i0,a)') '   nesting_stats thl misfit = ', rms, ' over ', &
-        nint(np), ' points'
+      ! slice explicitly: s0 carries a lower z-halo that sp does not, and a
+      ! whole-array assignment would reallocate s0 without it
+      thl0(:, :, kb:ke+kh) = thlp
+      qt0(:, :, kb:ke+kh)  = qtp
+      sv0(:, :, kb:ke+khc, :) = svp
+      do n = 1, NS
+        call nest_scalar_misfit(n, rms, np)
+        ok = ok .and. (rms < 1.e-10*scl(n)) .and. (np > 0.)
+        if (myid == 0) write(*,'(a,i0,a,es12.4,a,i0,a)') '   nesting_stats misfit of scalar ', n, &
+          ' = ', rms, ' over ', nint(np), ' points'
+      end do
       call nest_report('U58 the scalar misfit diagnostic reads the same zone', ok)
       u58_targets = ok
     end function u58_targets
@@ -4634,32 +4647,32 @@ contains
     !! at zf(ke+1) -- in s0 and sm alike -- and touches no interior cell.
     logical function u59_ghosts()
       integer :: i, j, k, n, ig, jg
-      real    :: x, y, dg, dm, din
+      real    :: x, y, dg, dm, dc, din
       logical :: ok
       call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
       timee = tprobe
       call nesting_update_target
       call sfill(-9., -9., 0.)
       call nesting_boundary
-      gdg = 0.; gdm = 0.; din = 0.
+      gdg = 0.; gdm = 0.; gdc = 0.; din = 0.
       do n = 1, NS
         do k = kb, ke
           do j = jb, je
             jg = j + zstart(2) - 1
             y = (real(jg) - 0.5)*dy
-            if (ibrank) call chk_ghost(n, ib - 1, j, k, 0.5*dx, y, zf(k))
-            if (ierank) call chk_ghost(n, ie + 1, j, k, (real(itot) - 0.5)*dx, y, zf(k))
+            if (ibrank) call chk_ghost(n, ib - 1, j, k, -1, 0, 0, 0.5*dx, y, zf(k))
+            if (ierank) call chk_ghost(n, ie + 1, j, k, 1, 0, 0, (real(itot) - 0.5)*dx, y, zf(k))
           end do
           do i = ib, ie
             ig = i + zstart(1) - 1
             x = (real(ig) - 0.5)*dx
-            if (jbrank) call chk_ghost(n, i, jb - 1, k, x, 0.5*dy, zf(k))
-            if (jerank) call chk_ghost(n, i, je + 1, k, x, (real(jtot) - 0.5)*dy, zf(k))
+            if (jbrank) call chk_ghost(n, i, jb - 1, k, 0, -1, 0, x, 0.5*dy, zf(k))
+            if (jerank) call chk_ghost(n, i, je + 1, k, 0, 1, 0, x, (real(jtot) - 0.5)*dy, zf(k))
           end do
         end do
         do j = jb, je
           do i = ib, ie
-            call chk_ghost(n, i, j, ke + 1, (real(i + zstart(1) - 1) - 0.5)*dx, &
+            call chk_ghost(n, i, j, ke + 1, 0, 0, 1, (real(i + zstart(1) - 1) - 0.5)*dx, &
                      (real(j + zstart(2) - 1) - 0.5)*dy, zf(ke + 1))
             do k = kb, ke
               din = max(din, abs(sget(n, 0, i, j, k) + 9.))
@@ -4668,24 +4681,47 @@ contains
         end do
       end do
       dg = nest_maxall(gdg); dm = nest_maxall(gdm); din = nest_maxall(din)
-      ok = (dg < 1.e-12) .and. (dm == 0.) .and. (din == 0.)
+      dc = nest_maxall(gdc)
+      ok = (dg < 1.e-12) .and. (dm == 0.) .and. (din == 0.) .and. (dc < 1.e-12)
       if (myid == 0) write(*,'(a,es12.4,a,es12.4,a,es12.4)') '   max |ghost - parent|/scale = ', dg, &
         ', max |m - 0| = ', dm, ', interior change = ', din
+      if (myid == 0) write(*,'(a,es12.4)') '   max |thl0c ghost - parent|/scale (kappa copy) = ', dc
       call nest_report('U59 lateral and top scalar ghosts from the parent; interior untouched', ok)
       u59_ghosts = ok
     end function u59_ghosts
 
-    subroutine chk_ghost(n, i, j, k, x, y, z)
-      integer, intent(in) :: n, i, j, k
+    !> Check every halo layer outward from the first ghost (i, j, k) along
+    !! (di, dj, dk): all take the same parent value. thl also checks the
+    !! kappa-scheme copy thl0c over its (wider) halo.
+    subroutine chk_ghost(n, i, j, k, di, dj, dk, x, y, z)
+      integer, intent(in) :: n, i, j, k, di, dj, dk
       real,    intent(in) :: x, y, z
-      gdg = max(gdg, abs(sget(n, 0, i, j, k) - sana(n, x, y, z, tprobe))/scl(n))
-      gdm = max(gdm, abs(sget(n, 1, i, j, k) - sget(n, 0, i, j, k)))
+      integer :: m, nh, nc, ii, jj, kk
+      real    :: ref
+      ref = sana(n, x, y, z, tprobe)
+      if (di /= 0) then
+        nh = merge(ihc, ih, n == 3); nc = ihc
+      else if (dj /= 0) then
+        nh = merge(jhc, jh, n == 3); nc = jhc
+      else
+        nh = merge(khc, kh, n == 3); nc = khc
+      end if
+      do m = 0, nh - 1
+        ii = i + m*di; jj = j + m*dj; kk = k + m*dk
+        gdg = max(gdg, abs(sget(n, 0, ii, jj, kk) - ref)/scl(n))
+        gdm = max(gdm, abs(sget(n, 1, ii, jj, kk) - sget(n, 0, ii, jj, kk)))
+      end do
+      if (n == 1) then
+        do m = 0, nc - 1
+          gdc = max(gdc, abs(thl0c(i + m*di, j + m*dj, k + m*dk) - ref)/scl(n))
+        end do
+      end if
     end subroutine chk_ghost
 
     !> U60: nest_linitfromparent sets s0 and sm from the <s>_init blocks.
     logical function u60_init()
       integer :: i, j, k, n
-      real    :: d0, dm, x, y
+      real    :: d0, dm, dh, x, y, hl
       logical :: ok
       call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
       call nesting_finalize
@@ -4707,9 +4743,21 @@ contains
           end do
         end do
       end do
-      d0 = nest_maxall(d0); dm = nest_maxall(dm)
-      ok = (d0 < 1.e-12) .and. (dm == 0.)
+      ! the half levels and thv follow the parent field, not prof.inp
+      dh = 0.
+      do k = kb + 1, ke
+        do j = jb, je
+          do i = ib, ie
+            hl = (thl0(i,j,k)*dzf(k-1) + thl0(i,j,k-1)*dzf(k))/(2.*dzh(k))
+            dh = max(dh, abs(thl0h(i,j,k) - hl)/scl(1))
+            if (.not. (thv0h(i,j,k) > 0.5*hl .and. thv0h(i,j,k) < 1.5*hl)) dh = huge(1.)
+          end do
+        end do
+      end do
+      d0 = nest_maxall(d0); dm = nest_maxall(dm); dh = nest_maxall(dh)
+      ok = (d0 < 1.e-12) .and. (dm == 0.) .and. (dh < 1.e-12)
       if (myid == 0) write(*,'(a,es12.4)') '   max |s_init - analytic|/scale = ', d0
+      if (myid == 0) write(*,'(a,es12.4)') '   max |thl0h - halflevel(thl0)|/scale = ', dh
       call nest_report('U60 the <s>_init blocks initialise thl, qt and s1', ok)
       u60_init = ok
     end function u60_init

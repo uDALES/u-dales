@@ -109,12 +109,16 @@ module nesting_read
   ! are 12 lateral slab variables (4 faces x 3 components), 3 top slabs and 3 init
   ! variables, so a linear scan over a handful of names is far cheaper than
   ! one filesystem metadata round trip.
-  integer, parameter :: NVCACHE = 32
+  ! Every variable a schema-4 file can carry: 3 velocities x (4 lateral +
+  ! top + init) = 18 and up to 2 + 20 scalars x 6 = 132. A miss costs metadata
+  ! calls on every read, which is what the cache exists to avoid (V7).
+  integer, parameter :: NVCACHE = 160
   integer            :: nvcached = 0
   character(len=64)  :: vc_name(NVCACHE) = ''
   integer            :: vc_varid(NVCACHE) = -1
   integer            :: vc_ndims(NVCACHE) = 0
   integer            :: vc_dlen(4, NVCACHE) = 0
+  real               :: vc_fill(NVCACHE) = 0.
 
 contains
 
@@ -122,6 +126,22 @@ contains
   !! Called from nesting::nesting_init. ierr /= 0 on failure; the netCDF
   !! error string, the offending variable and the file name are printed first.
   subroutine nestio_open(fname, ierr)
+    character(len=*), intent(in)  :: fname
+    integer,          intent(out) :: ierr
+
+    integer :: idum
+
+    call open_and_read_header(fname, ierr)
+    ! an early error return leaves the file open: close it, so the caller
+    ! sees a consistent closed state and a retry starts clean
+    if (ierr /= 0 .and. lopen) then
+      idum = nf90_close(ncid)
+      lopen = .false.
+      ncid  = -1
+    end if
+  end subroutine nestio_open
+
+  subroutine open_and_read_header(fname, ierr)
     character(len=*), intent(in)  :: fname
     integer,          intent(out) :: ierr
 
@@ -136,6 +156,7 @@ contains
     vc_varid = -1
     vc_ndims = 0
     vc_dlen = 0
+    vc_fill = 0.
 
     ierr = nf90_open(trim(fname), NF90_NOWRITE, ncid)
     if (nestio_failed(ierr, 'nf90_open')) then
@@ -196,7 +217,7 @@ contains
     nestio_hdr%fluid_lateral_area    = 0.
     if (allocated(nestio_hdr%flux_residual)) deallocate(nestio_hdr%flux_residual)
 
-    if (nestio_hdr%schema >= 2) then
+    if (nestio_hdr%schema >= 2 .and. nestio_hdr%schema <= NESTIO_SCHEMA_MAX) then
       call nestio_get_var1d('flux_residual', nestio_hdr%flux_residual, ierr)
       if (ierr /= nf90_noerr) return
       nestio_hdr%has_flux_residual = .true.
@@ -318,7 +339,7 @@ contains
 
     ierr = nf90_noerr
 
-  end subroutine nestio_open
+  end subroutine open_and_read_header
 
 
   !> Compare the header against the run (modglobal) and the schema version.
@@ -425,11 +446,11 @@ contains
       integer,          intent(in) :: nx, ny
 
       character(len=32) :: got
-      integer :: varid, ndims, i, status, dlen(3)
+      integer :: varid, ndims, i, status, dlen(4)
       integer :: dimids(NF90_MAX_VAR_DIMS)
-      integer :: want(3)
+      integer :: want(4)
 
-      want = (/ nestio_hdr%nzone_top + 1, nx, ny /)
+      want = (/ nestio_hdr%nzone_top + 1, nx, ny, nestio_hdr%ntime /)
 
       status = nf90_inq_varid(ncid, vname, varid)
       if (status /= nf90_noerr) then
@@ -447,7 +468,7 @@ contains
         return
       end if
 
-      do i = 1, 3
+      do i = 1, 4
         status = nf90_inquire_dimension(ncid, dimids(i), len=dlen(i))
         if (status /= nf90_noerr) dlen(i) = -1
         if (dlen(i) /= want(i)) then
@@ -713,8 +734,17 @@ contains
       vc_varid(nvcached)   = varid
       vc_ndims(nvcached)   = ndims
       vc_dlen(:, nvcached) = dlen
+      vc_fill(nvcached)    = read_fill(varid)
     end if
   end subroutine nestio_varinfo
+
+  !> _FillValue of varid, or netCDF's default fill for doubles.
+  real function read_fill(varid)
+    integer, intent(in) :: varid
+    real    :: fill
+    read_fill = NF90_FILL_DOUBLE
+    if (nf90_get_att(ncid, varid, '_FillValue', fill) == nf90_noerr) read_fill = fill
+  end function read_fill
 
   !> Read one time level of one variable for this rank's range of the
   !! decomposed (outermost spatial, i.e. third Fortran) index. Called from
@@ -986,15 +1016,19 @@ contains
   real function nestio_fill_value(varname)
     character(len=*), intent(in) :: varname
 
-    integer :: varid, status
-    real    :: fill
+    integer :: varid, status, i
 
     nestio_fill_value = NF90_FILL_DOUBLE
     if (.not. lopen) return
+    do i = 1, nvcached
+      if (trim(vc_name(i)) == trim(varname)) then
+        nestio_fill_value = vc_fill(i)
+        return
+      end if
+    end do
     status = nf90_inq_varid(ncid, trim(varname), varid)
     if (status /= nf90_noerr) return
-    status = nf90_get_att(ncid, varid, '_FillValue', fill)
-    if (status == nf90_noerr) nestio_fill_value = fill
+    nestio_fill_value = read_fill(varid)
 
   end function nestio_fill_value
 
