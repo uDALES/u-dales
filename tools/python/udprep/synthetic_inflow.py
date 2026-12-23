@@ -428,7 +428,12 @@ def _resolve_driver_zgrid(
     return z_target, zf, zh_bottom
 
 
-def _interp_to_edges_like_matlab(z_source: np.ndarray, values: np.ndarray, z_target: np.ndarray) -> np.ndarray:
+def _interp_to_edges_like_matlab(
+    z_source: np.ndarray,
+    values: np.ndarray,
+    z_target: np.ndarray,
+    floor: Optional[float] = None,
+) -> np.ndarray:
     """Interpolate a profile from its native z grid onto ``z_target`` edges.
 
     Reproduces ``obtain_profile`` in ``write_Reynolds_stress.m``:
@@ -442,6 +447,12 @@ def _interp_to_edges_like_matlab(z_source: np.ndarray, values: np.ndarray, z_tar
     - the top edge is linearly *extrapolated* from the last two source
       points: ``vec(end) + (vec(end)-vec(end-1))/(z(end)-z(end-1)) *
       (z_target[-1]-z(end))``, matching ``profile(len) = vec(nvec) + ((...))``.
+
+    ``floor``, when given, clips the *extrapolated* top edge from below
+    (use ``floor=0.0`` for variances: a linear extrapolation over a full
+    cell towards a rigid lid can otherwise go negative where the variance
+    is decaying quickly, which :meth:`ReynoldsStressProfile.validate`
+    then rejects).
     """
     z_source = np.asarray(z_source, dtype=float)
     values = np.asarray(values, dtype=float)
@@ -456,6 +467,8 @@ def _interp_to_edges_like_matlab(z_source: np.ndarray, values: np.ndarray, z_tar
         out[1:-1] = np.interp(z_target[1:-1], z_source, values)
     slope = (values[-1] - values[-2]) / (z_source[-1] - z_source[-2])
     out[-1] = values[-1] + slope * (z_target[-1] - z_source[-1])
+    if floor is not None:
+        out[-1] = max(out[-1], floor)
     return out
 
 
@@ -571,9 +584,9 @@ def profile_from_tdump(
         _, vpwp = _profile_at_iplane(ds, "vpwpt", iplane)
 
     umean = _interp_to_edges_like_matlab(z_u, u, z_target)
-    R11 = _interp_to_edges_like_matlab(z_u, upup, z_target)
-    R22 = _interp_to_edges_like_matlab(z_u, vpvp, z_target)
-    R33 = _interp_to_edges_like_matlab(z_u, wpwp, z_target)
+    R11 = _interp_to_edges_like_matlab(z_u, upup, z_target, floor=0.0)
+    R22 = _interp_to_edges_like_matlab(z_u, vpvp, z_target, floor=0.0)
+    R33 = _interp_to_edges_like_matlab(z_u, wpwp, z_target, floor=0.0)
     R21 = _interp_to_edges_like_matlab(z_u, upvp, z_target)
     R31 = _interp_to_edges_like_matlab(z_w, upwp, z_target)
     R32 = _interp_to_edges_like_matlab(z_w, vpwp, z_target)
@@ -800,11 +813,34 @@ def integral_length_scale_nonperiodic(field_ty_allz: np.ndarray, k0: int, dz: fl
     var0 = np.mean(ref * ref)
     if var0 < _TINY:
         return dz  # flat field: fall back to one grid spacing
-    max_lag = nz - 1 - k0
-    rho = np.empty(max_lag + 1)
+    # Lags run upward from k0; at the top level there is nothing above, so
+    # use the downward direction instead of degenerating to a single lag
+    # (which would force the scale to one grid spacing).
+    step = 1 if nz - 1 - k0 >= 1 else -1
+    max_lag = (nz - 1 - k0) if step == 1 else k0
+    rho = np.zeros(max_lag + 1)
     for lag in range(max_lag + 1):
-        rho[lag] = np.mean(ref * anom[:, :, k0 + lag]) / var0
+        other = anom[:, :, k0 + step * lag]
+        var_lag = np.mean(other * other)
+        if var_lag < _TINY:
+            continue  # no correlation defined with a flat level
+        # normalise by sqrt(var0 * var_lag) so |rho| <= 1 (Cauchy-Schwarz)
+        rho[lag] = np.mean(ref * other) / np.sqrt(var0 * var_lag)
     return _integral_scale_to_first_zero(rho, dz)
+
+
+def _centres_to_w_levels(zf: np.ndarray, zh_native: np.ndarray, field: np.ndarray) -> np.ndarray:
+    """Linearly interpolate ``field[..., k]`` (at ``zf[k]``) to the w levels ``zh_native``.
+
+    ``zh_native[k]`` lies between ``zf[k-1]`` and ``zf[k]``; for ``k = 0``
+    (the ground) there is no lower centre and ``field[..., 0]`` is held.
+    """
+    out = np.empty_like(field)
+    out[..., 0] = field[..., 0]
+    for k in range(1, len(zh_native)):
+        wgt = (zh_native[k] - zf[k - 1]) / (zf[k] - zf[k - 1])
+        out[..., k] = field[..., k - 1] + wgt * (field[..., k] - field[..., k - 1])
+    return out
 
 
 def profile_from_driver_files(
@@ -853,18 +889,25 @@ def profile_from_driver_files(
     vp = v - v_mean_z
     wp = w - w_mean_z
 
+    # u, v live at cell centres (zf) but w lives at the bottom cell edges
+    # (zh_native); the covariances u'w', v'w' must be formed at a common
+    # height. Interpolate u', v' linearly in z onto the w heights. The lowest
+    # w level is the ground (w' == 0 there), where u' is simply held.
+    up_w = _centres_to_w_levels(zf, zh_native, up)
+    vp_w = _centres_to_w_levels(zf, zh_native, vp)
+
     R11_native = (up * up).mean(axis=(0, 1))
     R22_native = (vp * vp).mean(axis=(0, 1))
     R33_native = (wp * wp).mean(axis=(0, 1))
     R21_native = (up * vp).mean(axis=(0, 1))
-    R31_native = (up * wp).mean(axis=(0, 1))
-    R32_native = (vp * wp).mean(axis=(0, 1))
+    R31_native = (up_w * wp).mean(axis=(0, 1))
+    R32_native = (vp_w * wp).mean(axis=(0, 1))
 
     umean = _interp_to_edges_like_matlab(zf, u_mean_z, z_target)
-    R11 = _interp_to_edges_like_matlab(zf, R11_native, z_target)
-    R22 = _interp_to_edges_like_matlab(zf, R22_native, z_target)
+    R11 = _interp_to_edges_like_matlab(zf, R11_native, z_target, floor=0.0)
+    R22 = _interp_to_edges_like_matlab(zf, R22_native, z_target, floor=0.0)
     R21 = _interp_to_edges_like_matlab(zf, R21_native, z_target)
-    R33 = _interp_to_edges_like_matlab(zh_native, R33_native, z_target)
+    R33 = _interp_to_edges_like_matlab(zh_native, R33_native, z_target, floor=0.0)
     R31 = _interp_to_edges_like_matlab(zh_native, R31_native, z_target)
     R32 = _interp_to_edges_like_matlab(zh_native, R32_native, z_target)
 
@@ -936,7 +979,10 @@ def scales_from_driver_files(
         # scales (calc_time_and_length_scale sets index 0 := index 1) rather
         # than the "force to zero" rule used for the mean/stress profiles,
         # since a zero length/time scale is not a meaningful input.
-        t_edge[0] = t_scale[0]
+        # (at an impermeable ground the w level has zero variance, hence a
+        # zero integral time scale: fall back to the first interior edge,
+        # which is already clipped to >= dt)
+        t_edge[0] = t_scale[0] if t_scale[0] > 0.0 else t_edge[1]
         nl_y_edge[0] = nl_y[0]
         nl_z_edge[0] = nl_z[0]
         scales = LengthTimeScales(z=z_target, nl_y=nl_y_edge, nl_z=nl_z_edge, t_scale=t_edge)

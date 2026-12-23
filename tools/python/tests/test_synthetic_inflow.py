@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import struct
 import tempfile
 import unittest
@@ -18,7 +19,9 @@ from udprep.synthetic_inflow import (
     assemble_driver_plane,
     centres_from_prof,
     edges_from_prof,
+    integral_length_scale_nonperiodic,
     integral_length_scale_periodic,
+    _interp_to_edges_like_matlab,
     integral_time_scale,
     jh_kh_for_advection,
     profile_from_driver_files,
@@ -32,13 +35,11 @@ from udprep.synthetic_inflow import (
     write_reynolds_stress_file,
 )
 
-# The real GMD 2024 indoor-outdoor prof.inp this fix targets: 128 levels,
-# dz = 3.5 mm near the wall, exponentially stretched up to zsize = 0.96 m.
-# Skipped if not present on the current machine (it lives on ephemeral
-# scratch, not in the repo).
-_GMD_PROF_INP = Path(
-    "/rds/general/ephemeral/user/mvr/ephemeral/gmd-indoor/prod567/prof.inp.567"
-)
+# Optional: the real GMD 2024 indoor-outdoor prof.inp (128 levels, dz = 3.5 mm
+# near the wall, exponentially stretched up to zsize = 0.96 m). It is not in
+# the repo; point UDALES_GMD_PROF_INP at a copy to enable the test that uses
+# it, otherwise that test is skipped.
+_GMD_PROF_INP = Path(os.environ.get("UDALES_GMD_PROF_INP", "")) if os.environ.get("UDALES_GMD_PROF_INP") else Path("__unset__")
 
 
 def _make_profile(ktot=5, zsize=5.0):
@@ -398,7 +399,7 @@ class TestDriverFilePath(unittest.TestCase):
 class TestEdgesFromProf(unittest.TestCase):
     def test_reproduces_gmd_grid(self):
         if not _GMD_PROF_INP.is_file():
-            self.skipTest(f"{_GMD_PROF_INP} not available on this machine")
+            self.skipTest("set UDALES_GMD_PROF_INP to a prof.inp.567 to run this test")
 
         zf = centres_from_prof(_GMD_PROF_INP)
         zh = edges_from_prof(_GMD_PROF_INP)
@@ -568,6 +569,78 @@ class TestCLIFromDriverWithProf(unittest.TestCase):
             self.assertEqual(rs.shape, (ktot + 1, 8))
             np.testing.assert_allclose(rs[:, 0], zh, atol=1e-8)
             np.testing.assert_allclose(rs[1:, 1], 0.2 * zh[1:], atol=1e-6)
+
+
+class TestReviewerRegressions(unittest.TestCase):
+    """Regression tests for bugs found in review of the driver-file path."""
+
+    def _write(self, expnr, ktot, zh_edges, u_fn, v_fn, w_fn, nt=40, jtot=8, nprocy=2, dt=0.1):
+        zh_edges = np.asarray(zh_edges)
+        zf = 0.5 * (zh_edges[:-1] + zh_edges[1:])
+        zh_native = zh_edges[:-1]
+        rng = np.random.default_rng(7)
+        s = rng.standard_normal((nt, jtot, 1))
+        u = u_fn(zf)[None, None, :] * s + 0 * zf
+        v = v_fn(zf)[None, None, :] * s + 0 * zf
+        w = w_fn(zh_native)[None, None, :] * s + 0 * zh_native
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        _write_driver_binary(Path(tmp.name), expnr, nprocy, jtot, ktot, 1, 1, np.arange(nt) * dt, u, v, w)
+        return Path(tmp.name), zf, zh_native, jtot, nprocy, dt
+
+    def test_scales_survive_impermeable_ground(self):
+        # w == 0 at the lowest (ground) level -> zero variance, t_scale[0] == 0
+        ktot, zsize = 6, 6.0
+        zh_edges = uniform_edges(zsize, ktot)
+        d, _, _, jtot, nprocy, dt = self._write(
+            11, ktot, zh_edges, lambda z: 0 * z + 0.5, lambda z: 0 * z + 0.3,
+            lambda z: np.where(z > 0, 0.2, 0.0),
+        )
+        _, _, sw = scales_from_driver_files(d, 11, nprocy, jtot, ktot, zsize, 8.0, dt, 1, 1)
+        sw.validate()
+        self.assertGreater(sw.t_scale[0], 0.0)
+
+    def test_u_w_covariance_uses_common_height(self):
+        # u'(z) = 1 + a z, w'(z) = b (same signal), so <u'w'> at a w level z
+        # is (1 + a z)*b*var, not (1 + a zf)*b*var with zf the staggered centre.
+        ktot, zsize = 8, 32.0
+        zh_edges = uniform_edges(zsize, ktot)
+        a, b = 0.02, 0.2
+        d, zf, zh_native, jtot, nprocy, _ = self._write(
+            12, ktot, zh_edges, lambda z: 1.0 + a * z, lambda z: 0 * z, lambda z: b + 0 * z
+        )
+        profile = profile_from_driver_files(d, 12, nprocy, jtot, ktot, zsize, 1, 1)
+        # recover the sample variance of the common signal
+        _, w = assemble_driver_plane(d, 12, "w", nprocy, jtot, ktot, 1, 1)
+        var = float(np.mean((w[:, :, 3] - w[:, :, 3].mean()) ** 2)) / b**2
+        # interior edge k=3 coincides with zh_native[3]
+        k = 3
+        np.testing.assert_allclose(profile.R31[k], (1.0 + a * zh_native[k]) * b * var, rtol=5e-3)
+
+    def test_r33_extrapolation_not_negative(self):
+        z_src = np.array([0.5, 1.5, 2.5])
+        vals = np.array([0.3, 0.1, 0.01])  # decaying: naive extrapolation to z=4 < 0
+        z_t = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+        naive = _interp_to_edges_like_matlab(z_src, vals, z_t)
+        self.assertLess(naive[-1], 0.0)
+        self.assertEqual(_interp_to_edges_like_matlab(z_src, vals, z_t, floor=0.0)[-1], 0.0)
+
+    def test_nonperiodic_scale_bounded_and_top_level_handled(self):
+        rng = np.random.default_rng(3)
+        nt, ny, nz = 50, 6, 8
+        base = rng.standard_normal((nt, ny, 1))
+        # amplitude grows strongly with height -> old var0 normalisation gives rho > 1
+        amp = 2.0 ** np.arange(nz)
+        field = base * amp[None, None, :]
+        dz = 1.0
+        anom = field - field.mean(axis=(0, 1), keepdims=True)
+        ref = anom[:, :, 0]
+        old_rho = np.mean(ref[:, :, None] * anom, axis=(0, 1)) / np.mean(ref * ref)
+        self.assertGreater(old_rho.max(), 1.0)
+        # perfectly correlated in z: scale is the full available extent
+        self.assertAlmostEqual(integral_length_scale_nonperiodic(field, 0, dz), nz - 1, places=6)
+        # top level: must not collapse to zero lags
+        self.assertAlmostEqual(integral_length_scale_nonperiodic(field, nz - 1, dz), nz - 1, places=6)
 
 
 class TestAutocorrelationHelpers(unittest.TestCase):
