@@ -30,7 +30,8 @@ module tests
   save
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
   public :: tests_nesting_weights, tests_nesting_geometry, tests_nesting_io, &
-            tests_nesting_flux, tests_nesting_update, tests_nesting_init
+            tests_nesting_flux, tests_nesting_update, tests_nesting_init, &
+            tests_nesting_top
 
   !> Synthetic solid box used by the nesting IBM subtests (U11-U13, U34, U45).
   !! Defined on GLOBAL indices so that it marks the same physical cells on
@@ -797,13 +798,14 @@ contains
   !! it looks at the solids, so it is what decides whether a solid point
   !! counts as "inside the zone" (U13). The ground-plane rule is included.
   real function nest_ref_weight_raw(ivar, ig, jg, k)
-    use modglobal,  only : dx, dy, xlen, ylen, kb
+    use modglobal,  only : dx, dy, xlen, ylen, kb, ke, zf, zh
     use nesting_scheme, only : nest_shape_fn, nest_union, nest_guardwidth,     &
-                           nest_zonewidth, nest_shape, nest_lateral
+                           nest_zonewidth, nest_shape, nest_lateral, nest_top, &
+                           nest_topguardwidth, nest_topzonewidth
 
     integer, intent(in) :: ivar, ig, jg, k
 
-    real :: x, y, wf(4)
+    real :: x, y, z, wf(5)
 
     nest_ref_weight_raw = 0.
 
@@ -824,8 +826,17 @@ contains
     if (nest_lateral(2)) wf(2) = nest_shape_fn(xlen - x, nest_guardwidth, nest_zonewidth, nest_shape)
     if (nest_lateral(3)) wf(3) = nest_shape_fn(y, nest_guardwidth, nest_zonewidth, nest_shape)
     if (nest_lateral(4)) wf(4) = nest_shape_fn(ylen - y, nest_guardwidth, nest_zonewidth, nest_shape)
+    ! Nested top (v2): distance below the lid at the variable's own height.
+    if (nest_top) then
+      if (ivar == 3) then
+        z = zh(k)
+      else
+        z = zf(k)
+      end if
+      wf(5) = nest_shape_fn(zh(ke + 1) - z, nest_topguardwidth, nest_topzonewidth, nest_shape)
+    end if
 
-    nest_ref_weight_raw = nest_union(wf, 4)
+    nest_ref_weight_raw = nest_union(wf, 5)
 
   end function nest_ref_weight_raw
 
@@ -4062,5 +4073,331 @@ contains
            'got', got(imax(1),imax(2),imax(3)), 'exp', exp(imax(1),imax(2),imax(3)), 'tol', tol
     end if
   end function compare_real_3d
+
+
+  ! ===================================================================
+  !  Nested top (v2, design case C, spec section 7 "Nested top").
+  !  Runmode TEST_NESTING_TOP; fixtures nesting_top_analytic / _corrected
+  !  from tests/integration/nesting/make_fixtures.py. Covers U51-U55.
+  ! ===================================================================
+  logical function tests_nesting_top()
+    use mpi
+    use modglobal,  only : ib, ie, ih, jb, je, jh, kb, ke, kh, &
+                           dx, dy, zf, zh, cexpnr, ierank, jerank
+    use modfields,  only : initfields, u0, um, v0, vm, w0, wm, wp
+    use modibm,     only : createmasks
+    use nesting_scheme, only : nestfile, nest_top, nesting_boundary, nesting_bcpup, &
+                               nest_flux_residual, nest_lfluxcheckall, nesting_init, &
+                               nesting_finalize
+    use nesting_read,   only : nestio_open, nestio_read_top, nestio_hdr, nestio_close
+
+    implicit none
+
+    real, parameter :: rk3c = 0.7
+    real, parameter :: tprobe = 1.5   ! between the fixture's stored levels
+
+    logical :: all_passed
+    real, allocatable :: pup(:,:,:), pvp(:,:,:), pwp(:,:,:)
+    character(len=128) :: fana, fcor
+
+    call nest_banner('tests_nesting_top', 'NESTED TOP, DESIGN CASE C (U51-U55)')
+
+    call initfields
+    call createmasks
+    call nest_set_solids(.false.)
+
+    fana = 'nesting_top_analytic.'//cexpnr//'.nc'
+    fcor = 'nesting_top_corrected.'//cexpnr//'.nc'
+
+    if (.not. nest_top) then
+      call nest_report('runmode needs nest_top = .true. in &NESTING', .false.)
+      tests_nesting_top = .false.
+      return
+    end if
+
+    allocate(pup(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh))
+    allocate(pvp(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh))
+    allocate(pwp(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh))
+
+    ! Abort cases get their own invocation, selected by nestfile: the stored
+    ! file must be rejected at nesting_init, which never returns.
+    if (index(nestfile, 'assertfire_top') > 0 .or. index(nestfile, 'nesting_corrected') > 0) then
+      if (myid == 0) write(*,'(a,a)') ' U55: nesting_init must abort on ', trim(nestfile)
+      call nest_reinit(trim(nestfile), 0., 4., 2, 1, 1.e-10, .true.)
+      call nest_report('U55 nesting_init returned on '//trim(nestfile)//' (must abort)', .false.)
+      tests_nesting_top = .false.
+      deallocate(pup, pvp, pwp)
+      return
+    end if
+
+    all_passed = .true.
+    if (.not. u51_top_read())    all_passed = .false.
+    if (.not. u52_top_weights()) all_passed = .false.
+    if (.not. u53_top_targets()) all_passed = .false.
+    if (.not. u54_lid())         all_passed = .false.
+    if (.not. u55_top_flux())    all_passed = .false.
+
+    call nesting_finalize
+    deallocate(pup, pvp, pwp)
+
+    call nest_verdict('tests_nesting_top', all_passed)
+    tests_nesting_top = all_passed
+
+  contains
+
+    !> U51: every top-slab value this rank reads (its block, at the component's
+    !! stagger, including the ghost level above the lid) equals the analytic
+    !! field at the coordinates the spec assigns to it, and zt_top/zm_top end
+    !! at the solver's own ghost centre and lid.
+    logical function u51_top_read()
+      integer :: ierr, c, i1, ni, j1, nj, m, i, j, it, nzt
+      real    :: x, y, z, ex, dmax, t
+      real, allocatable :: buf(:,:,:)
+      logical :: ok
+
+      call nestio_open(trim(fana), ierr)
+      if (ierr /= 0) then
+        call nest_report('U51 open '//trim(fana), .false.)
+        u51_top_read = .false.
+        return
+      end if
+
+      ok = nestio_hdr%has_top .and. nestio_hdr%nzone_top >= 1
+      nzt = nestio_hdr%nzone_top + 1
+      if (ok) ok = abs(nestio_hdr%zt_top(nzt) - zf(ke + 1)) < 1.e-12*zh(ke + 1) .and. &
+                   abs(nestio_hdr%zm_top(nzt) - zh(ke + 1)) < 1.e-12*zh(ke + 1)
+      call nest_report('U51 top header: has_top, nzone_top, ghost level and lid', nest_all_ranks(ok))
+
+      it = 2
+      t  = nestio_hdr%time(it)
+      dmax = 0.
+      do c = 1, 3
+        i1 = zstart(1); ni = zend(1) - zstart(1) + 1
+        j1 = zstart(2); nj = zend(2) - zstart(2) + 1
+        if (c == 1 .and. ierank) ni = ni + 1
+        if (c == 2 .and. jerank) nj = nj + 1
+        allocate(buf(nzt, ni, nj))
+        call nestio_read_top(cmpn(c)//'_top', it, i1, ni, j1, nj, buf, ierr)
+        if (ierr /= 0) then
+          dmax = huge(1.)
+        else
+          do j = 1, nj
+            do i = 1, ni
+              do m = 1, nzt
+                call coord(c, i1 + i - 1, j1 + j - 1, x, y)
+                if (c == 3) then
+                  z = nestio_hdr%zm_top(m)
+                else
+                  z = nestio_hdr%zt_top(m)
+                end if
+                ex = nest_analytic(c, x, y, z, t)
+                dmax = max(dmax, abs(buf(m, i, j) - ex))
+              end do
+            end do
+          end do
+        end if
+        deallocate(buf)
+      end do
+      call nestio_close()
+
+      dmax = nest_maxall(dmax)
+      u51_top_read = ok .and. (dmax < 1.e-12)
+      if (myid == 0) write(*,'(a,es12.4)') '   max |top slab - analytic| = ', dmax
+      call nest_report('U51 top slabs equal the analytic field at their stagger', dmax < 1.e-12)
+
+    end function u51_top_read
+
+    !> U52: the production zone weight, probed through nesting_apply, equals
+    !! the independent reference (lateral faces and the top joined by the
+    !! bounded union), and the top band exists on its own: points away from
+    !! every lateral face carry W > 0 only through the top.
+    logical function u52_top_weights()
+      real, allocatable :: wu(:,:,:), wv(:,:,:), ww(:,:,:)
+      integer :: i, j, k, ivar, ig, jg
+      real    :: dmax, ntop, wref
+      logical :: ok
+
+      call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
+
+      allocate(wu(ib:ie,jb:je,kb:ke), wv(ib:ie,jb:je,kb:ke), ww(ib:ie,jb:je,kb:ke))
+      call nest_probe_weight(wu, wv, ww)
+
+      dmax = 0.; ntop = 0.
+      do ivar = 1, 3
+        do k = kb, ke
+          do j = jb, je
+            do i = ib, ie
+              ig = i + zstart(1) - 1
+              jg = j + zstart(2) - 1
+              wref = nest_ref_weight(ivar, ig, jg, k)
+              dmax = max(dmax, abs(nest_pick(ivar, wu, wv, ww, i, j, k) - wref))
+              if (wref > 0. .and. lateral_raw(ivar, ig, jg) <= 0.) ntop = ntop + 1.
+            end do
+          end do
+        end do
+      end do
+      dmax = nest_maxall(dmax)
+      ntop = nest_sumall(ntop)
+      deallocate(wu, wv, ww)
+
+      ok = (dmax < 1.e-10) .and. (ntop > 0.)
+      if (myid == 0) write(*,'(a,es12.4,a,i0)') '   max |W - W_ref| = ', dmax, &
+        ', points weighted by the top alone = ', nint(ntop)
+      call nest_report('U52 zone weights include the top band (bounded union)', ok)
+      u52_top_weights = ok
+
+    end function u52_top_weights
+
+    !> U53: the time-interpolated target at every zone point -- the top band
+    !! included, read from the top slab -- equals the analytic field.
+    logical function u53_top_targets()
+      real, allocatable :: tu(:,:,:), tv(:,:,:), tw(:,:,:)
+      real :: err
+
+      call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
+      allocate(tu(ib:ie,jb:je,kb:ke), tv(ib:ie,jb:je,kb:ke), tw(ib:ie,jb:je,kb:ke))
+      call nest_target_at(tprobe, tu, tv, tw)
+      err = nest_target_error(tprobe, tu, tv, tw)
+      deallocate(tu, tv, tw)
+
+      if (myid == 0) write(*,'(a,es12.4)') '   max |target - analytic| (zone incl. top band) = ', err
+      u53_top_targets = err < 1.e-11
+      call nest_report('U53 top-band targets equal the analytic field', u53_top_targets)
+
+    end function u53_top_targets
+
+    !> U54: the lid. nesting_boundary sets w on the lid face and u, v at the
+    !! ghost centres to the parent target at t (u0 and um alike), and
+    !! nesting_bcpup sets the predicted lid velocity to target/rk3coef with a
+    !! zero tendency, so w(ke+1) evolves only with the target.
+    logical function u54_lid()
+      real, allocatable :: tu(:,:,:), tv(:,:,:), tw(:,:,:)
+      integer :: i, j
+      real    :: x, y, d0, dm, dp, dw
+      logical :: ok
+
+      call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
+      allocate(tu(ib:ie,jb:je,kb:ke), tv(ib:ie,jb:je,kb:ke), tw(ib:ie,jb:je,kb:ke))
+      call nest_target_at(tprobe, tu, tv, tw)
+      deallocate(tu, tv, tw)
+
+      u0 = -9.; um = -9.; v0 = -9.; vm = -9.; w0 = -9.; wm = -9.
+      call nesting_boundary
+
+      d0 = 0.; dm = 0.
+      do j = jb, je
+        do i = ib, ie
+          call coord(1, i + zstart(1) - 1, j + zstart(2) - 1, x, y)
+          d0 = max(d0, abs(u0(i,j,ke+1) - nest_analytic(1, x, y, zf(ke+1), tprobe)))
+          dm = max(dm, abs(um(i,j,ke+1) - u0(i,j,ke+1)))
+          call coord(2, i + zstart(1) - 1, j + zstart(2) - 1, x, y)
+          d0 = max(d0, abs(v0(i,j,ke+1) - nest_analytic(2, x, y, zf(ke+1), tprobe)))
+          dm = max(dm, abs(vm(i,j,ke+1) - v0(i,j,ke+1)))
+          call coord(3, i + zstart(1) - 1, j + zstart(2) - 1, x, y)
+          d0 = max(d0, abs(w0(i,j,ke+1) - nest_analytic(3, x, y, zh(ke+1), tprobe)))
+          dm = max(dm, abs(wm(i,j,ke+1) - w0(i,j,ke+1)))
+        end do
+      end do
+      d0 = nest_maxall(d0); dm = nest_maxall(dm)
+      ok = (d0 < 1.e-11) .and. (dm == 0.)
+      if (myid == 0) write(*,'(a,es12.4,a,es12.4)') '   boundary: max |ghost/lid - analytic| = ', &
+        d0, ', max |m - 0| = ', dm
+      call nest_report('U54 nesting_boundary sets the lid w and the ghost u, v', ok)
+      u54_lid = ok
+
+      pup = 0.; pvp = 0.; pwp = 0.; wp = 1.
+      call nesting_bcpup(pup, pvp, pwp, rk3c)
+      dp = 0.; dw = 0.
+      do j = jb, je
+        do i = ib, ie
+          call coord(3, i + zstart(1) - 1, j + zstart(2) - 1, x, y)
+          dp = max(dp, abs(pwp(i,j,ke+1)*rk3c - nest_analytic(3, x, y, zh(ke+1), tprobe)))
+          dw = max(dw, abs(wp(i,j,ke+1)))
+        end do
+      end do
+      dp = nest_maxall(dp); dw = nest_maxall(dw)
+      ok = (dp < 1.e-11) .and. (dw == 0.)
+      if (myid == 0) write(*,'(a,es12.4,a,es12.4)') '   bcpup: max |rk3coef*pwp - analytic| = ', &
+        dp, ', max |wp(lid)| = ', dw
+      call nest_report('U54 nesting_bcpup imposes the lid and zeroes its tendency', ok)
+      u54_lid = u54_lid .and. ok
+
+    end function u54_lid
+
+    !> U55: five-face flux compatibility. A five-face corrected file passes the
+    !! stored-residual check AND the full recompute from the slabs (lid term
+    !! included), and Phi of the imposed boundary -- lid included -- is at
+    !! round-off after nesting_bcpup with the production assertion on.
+    logical function u55_top_flux()
+      real    :: phi
+      logical :: ok
+
+      call nest_reinit(trim(fcor), 0., 4., 2, 1, 1.e-10, .true.)
+      call nest_report('U55 five-face corrected file passes the stored-residual check', .true.)
+
+      call nesting_finalize
+      nest_lfluxcheckall = .true.
+      call nesting_init
+      nest_lfluxcheckall = .false.
+      call nest_report('U55 ... and the full recompute including the lid', .true.)
+
+      call nest_reinit(trim(fcor), 0., 4., 2, 1, 1.e-10, .true.)
+      call nest_target_now_dummy()
+      pup = 0.; pvp = 0.; pwp = 0.
+      call nesting_bcpup(pup, pvp, pwp, rk3c)
+      phi = nest_flux_residual(pup, pvp, pwp, rk3c)
+      ok = abs(phi) < 1.e-12
+      if (myid == 0) write(*,'(a,es12.4)') '   Phi over all faces, lid imposed = ', phi
+      call nest_report('U55 Phi including the nested lid is at round-off', ok)
+      u55_top_flux = ok
+
+    end function u55_top_flux
+
+    !> Advance the buffer to tprobe without disturbing the fields.
+    subroutine nest_target_now_dummy()
+      use nesting_scheme, only : nesting_update_target
+      use modglobal, only : timee
+      timee = tprobe
+      call nesting_update_target
+    end subroutine nest_target_now_dummy
+
+    !> Lateral-only reference weight at the variable's horizontal position
+    !! (k irrelevant): the union over the four lateral faces.
+    real function lateral_raw(ivar, ig, jg)
+      use modglobal, only : xlen, ylen
+      use nesting_scheme, only : nest_shape_fn, nest_union, nest_guardwidth, &
+                                 nest_zonewidth, nest_shape, nest_lateral
+      integer, intent(in) :: ivar, ig, jg
+      real :: x, y, wf(4)
+      call coord(ivar, ig, jg, x, y)
+      wf = 0.
+      if (nest_lateral(1)) wf(1) = nest_shape_fn(x, nest_guardwidth, nest_zonewidth, nest_shape)
+      if (nest_lateral(2)) wf(2) = nest_shape_fn(xlen - x, nest_guardwidth, nest_zonewidth, nest_shape)
+      if (nest_lateral(3)) wf(3) = nest_shape_fn(y, nest_guardwidth, nest_zonewidth, nest_shape)
+      if (nest_lateral(4)) wf(4) = nest_shape_fn(ylen - y, nest_guardwidth, nest_zonewidth, nest_shape)
+      lateral_raw = nest_union(wf, 4)
+    end function lateral_raw
+
+    !> Horizontal coordinates of component c at GLOBAL indices, the same
+    !! independent formula as nest_ref_coord.
+    subroutine coord(c, ig, jg, x, y)
+      integer, intent(in)  :: c, ig, jg
+      real,    intent(out) :: x, y
+      select case (c)
+      case (1)
+        x = real(ig - 1)*dx;     y = (real(jg) - 0.5)*dy
+      case (2)
+        x = (real(ig) - 0.5)*dx; y = real(jg - 1)*dy
+      case default
+        x = (real(ig) - 0.5)*dx; y = (real(jg) - 0.5)*dy
+      end select
+    end subroutine coord
+
+    character(len=1) function cmpn(c)
+      integer, intent(in) :: c
+      cmpn = 'uvw'(c:c)
+    end function cmpn
+
+  end function tests_nesting_top
 
 end module tests

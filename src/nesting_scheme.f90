@@ -5,7 +5,8 @@
 !!  docs/udales-nesting-spec.md for the normative interface contract.
 !!
 !!  The parent data are read by nesting_read as four lateral slabs per velocity
-!!  component. Each slab is stored flat, per time slot, and the zone is stored
+!!  component, plus a fifth, the top slab, when the top is nested (nest_top,
+!!  v2, design case C). Each slab is stored flat, per time slot, and the zone is stored
 !!  as a point list with weights (design section 9.2) rather than as three more
 !!  3-D arrays.
 !!
@@ -19,7 +20,8 @@
 !!  cost was measured (design 10.7 item 3) and is reported by nesting_stats.
 !!
 !!  Scalars are not nested in v1: with BCxm_nesting / BCym_nesting they keep
-!!  the profile inlet and convective outflow treatment they had before.
+!!  the profile inlet and convective outflow treatment they had before, and
+!!  with nest_top their top boundary conditions apply unchanged.
 !!
 !!  \author Maarten van Reeuwijk, Imperial College London
 !
@@ -43,7 +45,7 @@
 !
 module nesting_scheme
 
-   use nesting_read, only : nestio_open, nestio_validate, nestio_read, &
+   use nesting_read, only : nestio_open, nestio_validate, nestio_read, nestio_read_top, &
                             nestio_read_block, nestio_close, nestio_hdr, nestio_tread
 
    implicit none
@@ -61,7 +63,8 @@ module nesting_scheme
    public :: lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau,   &
              nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
              nest_lparentgeom, nest_fluxtol, nest_lfluxassert,                &
-             nest_lfluxcheckall, nest_linitfromparent, nest_statint, nest_lendabort
+             nest_lfluxcheckall, nest_linitfromparent, nest_statint, nest_lendabort, &
+             nest_topguardwidth, nest_topzonewidth
 
    logical            :: lnesting         = .false.
    character(len=256) :: nestfile         = ''
@@ -70,7 +73,13 @@ module nesting_scheme
    real               :: nest_tau         = 0.
    integer            :: nest_shape       = 1
    logical            :: nest_lateral(4)  = .true.
+   !> Nested top (v2, design case C): impose the parent's u, v, w at the
+   !! child's top -- w on the lid face, u and v at the ghost centres above it
+   !! -- with a vertical relaxation zone of nest_topguardwidth +
+   !! nest_topzonewidth [m] under the lid. Needs a schema 3 file with has_top.
    logical            :: nest_top         = .false.
+   real               :: nest_topguardwidth = 0.
+   real               :: nest_topzonewidth  = 0.
    !> Time interpolation of the parent data: 1 linear, 2 cubic Hermite with
    !! unlimited Catmull-Rom slopes (default). The C0 cadence experiment
    !! (2026-09) showed 2 halves the interior TKE deficit at the same parent
@@ -107,11 +116,13 @@ module nesting_scheme
    !----------------------------------------------------------------- internals
 
    integer, parameter :: NCOMP = 3   !< 1 = u, 2 = v, 3 = w
-   integer, parameter :: NFACE = 4   !< 1 = west, 2 = east, 3 = south, 4 = north
+   integer, parameter :: NFACE = 5   !< 1 = west, 2 = east, 3 = south, 4 = north, 5 = top
+   integer, parameter :: NLAT  = 4   !< the lateral faces are 1..NLAT
+   integer, parameter :: FTOP  = 5   !< the top face (nest_top)
    integer, parameter :: NSLOT = 4   !< buffered parent levels: lo-1, lo, lo+1, lo+2
 
    character(len=1), parameter :: cmp_name(NCOMP) = (/ 'u', 'v', 'w' /)
-   character(len=5), parameter :: fac_name(NFACE) = (/ 'west ', 'east ', 'south', 'north' /)
+   character(len=5), parameter :: fac_name(NFACE) = (/ 'west ', 'east ', 'south', 'north', 'top  ' /)
 
    !> One staggered component's zone: local indices, weight, flat slab offset.
    type zone_type
@@ -133,18 +144,22 @@ module nesting_scheme
    type(slab_type) :: sbuf(NCOMP)
 
    ! Slab geometry, per component and face. Fortran dimension order of the file
-   ! is (zone, z, decomposed), see nesting_read.
+   ! is (zone, z, decomposed) for a lateral slab and (zone, x, y) for the top
+   ! slab, where the zone index is vertical; see nesting_read. For the top face
+   ! sn2/sn3 are this rank's x/y counts and sds/sdsy its first x/y indices.
    logical :: sl_on(NCOMP, NFACE) = .false. !< slab present on this rank
    integer :: sn1(NCOMP, NFACE)   = 0       !< zone-direction length
-   integer :: sn2(NCOMP, NFACE)   = 0       !< vertical length
-   integer :: sn3(NCOMP, NFACE)   = 0       !< decomposed-direction count on this rank
+   integer :: sn2(NCOMP, NFACE)   = 0       !< vertical length (top: x count)
+   integer :: sn3(NCOMP, NFACE)   = 0       !< decomposed-direction count on this rank (top: y count)
    integer :: soff(NCOMP, NFACE)  = 0       !< offset of this slab in the flat buffer
-   integer :: sds(NCOMP, NFACE)   = 1       !< first decomposed index read (global, 1-based)
+   integer :: sds(NCOMP, NFACE)   = 1       !< first decomposed index read (global, 1-based; top: x)
    integer :: sdt(NCOMP, NFACE)   = 0       !< 1 = yf, 2 = yh, 3 = xf, 4 = xh
+   integer :: sdsy(NCOMP)         = 1       !< top slab: first y index read (global, 1-based)
 
    logical :: linit    = .false.            !< nesting_init has completed
-   logical :: lface(NFACE) = .false.        !< face active (namelist and BCxm/BCym)
+   logical :: lface(NFACE) = .false.        !< face active (namelist and BCxm/BCym; 5: nest_top)
    integer :: nzone    = 0                  !< zone thickness in cells, from the file
+   integer :: nzone_top = 0                 !< top-slab thickness in cells, from the file
    integer :: ntime    = 0                  !< number of parent time levels
    integer :: it_lo    = 0                  !< parent level bracketing the current time
    real    :: phi_last = 0.            !< last normalised flux residual, all six faces
@@ -168,6 +183,7 @@ module nesting_scheme
    integer :: nendwarn  = 0                 !< end-of-record warnings issued (0 or 1)
    real    :: area_bnd = 0.                 !< total FLUID domain-boundary area
    real    :: area_lat = 0.                 !< FLUID area of the four LATERAL faces only
+   real    :: area_top = 0.                 !< FLUID area of the lid
    real    :: twall0   = 0.                 !< wall clock at the end of nesting_init
    real    :: tread0   = 0.                 !< nestio_tread at the end of nesting_init
    integer :: nsolid_zone = 0               !< solid points found inside the zone
@@ -186,17 +202,25 @@ contains
    subroutine nesting_init
       use mpi,       only : MPI_Wtime
       use modglobal, only : cexpnr, timee, runtime, dx, dy, xlen, ylen, tstatsdump, &
-                            BCxm, BCym, BCxm_nesting, BCym_nesting
+                            BCxm, BCym, BCxm_nesting, BCym_nesting, ktot, zh, dzf, &
+                            BCtopm, BCtopm_freeslip, igrw_damp
       use modmpi,    only : myid
 
       integer :: ierr, f
-      real    :: ltot, tflux
+      real    :: ltot, ltop, tflux
 
       if (.not. lnesting) return
 
       if (len_trim(nestfile) == 0) nestfile = 'nesting.inp.'//cexpnr//'.nc'
 
-      if (nest_top) call nest_abort('nest_top (case C) is not implemented in v1')
+      if (nest_top) then
+         ! checkinitvalues enforces these from the namelist; repeated here for
+         ! callers that bypass it (the unit-test runmodes).
+         if (BCtopm /= BCtopm_freeslip) call nest_abort('nest_top requires BCtopm = BCtopm_freeslip')
+         if (igrw_damp /= 0) call nest_abort('nest_top requires igrw_damp = 0')
+         if (nest_topguardwidth <= 0.) call nest_abort('nest_topguardwidth must be > 0')
+         if (nest_topzonewidth < 0.) call nest_abort('nest_topzonewidth must be >= 0')
+      end if
       if (nest_shape /= 1 .and. nest_shape /= 2) &
          call nest_abort('nest_shape must be 1 (raised cosine) or 2 (quintic)')
       if (nest_timeinterp /= 1 .and. nest_timeinterp /= 2) &
@@ -217,6 +241,15 @@ contains
       nzone = nestio_hdr%nzone
       ntime = nestio_hdr%ntime
       if (nzone < 1) call nest_abort('nzone < 1 in '//trim(nestfile))
+      nzone_top = 0
+      if (nest_top) then
+         if (.not. nestio_hdr%has_top) call nest_abort('nest_top is set but '//trim(nestfile)// &
+            ' carries no top slabs (it needs schema 3 with has_top = 1)')
+         nzone_top = nestio_hdr%nzone_top
+      else if (nestio_hdr%has_top .and. myid == 0) then
+         write(*,'(a)') ' nesting: the input file carries top slabs but nest_top = .false.;'// &
+            ' the rigid lid is kept and the top slabs are not read'
+      end if
       if (ntime < 1) call nest_abort('no time levels in '//trim(nestfile))
 
       ! A face is forced only if the namelist selects it AND the corresponding
@@ -233,7 +266,8 @@ contains
       lface(2) = nest_lateral(2) .and. (BCxm == BCxm_nesting)
       lface(3) = nest_lateral(3) .and. (BCym == BCym_nesting)
       lface(4) = nest_lateral(4) .and. (BCym == BCym_nesting)
-      if (.not. any(lface)) call nest_abort('lnesting is on but no lateral face is active')
+      lface(FTOP) = nest_top
+      if (.not. any(lface(1:NLAT))) call nest_abort('lnesting is on but no lateral face is active')
 
       ! ---- width bookkeeping, in metres and in cells (design section 1.4) ----
       ltot = nest_guardwidth + nest_zonewidth
@@ -271,6 +305,23 @@ contains
             'L_imp + L_rel exceeds the zone thickness stored in the file (y)')
       end if
 
+      if (lface(FTOP)) then
+         ltop = nest_topguardwidth + nest_topzonewidth
+         if (nzone_top >= ktot) call nest_abort('nzone_top must be below ktot')
+         if (myid == 0) then
+            write(*,'(a)') ' nesting: nested top (design case C)'
+            write(*,'(a,es12.5,a,es12.5,a)') '   L_imp = ', nest_topguardwidth, &
+               ' m, L_rel = ', nest_topzonewidth, ' m below the lid'
+            write(*,'(a,f8.2,a,f8.2,a,f8.2,a)') '   z: ', nest_topguardwidth/dzf(ktot), ' + ', &
+               nest_topzonewidth/dzf(ktot), ' = ', ltop/dzf(ktot), ' top cells'
+            write(*,'(a,i0,a)') '   file top-slab thickness = ', nzone_top, ' cells'
+            write(*,'(a)') ' nesting: scalars are not nested at the top: BCtopT/BCtopq/BCtops'// &
+               ' apply, and air entering through the lid carries the interior values'
+         end if
+         if (ltop > (zh(ktot + 1) - zh(ktot + 1 - nzone_top))*(1. + 1.e-12)) call nest_abort( &
+            'nest_topguardwidth + nest_topzonewidth exceeds the top-slab thickness stored in the file')
+      end if
+
       ! ---- slab layout and zone point lists ----
       call setup_slabs
 
@@ -294,6 +345,7 @@ contains
       ! ---- the stored input must be divergence corrected (design section 3.3) ----
       area_bnd = fluid_boundary_area()
       area_lat = fluid_lateral_boundary_area()
+      area_top = fluid_top_boundary_area()
       if (area_bnd <= 0.) call nest_abort('no fluid domain-boundary area found')
 
       if (.not. nestio_hdr%divergence_corrected .and. myid == 0) then
@@ -553,6 +605,25 @@ contains
          end do
       end if
 
+      ! Nested top, after the lateral faces so the corner ghosts take the top
+      ! value: w on the lid face, u and v at the ghost centres above it, all
+      ! from the top slab's last level (spec section 5, "Version 3").
+      if (lface(FTOP)) then
+         do j = jb - 1, je + 1
+            do i = ib - 1, ie + 1
+               uu = topval(1, nzone_top + 1, i, j)*bnd_mask(1, i, j, ke)
+               u0(i, j, ke + 1) = uu
+               um(i, j, ke + 1) = uu
+               vv = topval(2, nzone_top + 1, i, j)*bnd_mask(2, i, j, ke)
+               v0(i, j, ke + 1) = vv
+               vm(i, j, ke + 1) = vv
+               ww = topval(3, nzone_top + 1, i, j)*bnd_mask(3, i, j, ke + 1)
+               w0(i, j, ke + 1) = ww
+               wm(i, j, ke + 1) = ww
+            end do
+         end do
+      end if
+
    end subroutine nesting_boundary
 
 
@@ -576,14 +647,14 @@ contains
                             ibrank, ierank, jbrank, jerank,     &
                             BCxm, BCym, BCxm_nesting, BCym_nesting, &
                             BCtopm, BCtopm_pressure
-      use modfields, only : up, vp, um, vm, u0, v0
+      use modfields, only : up, vp, wp, um, vm, wm, u0, v0, w0
       use modmpi,    only : myid
 
       real, dimension(ib - ih:ie + ih, jb - jh:je + jh, kb:ke + kh), intent(inout) :: pup, pvp, pwp
       real, intent(in) :: rk3coef
 
       integer :: i, j, k
-      real    :: rk3coefi, phi_closed, uu, vv
+      real    :: rk3coefi, phi_closed, uu, vv, ww
 
       if (.not. lnesting) return
       if (.not. linit) return
@@ -640,6 +711,24 @@ contains
                end do
             end do
          end if
+      end if
+
+      ! Nested top: the lid is a fifth imposed face, set exactly like the
+      ! lateral ones. bcpup's rigid-lid branch has already zeroed pwp(ke+1);
+      ! the target replaces it, wp(ke+1) = 0 keeps the lid out of the
+      ! tendencies, and tderive never corrects w at ke+1, so the lid only ever
+      ! carries the target. The lid now enters the flux assertion as a
+      ! controlled face (the rigid-lid path below asserts phi_all).
+      if (lface(FTOP)) then
+         do j = jb - 1, je + 1
+            do i = ib - 1, ie + 1
+               ww = topval(3, nzone_top + 1, i, j)*bnd_mask(3, i, j, ke + 1)
+               pwp(i, j, ke + 1) = ww*rk3coefi
+               wp(i, j, ke + 1)  = 0.
+               wm(i, j, ke + 1)  = ww
+               w0(i, j, ke + 1)  = ww
+            end do
+         end do
       end if
 
       ! The compatibility condition is a property of the boundary faces only
@@ -1322,6 +1411,31 @@ contains
    end function fluid_lateral_boundary_area
 
 
+   !> FLUID area of the lid (IIw at ke+1), geometric. Compared against the
+   !! fluid_top_area the writer stored when the top is nested.
+   real function fluid_top_boundary_area()
+      use modglobal, only : ib, ie, jb, je, ke, dx, dy
+      use modfields, only : IIw
+      use modmpi,    only : comm3d, mpierr, my_real, mpi_sum
+
+      integer :: i, j
+      ! rank-1 of size 1, not scalar: see check_stored_flux.
+      real    :: al(1), ag(1)
+
+      al(1) = 0.
+      do j = jb, je
+         do i = ib, ie
+            if (IIw(i, j, ke + 1) == 1) al(1) = al(1) + dx*dy
+         end do
+      end do
+
+      call MPI_ALLREDUCE(al, ag, 1, MY_REAL, MPI_SUM, comm3d, mpierr)
+
+      fluid_top_boundary_area = ag(1)
+
+   end function fluid_top_boundary_area
+
+
    !> Slab dimensions and this rank's hyperslab of the decomposed index.
    !! The decomposed range is extended by one on each side (clamped to the file
    !! dimension) so the ghost planes at ib-1/ie+1/jb-1/je+1 can be served.
@@ -1332,10 +1446,10 @@ contains
       integer :: c, f, n1, n2, n3, idt, glo, ghi, dmax, ds, de, ntot(NCOMP)
 
       sl_on = .false.
-      sn1 = 0; sn2 = 0; sn3 = 0; soff = 0; sds = 1; sdt = 0
+      sn1 = 0; sn2 = 0; sn3 = 0; soff = 0; sds = 1; sdt = 0; sdsy = 1
       ntot = 0
 
-      do f = 1, NFACE
+      do f = 1, NLAT
          if (.not. lface(f)) cycle
 
          ! does this rank overlap the slab's global index range?
@@ -1398,6 +1512,38 @@ contains
          end do
       end do
 
+      ! Top slab: every rank holds the part above its own subdomain, one cell
+      ! wider on each side (clamped to the file) for the ghost columns.
+      ! Horizontal extent at each component's stagger: u on xh(1..itot+1),
+      ! v on yh(1..jtot+1), everything else on the cell centres.
+      if (lface(FTOP)) then
+         do c = 1, NCOMP
+            dmax = itot
+            if (c == 1) dmax = itot + 1
+            ghi  = zend(1)
+            if (c == 1) ghi = zend(1) + 1
+            ds = max(1, zstart(1) - 1)
+            de = min(dmax, ghi + 1)
+            n2 = de - ds + 1
+
+            dmax = jtot
+            if (c == 2) dmax = jtot + 1
+            ghi  = zend(2)
+            if (c == 2) ghi = zend(2) + 1
+            glo = max(1, zstart(2) - 1)
+            n3  = min(dmax, ghi + 1) - glo + 1
+
+            sl_on(c,FTOP) = .true.
+            sn1(c,FTOP)   = nzone_top + 1
+            sn2(c,FTOP)   = n2
+            sn3(c,FTOP)   = n3
+            sds(c,FTOP)   = ds
+            sdsy(c)       = glo
+            soff(c,FTOP)  = ntot(c)
+            ntot(c)       = ntot(c) + sn1(c,FTOP)*n2*n3
+         end do
+      end if
+
       do c = 1, NCOMP
          sbuf(c)%n = ntot(c)
          if (allocated(sbuf(c)%b))   deallocate(sbuf(c)%b)
@@ -1457,6 +1603,28 @@ contains
       facval = sbuf(c)%cur(sidx(c, f, m, kc, dloc(c, f, l)))
 
    end function facval
+
+
+   !> Time-interpolated parent value from the top slab: component c, top level
+   !! m (1..nzone_top+1, m <-> k = ktot - nzone_top + m), LOCAL horizontal
+   !! indices (i,j). Ghost indices are clamped to the slab, which this rank
+   !! reads one cell wider than its subdomain on each side.
+   real function topval(c, m, i, j)
+      use decomp_2d, only : zstart
+
+      integer, intent(in) :: c, m, i, j
+
+      integer :: il, jl, mc
+
+      if (.not. sl_on(c, FTOP)) call nest_abort('topval: component '//cmp_name(c)// &
+         ' of the top face is imposed on a rank that holds no top slab for it')
+
+      il = min(max(i + zstart(1) - 1 - sds(c, FTOP) + 1, 1), sn2(c, FTOP))
+      jl = min(max(j + zstart(2) - 1 - sdsy(c) + 1, 1), sn3(c, FTOP))
+      mc = min(max(m, 1), sn1(c, FTOP))
+      topval = sbuf(c)%cur(sidx(c, FTOP, mc, il, jl))
+
+   end function topval
 
 
    !> IBM mask at the stagger of ivar (1 = fluid, 0 = solid).
@@ -1582,7 +1750,7 @@ contains
    !> Unmasked weight of variable ivar at LOCAL indices i,j,k, and the per-face
    !! weights used to pick the slab a zone point is read from.
    subroutine zone_weight(ivar, i, j, k, wf, ww)
-      use modglobal, only : xlen, ylen
+      use modglobal, only : xlen, ylen, zh, ke
 
       integer, intent(in)  :: ivar, i, j, k
       real,    intent(out) :: wf(NFACE), ww
@@ -1596,20 +1764,29 @@ contains
       if (lface(2)) wf(2) = nest_shape_fn(xlen - x, nest_guardwidth, nest_zonewidth, nest_shape)
       if (lface(3)) wf(3) = nest_shape_fn(y,        nest_guardwidth, nest_zonewidth, nest_shape)
       if (lface(4)) wf(4) = nest_shape_fn(ylen - y, nest_guardwidth, nest_zonewidth, nest_shape)
+      if (lface(FTOP)) wf(FTOP) = nest_shape_fn(zh(ke + 1) - z, nest_topguardwidth, &
+                                                nest_topzonewidth, nest_shape)
 
       ww = nest_union(wf, NFACE)
 
    end subroutine zone_weight
 
 
-   !> Zone index m of variable ivar at global indices (ig,jg) within slab face f,
-   !! or -1 when the point is outside that slab.
-   integer function zone_m(ivar, f, ig, jg)
-      use modglobal, only : itot, jtot
+   !> Zone index m of variable ivar at global indices (ig,jg,k) within slab
+   !! face f, or -1 when the point is outside that slab. For the top face m is
+   !! the vertical slab level, m <-> k = ktot - nzone_top + m.
+   integer function zone_m(ivar, f, ig, jg, k)
+      use modglobal, only : itot, jtot, ktot
 
-      integer, intent(in) :: ivar, f, ig, jg
+      integer, intent(in) :: ivar, f, ig, jg, k
 
       integer :: g, nlen, base
+
+      if (f == FTOP) then
+         zone_m = k - (ktot - nzone_top)
+         if (zone_m < 1 .or. zone_m > nzone_top + 1) zone_m = -1
+         return
+      end if
 
       select case (f)
       case (1, 2)
@@ -1690,7 +1867,7 @@ contains
                   wbest = -1.
                   do f = 1, NFACE
                      if (.not. sl_on(ivar,f)) cycle
-                     if (zone_m(ivar, f, ig, jg) < 0) cycle
+                     if (zone_m(ivar, f, ig, jg, k) < 0) cycle
                      if (wf(f) > wbest) then
                         wbest = wf(f)
                         fbest = f
@@ -1704,17 +1881,22 @@ contains
 
                   n = n + 1
                   if (ipass == 2) then
-                     m = zone_m(ivar, fbest, ig, jg)
-                     if (fbest <= 2) then
-                        l = j
-                     else
-                        l = i
-                     end if
+                     m = zone_m(ivar, fbest, ig, jg, k)
                      zn%ijk(n,1) = i
                      zn%ijk(n,2) = j
                      zn%ijk(n,3) = k
                      zn%w(n)     = ww
-                     zn%src(n)   = sidx(ivar, fbest, m, k, dloc(ivar, fbest, l))
+                     if (fbest == FTOP) then
+                        zn%src(n) = sidx(ivar, FTOP, m, ig - sds(ivar, FTOP) + 1, &
+                                         jg - sdsy(ivar) + 1)
+                     else
+                        if (fbest <= 2) then
+                           l = j
+                        else
+                           l = i
+                        end if
+                        zn%src(n) = sidx(ivar, fbest, m, k, dloc(ivar, fbest, l))
+                     end if
                   end if
                end do
             end do
@@ -1781,8 +1963,9 @@ contains
    subroutine check_stored_flux
       use modglobal, only : ib, ie, jb, je, kb, ke, dx, dy, dzf, &
                             ibrank, ierank, jbrank, jerank
-      use modfields, only : IIu, IIv, rhobf
+      use modfields, only : IIu, IIv, IIw, rhobf, rhobh
       use modmpi,    only : myid, comm3d, mpierr, my_real, mpi_sum
+      use decomp_2d, only : zstart
 
       integer :: it, i, j, k, ierr
       ! sl/sg are rank-1 of size 1 rather than scalars: gfortran's `use mpi`
@@ -1791,8 +1974,8 @@ contains
       ! hard error there (it compiles under ifort). Keep every MPI_ALLREDUCE
       ! actual argument in this file rank-1.
       real    :: sl(1), sg(1), phi, af, aerr
-      logical :: lw, le, ls, ln, lfull
-      real, allocatable :: bw(:,:,:), be(:,:,:), bs(:,:,:), bn(:,:,:)
+      logical :: lw, le, ls, ln, lt, lfull
+      real, allocatable :: bw(:,:,:), be(:,:,:), bs(:,:,:), bn(:,:,:), bt(:,:,:)
 
       ! ---- decide between the cheap check and the full recompute ----
       lfull = nest_lfluxcheckall
@@ -1806,13 +1989,25 @@ contains
       ! it then passes initialisation and aborts on the first timestep with a
       ! large Phi and no explanation.  Recompute over the faces this run really
       ! imposes; that path already honours lface.
-      if (.not. all(lface)) then
+      if (.not. all(lface(1:NLAT))) then
          if (myid == 0 .and. .not. lfull) then
             write(*,'(a)') ' nesting: only some lateral faces are imposed, so the'// &
                ' stored four-face flux residual does not certify this'
             write(*,'(a)') '   configuration; recomputing Phi over the imposed faces'// &
                ' from the boundary slabs'
          end if
+         lfull = .true.
+      end if
+
+      ! The stored residual covers the lid exactly when the file has top slabs
+      ! (spec section 5). A file with top slabs certifies the five-face set,
+      ! which says nothing about the four lateral faces of a rigid-lid run that
+      ! does not nest its top, and vice versa nest_top cannot reach here
+      ! without has_top (nesting_init).
+      if (nestio_hdr%has_top .neqv. lface(FTOP)) then
+         if (myid == 0 .and. .not. lfull) write(*,'(a)') ' nesting: the stored flux residual'// &
+            ' covers a different face set (top slabs present but the top not nested);'// &
+            ' recomputing it from the boundary slabs'
          lfull = .true.
       end if
 
@@ -1834,6 +2029,20 @@ contains
             end if
             lfull = .true.
          end if
+         if (lface(FTOP)) then
+            aerr = abs(nestio_hdr%fluid_top_area - area_top)
+            if (aerr > 1.e-8*max(area_top, abs(nestio_hdr%fluid_top_area), 1.e-30)) then
+               if (myid == 0) then
+                  write(*,'(a)') ' nesting: WARNING the fluid lid area of the input file'// &
+                     ' does not match this run'
+                  write(*,'(a,es22.14,a,es22.14)') '   file = ', nestio_hdr%fluid_top_area, &
+                     ', run = ', area_top
+                  write(*,'(a)') '   the stored flux residual cannot be trusted;'// &
+                     ' recomputing it from the boundary slabs'
+               end if
+               lfull = .true.
+            end if
+         end if
       end if
 
       if (.not. lfull) then
@@ -1853,6 +2062,7 @@ contains
          return
       end if
 
+      lt = lface(FTOP) .and. sl_on(3,FTOP)
       lw = lface(1) .and. ibrank .and. sl_on(1,1)
       le = lface(2) .and. ierank .and. sl_on(1,2)
       ls = lface(3) .and. jbrank .and. sl_on(2,3)
@@ -1862,6 +2072,7 @@ contains
       if (le) allocate(be(sn1(1,2), sn2(1,2), sn3(1,2)))
       if (ls) allocate(bs(sn1(2,3), sn2(2,3), sn3(2,3)))
       if (ln) allocate(bn(sn1(2,4), sn2(2,4), sn3(2,4)))
+      if (lt) allocate(bt(sn1(3,FTOP), sn2(3,FTOP), sn3(3,FTOP)))
 
       do it = 1, ntime
          sl(1) = 0.
@@ -1914,6 +2125,19 @@ contains
             end do
          end if
 
+         if (lt) then
+            call nestio_read_top('w_top', it, sds(3,FTOP), sn2(3,FTOP), sdsy(3), sn3(3,FTOP), &
+                                 bt, ierr)
+            if (ierr /= 0) call nest_abort('failed to read w_top from '//trim(nestfile))
+            do j = jb, je
+               do i = ib, ie
+                  if (IIw(i,j,ke+1) == 1) &
+                     sl(1) = sl(1) + rhobh(ke+1)*bt(nzone_top + 1, i + zstart(1) - sds(3,FTOP), &
+                                                    j + zstart(2) - sdsy(3))*dx*dy
+               end do
+            end do
+         end if
+
          call MPI_ALLREDUCE(sl, sg, 1, MY_REAL, MPI_SUM, comm3d, mpierr)
          phi = sg(1)/area_bnd
 
@@ -1922,10 +2146,10 @@ contains
                write(*,'(a,i0,a,es12.5,a,es12.5)') &
                   ' nesting: flux residual of stored time level ', it, ' is ', phi, &
                   ' (normalised), tolerance ', nest_fluxtol
-               if (.not. all(lface)) then
+               if (.not. all(lface(1:NLAT))) then
                   write(*,'(a)') '   this run imposes only some of the four lateral faces,'// &
                      ' and the offline correction balances all four:'
-                  write(*,'(a,4(1x,l1))') '   faces imposed (w e s n):', lface
+                  write(*,'(a,4(1x,l1))') '   faces imposed (w e s n):', lface(1:NLAT)
                   write(*,'(a)') '   a file balanced over four faces is generally NOT balanced'// &
                      ' over a subset, and rerunning'
                   write(*,'(a)') '   the correction unchanged cannot fix it - the writer would'// &
@@ -1934,7 +2158,7 @@ contains
                      ' for this face set.'
                end if
             end if
-            if (all(lface)) then
+            if (all(lface(1:NLAT))) then
                call nest_abort('the parent file is not flux balanced - rerun the offline correction')
             else
                call nest_abort('the parent file is not flux balanced over the faces this run'// &
@@ -1947,6 +2171,7 @@ contains
       if (allocated(be)) deallocate(be)
       if (allocated(bs)) deallocate(bs)
       if (allocated(bn)) deallocate(bn)
+      if (allocated(bt)) deallocate(bt)
 
       if (myid == 0) write(*,'(a,i0,a)') ' nesting: ', ntime, &
          ' stored time levels are flux balanced (recomputed from the boundary slabs)'
@@ -2080,8 +2305,13 @@ contains
          do f = 1, NFACE
             if (.not. sl_on(c,f)) cycle
             allocate(tmp(sn1(c,f), sn2(c,f), sn3(c,f)))
-            call nestio_read(cmp_name(c)//'_'//trim(fac_name(f)), it, &
-                             sds(c,f), sn3(c,f), tmp, ierr)
+            if (f == FTOP) then
+               call nestio_read_top(cmp_name(c)//'_top', it, sds(c,f), sn2(c,f), &
+                                    sdsy(c), sn3(c,f), tmp, ierr)
+            else
+               call nestio_read(cmp_name(c)//'_'//trim(fac_name(f)), it, &
+                                sds(c,f), sn3(c,f), tmp, ierr)
+            end if
             if (ierr /= 0) then
                deallocate(tmp)
                call nest_abort('failed to read, or found non-finite or fill values in, slab '// &

@@ -175,7 +175,7 @@ module modstartup
       use modglobal,   only : itot,ktot,jtot,ylen,xlen,dtmax,runtime, &
                               startfile,lwarmstart,lstratstart,lmoist, nsv, &
                               BCxm, BCxT, BCxq, BCxs, BCym, BCyT, BCyq, BCtopm, BCbotm, &
-                              BCbotm_wfneutral, BCtopm_pressure, &
+                              BCbotm_wfneutral, BCtopm_pressure, BCtopm_freeslip, igrw_damp, &
                               BCxm_periodic, BCxT_periodic, BCxq_periodic, &
                               BCxm_profile, BCxT_profile, BCxq_profile, &
                               BCxm_driver, BCxT_driver, BCxq_driver, BCxs_driver, &
@@ -189,7 +189,8 @@ module modstartup
                               TREE_MODE_DRAG_ONLY,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB
       use modmpi,      only : myid, comm3d, mpierr, nprocx, nprocy
       use modglobal,   only : idriver
-      use nesting_scheme,  only : lnesting, nest_top, nest_guardwidth, nest_zonewidth, nest_tau, nest_lateral
+      use nesting_scheme,  only : lnesting, nest_top, nest_guardwidth, nest_zonewidth, nest_tau, nest_lateral, &
+                                  nest_topguardwidth, nest_topzonewidth
       implicit none
 
       if (mod(jtot, nprocy) /= 0) then
@@ -453,9 +454,38 @@ module modstartup
              stop 1
           end if
 
+          ! Nested top (v2, design case C). The rigid-lid branch of boundary and
+          ! bcpup runs first and nesting then overrides the lid, so the lid must
+          ! be the free-slip one; the leaky lid (case B) would add its own
+          ! pressure-driven w on top of the imposed one, and the sponge would
+          ! relax the top towards slab means instead of the parent (design 7 C8).
           if (nest_top) then
-             if (myid == 0) write(0, *) 'ERROR: nest_top (nested lid, design case C) is not implemented in v1.'
-             stop 1
+             if (BCtopm .ne. BCtopm_freeslip) then
+                if (myid == 0) write(0, *) 'ERROR: nest_top requires BCtopm = ', BCtopm_freeslip, &
+                                           ' (free slip, overridden by the nesting); got ', BCtopm
+                stop 1
+             end if
+             if (igrw_damp .ne. 0) then
+                if (myid == 0) write(0, *) 'ERROR: nest_top requires igrw_damp = 0: the sponge would'// &
+                                           ' relax the nested top towards slab means; got ', igrw_damp
+                stop 1
+             end if
+             if (nest_topguardwidth <= 0.) then
+                if (myid == 0) write(0, *) 'ERROR: nest_top requires nest_topguardwidth > 0; got ', &
+                                           nest_topguardwidth
+                stop 1
+             end if
+             if (nest_topzonewidth < 0.) then
+                if (myid == 0) write(0, *) 'ERROR: nest_topzonewidth must be >= 0; got ', nest_topzonewidth
+                stop 1
+             end if
+             if ((nest_tau <= 0.) .and. (nest_topzonewidth > 0.)) then
+                if (myid == 0) then
+                   write(0, *) 'ERROR: nest_tau <= 0 imposes Dirichlet wherever W > 0, which defeats'
+                   write(0, *) 'the top relaxation ramp. Set nest_tau > 0, or nest_topzonewidth = 0.'
+                end if
+                stop 1
+             end if
           end if
 
           if (nest_guardwidth <= 0.) then

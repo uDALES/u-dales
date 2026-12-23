@@ -181,6 +181,8 @@
       "nest_tau",
       "nest_timeinterp",
       "nest_top",
+      "nest_topguardwidth",
+      "nest_topzonewidth",
       "nest_zonewidth",
       "nestfile"
     ],
@@ -505,6 +507,8 @@
     "nest_tau": "NESTING",
     "nest_timeinterp": "NESTING",
     "nest_top": "NESTING",
+    "nest_topguardwidth": "NESTING",
+    "nest_topzonewidth": "NESTING",
     "nest_zonewidth": "NESTING",
     "nestparent_linit": "NESTPARENT",
     "nestparent_nzone": "NESTPARENT",

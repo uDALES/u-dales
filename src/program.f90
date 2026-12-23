@@ -28,7 +28,7 @@ program uDALES
   use modmpi,            only : initmpi,exitmpi,starttimer,myid
   use modglobal,         only : initglobal,rk3step,timeleft
   use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS,TEST_ZGRID_METRICS,TEST_SGS_STATS
-  use modglobal,         only : TEST_NESTING_WEIGHTS,TEST_NESTING_GEOMETRY,TEST_NESTING_IO,TEST_NESTING_FLUX,TEST_NESTING_UPDATE,TEST_NESTING_INIT,TEST_NESTING_PROLONG
+  use modglobal,         only : TEST_NESTING_WEIGHTS,TEST_NESTING_GEOMETRY,TEST_NESTING_IO,TEST_NESTING_FLUX,TEST_NESTING_UPDATE,TEST_NESTING_INIT,TEST_NESTING_PROLONG,TEST_NESTING_TOP
   use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
@@ -65,7 +65,7 @@ program uDALES
   use tests,             only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators
   use tests,             only : init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics
   use tests,             only : tests_nesting_weights,tests_nesting_geometry,tests_nesting_io, &
-                                tests_nesting_flux,tests_nesting_update,tests_nesting_init, &
+                                tests_nesting_flux,tests_nesting_update,tests_nesting_init,tests_nesting_top, &
                                 tests_nesting_prolong
 
   implicit none
@@ -347,6 +347,8 @@ contains
         test_failed = .not. tests_nesting_init()
       case (TEST_NESTING_PROLONG)
         test_failed = .not. tests_nesting_prolong()
+      case (TEST_NESTING_TOP)
+        test_failed = .not. tests_nesting_top()
       case default
         write(*,*) 'Unknown runmode:', runmode
         invalid_runmode = .true.

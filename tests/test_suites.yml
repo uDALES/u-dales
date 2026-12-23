@@ -371,6 +371,18 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_runmode_1011_init"
+      - label: "nesting: nested top unit runmode 1015 (U51-U55)"
+        class: supported
+        kind: unit
+        component: nesting
+        platform: linux
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        env_UDALES_REQUIRE_LAUNCHER: "1"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/nesting/test_nesting.py"
+          - "NestingUnitRunmodes.test_runmode_1015_top"
       - label: "nesting: abort cases (U13, U22, U27, F3, F4, F5, schema 2)"
         class: supported
         kind: unit

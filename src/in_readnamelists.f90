@@ -56,7 +56,7 @@ use mpi
                               nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
                               nest_lparentgeom, nest_fluxtol, nest_lfluxassert, &
                               nest_lfluxcheckall, nest_linitfromparent, nest_statint, &
-                              nest_lendabort
+                              nest_lendabort, nest_topguardwidth, nest_topzonewidth
    use nesting_parent, only : lnestparent, tnestparent, nestparent_x0, nestparent_y0, &
                               nestparent_xsize, nestparent_ysize, nestparent_nzone, nestparent_linit
 
@@ -148,7 +148,8 @@ use mpi
       lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau, &
       nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
       nest_lparentgeom, nest_fluxtol, nest_lfluxassert, &
-      nest_lfluxcheckall, nest_linitfromparent, nest_statint, nest_lendabort
+      nest_lfluxcheckall, nest_linitfromparent, nest_statint, nest_lendabort, &
+      nest_topguardwidth, nest_topzonewidth
    namelist/NESTPARENT/ &
       lnestparent, tnestparent, nestparent_x0, nestparent_y0, nestparent_xsize, nestparent_ysize, &
       nestparent_nzone, nestparent_linit
@@ -491,6 +492,8 @@ contains
       call MPI_BCAST(nest_linitfromparent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(nest_statint, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(nest_lendabort, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_topguardwidth, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_topzonewidth, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(lnestparent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(tnestparent, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(nestparent_x0, 1, MY_REAL, 0, comm3d, mpierr)

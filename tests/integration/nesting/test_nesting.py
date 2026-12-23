@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Driver for the in-solver nesting unit tests (runmodes 1008-1013).
+"""Driver for the in-solver nesting unit tests (runmodes 1008-1015).
 
 Builds the fixtures with the production Python writer
 (``tools/python/udprep/nesting.py``), then runs each nesting runmode on
@@ -74,11 +74,26 @@ RUNMODES = {
     1012: "update (U29-U34, U45, U49)",
     1013: "cold-start init from the parent (U40-U43)",
     1014: "prolongation vs the Python specification (U50)",
+    1015: "nested top, design case C (U51-U55)",
 }
 
 #: Cases that must abort. Each entry is
 #: (label, runmode, namelist edits, a string the output must contain).
 ABORT_CASES = [
+    # v2 nested top: the lid is checked like the lateral faces, and a file
+    # without top slabs is refused rather than silently run with a rigid lid.
+    (
+        "top: an unbalanced lid fires the flux assertion",
+        1015,
+        {"nestfile": f"'assertfire_top.{EXPNR}.nc'"},
+        "not flux balanced",
+    ),
+    (
+        "top: nest_top with a file that has no top slabs",
+        1015,
+        {"nestfile": f"'nesting_corrected.{EXPNR}.nc'"},
+        "carries no top slabs",
+    ),
     (
         "U13 building-free enforcement",
         1009,
@@ -335,6 +350,9 @@ class NestingUnitRunmodes(unittest.TestCase):
 
     def test_runmode_1011_init(self) -> None:
         self._assert_runmode(1013, "serial", 1, 1)
+
+    def test_runmode_1015_top(self) -> None:
+        self._assert_runmode(1015, "serial", 1, 1)
 
     # -- every runmode on every decomposition: the integration layer ------ #
 

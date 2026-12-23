@@ -111,7 +111,7 @@ variables:
   double v_top(time, yh, xf, nzt) ;  v_top:stagger = "xf yh zf" ;
   double w_top(time, yf, xf, nzt) ;  w_top:stagger = "xf yf zh" ;
 global attributes (schema 3, all required):
-  :has_top = 0 or 1 ;  :nzone_top = ;  // 0 when has_top = 0
+  :has_top = 0 or 1 ;  :nzone_top = ;  // 0 when has_top = 0; 1 <= nzone_top < ktot when has_top = 1
   :fluid_top_area = ;                  // GEOMETRIC fluid area of the lid (IIw at ktot+1), 0 when has_top = 0
 ```
 
@@ -217,7 +217,7 @@ slab index `m` ↔ global `i = itot-nzone+m` for centres and `i = itot-nzone+m` 
 
 **Units** `m s-1` for the slabs; `net_volume_flux` and `flux_residual` carry `m3 s-1` (they are
 `sum(rho u_n dA)` with `rhobf == 1`, see the density convention below). Missing/NaN values are an
-error, not a sentinel: the reader checks every slab and every initial-condition block it reads
+error, not a sentinel: the reader checks every slab (lateral and, schema 3, top) and every initial-condition block it reads
 (`nestio_check_values`) for non-finite elements and for the variable's `_FillValue` (netCDF's
 default fill for doubles when none is declared) and aborts, naming the variable, the time level
 and the first offending element. A NaN would otherwise pass the flux assertion silently, since
@@ -241,12 +241,12 @@ Must not `use nesting`. Standalone and separately compilable.
 module nesting_read
   implicit none;  save;  private
   public :: nestio_open, nestio_validate, nestio_read, nestio_read_block, &
-            nestio_close, nestio_hdr, nestio_header_type
+            nestio_read_top, nestio_close, nestio_hdr, nestio_header_type
 
   !> Schema versions this reader understands. A schema 1 file must keep loading
   !! and running exactly as before, so everything schema 2 adds is OPTIONAL here.
   integer, parameter :: NESTIO_SCHEMA_MIN = 1
-  integer, parameter :: NESTIO_SCHEMA_MAX = 2
+  integer, parameter :: NESTIO_SCHEMA_MAX = 3
 
   type nestio_header_type
     integer :: schema = 0, itot = 0, jtot = 0, ktot = 0, nzone = 0, ntime = 0
@@ -293,6 +293,12 @@ module nesting_read
     integer,          intent(in)  :: start2, count2, start3, count3
     real,             intent(out) :: buf(:,:,:)
     integer,          intent(out) :: ierr
+
+  !> Read one time level of a top slab (u_top/v_top/w_top, schema 3, v2) over
+  !! a horizontal block: starti/counti index x, startj/countj index y, 1-based;
+  !! all nzt = nzone_top+1 levels are read. buf is (nzt, counti, countj).
+  !! Checked by nestio_check_values like every other read.
+  subroutine nestio_read_top(varname, it, starti, counti, startj, countj, buf, ierr)
 
   subroutine nestio_close()
 end module
@@ -374,7 +380,8 @@ sets to $t^{n+1}$ at the first substep, so all three RK3 substeps of a step rela
   target. `nesting_boundary` sets `w0`/`wm(ke+1)` to the target and the ghost centres
   `u0`/`um(ke+1)`, `v0`/`vm(ke+1)` to `u_top`/`v_top` at the ghost level, over `ib-1..ie+1`,
   `jb-1..je+1`, after the lateral faces (so the corners take the top value). Masked like the lateral
-  faces: a value whose first interior point (`k = ke`, or `ke+1` for `w`) is solid is zero.
+  faces: a `u`/`v` ghost value whose cell below the lid (`k = ke`) is solid is zero, and a lid `w` with
+  `IIw(i,j,ke+1) = 0` is zero; the same `IIw(ke+1)` defines `fluid_top_area`.
 * **Flux.** The lid is now a controlled face: the assertion is on `phi_all` (all six faces; the floor
   contributes zero), exactly the rigid-lid path. `check_stored_flux` validates the five-face
   `flux_residual` against `area_lat + area_top`, and its recompute path adds the lid term from

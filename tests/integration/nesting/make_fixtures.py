@@ -95,6 +95,10 @@ XLEN = 32.0
 YLEN = 32.0
 ZSIZE = 16.0
 NZONE = 12
+# Nested top (v2, runmode 1015): the top slab carries the 4 levels below the
+# lid plus the ghost level above it; namoptions.1015 sets a top guard and zone
+# that fit inside it.
+NZONE_TOP = 4
 TIMES = np.array([0.0, 10.0, 20.0, 30.0, 40.0, 50.0])
 # West-face footprint of the U45 test box (global, 1-based, inclusive): the
 # j and k extent of nest_set_solid_box(1, 2, 5, 8, 3, 6) in src/tests.f90.
@@ -107,7 +111,7 @@ def grid() -> NestGrid:
 
 
 def _data(times, slab_times=None, corrected=False, initial=False, slabs=None,
-          masks=None, parent_model="analytic") -> NestingData:
+          masks=None, parent_model="analytic", nzone_top=0) -> NestingData:
     """The analytic field as a NestingData, optionally corrected.
 
     ``slabs`` replaces the analytic slabs (the solenoidal fixture cuts its own);
@@ -121,7 +125,9 @@ def _data(times, slab_times=None, corrected=False, initial=False, slabs=None,
         grid=g,
         nzone=NZONE,
         times=np.asarray(times, dtype=np.float64),
-        slabs=analytic_slabs(g, NZONE, slab_times) if slabs is None else slabs,
+        slabs=(analytic_slabs(g, NZONE, slab_times, nzone_top=nzone_top)
+               if slabs is None else slabs),
+        nzone_top=nzone_top,
         initial_fields=(analytic_initial_fields(g, float(np.asarray(slab_times)[0]))
                         if initial else None),
         parent_model=parent_model,
@@ -276,6 +282,16 @@ def write_all(outdir: Path) -> None:
     # --- F5: a NaN the cheap init check cannot see ---
     _poison(corrected, outdir / f"assertfire_nan.{EXPNR}.nc")
 
+    # Nested top (runmode 1015). The analytic field with top slabs, stored
+    # uncorrected so every value is the analytic field (U51-U54); the same
+    # corrected over all five faces (U55); and the uncorrected file under a
+    # different name for the assertion abort case.
+    top_analytic = outdir / f"nesting_top_analytic.{EXPNR}.nc"
+    write_nesting_file(top_analytic, _data(TIMES, nzone_top=NZONE_TOP), override=True)
+    write_nesting_file(outdir / f"nesting_top_corrected.{EXPNR}.nc",
+                       _data(TIMES, corrected=True, nzone_top=NZONE_TOP), override=True)
+    shutil.copy2(top_analytic, outdir / f"assertfire_top.{EXPNR}.nc")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -285,9 +301,6 @@ def main() -> None:
     print(f"nesting fixtures written to {args.outdir}")
     print(f"  coefficients: {ANALYTIC_COEFFS}")
 
-
-if __name__ == "__main__":
-    main()
 
 # --------------------------------------------------------------------------- #
 # U50 -- prolongation reference fixtures
@@ -370,3 +383,7 @@ def write_prolong_fixtures(outdir: Path) -> list:
     (outdir / "prolong_fixtures.txt").write_text(
         "\n".join(written) + "\n", encoding="ascii")
     return written
+
+
+if __name__ == "__main__":
+    main()

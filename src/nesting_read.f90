@@ -39,7 +39,8 @@ module nesting_read
   implicit none
   save
   private
-  public :: nestio_open, nestio_validate, nestio_read, nestio_read_block, nestio_close
+  public :: nestio_open, nestio_validate, nestio_read, nestio_read_block, nestio_read_top, &
+            nestio_close
   public :: nestio_hdr, nestio_header_type, nestio_tread
   public :: nestio_check_values, nestio_fill_value
 
@@ -49,8 +50,11 @@ module nesting_read
   !! it was summed over) and the OPTIONAL full-domain initial-condition block
   !! u_init/v_init/w_init. A version 1 file must keep loading and running
   !! exactly as before, so everything version 2 adds is optional on read.
+  !! Version 3 (nesting v2, nested top) adds the OPTIONAL top slabs
+  !! u_top/v_top/w_top, flagged by has_top, with nzone_top and the lid's
+  !! fluid_top_area; a version 3 file with has_top = 0 is a version 2 file.
   integer, parameter :: NESTIO_SCHEMA_MIN = 1
-  integer, parameter :: NESTIO_SCHEMA_MAX = 2
+  integer, parameter :: NESTIO_SCHEMA_MAX = 3
 
   !> Relative tolerance used when validating the header against the run.
   real, parameter :: nestio_tol = 1.e-10
@@ -65,6 +69,13 @@ module nesting_read
     real    :: fluid_lateral_area = 0.
     !> Schema 2: the file carries u_init/v_init/w_init on the whole child grid.
     logical :: has_initial_condition = .false.
+    !> Schema 3: the file carries the top slabs (nested top, design case C):
+    !! nzone_top+1 levels, level m <-> child k = ktot - nzone_top + m, and the
+    !! geometric fluid area of the lid the five-face flux_residual includes.
+    logical :: has_top = .false.
+    integer :: nzone_top = 0
+    real    :: fluid_top_area = 0.
+    real, allocatable :: zt_top(:), zm_top(:)
     real, allocatable :: time(:), xf(:), xh(:), yf(:), yh(:), zf(:), zh(:)
     real, allocatable :: rhobf(:), rhobh(:), net_volume_flux(:), flux_residual(:)
   end type nestio_header_type
@@ -90,7 +101,7 @@ module nesting_read
   ! --- variable metadata cache ------------------------------------------- #
   ! The file is opened read-only and never redefined, so a variable's id and
   ! its dimension lengths are fixed for the lifetime of the open file. There
-  ! are 12 slab variables (4 faces x 3 components) plus at most 3 init
+  ! are 12 lateral slab variables (4 faces x 3 components), 3 top slabs and 3 init
   ! variables, so a linear scan over a handful of names is far cheaper than
   ! one filesystem metadata round trip.
   integer, parameter :: NVCACHE = 32
@@ -203,6 +214,44 @@ contains
       end if
     end if
 
+    ! --- schema 3: the optional top slabs ---
+    nestio_hdr%has_top        = .false.
+    nestio_hdr%nzone_top      = 0
+    nestio_hdr%fluid_top_area = 0.
+    if (allocated(nestio_hdr%zt_top)) deallocate(nestio_hdr%zt_top)
+    if (allocated(nestio_hdr%zm_top)) deallocate(nestio_hdr%zm_top)
+
+    ! An unknown (future) schema is left to nestio_validate, which names it.
+    if (nestio_hdr%schema >= 3 .and. nestio_hdr%schema <= NESTIO_SCHEMA_MAX) then
+      call nestio_get_att_int('has_top', idum, ierr)
+      if (ierr /= nf90_noerr) return
+      nestio_hdr%has_top = (idum /= 0)
+      call nestio_get_att_int('nzone_top', nestio_hdr%nzone_top, ierr)
+      if (ierr /= nf90_noerr) return
+      call nestio_get_att_real('fluid_top_area', nestio_hdr%fluid_top_area, ierr)
+      if (ierr /= nf90_noerr) return
+
+      if (nestio_hdr%has_top) then
+        call nestio_get_var1d('zt_top', nestio_hdr%zt_top, ierr)
+        if (ierr /= nf90_noerr) return
+        call nestio_get_var1d('zm_top', nestio_hdr%zm_top, ierr)
+        if (ierr /= nf90_noerr) return
+        call nestio_get_dim('nzt', nz, ierr)
+        if (ierr /= nf90_noerr) return
+        if (nestio_hdr%nzone_top < 1 .or. nz /= nestio_hdr%nzone_top + 1 .or. &
+            size(nestio_hdr%zt_top) /= nz .or. size(nestio_hdr%zm_top) /= nz) then
+          if (myid == 0) then
+            write(*,'(a,a)') ' nesting_read: inconsistent top-slab dimensions in ', trim(ncfname)
+            write(*,'(a,i0,a,i0,a,i0,a,i0)') '   nzone_top = ', nestio_hdr%nzone_top, &
+              ', nzt = ', nz, ', size(zt_top) = ', size(nestio_hdr%zt_top), &
+              ', size(zm_top) = ', size(nestio_hdr%zm_top)
+          end if
+          ierr = -1
+          return
+        end if
+      end if
+    end if
+
     ! --- internal consistency of the file itself ---
     call nestio_get_dim('nz',  nz,  ierr)
     if (ierr /= nf90_noerr) return
@@ -287,6 +336,24 @@ contains
       call chk_init('w_init', 'xf yf zh', ktot + 1, jtot,     itot)
     end if
 
+    ! Schema 3 top slabs: shape, stagger and the vertical levels they sit on.
+    ! zt_top ends at the ghost centre zf(ktot+1), zm_top at the lid zh(ktot+1).
+    if (nestio_hdr%has_top) then
+      if (nestio_hdr%nzone_top >= ktot) then
+        nerr = nerr + 1
+        if (myid == 0) write(*,'(a,i0,a,i0)') ' nesting_read: mismatch in nzone_top: file = ', &
+          nestio_hdr%nzone_top, ', must be below ktot = ', ktot
+      else
+        call chk_arr('zt_top', nestio_hdr%zt_top, &
+                     zf(ktot - nestio_hdr%nzone_top + 1:ktot + 1), zh(ktot + 1))
+        call chk_arr('zm_top', nestio_hdr%zm_top, &
+                     zh(ktot - nestio_hdr%nzone_top + 1:ktot + 1), zh(ktot + 1))
+      end if
+      call chk_top('u_top', 'xh yf zf', itot + 1, jtot)
+      call chk_top('v_top', 'xf yh zf', itot,     jtot + 1)
+      call chk_top('w_top', 'xf yf zh', itot,     jtot)
+    end if
+
     if (nerr > 0) then
       if (myid == 0) then
         write(*,'(a,i0,a,a,a)') ' nesting_read: ', nerr, &
@@ -300,6 +367,63 @@ contains
     end if
 
   contains
+
+    !> Check one top-slab variable: present, four dimensions in the Fortran
+    !! order (nzt, x, y, time) with the lengths its stagger implies, and the
+    !! matching stagger tag.
+    subroutine chk_top(vname, expect, nx, ny)
+      character(len=*), intent(in) :: vname, expect
+      integer,          intent(in) :: nx, ny
+
+      character(len=32) :: got
+      integer :: varid, ndims, i, status, dlen(3)
+      integer :: dimids(NF90_MAX_VAR_DIMS)
+      integer :: want(3)
+
+      want = (/ nestio_hdr%nzone_top + 1, nx, ny /)
+
+      status = nf90_inq_varid(ncid, vname, varid)
+      if (status /= nf90_noerr) then
+        nerr = nerr + 1
+        if (myid == 0) write(*,'(a,a,a)') ' nesting_read: mismatch in ', vname, &
+          ': has_top is set but the variable is absent'
+        return
+      end if
+
+      status = nf90_inquire_variable(ncid, varid, ndims=ndims, dimids=dimids)
+      if (status /= nf90_noerr .or. ndims /= 4) then
+        nerr = nerr + 1
+        if (myid == 0) write(*,'(a,a,a,i0)') ' nesting_read: mismatch in ', vname, &
+          ': expected a 4-dimensional variable, got ndims = ', ndims
+        return
+      end if
+
+      do i = 1, 3
+        status = nf90_inquire_dimension(ncid, dimids(i), len=dlen(i))
+        if (status /= nf90_noerr) dlen(i) = -1
+        if (dlen(i) /= want(i)) then
+          nerr = nerr + 1
+          if (myid == 0) write(*,'(a,a,a,i0,a,i0,a,i0)') ' nesting_read: mismatch in ', &
+            vname, ': dimension ', i, ' is ', dlen(i), ', expected ', want(i)
+          return
+        end if
+      end do
+
+      got = ''
+      status = nf90_get_att(ncid, varid, 'stagger', got)
+      if (status /= nf90_noerr) then
+        nerr = nerr + 1
+        if (myid == 0) write(*,'(a,a,a)') ' nesting_read: MISMATCH ', vname, &
+          ' has no stagger attribute'
+        return
+      end if
+      if (trim(got) /= expect) then
+        nerr = nerr + 1
+        if (myid == 0) write(*,'(a,a,a,a,a,a)') ' nesting_read: MISMATCH ', vname, &
+          ' stagger: file = "', trim(got), '", expected = "', expect//'"'
+      end if
+
+    end subroutine chk_top
 
     !> Check one initial-condition variable: present, three dimensions in the
     !! Fortran order (z, y, x) with the lengths the stagger implies, and the
@@ -664,6 +788,79 @@ contains
     ierr = nestio_check_values(varname, 0, buf)
 
   end subroutine nestio_read_block
+
+
+  !> Read one time level of one top-slab variable (u_top/v_top/w_top, schema 3)
+  !! for this rank's block of the two horizontal indices. starti/counti index x
+  !! and startj/countj index y, 1-based; every top level is read. buf is
+  !! (nzone_top+1, counti, countj), the file's Fortran order (nzt, x, y).
+  !! Called from nesting_scheme when a parent time level is loaded and by its
+  !! flux recompute. ierr /= 0 on failure.
+  subroutine nestio_read_top(varname, it, starti, counti, startj, countj, buf, ierr)
+    character(len=*), intent(in)  :: varname
+    integer,          intent(in)  :: it, starti, counti, startj, countj
+    real,             intent(out) :: buf(:,:,:)
+    integer,          intent(out) :: ierr
+
+    integer :: varid, ndims
+    integer :: dlen(4), start(4), count(4)
+    real    :: t0
+
+    ierr = nf90_noerr
+
+    if (.not. lopen) then
+      write(*,'(a,i0,a,a)') ' nesting_read (rank ', myid, &
+        '): nestio_read_top called before nestio_open, variable ', trim(varname)
+      ierr = -1
+      return
+    end if
+
+    if (counti <= 0 .or. countj <= 0) return
+
+    t0 = MPI_Wtime()
+    call nestio_varinfo(varname, varid, ndims, dlen, ierr)
+    if (ierr /= nf90_noerr) then
+      nestio_tread = nestio_tread + (MPI_Wtime() - t0)
+      return
+    end if
+
+    if (ndims /= 4) then
+      nestio_tread = nestio_tread + (MPI_Wtime() - t0)
+      call nestio_abortmsg(varname, 'expected a 4-dimensional variable')
+      ierr = -1
+      return
+    end if
+
+    ! dlen is in Fortran order: (nzt, x, y, time)
+    if (size(buf,1) /= dlen(1) .or. size(buf,2) /= counti .or. size(buf,3) /= countj) then
+      call nestio_abortmsg(varname, 'buffer shape does not match the file')
+      ierr = -1
+      return
+    end if
+
+    if (it < 1 .or. it > dlen(4)) then
+      call nestio_abortmsg(varname, 'time index out of range')
+      ierr = -1
+      return
+    end if
+
+    if (starti < 1 .or. starti + counti - 1 > dlen(2) .or. &
+        startj < 1 .or. startj + countj - 1 > dlen(3)) then
+      call nestio_abortmsg(varname, 'requested block is out of bounds')
+      ierr = -1
+      return
+    end if
+
+    start = (/ 1, starti, startj, it /)
+    count = (/ dlen(1), counti, countj, 1 /)
+
+    ierr = nf90_get_var(ncid, varid, buf, start=start, count=count)
+    nestio_tread = nestio_tread + (MPI_Wtime() - t0)
+    if (nestio_failed(ierr, 'nf90_get_var('//trim(varname)//')')) return
+
+    ierr = nestio_check_values(varname, it, buf)
+
+  end subroutine nestio_read_top
 
 
   !> Validate a buffer just read from variable varname at time level it (0
