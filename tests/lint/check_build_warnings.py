@@ -194,7 +194,12 @@ def _candidate_logs(explicit: Optional[str]) -> List[Path]:
     env = os.environ.get("UDALES_BUILD_LOG")
     if env:
         return [Path(env)]
-    found = [Path(p) for p in glob.glob(str(REPO_ROOT / "build" / "*" / "build.log"))]
+    # `build/baseline-*` hold the origin/master baseline the nesting I1 tests
+    # build for comparison (tests/integration/nesting/_baseline.py): their log
+    # describes master's warnings, not the tree under test, and being the
+    # newest it would otherwise be the one picked after a local I1 run.
+    found = [Path(p) for p in glob.glob(str(REPO_ROOT / "build" / "*" / "build.log"))
+             if not Path(p).parent.name.startswith("baseline-")]
     return sorted(found)
 
 
@@ -255,6 +260,17 @@ def _newest_source_mtime() -> Tuple[float, Optional[Path]]:
         if mtime > newest:
             newest, which = mtime, path
     return newest, which
+
+
+def _compiled_units(log: Path) -> int:
+    """Number of Fortran compilation units the log shows being built.
+
+    ``tools/build_executable.sh`` overwrites build.log on every run, so a
+    no-op rebuild (nothing out of date) leaves a log of only "Built target"
+    lines. That log is fresh (newer than every source) and has zero warnings,
+    which would pass the gate while saying nothing about the tree.
+    """
+    return len(re.findall(r"\.f90\.o\b", log.read_text(errors="replace")))
 
 
 def _log_is_complete(log: Path) -> bool:
@@ -462,6 +478,15 @@ def main() -> int:
         print("  {} was modified after {} was written.".format(which_src, meta.log),
               file=sys.stderr)
         print("  Rebuild before running this check.", file=sys.stderr)
+        return 0 if report_only else 2
+
+    if _compiled_units(meta.log) == 0:
+        sys.stdout.flush()
+        print("{}: the build log shows no Fortran file being compiled (a no-op "
+              "rebuild overwrote it), so it cannot show absence of "
+              "warnings.".format(tag), file=sys.stderr)
+        print("  Touch the sources you changed or rebuild from a clean build "
+              "directory, then rerun.", file=sys.stderr)
         return 0 if report_only else 2
 
     records = _parse(meta.log)

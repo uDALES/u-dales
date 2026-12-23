@@ -335,6 +335,15 @@ def main() -> int:
         print(f"skipped {n_skip} suite(s) not for platform {requested!r}; "
               f"run them on the target machine with --platform hpc")
 
+    if not any(code is not None for *_, code in suite_results):
+        # A selection that ran nothing must not read as a pass: it means every
+        # suite was filtered out by --platform (or the group is empty).
+        print(f"ERROR: selection {args.selection!r} executed zero suites under "
+              f"--platform {requested!r} (host {host}); refusing to report PASS. "
+              f"Check the platform: labels in {MANIFEST_PATH} or pass --platform.",
+              file=sys.stderr)
+        return 3
+
     if args.list:
         return 0
     overall = "PASS" if all(code == 0 for code in exit_codes) else "FAIL"

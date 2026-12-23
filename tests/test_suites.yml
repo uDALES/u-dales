@@ -159,7 +159,7 @@ groups:
         class: supported
         kind: integration
         component: solver
-        platform: hpc
+        platform: any
         cost: medium
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
@@ -189,7 +189,7 @@ groups:
         class: supported
         kind: integration
         component: solver
-        platform: hpc
+        platform: any
         cost: medium
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
@@ -199,7 +199,7 @@ groups:
         class: supported
         kind: regression
         component: solver
-        platform: hpc
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
@@ -209,7 +209,7 @@ groups:
         class: supported
         kind: regression
         component: solver
-        platform: hpc
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
@@ -219,7 +219,7 @@ groups:
         class: supported
         kind: integration
         component: solver
-        platform: hpc
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
@@ -285,25 +285,21 @@ groups:
   # drivers raise SkipTest, a skip-only run exits 0, and run_tests.py prints
   # PASS for a suite that never ran. Ad-hoc runs (no variable) keep the skip.
   #
-  # platform: linux, not any: every suite here calls launch.require_launcher(),
-  # which runs `mpiexec --oversubscribe -n 1 /bin/true` to prove a one-rank job
-  # can start before trusting the real run. On the macos-latest runner this
-  # probe itself fails -- Homebrew Open MPI 5's prterun reports
-  # "unable to launch the specified application as it could not access an
-  # executable: Executable: /bin/true" -- so under UDALES_REQUIRE_LAUNCHER=1
-  # every suite here would hard-fail on macOS even though nothing in this repo
-  # is at fault (a fresh `mpiexec -n 1 /bin/true` fails the same way with no
-  # uDALES build involved). That mirrors why "supported: mpi operators
-  # integration", "supported: processor boundaries integration" and the I1
-  # baseline suite above are already absent from/restricted on macOS. Revisit
-  # once the runner image or Homebrew's open-mpi fixes this upstream.
+  # platform: any for the single-rank suites. Every suite that launches the
+  # solver calls launch.require_launcher(), whose probe runs
+  # `mpiexec -n 1 <true>`. It used to hard-code /bin/true, which does not exist
+  # on macOS (/usr/bin/true), so Homebrew Open MPI 5's prterun failed with
+  # "could not access an executable: /bin/true" and these suites were pinned to
+  # linux. The probe now resolves `true` with shutil.which. The 2x2 suites
+  # (I5, I11) stay platform: linux: the macOS runner has three CPUs and uDALES
+  # never oversubscribes (the driver pre-flights the rank count).
   nesting-unit:
     suites:
       - label: "nesting: weights unit runmode 1008 (U1-U7)"
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -315,7 +311,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -327,7 +323,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -339,7 +335,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -351,7 +347,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -363,7 +359,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -371,11 +367,23 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_runmode_1011_init"
+      - label: "nesting: prolongation unit runmode 1014 (U50)"
+        class: supported
+        kind: unit
+        component: nesting
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        env_UDALES_REQUIRE_LAUNCHER: "1"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/nesting/test_nesting.py"
+          - "NestingUnitRunmodes.test_runmode_1012_prolong"
       - label: "nesting: nested top unit runmode 1015 (U51-U55)"
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -387,7 +395,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -399,7 +407,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -411,7 +419,7 @@ groups:
         class: supported
         kind: unit
         component: nesting
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -420,10 +428,23 @@ groups:
           - "{tests_dir}/integration/nesting/test_nesting.py"
           - "NestingUnitRunmodes.test_reported_messages"
 
+      # Pure Python (no solver, no MPI): the I1 stdout filter must drop every
+      # volatile line, or the no-op comparison flakes.
+      - label: "nesting: I1 stdout filter drops volatile lines"
+        class: supported
+        kind: unit
+        component: nesting
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/nesting/test_nesting_cases.py"
+          - "TestVolatileStdoutFilter"
+
       # The one multi-rank nesting case in CI: tests/cases/064 (a cube) with a
-      # 3 m guard, a 20 m ramp and tau = 4 s, on 1x1 and 2x2 -- oversubscribed
-      # on a 2-4 core runner; the driver adds --oversubscribe for Open MPI,
-      # which is what both runner images install. ~30 s on a Debug build.
+      # 3 m guard, a 20 m ramp and tau = 4 s, on 1x1 and 2x2: four ranks on the
+      # four CPUs of the hosted Linux runner (ci.yml maps Open MPI slots to
+      # hardware threads; nothing is oversubscribed). ~30 s on a Debug build.
       - label: "nesting: I5 decomposition parity on 2x2 with a ramp, tau > 0 and a cube"
         class: supported
         kind: integration
@@ -462,7 +483,7 @@ groups:
         class: supported
         kind: integration
         component: driver
-        platform: linux
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_REQUIRE_LAUNCHER: "1"
@@ -1048,7 +1069,7 @@ groups:
         class: supported
         kind: integration
         component: solver
-        platform: hpc
+        platform: any
         cost: medium
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_ZGRID_MODES: "uniform stretched stretched_badpois"
@@ -1059,7 +1080,7 @@ groups:
         class: supported
         kind: regression
         component: solver
-        platform: hpc
+        platform: any
         cost: fast
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         command:
@@ -1069,7 +1090,7 @@ groups:
         class: supported
         kind: integration
         component: solver
-        platform: hpc
+        platform: any
         cost: medium
         env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
         env_UDALES_TEST_NPROCX: "1"
