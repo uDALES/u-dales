@@ -159,6 +159,8 @@ sampling.  Two things follow:
 | `test_nestparent_tiny.py` | the parent-side zone dump (D1) on the `tiny` parent: both outputs at one cadence, bit-identical child builds from each, the storage ratio, the parent's I/O accounting, and a refined child built from a band-only driver |
 | `test_v8_tiny.py` | V8 (nesting v2, design case C): the `v8` / `v8-rigid` presets -- TINY's parent driving a child cut at half its height, nested top against a rigid lid; flux and divergence at round-off, lid `w` imposed, top-band `<u>` against the parent (see "V8" at the end) |
 | `test_v8_nestparent_tiny.py` | V8, parent side (v2 WP6): the `v8` parent run with `nestparent_ztop`/`nestparent_nzone_top` writes a top band; the child file built from the band dump is bit-identical to the one from full field dumps (23 variables, `u/v/w_top` included), and a band cut for a different lid is refused (about 17 min) |
+| `test_v9_mixedconv_tiny.py` | V9 (nesting v2 WP7, scalar nesting): the `v9` / `v9-noscalars` presets -- V8's nested-top child in mixed convection (ground and roof facets heated, `thl` + buoyancy + a passive tracer `s1`), driven from the parent's `&NESTPARENT` band with every scalar nested, against a control from a file with `scalars = ""`; `Ri_b`, scalar ghosts, band == fielddump scalar slabs, `thl`/`w'thl'`/`s1`/velocity against the parent (see "V9" at the end) |
+| `test_scalar_plumbing.py` | the harness's scalar plumbing on synthetic data, no solver: `FieldDump` scalars and their cut (full, lower child, nested top), the scalar slabs they give, `heated_facets` on a cube array, velocity-only presets writing no scalar key |
 | `submit_cx3.pbs` | the V1 production job for CX3, 64 cores / 8 h.  **Review before submitting.** |
 | `submit_cx3_v2.pbs` | the V2 sweep job for CX3, 64 cores / 8 h, reusing the V1 parent.  **Review before submitting.** |
 | `submit_cx3_c0b.pbs` | the C0b job for CX3, 64 cores / 4 h / 128 GB: the fine-cadence parent warm-started from the V1 restart, six children, the table.  **Review before submitting.**  C0a goes through `submit_cx3_v2.pbs` with `UDALES_V2_SWEEP=c0`. |
@@ -2944,3 +2946,114 @@ Two things worth knowing:
 Cost: ~20-25 min on a login node with the debug binary, most of it the
 parent's 240 s (spin-up + production); the two 111 s children take a few
 minutes each.
+
+# V9 -- nested mixed convection (scalar nesting, nesting v2 WP7)
+
+Every child above carries velocity only.  V9 is V8's nested-top child
+(`docs/udales-nesting-spec.md` sections 5 "Version 4", 7 "Scalar nesting",
+9 "Scalars") in **mixed convection**: the parent carries `thl` with buoyancy
+and a passive tracer `s1`, and the child receives the parent's scalars on its
+faces and lid along with its velocity.
+
+`test_v9_mixedconv_tiny.py` runs one parent and two children:
+
+* `932`: TINY's parent (96 x 96 x 32 at 2 m, lid 64 m, `dpdx` forcing as
+  V1) with `ltempeq`, `lbuoyancy`, `nsv = 1` (`s1 = z / zsize` at the start, no
+  source).  **Heating:** the wall function against prescribed facet
+  temperatures (`&WALLS iwalltemp = 2`, `lEB = .false.`, so they never change).
+  The **ground and roof facets** are held at 298 K and the walls at the 288 K
+  initial air temperature.  The heated set is chosen in one place,
+  `caselib.heated_facets`: outward normal `+z` at `z = 0` or `z = H`.  Any
+  other facet is refused, not guessed.  `caselib.write_facet_temperatures`
+  writes the set into `Tfacinit.inp`, for the parent and both children alike.
+  Two alternatives were set aside.  `iwalltemp = 1` puts a fixed flux on every
+  `+z` facet, so it cannot select facets, and the solver marks it for removal.
+  `lEB` is far more model than this test needs.  The lid is adiabatic
+  (`BCtopT` flux 0) and nothing removes the heat, so the parent warms slowly
+  (0.14 K over the analysis window).  Output: full field dumps (the reference)
+  **and** the `&NESTPARENT` band with the top block and the scalars, both
+  every 3 s.
+* `933` (`v9`): the child (64 x 64 x 16, lid 32 m, nested top as V8), built
+  from the **band**, with every scalar nested (schema 4, `scalars = "thl s1"`,
+  `<s>_init` from the parent's initial block).
+* `934` (`v9-noscalars`): the control.  It is the same child, built from a
+  file with `scalars = ""`.  The velocity is nested exactly as in 933.
+  `thl`/`s1` run as they did before WP7:
+  * the inlet profile is the parent's initial plane mean (`prof.inp` /
+    `scalar.inp`);
+  * the outlet is convective (`BCxT = BCyT = BCxs = BCys = 2`, written in both
+    children; where the solver nests the scalars it skips these settings);
+  * the lid is the child's own zero-flux lid.
+
+Both children heat their own facets by the same rule; facet fluxes are never
+nested.
+
+Harness support is inert for every earlier preset.  The V1 tiny, V8 and
+V8-rigid children were rebuilt from one parent run with the base harness and
+with the new one.  Every file is byte-identical, and the nesting files match
+in every variable and attribute except `created`.  The additions:
+
+* `config.py`: `Preset.ltempeq`, `lbuoyancy`, `nsv`, `facet_heating`
+  (`FacetHeating`), `nest_scalars`, `scalar_names`, `fieldvars`.
+* `caselib.py`: `FieldDump.scalars` / `read_scalars` / `child_scalar_block` and
+  `NestParent.scalars` / `read_scalars` / `read_init_scalars` /
+  `child_scalar_block`, with the same vertical cut as `u` (one level above the
+  lid with a nested top); also `write_scalar_inp`, `classify_facets`,
+  `heated_facets` and `write_facet_temperatures`.
+* `make_child_case.build` passes the scalars to `slabs_from_fields`, the
+  initial block and `NestingWriter`.  It seeds `thl` in `prof.inp` and the
+  profiles in `scalar.inp` with the parent's plane means, and records a
+  `scalars` block in the manifest.
+
+The refined (`r > 1`) path refuses scalars.  `test_scalar_plumbing.py` checks
+the plumbing on synthetic data without the solver.
+
+## Measured (2026-12-23, Intel debug build, 2 x 2 ranks, CX3 login node)
+
+The parent ran 120 s of spin-up and 120 s of production.  The children ran
+111 s, with statistics over [40 s, 111 s] (24 parent dumps).  The thresholds
+were fixed before the first run.  A 4 s smoke run of the pipeline came first,
+and nothing was retuned after it.
+
+* **Regime:** `Ri_b = g H (T_hot - thl_ref) / (thl_ref U_ref^2)` = **0.61**
+  (H = 16 m; `U_ref` = 2.95 m/s and `thl_ref` = 288.23 K are the parent's
+  interior window means at z = 31 m, just under the child lid).  That is mixed
+  convection (0.1-10).  The resolved `w'thl'` at z = H is 7.2e-2 K m/s.
+* Runtime max |Phi| is 1.7e-15 (933) and 1.5e-15 (934); max divmax is
+  8.9e-16 and 1.0e-15.
+* Scalar ghosts in 933 (3 restarts): `thl(ke+1) - thl_top` and
+  `thl(ib-1) - thl_west(m = 1)` are both 5.7e-14 K.
+* The scalar slabs and init blocks built from the band and from the full dumps
+  are bit-identical (12 variables).
+
+rms misfit of the window-mean profile against the parent:
+
+| quantity | region | (a) 933 nested | (b) 934 control | b/a |
+|---|---|---|---|---|
+| `thl` [K] | top 3 cells, interior | 9.0e-4 | 9.0e-2 | 99 |
+| `thl` [K] | below the top zone, interior | 1.1e-2 | 3.1e-2 | 2.8 |
+| `thl` [K] | all levels, first 8 m inside the zone | 8.2e-3 | 3.3e-2 | 4.0 |
+| `w'thl'` [K m/s] | top 3 faces, interior | 6.1e-3 | 2.5e-2 | 4.1 |
+| `w'thl'` [K m/s] | below the top zone, interior | 1.7e-3 | 7.4e-3 | 4.3 |
+| `w'thl'` [K m/s] | all faces, near-face | 4.8e-3 | 1.6e-2 | 3.3 |
+| `s1` [-] | top 3 cells, interior | 1.3e-3 | 6.8e-2 | 54 |
+| `s1` [-] | all levels, near-face | 3.2e-3 | 7.8e-2 | 24 |
+| `<u>` [m/s] | top 3 cells, interior | 2.0e-3 | 1.2e-3 | 0.6 |
+| `<u>` [m/s] | below the top zone, interior | 1.3e-2 | 1.3e-2 | 1.0 |
+| `w_rms` [m/s] | top 3 cells, interior | 3.5e-2 | 3.6e-2 | 1.0 |
+
+Asserted:
+
+* (a) < 0.5 (b) for `thl` near the lid and near the faces;
+* (a) < (b) for `w'thl'` near the lid;
+* the top-band `<u>` misfit of (a), 4.3e-3 m/s, is inside the parent's
+  half-window spread of 2.1e-2 m/s.
+
+The two children's velocity statistics agree with each other.  At Ri_b = 0.6,
+over this window, the scalar BCs change `thl` and `s1` near the boundaries much
+more than they change the flow.  The 3.5e-2 m/s `w_rms` misfit under the lid
+is V8's top-zone damping (the 3 s cadence), not a scalar effect: the control
+shows it equally.
+
+Cost: about 45 min on a login node with the debug binary, almost all of it the
+parent.  The two children take 3-5 min each.

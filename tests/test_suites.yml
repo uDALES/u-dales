@@ -959,6 +959,32 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/validation/nesting/test_v8_nestparent_tiny.py"
+      # V9 (nesting v2 WP7, scalar nesting): V8's nested-top child in mixed
+      # convection -- the parent heated from its ground and roof facets, with
+      # thl, buoyancy and a passive tracer -- driven from the parent's
+      # &NESTPARENT band with every scalar nested, against a control from a
+      # file without scalars.  Needs a binary with scalar nesting.
+      - label: "nesting-validation: V9 nested mixed convection tiny (scalar nesting)"
+        class: experimental
+        kind: system
+        component: nesting
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/validation/nesting/test_v9_mixedconv_tiny.py"
+      # The harness's scalar plumbing (caselib field-dump scalars, the cut, the
+      # facet-heating selection), on synthetic data -- no solver.
+      - label: "nesting-validation: scalar plumbing of the harness (no solver)"
+        class: experimental
+        kind: unit
+        component: nesting
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/validation/nesting/test_scalar_plumbing.py"
 
   supported-macos:
     includes:

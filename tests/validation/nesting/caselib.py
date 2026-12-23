@@ -174,12 +174,32 @@ def write_prof(path: Path, zf: np.ndarray, u: np.ndarray, v: np.ndarray,
     u = np.broadcast_to(np.asarray(u, dtype=float), zf.shape)
     v = np.broadcast_to(np.asarray(v, dtype=float), zf.shape)
     e12 = np.broadcast_to(np.asarray(e12, dtype=float), zf.shape)
+    # ``thl`` may be a profile (V9 seeds the child with the parent's); a float
+    # is formatted exactly as before, so every earlier prof.inp is unchanged.
+    thl = np.broadcast_to(np.asarray(thl, dtype=float), zf.shape)
     with path.open("w", encoding="ascii", newline="\n") as fh:
         fh.write(f"# {comment}\n")
         fh.write("# z thl qt u v e12\n")
         for k, z in enumerate(zf):
-            fh.write(f"{z:20.12f} {thl:16.9f} {qt:16.9f} "
+            fh.write(f"{z:20.12f} {thl[k]:16.9f} {qt:16.9f} "
                      f"{u[k]:16.9f} {v[k]:16.9f} {e12[k]:16.9f}\n")
+    return path
+
+
+def write_scalar_inp(path: Path, zf: np.ndarray, profiles: np.ndarray,
+                     comment: str = "") -> Path:
+    """``scalar.inp.<expnr>``: ``z s1 .. sN``, one row per level.
+
+    The layout ``modstartup::readinitfiles`` reads for ``nsv > 0``: two header
+    lines, then ``height(k), svprof(k, 1:nsv)``.
+    """
+    zf = np.asarray(zf, dtype=float)
+    profiles = np.asarray(profiles, dtype=float).reshape(zf.size, -1)
+    with path.open("w", encoding="ascii", newline="\n") as fh:
+        fh.write(f"# {comment}\n")
+        fh.write("# z " + " ".join(f"s{n + 1}" for n in range(profiles.shape[1])) + "\n")
+        for k, z in enumerate(zf):
+            fh.write(f"{z:20.12f}" + "".join(f" {x:16.9f}" for x in profiles[k]) + "\n")
     return path
 
 
@@ -244,8 +264,98 @@ def run_preprocessing(casedir: Path, ibm_backend: str = "auto") -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Facet heating (V9, mixed convection)
+# --------------------------------------------------------------------------- #
+
+#: Facet classes :func:`heated_facets` assigns, by outward normal and height.
+FACET_GROUND, FACET_ROOF, FACET_WALL = "ground", "roof", "wall"
+
+
+def classify_facets(casedir: Path, building_height: float,
+                    tol: float = 1.0e-6) -> np.ndarray:
+    """Class of every facet of ``casedir`` (in facet order): ground, roof or wall.
+
+    ``ground``: outward normal ``+z`` at ``z = 0``; ``roof``: normal ``+z`` at
+    ``z = building_height``; ``wall``: every other facet (normal in the
+    horizontal plane -- the cube array has nothing else).  The normals are the
+    ones the solver reads, ``facets.inp.<nr>``; the heights are the facet
+    centroids of the case STL, which must hold exactly ``nfcts`` faces in the
+    same order (checked: the STL's own normals must agree with ``facets.inp``).
+    A ``+z`` facet at any other height, or a facet with a downward or sloped
+    normal, is refused rather than guessed at.
+    """
+    import trimesh
+
+    casedir = Path(casedir)
+    nr = casedir.name
+    rows = np.loadtxt(casedir / f"facets.inp.{nr}", skiprows=1, ndmin=2)
+    normals = rows[:, 1:4]
+    mesh = trimesh.load_mesh(str(casedir / f"geom.{nr}.stl"))
+    if len(mesh.faces) != normals.shape[0]:
+        raise ValueError(f"{casedir}: geom.{nr}.stl has {len(mesh.faces)} faces but "
+                         f"facets.inp.{nr} {normals.shape[0]}; was the geometry uniformised?")
+    if not np.allclose(mesh.face_normals, normals, atol=1.0e-4):
+        raise ValueError(f"{casedir}: the STL normals do not match facets.inp.{nr}")
+    zc = mesh.triangles_center[:, 2]
+    up = np.abs(normals[:, 2] - 1.0) < tol
+    horizontal = np.abs(normals[:, 2]) < tol
+    out = np.full(normals.shape[0], FACET_WALL, dtype=object)
+    out[up & (np.abs(zc) < 1.0e-6)] = FACET_GROUND
+    out[up & (np.abs(zc - building_height) < 1.0e-6)] = FACET_ROOF
+    odd = ~(horizontal | up) | (up & (out == FACET_WALL))
+    if odd.any():
+        raise ValueError(f"{casedir}: {int(odd.sum())} facets are neither ground, roof nor "
+                         f"vertical wall (first: normal {normals[odd][0]}, z = {zc[odd][0]:g})")
+    return out
+
+
+def heated_facets(casedir: Path, building_height: float) -> np.ndarray:
+    """**Which facets are heated** in a mixed-convection case: the ground and the roofs.
+
+    Boolean mask in facet order.  This is the one definition of the heated set
+    (``config.FacetHeating``): facets with outward normal ``+z`` at the ground
+    (``z = 0``) or on a roof (``z = building_height``), as classified by
+    :func:`classify_facets`.  Walls are not heated -- the configuration the
+    uDALES mixed-convection cases use.  Applied to the parent and the child
+    alike, so a child facet is heated exactly when the parent facet it
+    restricts is.
+    """
+    cls = classify_facets(casedir, building_height)
+    return (cls == FACET_GROUND) | (cls == FACET_ROOF)
+
+
+def write_facet_temperatures(casedir: Path, heating, building_height: float) -> Dict[str, int]:
+    """Overwrite ``Tfacinit.inp.<nr>``: ``heating.t_hot`` on :func:`heated_facets`,
+    ``heating.t_air`` on every other facet.  Returns the facet counts per class.
+
+    ``UDPrep`` writes a uniform ``Tfacinit`` (``seb.facT``) for ``iwalltemp =
+    2``; this replaces it after preprocessing, in the format
+    ``initfac::readfacetfiles`` reads (one header line, one temperature per
+    facet).  With ``lEB = .false.`` the facet temperatures never change.
+    """
+    casedir = Path(casedir)
+    nr = casedir.name
+    cls = classify_facets(casedir, building_height)
+    hot = (cls == FACET_GROUND) | (cls == FACET_ROOF)
+    temps = np.where(hot, float(heating.t_hot), float(heating.t_air))
+    with (casedir / f"Tfacinit.inp.{nr}").open("w", encoding="ascii", newline="\n") as fh:
+        fh.write(f"# heated ground and roof facets at {heating.t_hot:g} K, walls at "
+                 f"{heating.t_air:g} K (caselib.heated_facets)\n")
+        for t in temps:
+            fh.write(f"{t:.4f}\n")
+    return {c: int((cls == c).sum()) for c in (FACET_GROUND, FACET_ROOF, FACET_WALL)}
+
+
+# --------------------------------------------------------------------------- #
 # Reading uDALES field dumps
 # --------------------------------------------------------------------------- #
+
+
+def _scalars_in(names) -> Tuple[str, ...]:
+    """The nestable scalars (``thl``, ``qt``, ``s<n>``) among ``names``, file-ordered."""
+    from udprep.nesting import is_scalar_name, order_scalar_names
+
+    return order_scalar_names([name for name in names if is_scalar_name(name)])
 
 
 def field_dump_files(rundir: Path, expnr: Any) -> List[Path]:
@@ -290,6 +400,9 @@ class FieldDump:
         self._shapes: Dict[Path, Tuple[int, int, int]] = {}
         self._open: Dict[Path, Any] = {}
         self.times: np.ndarray = np.zeros(0)
+        #: the scalars the dump carries (``thl`` from ``fieldvars`` ``th``,
+        #: ``qt``, ``s1``..), in nesting-file order; ``()`` for a velocity dump
+        self.scalars: Tuple[str, ...] = ()
         self._probe()
 
     # The production parent writes ~600 levels across 64 rank files and the
@@ -338,6 +451,9 @@ class FieldDump:
             j0 = int(round(ym[0] / self.dx))
             if abs(zm[0]) > 1.0e-9:
                 raise ValueError(f"{path}: zm does not start at 0")
+            if path == self.files[0]:
+                with Dataset(path, "r") as ds:
+                    self.scalars = _scalars_in(ds.variables)
             self._offsets[path] = (i0, j0)
             self._shapes[path] = (xm.size, ym.size, zm.size)
             itot = max(itot, i0 + xm.size)
@@ -366,6 +482,51 @@ class FieldDump:
                 block = np.asarray(ds.variables[name][n, :, :, :], dtype=np.float64)
                 out[i0:i0 + ni, j0:j0 + nj, 0:nk] = block.transpose(2, 1, 0)
         return u, v, w
+
+    def read_scalars(self, n: int, names: Optional[Sequence[str]] = None
+                     ) -> Dict[str, np.ndarray]:
+        """Global scalars at time level ``n``, each ``(itot, jtot, ktot)`` at the
+        cell centres; ``names`` (default: all of :attr:`scalars`) must be present.
+
+        The field dump writes the scalars' ``m`` fields (``thlm``, ``qtm``,
+        ``svm``) over ``ib:ie, jb:je, kb:ke`` -- the cell-centre counterpart of
+        :meth:`read_level`'s ``um``/``vm``/``wm``, at the same instant.
+        """
+        names = self.scalars if names is None else tuple(names)
+        missing = [s for s in names if s not in self.scalars]
+        if missing:
+            raise KeyError(f"{self.rundir}: the field dump carries no {', '.join(missing)} "
+                           f"(it has {list(self.scalars) or 'no scalars'}); add them to "
+                           "&OUTPUT fieldvars ('th', 'qt', 's1'..)")
+        out = {s: np.empty((self.itot, self.jtot, self.ktot), dtype=np.float64)
+               for s in names}
+        for path in self.files:
+            i0, j0 = self._offsets[path]
+            ni, nj, nk = self._shapes[path]
+            ds = self._dataset(path)
+            for s in names:
+                block = np.asarray(ds.variables[s][n, :, :, :], dtype=np.float64)
+                out[s][i0:i0 + ni, j0:j0 + nj, 0:nk] = block.transpose(2, 1, 0)
+        return out
+
+    def child_scalar_block(self, scalars: Dict[str, np.ndarray],
+                           i0: int, j0: int, ni: int, nj: int,
+                           nk: Optional[int] = None, top: bool = False
+                           ) -> Dict[str, np.ndarray]:
+        """The scalar counterpart of :meth:`child_block`: ``(ni, nj, K)`` cell centres.
+
+        Same vertical rules as ``u``: ``K = ktot`` for the full-height cut,
+        ``nk`` for a lower child, ``nk + 1`` with a nested ``top`` (the last
+        level is the ghost centre above the child lid, the parent's own centre
+        ``nk + 1`` at r = 1).  A cell-centre cut needs no extra face, so the
+        east/north edge is no restriction here.
+        """
+        nk = self.ktot if nk is None else int(nk)
+        nc = nk + 1 if top else nk
+        if nk < 1 or nc > self.ktot:
+            raise ValueError(f"a child of {nk} cells{' with a nested top' if top else ''} "
+                             f"needs {nc} parent scalar levels; the parent has {self.ktot}")
+        return {s: a[i0:i0 + ni, j0:j0 + nj, :nc].copy() for s, a in scalars.items()}
 
     def child_block(self, u: np.ndarray, v: np.ndarray, w: np.ndarray,
                     i0: int, j0: int, ni: int, nj: int,
@@ -552,6 +713,8 @@ class CoarsenedFieldDump:
         self.times = dump.times
         self.rundir = dump.rundir
         self.expnr = dump.expnr
+        #: the coarse view carries no scalars (the refined path does not nest them)
+        self.scalars: Tuple[str, ...] = ()
 
     @property
     def ntime(self) -> int:
@@ -702,6 +865,15 @@ class NestParent:
         self.top_k2 = int(header.get("top_k_end", 0)) - 1
         if self.has_top and not self._top:
             raise ValueError("has_top = 1 but no band file carries a top block")
+        #: nestparent schema 3 (v2 WP7): the scalars every block carries, in
+        #: nesting-file order (``thl``, ``qt``, ``s1``..); ``()`` before schema 3
+        #: or for a parent without scalars
+        from udprep.nesting import order_scalar_names
+
+        self.scalars: Tuple[str, ...] = order_scalar_names(str(header.get("scalars", "")))
+        if int(header.get("nscalar", len(self.scalars))) != len(self.scalars):
+            raise ValueError(f"nscalar = {header.get('nscalar')} but scalars = "
+                             f"{header.get('scalars')!r}")
         self.times = times if times is not None else np.zeros(0)
 
     @property
@@ -742,6 +914,82 @@ class NestParent:
                 raise ValueError(f"block {comp}{name} levels {k1}..{k1 + nk - 1} fall "
                                  f"outside the box")
             arr[ia:ia + ni + di, ja:ja + nj + dj, k1:k1 + nk] = block
+
+    # -- scalars (nestparent schema 3) --------------------------------------- #
+
+    def _scalar_names(self, names: Optional[Sequence[str]]) -> Tuple[str, ...]:
+        names = self.scalars if names is None else tuple(names)
+        missing = [s for s in names if s not in self.scalars]
+        if missing:
+            raise KeyError(f"{self.rundir}: the nestparent files carry no {', '.join(missing)} "
+                           f"(they have {list(self.scalars) or 'no scalars'})")
+        return names
+
+    def _place_scalars(self, out: Dict[str, np.ndarray], ds, name: str, i1: int, i2: int,
+                       j1: int, j2: int, n: Optional[int], k1: int = 0) -> None:
+        """Copy the scalar blocks ``<s><name>`` of ``ds`` into the box arrays ``out``."""
+        ia, ja = i1 - self.i0, j1 - self.j0
+        ni, nj = i2 - i1 + 1, j2 - j1 + 1
+        for sname, arr in out.items():
+            var = ds.variables[f"{sname}{name}"]
+            block = np.asarray(var[n, :, :, :] if n is not None else var[:, :, :],
+                               dtype=np.float64).transpose(2, 1, 0)
+            nk = block.shape[2]
+            if ia < 0 or ja < 0 or ia + ni > arr.shape[0] or ja + nj > arr.shape[1] \
+                    or k1 + nk > arr.shape[2]:
+                raise ValueError(f"block {sname}{name} at cells {i1}..{i2} x {j1}..{j2}, "
+                                 f"levels {k1}..{k1 + nk - 1} falls outside the box")
+            arr[ia:ia + ni, ja:ja + nj, k1:k1 + nk] = block
+
+    def _empty_scalars(self, names: Sequence[str]) -> Dict[str, np.ndarray]:
+        return {s: np.full((self.ni, self.nj, self.ktot), np.nan, dtype=np.float64)
+                for s in names}
+
+    def read_scalars(self, n: int, names: Optional[Sequence[str]] = None
+                     ) -> Dict[str, np.ndarray]:
+        """Box scalars at time level ``n``, each ``(ni, nj, ktot)``; ``NaN`` outside the band.
+
+        The scalar counterpart of :meth:`read_level`: the four strips and the
+        top block (``<s>_west`` .. ``<s>_top``), at the cell centres.
+        """
+        out = self._empty_scalars(self._scalar_names(names))
+        for path in self.files:
+            ds = self._dataset(path)
+            for suffix, i1, i2, j1, j2 in self._pieces[path]:
+                self._place_scalars(out, ds, suffix, i1, i2, j1, j2, n)
+            if path in self._top:
+                self._place_scalars(out, ds, "_top", *self._top[path], n, k1=self.top_k1)
+        return out
+
+    def read_init_scalars(self, names: Optional[Sequence[str]] = None
+                          ) -> Dict[str, np.ndarray]:
+        """The whole box of every scalar from the ``nestparent_init`` files."""
+        from netCDF4 import Dataset
+
+        if not self.init_files:
+            raise FileNotFoundError(
+                f"no nesting.out.init.???.???.{self.expnr}.nc under {self.rundir}")
+        out = self._empty_scalars(self._scalar_names(names))
+        for path in self.init_files:
+            with Dataset(path, "r") as ds:
+                i1, i2, j1, j2 = self._block_range(ds.variables["u"])
+                self._place_scalars(out, ds, "", i1, i2, j1, j2, None)
+        if not all(np.isfinite(a).all() for a in out.values()):
+            raise ValueError("the nestparent_init files do not cover the whole box")
+        return out
+
+    def child_scalar_block(self, scalars: Dict[str, np.ndarray],
+                           i0: int, j0: int, ni: int, nj: int,
+                           nk: Optional[int] = None, top: bool = False
+                           ) -> Dict[str, np.ndarray]:
+        """The scalar counterpart of :meth:`child_block`, same checks, same vertical cut
+        (``nk`` levels, ``nk + 1`` with a nested ``top``)."""
+        u = np.zeros((self.ni + 1, self.nj, self.ktot))
+        v = np.zeros((self.ni, self.nj + 1, self.ktot))
+        w = np.zeros((self.ni, self.nj, self.ktot + 1))
+        cu, _, _ = self.child_block(u, v, w, i0, j0, ni, nj, nk=nk, top=top)  # the checks
+        nc = cu.shape[2]
+        return {s: a[:, :, :nc].copy() for s, a in scalars.items()}
 
     def read_level(self, n: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Box ``(u, v, w)`` at time level ``n``; ``NaN`` outside the band."""

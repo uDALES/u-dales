@@ -60,11 +60,14 @@ from caselib import (
     cube_geometry,
     load_solid_mask,
     run_preprocessing,
+    write_facet_temperatures,
     write_lscale,
     write_namoptions,
     write_prof,
+    write_scalar_inp,
 )
 from config import Preset, RefinedPoint, get_preset
+from make_parent_case import add_scalar_sections
 
 from udprep.nesting import (
     COMPONENTS,
@@ -108,9 +111,10 @@ def child_sections(preset: Preset, runtime: float) -> "OrderedDict":
             ("ylen", preset.child_ylen),
         ])),
         ("PHYSICS", OrderedDict([
-            ("ltempeq", False),
+            # the parent's: V9 carries thl with buoyancy, every earlier preset neither
+            ("ltempeq", preset.ltempeq),
             ("lmoist", False),
-            ("lbuoyancy", False),
+            ("lbuoyancy", preset.lbuoyancy),
             ("lcoriol", False),
             ("lprofforc", False),
             ("luvolflowr", False),
@@ -181,7 +185,7 @@ def child_sections(preset: Preset, runtime: float) -> "OrderedDict":
             # The child's own dump interval, not the parent's: a 0.5 s parent
             # (C0b) drives children whose statistics are still taken at 3 s.
             ("tinstantdump", preset.child_dtdump),
-            ("fieldvars", "u0,v0,w0"),
+            ("fieldvars", preset.fieldvars),
         ])),
         ("INP", OrderedDict([
             ("zsize", preset.child_zsize),
@@ -199,6 +203,19 @@ def child_sections(preset: Preset, runtime: float) -> "OrderedDict":
         sections["NESTING"]["nest_top"] = True
         sections["NESTING"]["nest_topguardwidth"] = preset.topguardwidth
         sections["NESTING"]["nest_topzonewidth"] = preset.topzonewidth
+    # Scalars (V9): the parent's heating and passive scalars, and the lateral
+    # scalar BCs.  With the scalars nested (schema 4) nesting owns their ghosts
+    # on both nested directions and the solver skips these; for the control
+    # child (a file with scalars = "") they are the pre-WP7 behaviour -- the
+    # profile inlet from prof.inp/scalar.inp and the convective outlet -- rather
+    # than the periodic default, which would wrap the child onto itself.
+    add_scalar_sections(sections, preset)
+    if preset.ltempeq:
+        sections["BC"]["BCxT"] = 2
+        sections["BC"]["BCyT"] = 2
+    if preset.nsv > 0:
+        sections["BC"]["BCxs"] = 2
+        sections["BC"]["BCys"] = 2
     return sections
 
 
@@ -486,6 +503,21 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
     if driving is None:
         driving = DrivingParent.matched(parent_dir, preset)
     dump = driving.dump
+    # The scalars the child carries (read from the parent for the prof.inp /
+    # scalar.inp seed even when the file does not nest them) and the ones its
+    # nesting file carries -- all or none (config.Preset.nest_scalars).
+    sc_names = preset.scalar_names
+    sc_nested = preset.nested_scalar_names
+    if sc_names and driving.interpolates:
+        raise NotImplementedError(
+            "scalars are only cut at r = 1 here; the refined path would pass them to "
+            "udprep.nesting.slabs_from_parent / initial_fields_from_parent(scalars=)")
+    if sc_names:
+        missing = [n for n in sc_names if n not in getattr(dump, "scalars", ())]
+        if missing:
+            raise ValueError(
+                f"the child carries {list(sc_names)} but the parent's {driving.source} "
+                f"output has no {', '.join(missing)}")
     if driving.interpolates and (preset.child_ktot != preset.ktot or preset.nested_top):
         raise NotImplementedError(
             "a child lower than its parent (child_nz / nzone_top, V8) is only cut at "
@@ -525,6 +557,11 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
         ],
     )
     run_preprocessing(casedir, ibm_backend=ibm_backend)
+    heated_counts = None
+    if preset.facet_heating is not None:
+        # the same rule as the parent's (caselib.heated_facets): ground and roofs
+        heated_counts = write_facet_temperatures(casedir, preset.facet_heating,
+                                                 preset.building_height)
 
     # ---- cut or interpolate the slabs, accumulating the profile on the way - #
     grid = child_grid(preset)
@@ -563,6 +600,7 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
     nkp = fluid.shape[2]
     usum = np.zeros(nkp)
     vsum = np.zeros(nkp)
+    ssum = {sn: np.zeros(nkp) for sn in sc_names}
     ncell = fluid.sum(axis=(0, 1)).astype(float)
     ncell[ncell == 0] = np.nan
     # The driving parent's own interior statistics, on its own grid.  Free here
@@ -615,10 +653,15 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
     cell_sumsq_valid = {c: np.zeros((ii_p.size, jj_p.size, nkp)) for c in "uvw"}
     validation_times: List[float] = []
 
-    def accumulate_profile(cu, cv, cw, t_local: float) -> None:
+    def accumulate_profile(cu, cv, cw, t_local: float,
+                           csc: Optional[Dict[str, np.ndarray]] = None) -> None:
         uc, vc, wc = caselib.cell_centred(cu[:-1], cv[:, :-1], cw[:, :, :-1])
         usum[:] += np.where(fluid, uc, 0.0).sum(axis=(0, 1)) / ncell
         vsum[:] += np.where(fluid, vc, 0.0).sum(axis=(0, 1)) / ncell
+        # the scalars' plane mean, over the same cells as u's (the last cell in
+        # each direction dropped, as cell_centred does)
+        for sn in sc_names:
+            ssum[sn][:] += np.where(fluid, csc[sn][:-1, :-1, :-1], 0.0).sum(axis=(0, 1)) / ncell
         in_window = validation_t0 - 1.0e-6 <= t_local <= validation_t1 + 1.0e-6
         if in_window:
             validation_times.append(t_local)
@@ -670,6 +713,8 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
         allow_refinement_violation=True,
         refinement_reason=refinement_reason,
         nzone_top=preset.nzone_top,
+        # schema 4: every scalar the child carries, or none (the V9 control)
+        **({"scalars": sc_nested} if sc_nested else {}),
     )
     # A child lower than the parent (V8): the cut stops at the child lid, or
     # with a nested top one level above it (caselib.FieldDump.child_block), and
@@ -691,6 +736,14 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
             tu, tv, tw = cu, cv, cw   # what the slabs are cut from
             if lower:
                 cu, cv, cw = cu[:, :, :nkc], cv[:, :, :nkc], cw[:, :, :nkc + 1]
+            # the scalars at the cell centres, cut like u (one level above the
+            # lid with a nested top); csc on the child's own levels
+            tsc: Dict[str, np.ndarray] = {}
+            csc: Dict[str, np.ndarray] = {}
+            if sc_names:
+                tsc = dump.child_scalar_block(dump.read_scalars(int(lev), sc_names),
+                                              pi0, pj0, pni, pnj, **cut_kw)
+                csc = {sn: a[:, :, :nkc] for sn, a in tsc.items()}
             initial_fields = None
             if n == 0 and not driving.complete_levels:
                 # The band has no interior: the initial block is the parent's
@@ -706,9 +759,16 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
                     raise RuntimeError(
                         f"nestparent_init is stamped t = {dump.init_time} but the first "
                         f"band level is t = {all_times[0]}")
-                accumulate_profile(iu, iv, iw, float(dump.init_time) - float(times[0]))
+                isc: Dict[str, np.ndarray] = {}
+                if sc_names:
+                    isc = dump.read_init_scalars(sc_names)
+                    if lower:
+                        isc = dump.child_scalar_block(isc, pi0, pj0, pni, pnj, **cut_kw)
+                    isc = {sn: a[:, :, :nkc] for sn, a in isc.items()}
+                accumulate_profile(iu, iv, iw, float(dump.init_time) - float(times[0]), isc)
                 if preset.init_from_parent:
                     cu, cv, cw = iu, iv, iw
+                    csc = isc
             if n == 0 and preset.init_from_parent:
                 # Schema 2's optional full-domain block: the child cold-starts from
                 # the parent's own instantaneous field, so the interior turbulence
@@ -734,6 +794,8 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
                 else:
                     # copies: the profile below still needs the parent's own field
                     initial_fields = {"u": cu.copy(), "v": cv.copy(), "w": cw.copy()}
+                    # schema 4: the <s>_init blocks of the nested scalars
+                    initial_fields.update({sn: csc[sn].copy() for sn in sc_nested})
                     div0 = float(np.max(np.abs(discrete_divergence(grid, cu, cv, cw))))
                 has_initial = True
             if driving.interpolates:
@@ -741,15 +803,16 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
                                           parent_masks=parent_masks,
                                           prolongation=prolongation)
             else:
-                level = slabs_from_fields(grid, nzone, tu, tv, tw,
-                                          nzone_top=preset.nzone_top)
+                level = slabs_from_fields(
+                    grid, nzone, tu, tv, tw, nzone_top=preset.nzone_top,
+                    scalars={sn: tsc[sn] for sn in sc_nested} if sc_nested else None)
             # A slab that reached past a nestparent band is NaN, not zero.
             check_finite_slabs(level, getattr(dump, "nzone", pni), driving.dx)
             phi_after[n] = writer.append_level(
                 times[n] - times[0], level, initial_fields=initial_fields,
             )["flux_residual"]
             if driving.complete_levels:
-                accumulate_profile(cu, cv, cw, float(times[n] - times[0]))
+                accumulate_profile(cu, cv, cw, float(times[n] - times[0]), csc)
     # cadence, correction and refinement, accumulated level by level in the
     # writer; the refinement verdict already carries "allowed" and the reason
     diagnostics = writer.diagnostics
@@ -788,8 +851,19 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
                         "(fluid cells only)"
                         + ("" if driving.complete_levels else
                            ", from the nestparent initial block only"))
+    sprof = {}
+    for sn in sc_names:
+        # the parent's plane-mean scalar profiles (fluid only), on the child's
+        # levels: the inlet profile of the V9 control, the seed of both children
+        sprof[sn] = np.empty(preset.child_ktot)
+        sprof[sn][:-1] = ssum[sn] / n_profile
+        sprof[sn][-1] = sprof[sn][-2]
     write_prof(casedir / f"prof.inp.{nr}", zf, u=uprof, v=vprof, e12=preset.tke0,
-               comment=prof_comment)
+               comment=prof_comment, **({"thl": sprof["thl"]} if preset.ltempeq else {}))
+    if preset.nsv > 0:
+        write_scalar_inp(casedir / f"scalar.inp.{nr}", zf,
+                         np.column_stack([sprof[f"s{m}"] for m in range(1, preset.nsv + 1)]),
+                         comment=prof_comment)
     # ---- the VALIDATION profile: windowed, not the full record ----------- #
     # imean/imsq/cell_sum/cell_sumsq above span every supplied level and only
     # feed prof.inp (unchanged above). analyse_v0.parent_deficit instead
@@ -970,6 +1044,20 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
             "topguardwidth": float(preset.topguardwidth),
             "topzonewidth": float(preset.topzonewidth),
             "lid": "nested (case C)" if preset.nested_top else "rigid (case A)",
+        }
+    if sc_names:
+        # Only with scalars (V9), so every earlier manifest is unchanged.
+        manifest["scalars"] = {
+            "carried": list(sc_names),
+            "nested": list(sc_nested),
+            "facet_heating": (None if preset.facet_heating is None else {
+                "mechanism": "iwalltemp = 2, fixed facet temperatures (lEB = .false.)",
+                "heated": "ground and roof facets (caselib.heated_facets)",
+                "t_hot": preset.facet_heating.t_hot,
+                "t_air": preset.facet_heating.t_air,
+                "facets": heated_counts,
+            }),
+            "seed_profiles": {sn: sprof[sn].tolist() for sn in sc_names},
         }
     (casedir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n",
                                            encoding="ascii")

@@ -54,9 +54,11 @@ import numpy as np
 from caselib import (
     cube_geometry,
     run_preprocessing,
+    write_facet_temperatures,
     write_lscale,
     write_namoptions,
     write_prof,
+    write_scalar_inp,
 )
 from config import Preset, get_preset
 
@@ -76,7 +78,7 @@ def parent_sections(preset: Preset, *, warmstart: bool, startfile: str,
     nestparent = OrderedDict([("lnestparent", False)])
     if production and preset.writes_nestparent:
         nestparent = preset.nestparent_sections(nestparent_child)
-    return OrderedDict([
+    sections = OrderedDict([
         ("RUN", OrderedDict([
             ("iexpnr", int(nr)),
             ("runmode", 1),
@@ -106,9 +108,9 @@ def parent_sections(preset: Preset, *, warmstart: bool, startfile: str,
             ("ylen", preset.ylen),
         ])),
         ("PHYSICS", OrderedDict([
-            ("ltempeq", False),
+            ("ltempeq", preset.ltempeq),
             ("lmoist", False),
-            ("lbuoyancy", False),
+            ("lbuoyancy", preset.lbuoyancy),
             ("lcoriol", False),
             ("lprofforc", False),
             ("luvolflowr", False),
@@ -141,7 +143,9 @@ def parent_sections(preset: Preset, *, warmstart: bool, startfile: str,
         ("OUTPUT", OrderedDict([
             ("lfielddump", production and preset.writes_fielddump),
             ("tinstantdump", preset.fielddump_interval if production else 1.0e9),
-            ("fieldvars", "u0,v0,w0"),
+            # "u0,v0,w0" for every preset before V9; plus "th" and "s1".. when
+            # the preset carries scalars (the reference V9 compares against)
+            ("fieldvars", preset.fieldvars),
         ])),
         ("NESTPARENT", nestparent),
         ("INP", OrderedDict([
@@ -152,6 +156,29 @@ def parent_sections(preset: Preset, *, warmstart: bool, startfile: str,
             ("thl0", 288.0),
         ])),
     ])
+    add_scalar_sections(sections, preset)
+    return sections
+
+
+def add_scalar_sections(sections: "OrderedDict", preset: Preset) -> None:
+    """The scalar keys of a V9 case, parent and child alike (inert otherwise).
+
+    * ``facet_heating``: ``&WALLS iwalltemp = 2`` -- the wall function against
+      the prescribed facet temperatures of ``Tfacinit.inp``
+      (:func:`caselib.write_facet_temperatures`, ground and roofs hot), with
+      ``lEB`` left off so they stay fixed; the stability-corrected momentum
+      wall function (``iwallmom = 2``) then stays on as well.
+    * ``nsv > 0``: ``&SCALARS nsv`` (profiles from ``scalar.inp``).
+
+    The lid keeps the default zero-flux ``BCtopT``/``BCtops``: the periodic
+    parent heats up slowly (nothing removes the facets' heat), which is part of
+    what the child's faces and lid have to be told.
+    """
+    if preset.facet_heating is not None:
+        sections["WALLS"]["iwalltemp"] = 2
+        sections["ENERGYBALANCE"] = OrderedDict([("lEB", False)])
+    if preset.nsv > 0:
+        sections["SCALARS"] = OrderedDict([("nsv", int(preset.nsv))])
 
 
 #: ``initd<ntrun:08d>_<x:03d>_<y:03d>.<expnr>`` -- modsave's restart file name.
@@ -253,6 +280,9 @@ def build(outdir: Path, preset: Preset, ibm_backend: str = "auto",
 
     cube_geometry(preset, 0.0, 0.0, preset.xlen, preset.ylen,
                   casedir / f"geom.{nr}.stl")
+    if preset.nsv > 0:
+        write_scalar_inp(casedir / f"scalar.inp.{nr}", zf, preset.initial_scalar_profile(zf),
+                         comment=f"V9 parent ({preset.name}): s<n> = z / zsize, no source")
 
     # The canonical namelist is the production one: UDPrep reads namoptions.<nr>
     # and writes the &WALLS point counts back into it.  The spin-up variant is a
@@ -282,6 +312,11 @@ def build(outdir: Path, preset: Preset, ibm_backend: str = "auto",
         )
 
     run_preprocessing(casedir, ibm_backend=ibm_backend)
+    if preset.facet_heating is not None:
+        counts = write_facet_temperatures(casedir, preset.facet_heating,
+                                          preset.building_height)
+        print(f"[make_parent_case] heated facets (ground + roof) at "
+              f"{preset.facet_heating.t_hot:g} K: {counts}")
 
     # UDPrep only touches namoptions.<nr>; mirror the &WALLS counts it added into
     # the spin-up namelist so the two phases see identical geometry input.
