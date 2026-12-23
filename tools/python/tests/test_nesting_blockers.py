@@ -1069,6 +1069,7 @@ class _PresetStub:
         self.child_xlen = xlen
         self.child_ylen = ylen
         self.zsize = zsize
+        self.child_zsize = zsize
 
 
 def _driving_parent_masks(parent_dir, fluid, itot, jtot, ktot, dx):

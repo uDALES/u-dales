@@ -33,8 +33,18 @@ the flux bookkeeping covers **five** faces -- the four lateral ones and the lid
 -- and the correction's uniform outward increment is applied to the lid too.
 A schema 3 file with ``has_top = 0`` is a schema 2 file in every other respect.
 
-All three versions are read, by this module and by ``src/nesting_read.f90``;
-this module writes version 3 unless told otherwise.
+Version 4 (nesting v2 WP7, scalar nesting) adds the parent's **scalars**
+``thl``, ``qt`` and ``s1``..``sN``, named by the ``scalars``/``nscalar``
+attributes, on every slab the file has (``<s>_west`` ... ``<s>_top``) and in
+the initial-condition block (``<s>_init``), all at the cell-centre stagger
+``"xf yf zf"``.  Scalars are interpolated by the same conservative operator,
+which at the cell centre is conservative in all three directions, and carry
+**no** flux bookkeeping or correction: :func:`net_volume_flux`,
+``flux_residual`` and the divergence correction stay velocity-only.  A
+schema 4 file with ``scalars = ""`` is a schema 3 file in every other respect.
+
+All four versions are read, by this module and by ``src/nesting_read.f90``;
+this module writes version 4 unless told otherwise.
 
 Interpolation
 -------------
@@ -120,6 +130,20 @@ __all__ = [
     "SUPPORTED_SCHEMA_VERSIONS",
     "TOOL_VERSION",
     "REQUIRED_GLOBAL_ATTRIBUTES_V3",
+    "REQUIRED_GLOBAL_ATTRIBUTES_V4",
+    "ANALYTIC_SCALAR_COEFFS",
+    "DEFAULT_PASSIVE_SCALAR_UNITS",
+    "NAMED_SCALARS",
+    "SCALAR_COMPONENT",
+    "SCALAR_STAGGER",
+    "SCALAR_UNITS",
+    "analytic_scalar_coeffs",
+    "analytic_scalar_field",
+    "interpolate_child_scalars",
+    "is_scalar_name",
+    "order_scalar_names",
+    "scalar_units_for",
+    "scalar_variables",
     "TOP_FACE",
     "TOP_VARIABLES",
     "FaceMasks",
@@ -187,14 +211,15 @@ __all__ = [
 #: Schema this writer emits.  Version 2 adds the per-time-level
 #: post-correction ``flux_residual`` and the OPTIONAL full-domain initial
 #: condition (``u_init``/``v_init``/``w_init``); version 3 adds the OPTIONAL
-#: top slabs of a nested top (``has_top``).  Version 1 and 2 files are still
-#: read, by both this module and ``src/nesting_read.f90``.
-SCHEMA_VERSION = 3
+#: top slabs of a nested top (``has_top``); version 4 the OPTIONAL nested
+#: scalars (``scalars``/``nscalar``).  Version 1-3 files are still read, by
+#: both this module and ``src/nesting_read.f90``.
+SCHEMA_VERSION = 4
 
 #: Schema versions this module can read (and write, on request).
-SUPPORTED_SCHEMA_VERSIONS = (1, 2, 3)
+SUPPORTED_SCHEMA_VERSIONS = (1, 2, 3, 4)
 
-TOOL_VERSION = "udprep.nesting/3.0"
+TOOL_VERSION = "udprep.nesting/4.0"
 
 FACES = ("west", "east", "south", "north")
 COMPONENTS = ("u", "v", "w")
@@ -211,13 +236,43 @@ TOP_FACE = "top"
 #: Top-slab variables (schema 3, present iff ``has_top = 1``).
 TOP_VARIABLES = tuple(f"{c}_{TOP_FACE}" for c in COMPONENTS)
 
-#: ``stagger`` attribute required on every slab variable.
-STAGGER = {"u": "xh yf zf", "v": "xf yh zf", "w": "xf yf zh"}
+#: Pseudo-component naming the cell-centre stagger the nested scalars live on
+#: (schema 4).  Every geometry helper that takes a ``component`` accepts it --
+#: :func:`slab_dimensions`, :func:`top_coordinates`,
+#: :func:`conservative_interpolate`, ... -- and it is **not** in
+#: :data:`COMPONENTS`, whose loops are the velocity's (flux bookkeeping,
+#: correction, projection).
+SCALAR_COMPONENT = "c"
+
+#: ``stagger`` attribute required on every slab variable; ``"c"`` is the
+#: scalars' cell centre.
+STAGGER = {"u": "xh yf zf", "v": "xf yh zf", "w": "xf yf zh", SCALAR_COMPONENT: "xf yf zf"}
+
+#: The stagger of every nested scalar variable (schema 4).
+SCALAR_STAGGER = STAGGER[SCALAR_COMPONENT]
 
 #: Per component, per axis (x, y, z): True where the component lives on a face.
 _IS_FACE = {"u": (True, False, False),
             "v": (False, True, False),
-            "w": (False, False, True)}
+            "w": (False, False, True),
+            SCALAR_COMPONENT: (False, False, False)}
+
+#: The velocity components and the scalar cell centre: every stagger the
+#: geometry helpers know.
+_STAGGER_KEYS = COMPONENTS + (SCALAR_COMPONENT,)
+
+#: The two named scalars, in the order a file lists them; the passive scalars
+#: ``s1``..``sN`` follow (schema 4, docs/udales-nesting-spec.md section 5).
+NAMED_SCALARS = ("thl", "qt")
+
+#: Default ``units`` of a scalar variable; a passive scalar ``s<n>`` defaults
+#: to :data:`DEFAULT_PASSIVE_SCALAR_UNITS` (its units are the case's).
+SCALAR_UNITS = {"thl": "K", "qt": "kg/kg"}
+DEFAULT_PASSIVE_SCALAR_UNITS = "1"
+
+#: Suffixes of the per-scalar variables: the four lateral slabs, the top slab
+#: and the initial-condition block.
+_SCALAR_SUFFIXES = FACES + (TOP_FACE, "init")
 
 #: Axis (0 = x, 1 = y) normal to each lateral boundary face.
 _FACE_AXIS = {"west": 0, "east": 0, "south": 1, "north": 1}
@@ -301,12 +356,96 @@ REQUIRED_GLOBAL_ATTRIBUTES_V3 = REQUIRED_GLOBAL_ATTRIBUTES_V2 + (
     "fluid_top_area",
 )
 
+#: Additional global attributes required by schema 4.
+REQUIRED_GLOBAL_ATTRIBUTES_V4 = REQUIRED_GLOBAL_ATTRIBUTES_V3 + (
+    "scalars",
+    "nscalar",
+)
+
 _COORD_VARIABLES = ("xf", "xh", "yf", "yh", "zf", "zh")
 
 #: ``parent_dt`` must agree with the median spacing of the time axis to this
 #: relative tolerance.  Loose enough for a parent whose dump times carry
 #: round-off, tight enough to catch a cadence that is simply wrong.
 PARENT_DT_RTOL = 1.0e-2
+
+
+# --------------------------------------------------------------------------- #
+# Scalar names (schema 4, docs/udales-nesting-spec.md section 5 "Version 4")
+# --------------------------------------------------------------------------- #
+
+
+def _scalar_rank(name: str) -> int:
+    """Sort key of a scalar name: thl 0, qt 1, s<n> 1 + n; ``-1`` if not a scalar."""
+    if name in NAMED_SCALARS:
+        return NAMED_SCALARS.index(name)
+    if (isinstance(name, str) and len(name) > 1 and name[0] == "s" and name[1:].isdigit()
+            and name[1] != "0"):
+        return len(NAMED_SCALARS) - 1 + int(name[1:])
+    return -1
+
+
+def is_scalar_name(name: str) -> bool:
+    """Whether ``name`` is a nestable scalar: ``thl``, ``qt`` or ``s<n>``, ``n >= 1``."""
+    return _scalar_rank(name) >= 0
+
+
+def order_scalar_names(names: Any) -> Tuple[str, ...]:
+    """Validate scalar names and return them in the file's order.
+
+    ``names`` is an iterable of names or a space-separated string (the
+    ``scalars`` attribute; ``""`` or ``None`` for none).  The result is
+    ``thl``, ``qt``, ``s1``..``sN`` restricted to the names given.  Unknown
+    names (``e12`` included: SGS TKE is not a nested scalar), duplicates and a
+    gap in the passive scalars (``s2`` without ``s1``) are
+    :class:`ConfigurationError`: the solver's ``sv0(:,:,:,1..nsv)`` is a
+    contiguous run, and a file must name every one the child carries.
+    """
+    if names is None:
+        return ()
+    if isinstance(names, str):
+        names = names.split()
+    names = list(names)
+    bad = [n for n in names if not is_scalar_name(n)]
+    if bad:
+        raise ConfigurationError(
+            f"unknown nested scalar(s) {', '.join(map(repr, bad))}: the scalars are "
+            "'thl', 'qt' and 's1'..'sN' (e12 is not nested)"
+        )
+    if len(set(names)) != len(names):
+        raise ConfigurationError(f"duplicate nested scalar names in {names}")
+    ordered = tuple(sorted(names, key=_scalar_rank))
+    passive = [int(n[1:]) for n in ordered if n not in NAMED_SCALARS]
+    if passive != list(range(1, len(passive) + 1)):
+        raise ConfigurationError(
+            f"the passive scalars must be s1..sN without a gap, got "
+            f"{', '.join('s%d' % n for n in passive)}"
+        )
+    return ordered
+
+
+def scalar_units_for(name: str, units: Optional[Mapping[str, str]] = None) -> str:
+    """``units`` of scalar ``name``: ``units[name]`` if given, else the default."""
+    if units is not None and name in units:
+        return str(units[name])
+    return SCALAR_UNITS.get(name, DEFAULT_PASSIVE_SCALAR_UNITS)
+
+
+def scalar_variables(scalars: Sequence[str], has_top: bool = False,
+                     has_initial_condition: bool = False) -> Tuple[str, ...]:
+    """File variable names of ``scalars``: four lateral slabs each, then the
+    top slab and the initial-condition block when the file has them."""
+    suffixes = FACES + ((TOP_FACE,) if has_top else ()) + (("init",) if has_initial_condition
+                                                         else ())
+    return tuple(f"{s}_{suffix}" for s in scalars for suffix in suffixes)
+
+
+def _scalar_of_variable(name: str) -> Optional[str]:
+    """The scalar a variable name belongs to (``thl_west`` -> ``thl``), or None."""
+    head, sep, tail = name.rpartition("_")
+    if sep and tail in _SCALAR_SUFFIXES and is_scalar_name(head):
+        return head
+    return None
 
 #: Tangential reconstructions :func:`conservative_interpolate` offers.
 #:
@@ -760,7 +899,10 @@ def conservative_interpolate(
         The parent field at the stagger of ``component``, shape
         ``parent.component_shape(component)``.
     component
-        ``'u'``, ``'v'`` or ``'w'``.
+        ``'u'``, ``'v'`` or ``'w'``; or ``'c'`` (:data:`SCALAR_COMPONENT`)
+        for a scalar at the cell centre, which has no normal direction and is
+        reconstructed conservatively in all three -- the child cell means
+        integrate to the parent cell mean.
     x, y, z
         Target coordinates, each already at ``component``'s own stagger: face
         coordinates in the component's normal direction, cell-centre
@@ -789,8 +931,7 @@ def conservative_interpolate(
     mask stays on the parent stagger while it is needed; the three 1-D
     operators act on separate axes, so the order does not change the result.
     """
-    if component not in COMPONENTS:
-        raise ConfigurationError(f"unknown velocity component {component!r}")
+    _check_component(component)
     if prolongation not in PROLONGATIONS:
         raise ConfigurationError(
             f"unknown prolongation {prolongation!r}; expected one of {PROLONGATIONS}"
@@ -848,7 +989,61 @@ def stagger_masks_from_ibm(fluid: np.ndarray) -> Dict[str, np.ndarray]:
         lo[axis] = slice(0, fluid.shape[axis] + 1)
         hi[axis] = slice(1, fluid.shape[axis] + 2)
         out[component] = padded[tuple(lo)] & padded[tuple(hi)]
+    # the scalars' cell centre (schema 4): the IBM mask itself
+    out[SCALAR_COMPONENT] = fluid.copy()
     return out
+
+
+def _parent_scalars(parent: NestGrid, scalars: Optional[Mapping[str, np.ndarray]]
+                    ) -> Dict[str, np.ndarray]:
+    """Validate parent scalar fields (cell centres of ``parent``), file-ordered."""
+    if not scalars:
+        return {}
+    expected = parent.component_shape(SCALAR_COMPONENT)
+    out: Dict[str, np.ndarray] = {}
+    for name in order_scalar_names(scalars.keys()):
+        arr = np.asarray(scalars[name], dtype=np.float64)
+        if arr.shape != expected:
+            raise ConfigurationError(
+                f"parent scalar {name!r} has shape {arr.shape}, expected the parent's cell "
+                f"centres {expected}"
+            )
+        out[name] = arr
+    return out
+
+
+def interpolate_child_scalars(
+    parent: NestGrid,
+    scalars: Mapping[str, np.ndarray],
+    child: NestGrid,
+    allow_misaligned: Optional[bool] = False,
+    prolongation: str = DEFAULT_PROLONGATION,
+    parent_masks: Optional[Mapping[str, np.ndarray]] = None,
+    ghost_top: bool = False,
+) -> Dict[str, np.ndarray]:
+    """Interpolate parent scalars onto the whole child grid, at the cell centres.
+
+    The scalar counterpart of :func:`interpolate_child_fields` (schema 4):
+    ``scalars`` maps each name (``thl``, ``qt``, ``s1``..) to a parent field on
+    the parent's cell centres; the result maps the same names, in file order,
+    to ``(itot, jtot, ktot)`` child fields -- ``ktot + 1`` levels with
+    ``ghost_top=True``, the last the ghost centre above the lid.  The operator
+    is :func:`conservative_interpolate` at the ``"c"`` stagger, so every child
+    cell mean integrates to its parent cell mean.  ``parent_masks["c"]`` (the
+    IBM mask, :func:`stagger_masks_from_ibm`) steers the linear slopes.
+    """
+    fields = _parent_scalars(parent, scalars)
+    target = child
+    if ghost_top:
+        _check_top_reach(parent, child)
+        target = ghost_extended_grid(child)
+    if allow_misaligned is not None:
+        check_alignment(parent, target, allow_misaligned=allow_misaligned)
+    coords = [target.component_coords(SCALAR_COMPONENT, ax) for ax in range(3)]
+    mask = None if parent_masks is None else parent_masks.get(SCALAR_COMPONENT)
+    return {name: conservative_interpolate(parent, pf, SCALAR_COMPONENT, *coords,
+                                           prolongation=prolongation, parent_mask=mask)
+            for name, pf in fields.items()}
 
 
 def interpolate_child_fields(
@@ -861,7 +1056,8 @@ def interpolate_child_fields(
     prolongation: str = DEFAULT_PROLONGATION,
     parent_masks: Optional[Mapping[str, np.ndarray]] = None,
     ghost_top: bool = False,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    scalars: Optional[Mapping[str, np.ndarray]] = None,
+) -> Tuple[np.ndarray, ...]:
     """Interpolate a full parent velocity field onto the whole child grid.
 
     Convenience wrapper around :func:`conservative_interpolate`; the writer
@@ -879,6 +1075,11 @@ def interpolate_child_fields(
     :func:`slabs_from_fields` needs to cut a top slab from.  The parent must
     then reach the top of the ghost cell (:class:`ConfigurationError`
     otherwise).
+
+    ``scalars`` (schema 4), a mapping of parent scalar fields at the parent's
+    cell centres, adds a fourth element to the result: the dict
+    :func:`interpolate_child_scalars` returns, on the same target grid.
+    Without it the result is the ``(u, v, w)`` triple, as before.
     """
     target = child
     if ghost_top:
@@ -892,6 +1093,11 @@ def interpolate_child_fields(
         mask = None if parent_masks is None else parent_masks.get(component)
         out.append(conservative_interpolate(parent, pf, component, *coords,
                                             prolongation=prolongation, parent_mask=mask))
+    if scalars is not None:
+        # the ghost reach and the alignment have been checked above
+        out.append(interpolate_child_scalars(parent, scalars, target, allow_misaligned=None,
+                                             prolongation=prolongation,
+                                             parent_masks=parent_masks))
     return tuple(out)
 
 
@@ -938,8 +1144,7 @@ def slab_chunksizes(span_len: int, nz: int, nzone: int, *,
 def slab_dimensions(face: str, component: str) -> Tuple[str, str, str]:
     """CDL dimension names of slab variable ``<component>_<face>``, after ``time``."""
     _check_face(face)
-    if component not in COMPONENTS:
-        raise ConfigurationError(f"unknown velocity component {component!r}")
+    _check_component(component)
     axis = _FACE_AXIS[face]
     zone = "nzh" if _IS_FACE[component][axis] else "nz"
     zdim = "zh" if component == "w" else "zf"
@@ -957,8 +1162,7 @@ def init_dimensions(component: str) -> Tuple[str, str, str]:
     each component on its own stagger, in ``(x, y, z)`` CDL order, so Fortran
     sees ``(z, y, x)`` and a rank's ``(i, j)`` block is contiguous in ``z``.
     """
-    if component not in COMPONENTS:
-        raise ConfigurationError(f"unknown velocity component {component!r}")
+    _check_component(component)
     return (
         "xh" if component == "u" else "xf",
         "yh" if component == "v" else "yf",
@@ -1004,6 +1208,15 @@ def _slab_transpose(face: str) -> Tuple[int, int, int]:
 def _check_face(face: str) -> None:
     if face not in FACES:
         raise ConfigurationError(f"unknown lateral face {face!r}; expected one of {FACES}")
+
+
+def _check_component(component: str) -> None:
+    """A velocity component or the scalar cell centre ``"c"``."""
+    if component not in _STAGGER_KEYS:
+        raise ConfigurationError(
+            f"unknown component {component!r}; expected one of {_STAGGER_KEYS} "
+            f"({SCALAR_COMPONENT!r} = the scalars' cell centre)"
+        )
 
 
 def slab_shape(grid: NestGrid, nzone: int, face: str, component: str) -> Tuple[int, int, int]:
@@ -1092,8 +1305,7 @@ def top_indices(grid: NestGrid, nzone_top: int, component: str) -> np.ndarray:
     and the last, ``ktot``, is the ghost centre **above** the lid, which is
     not on the child grid (:func:`ghost_extended_grid`).
     """
-    if component not in COMPONENTS:
-        raise ConfigurationError(f"unknown velocity component {component!r}")
+    _check_component(component)
     _check_nzone_top(grid, nzone_top)
     if nzone_top < 1:
         raise ConfigurationError("a top slab needs nzone_top >= 1")
@@ -1116,8 +1328,7 @@ def top_coordinates(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Physical ``(x, y, z)`` coordinates of a top slab's points, at its stagger."""
     zt, zm = top_z_coordinates(grid, nzone_top)
-    if component not in COMPONENTS:
-        raise ConfigurationError(f"unknown velocity component {component!r}")
+    _check_component(component)
     return (grid.component_coords(component, 0), grid.component_coords(component, 1),
             zm if component == "w" else zt)
 
@@ -1128,8 +1339,7 @@ def top_dimensions(component: str) -> Tuple[str, str, str]:
     ``u_top(yf, xh, nzt)``, ``v_top(yh, xf, nzt)``, ``w_top(yf, xf, nzt)``, so
     Fortran sees ``(nzt, x, y)``: the zone index first, as on the lateral slabs.
     """
-    if component not in COMPONENTS:
-        raise ConfigurationError(f"unknown velocity component {component!r}")
+    _check_component(component)
     return ("yh" if component == "v" else "yf", "xh" if component == "u" else "xf", "nzt")
 
 
@@ -1171,14 +1381,16 @@ def _check_child_fields(grid: NestGrid, fields: Mapping[str, np.ndarray],
     and must, by at least the ghost level.
     """
     nk = fields["u"].shape[2] if fields["u"].ndim == 3 else -1
-    for component, arr in fields.items():
+    for key, arr in fields.items():
+        # a key that is not a velocity component is a scalar, at the cell centre
+        component = key if key in COMPONENTS else SCALAR_COMPONENT
         expected = list(grid.component_shape(component))
         if nzone_top > 0 and arr.ndim == 3 and arr.shape[:2] == tuple(expected[:2]):
             expected[2] = nk + (1 if component == "w" else 0)
         expected = tuple(expected)
         if arr.shape != expected:
             raise ConfigurationError(
-                f"child field {component!r} has shape {arr.shape}, expected {expected}"
+                f"child field {key!r} has shape {arr.shape}, expected {expected}"
             )
     if nzone_top > 0 and nk < grid.ktot + 1:
         raise ConfigurationError(
@@ -1198,8 +1410,15 @@ def slabs_from_fields(
     v: np.ndarray,
     w: np.ndarray,
     nzone_top: int = 0,
+    scalars: Optional[Mapping[str, np.ndarray]] = None,
 ) -> Dict[str, np.ndarray]:
     """Cut the twelve zone slabs out of full child fields, for one time level.
+
+    ``scalars`` (schema 4) maps scalar names (``thl``, ``qt``, ``s1``..) to
+    child fields at the cell centres, ``(itot, jtot, nk)`` with the same
+    ``nk`` as ``u``; each adds ``<s>_west``/``_east``/``_south``/``_north``
+    (and ``<s>_top`` at ``zt_top`` with a top) to the result, after the
+    velocity slabs.
 
     With ``nzone_top > 0`` the three top slabs (``u_top``, ``v_top``,
     ``w_top``) are cut as well.  Their ``u``/``v`` ghost level lies above the
@@ -1216,16 +1435,23 @@ def slabs_from_fields(
     fields = {"u": np.asarray(u, dtype=np.float64),
               "v": np.asarray(v, dtype=np.float64),
               "w": np.asarray(w, dtype=np.float64)}
+    names = order_scalar_names(scalars.keys()) if scalars else ()
+    for name in names:
+        fields[name] = np.asarray(scalars[name], dtype=np.float64)
     _check_child_fields(grid, fields, nzone_top)
+    # (key, stagger) in output order: the velocity first, as before schema 4
+    keys = [(c, c) for c in COMPONENTS] + [(s, SCALAR_COMPONENT) for s in names]
     slabs: Dict[str, np.ndarray] = {}
     if nzone_top > 0:
-        for component in COMPONENTS:
+        for key, component in keys:
+            if component == SCALAR_COMPONENT:
+                continue
             idx = top_indices(grid, nzone_top, component)
-            block = np.take(fields[component], idx, axis=2)
-            slabs[f"{component}_{TOP_FACE}"] = np.ascontiguousarray(
+            block = np.take(fields[key], idx, axis=2)
+            slabs[f"{key}_{TOP_FACE}"] = np.ascontiguousarray(
                 block.transpose(_TOP_TRANSPOSE))
         # the lateral slabs see the child's own levels only
-        fields = {c: a[:, :, :grid.component_shape(c)[2]] for c, a in fields.items()}
+        fields = {k: fields[k][:, :, :grid.component_shape(c)[2]] for k, c in keys}
     for face in FACES:
         axis = _FACE_AXIS[face]
         for component in COMPONENTS:
@@ -1234,6 +1460,17 @@ def slabs_from_fields(
             slabs[f"{component}_{face}"] = np.ascontiguousarray(
                 block.transpose(_slab_transpose(face))
             )
+    if nzone_top > 0:
+        idx = top_indices(grid, nzone_top, SCALAR_COMPONENT)
+        for name in names:
+            block = np.take(np.asarray(scalars[name], dtype=np.float64), idx, axis=2)
+            slabs[f"{name}_{TOP_FACE}"] = np.ascontiguousarray(block.transpose(_TOP_TRANSPOSE))
+    for face in FACES:
+        axis = _FACE_AXIS[face]
+        idx = slab_indices(grid, nzone, face, SCALAR_COMPONENT)
+        for name in names:
+            block = np.take(fields[name], idx, axis=axis)
+            slabs[f"{name}_{face}"] = np.ascontiguousarray(block.transpose(_slab_transpose(face)))
     return slabs
 
 
@@ -1248,8 +1485,14 @@ def slabs_from_parent(
     prolongation: str = DEFAULT_PROLONGATION,
     parent_masks: Optional[Mapping[str, np.ndarray]] = None,
     nzone_top: int = 0,
+    scalars: Optional[Mapping[str, np.ndarray]] = None,
 ) -> Dict[str, np.ndarray]:
     """Interpolate the parent onto the twelve zone slabs, for one time level.
+
+    ``scalars`` (schema 4) maps scalar names to parent fields at the parent's
+    cell centres; each is interpolated onto ``<s>_west`` .. ``<s>_north``
+    (and ``<s>_top`` with a top, at ``zt_top``) by the same operator at the
+    ``"c"`` stagger, masked by ``parent_masks["c"]`` when given.
 
     Only the slab points are interpolated, so the cost and the memory are
     proportional to the zone rather than to the child domain.  The grids must
@@ -1295,6 +1538,21 @@ def slabs_from_parent(
             slabs[f"{component}_{face}"] = np.ascontiguousarray(
                 block.transpose(_slab_transpose(face))
             )
+    # Scalars (schema 4): the same operator at the cell centre, after the velocity.
+    fields = _parent_scalars(parent, scalars)
+    if fields:
+        c = SCALAR_COMPONENT
+        mask = None if parent_masks is None else parent_masks.get(c)
+        targets = []
+        if nzone_top > 0:
+            targets.append((TOP_FACE, top_coordinates(child, nzone_top, c), _TOP_TRANSPOSE))
+        targets += [(face, slab_coordinates(child, nzone, face, c), _slab_transpose(face))
+                    for face in FACES]
+        for face, coords, perm in targets:
+            for name, pf in fields.items():
+                block = conservative_interpolate(parent, pf, c, *coords,
+                                                 prolongation=prolongation, parent_mask=mask)
+                slabs[f"{name}_{face}"] = np.ascontiguousarray(block.transpose(perm))
     return slabs
 
 
@@ -1313,9 +1571,15 @@ def _check_nzone(grid: NestGrid, nzone: int) -> None:
 
 
 def initial_fields_from_fields(
-    grid: NestGrid, u: np.ndarray, v: np.ndarray, w: np.ndarray
+    grid: NestGrid, u: np.ndarray, v: np.ndarray, w: np.ndarray,
+    scalars: Optional[Mapping[str, np.ndarray]] = None,
 ) -> Dict[str, np.ndarray]:
-    """Validate ``(u, v, w)`` on the child grid as an initial-condition block."""
+    """Validate ``(u, v, w)`` on the child grid as an initial-condition block.
+
+    ``scalars`` (schema 4) maps scalar names to ``(itot, jtot, ktot)`` fields
+    at the child's cell centres; they are added to the block under their own
+    names (``thl``, ``qt``, ``s1``..), in file order, after ``u``/``v``/``w``.
+    """
     out: Dict[str, np.ndarray] = {}
     for component, arr in zip(COMPONENTS, (u, v, w)):
         arr = np.ascontiguousarray(np.asarray(arr, dtype=np.float64))
@@ -1325,7 +1589,21 @@ def initial_fields_from_fields(
                 f"initial field {component!r} has shape {arr.shape}, expected {expected}"
             )
         out[component] = arr
+    if scalars:
+        expected = grid.component_shape(SCALAR_COMPONENT)
+        for name in order_scalar_names(scalars.keys()):
+            arr = np.ascontiguousarray(np.asarray(scalars[name], dtype=np.float64))
+            if arr.shape != expected:
+                raise ConfigurationError(
+                    f"initial scalar {name!r} has shape {arr.shape}, expected {expected}"
+                )
+            out[name] = arr
     return out
+
+
+def _initial_scalars(fields: Mapping[str, np.ndarray]) -> Dict[str, np.ndarray]:
+    """The scalar entries of an initial-condition block (everything but u, v, w)."""
+    return {k: a for k, a in fields.items() if k not in COMPONENTS}
 
 
 def initial_fields_from_parent(
@@ -1337,13 +1615,19 @@ def initial_fields_from_parent(
     allow_misaligned: Optional[bool] = False,
     prolongation: str = DEFAULT_PROLONGATION,
     parent_masks: Optional[Mapping[str, np.ndarray]] = None,
+    scalars: Optional[Mapping[str, np.ndarray]] = None,
 ) -> Dict[str, np.ndarray]:
-    """Conservatively interpolate a parent field onto the whole child grid."""
-    return initial_fields_from_fields(
-        child, *interpolate_child_fields(parent, parent_u, parent_v, parent_w, child,
-                                         allow_misaligned=allow_misaligned,
-                                         prolongation=prolongation, parent_masks=parent_masks)
-    )
+    """Conservatively interpolate a parent field onto the whole child grid.
+
+    ``scalars`` (schema 4): parent scalar fields at the parent's cell centres,
+    interpolated by :func:`interpolate_child_scalars` into the block.
+    """
+    out = interpolate_child_fields(parent, parent_u, parent_v, parent_w, child,
+                                   allow_misaligned=allow_misaligned,
+                                   prolongation=prolongation, parent_masks=parent_masks,
+                                   scalars=scalars if scalars else None)
+    return initial_fields_from_fields(child, *out[:3],
+                                      scalars=out[3] if len(out) > 3 else None)
 
 
 def discrete_divergence(
@@ -1692,6 +1976,16 @@ class NestingData:
     #: Geometric fluid area of the lid the five-face residual was summed over
     #: (schema 3); 0 without a top.  ``None`` means "recompute at write time".
     fluid_top_area: Optional[float] = None
+    #: Names of the nested scalars (schema 4), in file order ``thl``, ``qt``,
+    #: ``s1``..``sN``.  Each one's slabs live in ``slabs`` under the file's
+    #: variable names (``thl_west`` .. ``thl_north``, ``thl_top`` with a top,
+    #: :func:`slab_shape`/:func:`top_shape` of the ``"c"`` stagger) and, when
+    #: there is an initial condition, its block in ``initial_fields`` under the
+    #: bare name (``initial_fields["thl"]``).  ``None`` infers the names from the
+    #: scalar slabs present; ``()`` means no scalars.
+    scalars: Optional[Sequence[str]] = None
+    #: ``units`` per scalar; missing entries take :func:`scalar_units_for`'s default.
+    scalar_units: Optional[Dict[str, str]] = None
 
     @property
     def has_top(self) -> bool:
@@ -1724,12 +2018,32 @@ class NestingData:
             self.flux_residual = np.asarray(self.flux_residual, dtype=np.float64).reshape(-1)
             if self.flux_residual.size != self.ntime:
                 raise ConfigurationError("flux_residual must have one value per time level")
+        if self.scalars is None:
+            self.scalars = order_scalar_names(
+                {s for s in map(_scalar_of_variable, self.slabs) if s is not None})
+        else:
+            self.scalars = order_scalar_names(self.scalars)
+        self.scalar_units = {s: scalar_units_for(s, self.scalar_units) for s in self.scalars}
         if self.initial_fields is not None:
+            extra = [k for k in self.initial_fields
+                     if k not in COMPONENTS and k not in self.scalars]
+            if extra:
+                raise ConfigurationError(
+                    f"initial_fields carries {', '.join(extra)}, which are not among the "
+                    f"nested scalars {list(self.scalars)}"
+                )
+            missing = [s for s in self.scalars if s not in self.initial_fields]
+            if missing:
+                raise ConfigurationError(
+                    f"the initial condition lacks the scalar block(s) {', '.join(missing)}: "
+                    "every nested scalar needs one when the file carries an initial condition"
+                )
             self.initial_fields = initial_fields_from_fields(
                 self.grid,
                 self.initial_fields["u"],
                 self.initial_fields["v"],
                 self.initial_fields["w"],
+                scalars={s: self.initial_fields[s] for s in self.scalars},
             )
             # The initial condition is projected with the solver's OWN divergence
             # operator, which carries no density (design finding F1: `fillps`
@@ -1780,6 +2094,8 @@ class NestingData:
             raise ConfigurationError(
                 "top slabs are present but nzone_top = 0; pass nzone_top to carry them"
             )
+        _check_scalar_slabs(self.slabs, self.scalars, self.grid, self.nzone, self.nzone_top,
+                            leading=(self.ntime,))
 
     @property
     def ntime(self) -> int:
@@ -1816,7 +2132,45 @@ class NestingData:
             correction=None if self.correction is None else dict(self.correction),
             nzone_top=self.nzone_top,
             fluid_top_area=self.fluid_top_area,
+            scalars=tuple(self.scalars),
+            scalar_units=dict(self.scalar_units),
         )
+
+
+def _check_scalar_slabs(slabs: Dict[str, np.ndarray], scalars: Sequence[str], grid: NestGrid,
+                        nzone: int, nzone_top: int, leading: Tuple[int, ...] = (),
+                        context: str = "") -> None:
+    """Check (and make contiguous float64, in place) the scalar slabs of ``slabs``.
+
+    Every scalar in ``scalars`` must have its four lateral slabs and, iff
+    ``nzone_top > 0``, its top slab, at the ``"c"`` stagger's shape (after the
+    ``leading`` dimensions); a scalar slab of a scalar not in ``scalars`` is an
+    error, as is a scalar top slab without a top.
+    """
+    stray = sorted({s for s in map(_scalar_of_variable, slabs) if s is not None}
+                   - set(scalars))
+    if stray:
+        raise ConfigurationError(
+            f"{context}slab(s) of scalar(s) {', '.join(stray)} present, but the nested "
+            f"scalars are {list(scalars)}"
+        )
+    for s in scalars:
+        shapes = {f"{s}_{face}": slab_shape(grid, nzone, face, SCALAR_COMPONENT)
+                  for face in FACES}
+        if nzone_top > 0:
+            shapes[f"{s}_{TOP_FACE}"] = top_shape(grid, nzone_top, SCALAR_COMPONENT)
+        elif f"{s}_{TOP_FACE}" in slabs:
+            raise ConfigurationError(
+                f"{context}{s}_{TOP_FACE} is present but nzone_top = 0")
+        for name, shape in shapes.items():
+            if name not in slabs:
+                raise ConfigurationError(f"{context}missing scalar slab {name}")
+            arr = np.ascontiguousarray(np.asarray(slabs[name], dtype=np.float64))
+            expected = tuple(leading) + shape
+            if arr.shape != expected:
+                raise ConfigurationError(
+                    f"{context}{name} has shape {arr.shape}, expected {expected}")
+            slabs[name] = arr
 
 
 def nesting_data_from_parent(
@@ -1830,6 +2184,7 @@ def nesting_data_from_parent(
     prolongation: str = DEFAULT_PROLONGATION,
     parent_masks: Optional[Mapping[str, np.ndarray]] = None,
     nzone_top: int = 0,
+    scalar_fields: Optional[Sequence[Mapping[str, np.ndarray]]] = None,
     **kwargs: Any,
 ) -> NestingData:
     """Build a :class:`NestingData` by conservative interpolation of a parent.
@@ -1846,6 +2201,11 @@ def nesting_data_from_parent(
 
     ``nzone_top > 0`` adds the schema-3 top slabs (:func:`slabs_from_parent`).
 
+    ``scalar_fields`` (schema 4), one mapping per time level of scalar name to
+    parent field at the parent's cell centres, adds the nested scalars: their
+    slabs, and their initial blocks with ``initial=True``.  Every level must
+    carry the same names.
+
     This holds every level in memory; for a long parent record use
     :class:`NestingWriter` and append level by level instead.
     """
@@ -1854,6 +2214,18 @@ def nesting_data_from_parent(
         raise ConfigurationError(
             f"got {len(fields)} field sets for {times.size} times"
         )
+    if scalar_fields is not None:
+        if len(scalar_fields) != times.size:
+            raise ConfigurationError(
+                f"got {len(scalar_fields)} scalar field sets for {times.size} times")
+        names = order_scalar_names(scalar_fields[0].keys()) if times.size else ()
+        for n, sf in enumerate(scalar_fields):
+            if order_scalar_names(sf.keys()) != names:
+                raise ConfigurationError(
+                    f"scalar fields at level {n} name {sorted(sf)}, level 0 {list(names)}")
+        kwargs.setdefault("scalars", names)
+    else:
+        scalar_fields = [None] * times.size
     nzone_top = int(nzone_top or 0)
     _check_nzone_top(child, nzone_top)
     if nzone_top > 0:
@@ -1862,17 +2234,18 @@ def nesting_data_from_parent(
                     allow_misaligned=allow_misaligned)
     per_time = [slabs_from_parent(parent, *fields[n], child=child, nzone=nzone,
                                   allow_misaligned=None, prolongation=prolongation,
-                                  parent_masks=parent_masks, nzone_top=nzone_top)
+                                  parent_masks=parent_masks, nzone_top=nzone_top,
+                                  scalars=scalar_fields[n])
                 for n in range(times.size)]
-    names = SLAB_VARIABLES + (TOP_VARIABLES if nzone_top > 0 else ())
-    slabs = {name: np.stack([s[name] for s in per_time], axis=0) for name in names}
+    slabs = {name: np.stack([s[name] for s in per_time], axis=0) for name in per_time[0]}
     if nzone_top > 0:
         kwargs["nzone_top"] = nzone_top
     if initial:
         kwargs.setdefault(
             "initial_fields",
             initial_fields_from_parent(parent, *fields[0], child=child, allow_misaligned=None,
-                                       prolongation=prolongation, parent_masks=parent_masks),
+                                       prolongation=prolongation, parent_masks=parent_masks,
+                                       scalars=scalar_fields[0]),
         )
     kwargs.setdefault("parent_dx", float(np.min(np.diff(parent.xh))))
     kwargs.setdefault("parent_dy", float(np.min(np.diff(parent.yh))))
@@ -2339,6 +2712,9 @@ def sync_initial_condition(
     lateral ones; it is solvable because the five-face correction has made
     the net flux through the lateral faces and the lid vanish.
 
+    The scalar blocks of the initial condition (schema 4) are left exactly as
+    they are: there is no scalar solvability condition to sync to.
+
     Returns the peak discrete divergence before and after the projection.
     """
     if data.initial_fields is None:
@@ -2664,6 +3040,14 @@ def _global_attributes(data: NestingData, schema: int = SCHEMA_VERSION) -> Dict[
         raise ConfigurationError(
             f"top slabs need schema 3; schema {schema} has no place for them"
         )
+    scalars = tuple(getattr(data, "scalars", None) or ())
+    if schema >= 4:
+        attrs["scalars"] = " ".join(scalars)
+        attrs["nscalar"] = np.int32(len(scalars))
+    elif scalars:
+        raise ConfigurationError(
+            f"nested scalars need schema 4; schema {schema} has no place for them"
+        )
     # Optional extensions (OPTIONAL_GLOBAL_ATTRIBUTES): let the refinement
     # guard run on a round-tripped file.  Ignored by readers that do not know
     # about them.
@@ -2717,6 +3101,13 @@ class NestingWriter:
     and the stored residuals cover the lid as a fifth face, and ``masks.top``
     is the lid mask.  Without it a top slab passed to :meth:`append_level` is
     an error.
+
+    ``scalars`` (schema 4) names the nested scalars (``thl``, ``qt``,
+    ``s1``..): every level must then carry their slabs (``<s>_west`` ..
+    ``<s>_north``, ``<s>_top`` with a top; :func:`slabs_from_parent` with
+    ``scalars=``) and an initial condition their blocks (``initial_fields[s]``).
+    They are written exactly as passed -- no correction, no flux bookkeeping --
+    with ``units`` from ``scalar_units`` (default :func:`scalar_units_for`).
     Metadata keywords are those of :class:`NestingData`: ``rhobf``, ``rhobh``,
     ``parent_model``, ``parent_dx``, ``parent_dy``, ``parent_dz``,
     ``parent_dt``, ``child_origin_x``, ``child_origin_y``, ``child_dt``,
@@ -2739,6 +3130,8 @@ class NestingWriter:
         divergence_corrected: Optional[bool] = None,
         span_chunk: Optional[int] = None,
         nzone_top: Optional[int] = 0,
+        scalars: Optional[Sequence[str]] = None,
+        scalar_units: Optional[Mapping[str, str]] = None,
         **metadata: Any,
     ) -> None:
         unknown = sorted(set(metadata) - set(_WRITER_METADATA))
@@ -2771,6 +3164,12 @@ class NestingWriter:
             raise ConfigurationError(
                 f"top slabs need schema 3; schema {self.schema} has no place for them"
             )
+        self.scalars = order_scalar_names(scalars)
+        self.scalar_units = {s: scalar_units_for(s, scalar_units) for s in self.scalars}
+        if self.scalars and self.schema < 4:
+            raise ConfigurationError(
+                f"nested scalars need schema 4; schema {self.schema} has no place for them"
+            )
         self.allow_refinement_violation = bool(allow_refinement_violation)
         self.refinement_reason = refinement_reason
         self.divergence_corrected = (self.correct_divergence if divergence_corrected is None
@@ -2794,6 +3193,7 @@ class NestingWriter:
             divergence_corrected=self.divergence_corrected, initial_fields=None,
             fluid_lateral_area=fluid_lateral_area(self, self.masks),
             nzone_top=self.nzone_top, fluid_top_area=fluid_top_area(self, self.masks),
+            scalars=self.scalars,
             **meta,
         )
         self.header.parent_dt = float(self.header.parent_dt)
@@ -2820,6 +3220,8 @@ class NestingWriter:
         options.setdefault("masks", data.masks)
         options.setdefault("divergence_corrected", data.divergence_corrected)
         options.setdefault("nzone_top", data.nzone_top)
+        options.setdefault("scalars", data.scalars)
+        options.setdefault("scalar_units", data.scalar_units)
         metadata = {name: getattr(data, name) for name in _WRITER_METADATA}
         return cls(path, data.grid, data.nzone, **options, **metadata)
 
@@ -2907,6 +3309,24 @@ class NestingWriter:
                             span_chunk=self._span_chunk))
                     var.stagger = STAGGER[component]
                     var.units = "m s-1"
+            # Scalars (schema 4), after every velocity variable: at the cell
+            # centre, with the same chunking as the velocity slabs.
+            for s in self.scalars:
+                faces = FACES + ((TOP_FACE,) if self.nzone_top > 0 else ())
+                for face in faces:
+                    if face == TOP_FACE:
+                        dims = ("time",) + top_dimensions(SCALAR_COMPONENT)
+                        chunks = top_chunksizes(
+                            len(ds.dimensions[dims[1]]), len(ds.dimensions[dims[2]]),
+                            self.nzone_top + 1, span_chunk=self._span_chunk)
+                    else:
+                        dims = ("time",) + slab_dimensions(face, SCALAR_COMPONENT)
+                        chunks = slab_chunksizes(
+                            len(ds.dimensions[dims[1]]), len(ds.dimensions[dims[2]]),
+                            len(ds.dimensions[dims[3]]), span_chunk=self._span_chunk)
+                    var = ds.createVariable(f"{s}_{face}", "f8", dims, chunksizes=chunks)
+                    var.stagger = SCALAR_STAGGER
+                    var.units = self.scalar_units[s]
             if self.schema >= 2 and self.nzone_top > 0:
                 for name in ("net_volume_flux", "flux_residual"):
                     ds.variables[name].long_name = ds.variables[name].long_name.replace(
@@ -3009,6 +3429,24 @@ class NestingWriter:
                 f"level {n} carries top slabs but this writer has nzone_top = 0; pass "
                 "nzone_top to NestingWriter to write them"
             )
+        # Scalars (schema 4): checked and stored as passed; the correction never
+        # sees them (boundary_faces picks the velocity's normal components only).
+        scalar_level = {name: arr for name, arr in slabs.items()
+                        if _scalar_of_variable(name) is not None}
+        try:
+            _check_scalar_slabs(scalar_level, self.scalars, self.grid, self.nzone,
+                                self.nzone_top, context=f"level {n}: ")
+        except ConfigurationError as exc:
+            if self.scalars or not scalar_level:
+                raise
+            raise ConfigurationError(
+                f"{exc}; pass scalars= to NestingWriter to write them") from exc
+        for name, arr in scalar_level.items():
+            if not np.all(np.isfinite(arr)):
+                raise NestingSchemaError(
+                    f"{name} at level {n} contains non-finite values; NaN is an error"
+                )
+            level[name] = arr
         view = _LevelView.wrap(self.grid, self.nzone, self.rhobf, level,
                                rhobh=self.rhobh, nzone_top=self.nzone_top)
         if self.correct_divergence:
@@ -3047,8 +3485,16 @@ class NestingWriter:
                 "flux_residual": after, "delta": delta}
 
     def _write_initial(self, view: _LevelView, initial_fields: Mapping[str, np.ndarray]) -> None:
+        extra = [k for k in initial_fields if k not in COMPONENTS and k not in self.scalars]
+        missing = [s for s in self.scalars if s not in initial_fields]
+        if extra or missing:
+            raise ConfigurationError(
+                f"the initial condition's scalar blocks {sorted(_initial_scalars(initial_fields))} "
+                f"do not match the nested scalars {list(self.scalars)}"
+            )
         fields = initial_fields_from_fields(
-            self.grid, initial_fields["u"], initial_fields["v"], initial_fields["w"]
+            self.grid, initial_fields["u"], initial_fields["v"], initial_fields["w"],
+            scalars={s: initial_fields[s] for s in self.scalars},
         )
         if not (np.allclose(self.rhobf, 1.0, rtol=0.0, atol=1e-12)
                 and np.allclose(self.rhobh, 1.0, rtol=0.0, atol=1e-12)):
@@ -3056,7 +3502,8 @@ class NestingWriter:
                 "a full-domain initial condition needs rhobf == rhobh == 1 (design finding F1)"
             )
         if self.correct_divergence and self.project_initial:
-            fields = {c: a.copy() for c, a in fields.items()}
+            # only the velocity is synced and projected; the scalars pass through
+            fields = {c: (a.copy() if c in COMPONENTS else a) for c, a in fields.items()}
             holder = SimpleNamespace(grid=self.grid, nzone=self.nzone, rhobf=self.rhobf,
                                      rhobh=self.rhobh, nzone_top=self.nzone_top,
                                      slabs=view.slabs, initial_fields=fields, ntime=1)
@@ -3072,6 +3519,12 @@ class NestingWriter:
             var.long_name = ("full-domain initial condition at the first stored time, "
                              f"velocity component {component}")
             var[:] = fields[component]
+        for s in self.scalars:
+            var = ds.createVariable(f"{s}_init", "f8", init_dimensions(SCALAR_COMPONENT))
+            var.stagger = SCALAR_STAGGER
+            var.units = self.scalar_units[s]
+            var.long_name = f"full-domain initial condition at the first stored time, scalar {s}"
+            var[:] = fields[s]
         self._has_initial = True
 
     def close(self) -> Path:
@@ -3149,7 +3602,9 @@ def write_nesting_file(
     ``'raw'`` (a flat stream of the slab arrays plus a JSON sidecar, design
     §6.3).  Both back-ends store bit-identical values.
 
-    ``schema`` selects the file version: 3 (the default) writes
+    ``schema`` selects the file version: 4 (the default) is 3 plus the nested
+    scalars of ``data.scalars`` (``scalars``/``nscalar``, ``""``/0 for none);
+    3 writes
     ``flux_residual``, the full-domain initial condition when
     ``data.initial_fields`` is set, and the top slabs when
     ``data.nzone_top > 0`` (``has_top``); 2 is the same without the top
@@ -3185,6 +3640,10 @@ def write_nesting_file(
     if schema < 3 and data.nzone_top > 0:
         raise ConfigurationError(
             f"top slabs need schema 3; schema {schema} has no place to put them"
+        )
+    if schema < 4 and data.scalars:
+        raise ConfigurationError(
+            f"nested scalars need schema 4; schema {schema} has no place to put them"
         )
     if override is not None:
         allow_refinement_violation = bool(override)
@@ -3274,6 +3733,25 @@ def _write_raw(path: Path, data: NestingData, schema: int = SCHEMA_VERSION) -> P
                     "stagger": STAGGER[component],
                 })
                 written.append(arr)
+    # Scalars (schema 4), after everything else so a scalar-free stream is
+    # laid out exactly as before.
+    for s in data.scalars:
+        names = [f"{s}_{face}" for face in FACES]
+        dims = [("time",) + slab_dimensions(face, SCALAR_COMPONENT) for face in FACES]
+        arrays = [data.slabs[name] for name in names]
+        if data.nzone_top > 0:
+            names.append(f"{s}_{TOP_FACE}")
+            dims.append(("time",) + top_dimensions(SCALAR_COMPONENT))
+            arrays.append(data.slabs[names[-1]])
+        if data.initial_fields is not None:
+            names.append(f"{s}_init")
+            dims.append(init_dimensions(SCALAR_COMPONENT))
+            arrays.append(data.initial_fields[s])
+        for name, dim, arr in zip(names, dims, arrays):
+            sidecar["variables"].append({"name": name, "dimensions": dim,
+                                         "shape": list(arr.shape), "stagger": SCALAR_STAGGER,
+                                         "units": data.scalar_units[s]})
+            written.append(arr)
     _raw_sidecar_path(path).write_text(json.dumps(sidecar, indent=1))
     with open(path, "wb") as stream:
         for arr in written:
@@ -3305,11 +3783,16 @@ def _read_raw(path: Path) -> NestingData:
     if offset != blob.size:
         raise NestingSchemaError(f"{path}: {blob.size - offset} trailing values in the stream")
     attrs = sidecar["attributes"]
-    initial = {c: slabs.pop(f"{c}_init") for c in COMPONENTS} \
+    scalars = order_scalar_names(attrs.get("scalars", ""))
+    units = {_scalar_of_variable(spec["name"]): spec["units"]
+             for spec in sidecar["variables"] if "units" in spec}
+    initial = {c: slabs.pop(f"{c}_init") for c in COMPONENTS + scalars} \
         if f"{COMPONENTS[0]}_init" in slabs else None
     residual = (np.asarray(sidecar["flux_residual"], dtype=np.float64)
                 if "flux_residual" in sidecar else None)
     return NestingData(
+        scalars=scalars,
+        scalar_units=units,
         grid=grid,
         nzone=int(attrs["nzone"]),
         times=np.asarray(sidecar["time"], dtype=np.float64),
@@ -3349,8 +3832,14 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
     initial-condition block, every required global attribute, ``rotation_deg ==
     0``, monotone coordinates, and the absence of NaN/missing values.
 
-    Schemas 1, 2 and 3 are accepted; the schema-2 items are required only of
-    a schema 2 or 3 file, the schema-3 attributes only of a schema-3 file.
+    Schemas 1 to 4 are accepted; the schema-2 items are required only of
+    a schema 2+ file, the schema-3 attributes only of a schema 3+ file.
+    Schema 4: ``scalars`` must be valid names in file order
+    (:func:`order_scalar_names`) and ``nscalar`` their count; every named
+    scalar must have its four lateral slabs, its top slab iff ``has_top``
+    and its initial block iff ``has_initial_condition``, each with the
+    expected dimensions, ``stagger = "xf yf zf"``, a ``units`` attribute and
+    no NaN; a scalar variable of a scalar not named is an error.
     With ``has_top = 1``: ``nzone_top >= 1``, the ``nzt`` dimension, the
     ``zt_top``/``zm_top`` coordinates (equal to the child's levels, the ghost
     centre last), the three top slabs with their dimensions, staggers and no
@@ -3371,7 +3860,8 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
                 f"{path.name}: udales_nesting_schema = {schema}, expected one of "
                 f"{SUPPORTED_SCHEMA_VERSIONS}"
             )
-        required = (REQUIRED_GLOBAL_ATTRIBUTES_V3 if schema >= 3
+        required = (REQUIRED_GLOBAL_ATTRIBUTES_V4 if schema >= 4
+                    else REQUIRED_GLOBAL_ATTRIBUTES_V3 if schema >= 3
                     else REQUIRED_GLOBAL_ATTRIBUTES_V2 if schema >= 2
                     else REQUIRED_GLOBAL_ATTRIBUTES)
         missing = [key for key in required if key not in attrs]
@@ -3401,6 +3891,30 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
                 f"{path.name}: a top-slab variable or the nzt dimension is present but "
                 "has_top is not set"
             )
+        scalars: Tuple[str, ...] = ()
+        if schema >= 4:
+            listed = attrs["scalars"]
+            if not isinstance(listed, str):
+                raise NestingSchemaError(
+                    f"{path.name}: scalars = {listed!r} must be a space-separated string")
+            try:
+                scalars = order_scalar_names(listed)
+            except ConfigurationError as exc:
+                raise NestingSchemaError(f"{path.name}: scalars = {listed!r}: {exc}") from exc
+            if tuple(listed.split()) != scalars:
+                raise NestingSchemaError(
+                    f"{path.name}: scalars = {listed!r} is not in file order "
+                    f"{' '.join(scalars)!r} (thl, qt, s1..sN)")
+            if int(attrs["nscalar"]) != len(scalars):
+                raise NestingSchemaError(
+                    f"{path.name}: nscalar = {attrs['nscalar']} but scalars names "
+                    f"{len(scalars)}")
+            stray = sorted({s for s in map(_scalar_of_variable, ds.variables)
+                            if s is not None} - set(scalars))
+            if stray:
+                raise NestingSchemaError(
+                    f"{path.name}: variables of scalar(s) {', '.join(stray)} are present but "
+                    f"scalars = {listed!r}")
         if float(attrs["rotation_deg"]) != 0.0:
             raise NestingSchemaError(
                 f"{path.name}: rotation_deg = {attrs['rotation_deg']}, only 0 is supported in v1"
@@ -3448,11 +3962,25 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
         if has_init:
             for component in COMPONENTS:
                 expected_vars[f"{component}_init"] = init_dimensions(component)
-        elif any(f"{c}_init" in ds.variables for c in COMPONENTS):
+        elif any(f"{c}_init" in ds.variables for c in COMPONENTS + scalars):
             raise NestingSchemaError(
                 f"{path.name}: an initial-condition variable is present but "
                 "has_initial_condition is 0"
             )
+        if not has_top and any(f"{s}_{TOP_FACE}" in ds.variables for s in scalars):
+            raise NestingSchemaError(
+                f"{path.name}: a scalar top slab is present but has_top is not set")
+        # stagger expected of each staggered variable, the scalars' included
+        staggered: Dict[str, str] = {}
+        for s in scalars:
+            for face in FACES:
+                expected_vars[f"{s}_{face}"] = ("time",) + slab_dimensions(face, SCALAR_COMPONENT)
+            if has_top:
+                expected_vars[f"{s}_{TOP_FACE}"] = ("time",) + top_dimensions(SCALAR_COMPONENT)
+            if has_init:
+                expected_vars[f"{s}_init"] = init_dimensions(SCALAR_COMPONENT)
+            for name in scalar_variables((s,), has_top, has_init):
+                staggered[name] = SCALAR_STAGGER
         ntime = len(ds.dimensions["time"])
         for name, dims in expected_vars.items():
             if name not in ds.variables:
@@ -3474,11 +4002,16 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
                         f"{path.name}: variable {name} has missing or NaN values{where}, "
                         "which are an error"
                     )
-        staggered = [f"{c}_{f}" for f in FACES for c in COMPONENTS]
+        velocity = [f"{c}_{f}" for f in FACES for c in COMPONENTS]
         if has_init:
-            staggered += list(INIT_VARIABLES)
+            velocity += list(INIT_VARIABLES)
+        for s in scalars:
+            for name in scalar_variables((s,), has_top, has_init):
+                if not isinstance(getattr(ds.variables[name], "units", None), str):
+                    raise NestingSchemaError(
+                        f"{path.name}: scalar variable {name} has no units attribute")
         if has_top:
-            staggered += list(TOP_VARIABLES)
+            velocity += list(TOP_VARIABLES)
             zgrid = NestGrid(**{name: np.asarray(ds.variables[name][:], dtype=np.float64)
                                 for name in _COORD_VARIABLES})
             zt, zm = top_z_coordinates(zgrid, nzone_top)
@@ -3491,14 +4024,14 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
                         f"levels {expected.tolist()} (level m is k = ktot - nzone_top + m; "
                         "zt_top ends at the ghost centre 2 zh(ktot+1) - zf(ktot))"
                     )
-        for name in staggered:
-            component = name.split("_")[0]
+        staggered = {**{name: STAGGER[name.split("_")[0]] for name in velocity}, **staggered}
+        for name, expected in staggered.items():
             var = ds.variables[name]
             tag = getattr(var, "stagger", None)
-            if tag != STAGGER[component]:
+            if tag != expected:
                 raise NestingSchemaError(
                     f"{path.name}: variable {name} has stagger {tag!r}, "
-                    f"expected {STAGGER[component]!r}"
+                    f"expected {expected!r}"
                 )
         for name in ("xh", "yh", "zh", "xf", "yf", "zf"):
             values = np.asarray(ds.variables[name][:], dtype=np.float64)
@@ -3567,7 +4100,26 @@ def read_nesting_file(
                 for n in range(ntime):
                     out[n] = var[n]
                 slabs[name] = out
+        scalars = (order_scalar_names(attrs.get("scalars", ""))
+                   if int(attrs["udales_nesting_schema"]) >= 4 else ())
+        units: Dict[str, str] = {}
+        for s in scalars:
+            names = [f"{s}_{face}" for face in FACES]
+            if nzone_top > 0:
+                names.append(f"{s}_{TOP_FACE}")
+            for name in names:
+                var = ds.variables[name]
+                out = np.empty(var.shape, dtype=np.float64)
+                for n in range(ntime):
+                    out[n] = var[n]
+                slabs[name] = out
+            units[s] = str(getattr(ds.variables[names[0]], "units", scalar_units_for(s)))
+            if initial is not None:
+                initial[s] = np.ascontiguousarray(
+                    np.asarray(ds.variables[f"{s}_init"][:], dtype=np.float64))
         return NestingData(
+            scalars=scalars,
+            scalar_units=units,
             grid=grid,
             nzone=int(attrs["nzone"]),
             times=np.asarray(ds.variables["time"][:], dtype=np.float64),
@@ -3644,12 +4196,70 @@ def analytic_field(
     return np.sin(a * x + b * y) * np.cos(c * z) * (1.0 + d * float(t)) + e * (x * y * z)
 
 
+#: Coefficients ``(s0, A, a, b, c, d, e)`` of the analytic **scalar** field
+#: (schema 4) for the two named scalars; ``s<n>`` takes
+#: :func:`analytic_scalar_coeffs`.  SI units (scalar, scalar, 1/m, 1/m, 1/m,
+#: 1/s, 1/m^3).  The Fortran unit test must use exactly these values.
+ANALYTIC_SCALAR_COEFFS: Dict[str, Tuple[float, float, float, float, float, float, float]] = {
+    "thl": (290.0, 1.0, 0.019, 0.013, 0.031, 0.04, 3.0e-6),
+    "qt": (0.008, 0.001, 0.011, 0.017, 0.027, 0.02, -2.0e-6),
+}
+
+
+def analytic_scalar_coeffs(
+    name: str, coeffs: Optional[Mapping[str, Sequence[float]]] = None
+) -> Tuple[float, float, float, float, float, float, float]:
+    """``(s0, A, a, b, c, d, e)`` of the analytic field of scalar ``name``.
+
+    ``thl`` and ``qt`` from :data:`ANALYTIC_SCALAR_COEFFS`; passive scalar
+    ``s<n>``, ``n = 1, 2, ...``::
+
+        (1.0 + n, 0.5, 0.015 + 0.002 n, 0.009 + 0.003 n, 0.021 + 0.004 n, 0.03, 2.0e-6 n)
+
+    ``coeffs[name]``, when given, overrides either.
+    """
+    if coeffs is not None and name in coeffs:
+        return tuple(float(v) for v in coeffs[name])
+    if name in ANALYTIC_SCALAR_COEFFS:
+        return ANALYTIC_SCALAR_COEFFS[name]
+    if not is_scalar_name(name):
+        raise ConfigurationError(f"no analytic coefficients for scalar {name!r}")
+    n = int(name[1:])
+    return (1.0 + n, 0.5, 0.015 + 0.002 * n, 0.009 + 0.003 * n, 0.021 + 0.004 * n,
+            0.03, 2.0e-6 * n)
+
+
+def analytic_scalar_field(
+    name: str,
+    x: np.ndarray,
+    y: np.ndarray,
+    z: np.ndarray,
+    t: float,
+    coeffs: Optional[Mapping[str, Sequence[float]]] = None,
+) -> np.ndarray:
+    """Evaluate the reference analytic field of scalar ``name`` (schema 4).
+
+    .. math::
+        f(x, y, z, t) = s_0 + A\\,[\\sin(a x + b y)\\,\\cos(c z)\\,(1 + d t) + e\\,x y z]
+
+    with ``(s0, A, a, b, c, d, e)`` from :func:`analytic_scalar_coeffs`.
+    Broadcast like :func:`analytic_field`.
+    """
+    s0, amp, a, b, c, d, e = analytic_scalar_coeffs(name, coeffs)
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
+    z = np.asarray(z, dtype=np.float64)
+    return s0 + amp * (np.sin(a * x + b * y) * np.cos(c * z) * (1.0 + d * float(t))
+                       + e * (x * y * z))
+
+
 def analytic_slabs(
     grid: NestGrid,
     nzone: int,
     times: Sequence[float],
     coeffs: Optional[Mapping[str, Sequence[float]]] = None,
     nzone_top: int = 0,
+    scalars: Sequence[str] = (),
 ) -> Dict[str, np.ndarray]:
     """Evaluate :func:`analytic_field` on the twelve zone slabs, at their staggers.
 
@@ -3657,6 +4267,11 @@ def analytic_slabs(
     ``u_top``/``v_top`` at ``zt_top``, whose last level is the ghost centre
     ``2 zh(ktot+1) - zf(ktot)``, and ``w_top`` at ``zm_top``, ending on the
     lid -- each stored ``(time, y, x, nzt)``.
+
+    ``scalars`` (schema 4) adds :func:`analytic_scalar_field` of each named
+    scalar on its slabs at the cell centres (``(xf, yf, zf)``; the top slab at
+    ``zt_top``, ghost centre last), after the velocity.  ``coeffs`` may carry
+    scalar overrides under the scalar's name.
     """
     times = np.asarray(times, dtype=np.float64).reshape(-1)
     _check_nzone(grid, nzone)
@@ -3681,6 +4296,20 @@ def analytic_slabs(
                 axis=0,
             )
             slabs[f"{component}_{face}"] = np.ascontiguousarray(block)
+    scalars = order_scalar_names(scalars)
+    c = SCALAR_COMPONENT
+    targets = []
+    if nzone_top > 0:
+        targets.append((TOP_FACE, top_coordinates(grid, nzone_top, c), _TOP_TRANSPOSE))
+    targets += [(face, slab_coordinates(grid, nzone, face, c), _slab_transpose(face))
+                for face in FACES]
+    for face, (xs, ys, zs), perm in targets:
+        for s in scalars:
+            slabs[f"{s}_{face}"] = np.ascontiguousarray(np.stack(
+                [analytic_scalar_field(s, *np.ix_(xs, ys, zs), t, coeffs).transpose(perm)
+                 for t in times],
+                axis=0,
+            ))
     return slabs
 
 
@@ -3688,15 +4317,24 @@ def analytic_initial_fields(
     grid: NestGrid,
     t: float = 0.0,
     coeffs: Optional[Mapping[str, Sequence[float]]] = None,
+    scalars: Sequence[str] = (),
 ) -> Dict[str, np.ndarray]:
-    """:func:`analytic_field` on the whole child grid, at each component's stagger."""
-    return {
+    """:func:`analytic_field` on the whole child grid, at each component's stagger.
+
+    ``scalars`` (schema 4) adds :func:`analytic_scalar_field` of each at the
+    child's cell centres, keyed by name.
+    """
+    out = {
         component: analytic_field(
             component, *np.ix_(*(grid.component_coords(component, ax) for ax in range(3))),
             t, coeffs,
         )
         for component in COMPONENTS
     }
+    centres = np.ix_(grid.xf, grid.yf, grid.zf)
+    for s in order_scalar_names(scalars):
+        out[s] = analytic_scalar_field(s, *centres, t, coeffs)
+    return out
 
 
 def write_analytic_nesting_file(
@@ -3712,9 +4350,15 @@ def write_analytic_nesting_file(
     schema: Optional[int] = None,
     override: Optional[bool] = None,
     nzone_top: int = 0,
+    scalars: Sequence[str] = (),
     **attributes: Any,
 ) -> NestingData:
     """Write a nesting file whose velocities are the analytic field of §10.5.
+
+    ``scalars`` (schema 4, e.g. ``("thl", "s1")``) adds those scalars as
+    :func:`analytic_scalar_field` on every slab and, with ``initial=True``, in
+    the initial-condition block -- exactly, whether or not the velocity is
+    corrected.
 
     Used as the fixture for the in-solver tests ``TEST_NESTING_IO`` (U15--U22)
     and, uncorrected, for the flux assertion test U27.  ``correct_divergence``
@@ -3745,14 +4389,17 @@ def write_analytic_nesting_file(
     if initial:
         attributes.setdefault(
             "initial_fields",
-            analytic_initial_fields(grid, float(np.asarray(times).reshape(-1)[0]), coeffs),
+            analytic_initial_fields(grid, float(np.asarray(times).reshape(-1)[0]), coeffs,
+                                    scalars=scalars),
         )
     data = NestingData(
         grid=grid,
         nzone=nzone,
         times=np.asarray(times, dtype=np.float64),
-        slabs=analytic_slabs(grid, nzone, times, coeffs, nzone_top=nzone_top),
+        slabs=analytic_slabs(grid, nzone, times, coeffs, nzone_top=nzone_top,
+                             scalars=scalars),
         nzone_top=nzone_top,
+        scalars=order_scalar_names(scalars),
         **attributes,
     )
     if correct_divergence:

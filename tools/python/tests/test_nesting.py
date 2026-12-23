@@ -1179,9 +1179,9 @@ class TestP17SchemaOneCompatibility(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def test_both_versions_are_supported(self):
-        # schema 3 (nested top) joined in nesting v2; 1 and 2 stay readable
-        self.assertEqual(SUPPORTED_SCHEMA_VERSIONS, (1, 2, 3))
-        self.assertEqual(SCHEMA_VERSION, 3)
+        # schema 3 (nested top) and 4 (scalars) joined in nesting v2; 1 and 2 stay readable
+        self.assertEqual(SUPPORTED_SCHEMA_VERSIONS, (1, 2, 3, 4))
+        self.assertEqual(SCHEMA_VERSION, 4)
 
     def test_a_schema_1_file_has_none_of_the_schema_2_items(self):
         data = random_nesting_data(seed=601)
