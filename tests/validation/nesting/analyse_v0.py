@@ -171,7 +171,7 @@ _GRADP_PATTERN = r"\|grad p\| zone =\s*(\S+)\s+interior =\s*(\S+)\s+ratio =\s*(\
 #: non-greedy ``.*?`` between them, ``re.DOTALL`` so it can cross lines) always
 #: matches one report's own timestamp, never a later report's.  This is what
 #: lets a startup transient be discarded by TIME (``t < stats_start``) rather
-#: than by report index, which ``nest_statint`` does not guarantee is evenly
+#: than by report index, which ``dt_nest_stats`` does not guarantee is evenly
 #: spaced under ``ladaptive``.
 _REPORT_WITH_TIME_PATTERN = re.compile(
     r"nesting: t\s+=\s*(\S+).*?" + _GRADP_PATTERN, re.DOTALL

@@ -331,7 +331,7 @@ def build_nesting_data(spec: CaseSpec, fieldname: str, times: Sequence[float],
 
     With ``initial=True`` the field at the first time is also carried whole, as
     the schema 2 initial-condition block, so a cold start can be run with
-    ``nest_linitfromparent``.  The correction then projects it (design section
+    ``l_nest_initfromparent``.  The correction then projects it (design section
     10.6 item 4); with ``correct=False`` it is stored exactly as built.
 
     ``scalars`` (schema 4) maps a scalar name (``thl``, ``qt``, ``s1``..) to

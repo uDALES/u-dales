@@ -10,7 +10,7 @@
 !!
 !!  Geometry.  The child box [x0, x0+xsize] x [y0, y0+ysize] is given in parent
 !!  coordinates and must coincide with parent cell faces; the run aborts
-!!  otherwise.  The band is the nestparent_nzone parent cells inside each lateral
+!!  otherwise.  The band is the nest_parent_nzone parent cells inside each lateral
 !!  face of the box -- the child's guard + ramp expressed on the parent grid,
 !!  rounded up, plus one cell so that the tangential slopes of a refined child's
 !!  prolongation (udprep.nesting.conservative_interpolate) have a neighbour on
@@ -29,10 +29,10 @@
 !!  right before this routine runs (program.f90: halos, then fielddump, then
 !!  nestparent).  The full-box initial block follows the same rule.
 !!
-!!  Top band (v2, design case C).  With nestparent_ztop > 0 the child's lid
-!!  sits inside the parent at the parent z-face zh(klid) = nestparent_ztop,
+!!  Top band (v2, design case C).  With nest_parent_ztop > 0 the child's lid
+!!  sits inside the parent at the parent z-face zh(klid) = nest_parent_ztop,
 !!  and a fifth block, 'top', covers the whole box horizontally over the
-!!  nestparent_nzone_top parent cells below the lid PLUS cell klid above it,
+!!  nest_parent_nzone_top parent cells below the lid PLUS cell klid above it,
 !!  which holds the child's ghost level (u, v at its centre, w up to its top
 !!  face zh(klid+1)).  The lid must therefore be strictly below the parent's
 !!  own (klid <= ktot).  The four strips stay full height.
@@ -44,13 +44,13 @@
 !!  from the rank files without knowing the decomposition.  The format is
 !!  specified in docs/udales-nesting-spec.md (section "nestparent files").
 !!
-!!  Cadence.  Dumps follow the absolute schedule tinstantstart + n*tnestparent,
+!!  Cadence.  Dumps follow the absolute schedule tinstantstart + n*dt_nest_parent,
 !!  the rule the instantaneous output (out_instants.f90) uses for its field
 !!  dumps, also across warm starts: the first dump of a run is the first
 !!  schedule instant at or after btime.  Tested at rk3step == 3 like the field
-!!  dump, so lfielddump and lnestparent at the same interval write the same
+!!  dump, so lfielddump and l_nest_parent at the same interval write the same
 !!  instants (test_nestparent_tiny builds a child from each and requires them
-!!  bit-identical).  When tnestparent is at or below the timestep every step is
+!!  bit-identical).  When dt_nest_parent is at or below the timestep every step is
 !!  written.
 !!
 !!  \author Maarten van Reeuwijk, Imperial College London
@@ -78,22 +78,22 @@ module nesting_parent
   implicit none
   private
   public :: initnestparent, nestparent, exitnestparent
-  public :: lnestparent, tnestparent, nestparent_x0, nestparent_y0, nestparent_xsize, &
-            nestparent_ysize, nestparent_nzone, nestparent_linit, &
-            nestparent_ztop, nestparent_nzone_top
+  public :: l_nest_parent, dt_nest_parent, nest_parent_x0, nest_parent_y0, nest_parent_xsize, &
+            nest_parent_ysize, nest_parent_nzone, l_nest_parent_init, &
+            nest_parent_ztop, nest_parent_nzone_top
   save
 
   ! --- namelist &NESTPARENT ------------------------------------------------- !
-  logical :: lnestparent      = .false. !< switch for the parent-side zone dump
-  real    :: tnestparent      = 1.      !< dump interval [s]; <= dt means every step
-  real    :: nestparent_x0    = 0.      !< child box origin, parent coordinates [m]
-  real    :: nestparent_y0    = 0.
-  real    :: nestparent_xsize = -1.     !< child box size [m]; must span whole parent cells
-  real    :: nestparent_ysize = -1.
-  integer :: nestparent_nzone = 0       !< band thickness inside each lateral face, parent cells
-  logical :: nestparent_linit = .true.  !< write the whole box once, at the first dump
-  real    :: nestparent_ztop  = -1.     !< child lid height [m], a parent z-face; <= 0: no top band
-  integer :: nestparent_nzone_top = 0   !< top band depth below the lid, parent cells
+  logical :: l_nest_parent      = .false. !< switch for the parent-side zone dump
+  real    :: dt_nest_parent      = 1.      !< dump interval [s]; <= dt means every step
+  real    :: nest_parent_x0    = 0.      !< child box origin, parent coordinates [m]
+  real    :: nest_parent_y0    = 0.
+  real    :: nest_parent_xsize = -1.     !< child box size [m]; must span whole parent cells
+  real    :: nest_parent_ysize = -1.
+  integer :: nest_parent_nzone = 0       !< band thickness inside each lateral face, parent cells
+  logical :: l_nest_parent_init = .true.  !< write the whole box once, at the first dump
+  real    :: nest_parent_ztop  = -1.     !< child lid height [m], a parent z-face; <= 0: no top band
+  integer :: nest_parent_nzone_top = 0   !< top band depth below the lid, parent cells
 
   ! --- module state -------------------------------------------------------- !
   !> 2 adds the optional 'top' block (v2); 3 adds the scalars thl, qt, s1..sN
@@ -113,8 +113,8 @@ module nesting_parent
     integer :: vid_s(NPMAXSC) = -1   !< the scalars, in the order of scname
   end type piece_type
   type(piece_type) :: piece(NPIECE)
-  logical :: ltop = .false.        !< a top band is written (nestparent_ztop > 0)
-  integer :: klid = 0              !< zh(klid) = nestparent_ztop
+  logical :: ltop = .false.        !< a top band is written (nest_parent_ztop > 0)
+  integer :: klid = 0              !< zh(klid) = nest_parent_ztop
   integer :: kt1 = 0, kt2 = 0      !< top band cells; w on faces kt1..kt2+1
   !> Scalars written on every block: thl when ltempeq, qt when lmoist, then
   !! s1..s{nsv} -- every scalar the parent carries, the order a schema 4 child
@@ -158,25 +158,25 @@ contains
     integer :: ig1, ig2, jg1, jg2, ni, nj, n, ierr, ncont
     logical :: exband, exinit
 
-    if (.not. lnestparent) return
+    if (.not. l_nest_parent) return
 
-    if (nestparent_xsize <= 0. .or. nestparent_ysize <= 0.) call nestparent_abort( &
-      'nestparent_xsize and nestparent_ysize must be > 0')
-    if (nestparent_nzone < 1) call nestparent_abort('nestparent_nzone must be >= 1')
-    if (tnestparent <= 0.) call nestparent_abort('tnestparent must be > 0')
+    if (nest_parent_xsize <= 0. .or. nest_parent_ysize <= 0.) call nestparent_abort( &
+      'nest_parent_xsize and nest_parent_ysize must be > 0')
+    if (nest_parent_nzone < 1) call nestparent_abort('nest_parent_nzone must be >= 1')
+    if (dt_nest_parent <= 0.) call nestparent_abort('dt_nest_parent must be > 0')
 
     call setup_np_scalars
 
     ! Box faces must be parent faces.  xh(i) is the west face of cell i.
-    ilo = face_index(xh, itot, dx, nestparent_x0, 'x0')
-    ihi = face_index(xh, itot, dx, nestparent_x0 + nestparent_xsize, 'x0 + xsize') - 1
-    jlo = face_index(yh, jtot, dy, nestparent_y0, 'y0')
-    jhi = face_index(yh, jtot, dy, nestparent_y0 + nestparent_ysize, 'y0 + ysize') - 1
+    ilo = face_index(xh, itot, dx, nest_parent_x0, 'x0')
+    ihi = face_index(xh, itot, dx, nest_parent_x0 + nest_parent_xsize, 'x0 + xsize') - 1
+    jlo = face_index(yh, jtot, dy, nest_parent_y0, 'y0')
+    jhi = face_index(yh, jtot, dy, nest_parent_y0 + nest_parent_ysize, 'y0 + ysize') - 1
     ni = ihi - ilo + 1
     nj = jhi - jlo + 1
     if (ni < 1 .or. nj < 1) call nestparent_abort('the child box is empty')
-    if (2*nestparent_nzone > min(ni, nj)) call nestparent_abort( &
-      'the band would cover the whole box: 2 * nestparent_nzone exceeds the box size in cells')
+    if (2*nest_parent_nzone > min(ni, nj)) call nestparent_abort( &
+      'the band would cover the whole box: 2 * nest_parent_nzone exceeds the box size in cells')
     ! nestparent runs after the halo exchange and before boundary, so at a
     ! non-periodic parent's domain edge the face values it would read are the
     ! periodic wrap, not the parent's boundary condition. Keep the box inside.
@@ -193,35 +193,35 @@ contains
     lbox = (bi1 <= bi2) .and. (bj1 <= bj2)
 
     ! The four strips, each intersected with this rank.
-    call set_piece(piece(1), ilo, ilo + nestparent_nzone - 1, jlo, jhi, ig1, ig2, jg1, jg2)
-    call set_piece(piece(2), ihi - nestparent_nzone + 1, ihi, jlo, jhi, ig1, ig2, jg1, jg2)
-    call set_piece(piece(3), ilo, ihi, jlo, jlo + nestparent_nzone - 1, ig1, ig2, jg1, jg2)
-    call set_piece(piece(4), ilo, ihi, jhi - nestparent_nzone + 1, jhi, ig1, ig2, jg1, jg2)
+    call set_piece(piece(1), ilo, ilo + nest_parent_nzone - 1, jlo, jhi, ig1, ig2, jg1, jg2)
+    call set_piece(piece(2), ihi - nest_parent_nzone + 1, ihi, jlo, jhi, ig1, ig2, jg1, jg2)
+    call set_piece(piece(3), ilo, ihi, jlo, jlo + nest_parent_nzone - 1, ig1, ig2, jg1, jg2)
+    call set_piece(piece(4), ilo, ihi, jhi - nest_parent_nzone + 1, jhi, ig1, ig2, jg1, jg2)
 
     ! The top band: the whole box over the cells below the child's lid and the
     ! ghost cell above it.
-    ltop = nestparent_ztop > 0.
+    ltop = nest_parent_ztop > 0.
     if (ltop) then
-      if (nestparent_nzone_top < 1) call nestparent_abort('nestparent_nzone_top must be >= 1 '// &
-        'when nestparent_ztop is set')
-      klid = face_index(zh(kb:ke+1), ktot, minval(dzf(kb:ke)), nestparent_ztop, 'ztop')
-      if (klid > ktot) call nestparent_abort('nestparent_ztop must be below the parent''s own '// &
+      if (nest_parent_nzone_top < 1) call nestparent_abort('nest_parent_nzone_top must be >= 1 '// &
+        'when nest_parent_ztop is set')
+      klid = face_index(zh(kb:ke+1), ktot, minval(dzf(kb:ke)), nest_parent_ztop, 'ztop')
+      if (klid > ktot) call nestparent_abort('nest_parent_ztop must be below the parent''s own '// &
         'lid: the child''s ghost cell above it has to lie inside the parent')
-      kt1 = klid - nestparent_nzone_top
+      kt1 = klid - nest_parent_nzone_top
       kt2 = klid
-      if (kt1 < 1) call nestparent_abort('nestparent_nzone_top reaches below the ground: '// &
-        'it exceeds the parent cells under nestparent_ztop')
+      if (kt1 < 1) call nestparent_abort('nest_parent_nzone_top reaches below the ground: '// &
+        'it exceeds the parent cells under nest_parent_ztop')
       call set_piece(piece(PTOP), ilo, ihi, jlo, jhi, ig1, ig2, jg1, jg2)
     end if
     lband = any(piece(:)%active)
 
     ! Same anchor and rule as out_instants::instant_init (see the header).
     if (tinstantstart <= btime) then
-      tnextnestparent = tinstantstart + ceiling((btime - tinstantstart)/tnestparent)*tnestparent
+      tnextnestparent = tinstantstart + ceiling((btime - tinstantstart)/dt_nest_parent)*dt_nest_parent
     else
       tnextnestparent = tinstantstart
     end if
-    linitdone = .not. nestparent_linit
+    linitdone = .not. l_nest_parent_init
     ndump = 0
 
     fname      = 'nesting.out.'//cmyidx//'.'//cmyidy//'.'//cexpnr//'.nc'
@@ -250,7 +250,7 @@ contains
     ncont = 0
     if (exband) ncont = 1
     call MPI_ALLREDUCE(MPI_IN_PLACE, ncont, 1, MPI_INTEGER, MPI_SUM, MPI_COMM_WORLD, ierr)
-    if (ncont > 0 .and. nestparent_linit) then
+    if (ncont > 0 .and. l_nest_parent_init) then
       if (lbox) then
         inquire(file=trim(fname_init), exist=exinit)
         if (.not. exinit) call nestparent_abort('continuing an existing band file but '// &
@@ -266,11 +266,11 @@ contains
       write(*, '(a)') 'nestparent: parent-side zone dump enabled'
       write(*, '(a,i0,a,i0,a,i0,a,i0,a)') '   child box: parent cells i = ', ilo, '..', ihi, &
         ', j = ', jlo, '..', jhi, ' (1-based)'
-      write(*, '(a,i0,a,f0.4,a)') '   band thickness: ', nestparent_nzone, &
-        ' parent cells; cadence ', tnestparent, ' s'
-      write(*, '(a,l1)') '   initial block over the whole box: ', nestparent_linit
+      write(*, '(a,i0,a,f0.4,a)') '   band thickness: ', nest_parent_nzone, &
+        ' parent cells; cadence ', dt_nest_parent, ' s'
+      write(*, '(a,l1)') '   initial block over the whole box: ', l_nest_parent_init
       if (ltop) write(*, '(a,f0.5,a,i0,a,i0,a,i0,a)') '   top band: child lid at z = ', &
-        nestparent_ztop, ' m (parent face ', klid, '), cells k = ', kt1, '..', kt2, &
+        nest_parent_ztop, ' m (parent face ', klid, '), cells k = ', kt1, '..', kt2, &
         ' (the last is the child''s ghost cell)'
       write(*, '(a,i0)') '   nestparent schema ', NESTPARENT_SCHEMA
       if (lkeptinit) write(*, '(a)') '   continuing an existing output series: the'// &
@@ -286,7 +286,7 @@ contains
     ! schedule strictly past the last record kept, on every rank alike.
     call MPI_ALLREDUCE(MPI_IN_PLACE, tlastkept, 1, MPI_DOUBLE_PRECISION, MPI_MAX, MPI_COMM_WORLD, ierr)
     do while (tnextnestparent <= tlastkept + spacing(tlastkept))
-      tnextnestparent = tnextnestparent + tnestparent
+      tnextnestparent = tnextnestparent + dt_nest_parent
     end do
 
     n = 0
@@ -308,10 +308,10 @@ contains
     integer :: n, ierr, iret, l1, l2, m1, m2, nk, isc
     real(kind=8) :: t0, nbytes, nbytes_all, twall, twall_max
 
-    if (.not. lnestparent) return
+    if (.not. l_nest_parent) return
     if (rk3step /= 3) return
     if (timee < tnextnestparent) return
-    tnextnestparent = tnextnestparent + tnestparent
+    tnextnestparent = tnextnestparent + dt_nest_parent
 
     t0 = MPI_Wtime()
     nbytes = 0.d0
@@ -392,7 +392,7 @@ contains
     integer :: ierr, iret
     real(kind=8) :: bytes_all, twrite_max
 
-    if (.not. lnestparent) return
+    if (.not. l_nest_parent) return
     if (lband .and. ncid >= 0) then
       iret = nf90_close(ncid)
       call check(iret, 'close')
@@ -567,13 +567,13 @@ contains
     call check(iret, 'nf90_put_att dx')
     iret = nf90_put_att(id, NF90_GLOBAL, 'dy', dy)
     call check(iret, 'nf90_put_att dy')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'box_x0', nestparent_x0)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'box_x0', nest_parent_x0)
     call check(iret, 'nf90_put_att box_x0')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'box_y0', nestparent_y0)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'box_y0', nest_parent_y0)
     call check(iret, 'nf90_put_att box_y0')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'box_xsize', nestparent_xsize)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'box_xsize', nest_parent_xsize)
     call check(iret, 'nf90_put_att box_xsize')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'box_ysize', nestparent_ysize)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'box_ysize', nest_parent_ysize)
     call check(iret, 'nf90_put_att box_ysize')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_i_start', ilo)
     call check(iret, 'nf90_put_att box_i_start')
@@ -587,15 +587,15 @@ contains
     call check(iret, 'nf90_put_att box_ni')
     iret = nf90_put_att(id, NF90_GLOBAL, 'box_nj', nj)
     call check(iret, 'nf90_put_att box_nj')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'nzone', nestparent_nzone)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'nzone', nest_parent_nzone)
     call check(iret, 'nf90_put_att nzone')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'tnestparent', tnestparent)
-    call check(iret, 'nf90_put_att tnestparent')
+    iret = nf90_put_att(id, NF90_GLOBAL, 'tnestparent', dt_nest_parent)
+    call check(iret, 'nf90_put_att dt_nest_parent')
     iret = nf90_put_att(id, NF90_GLOBAL, 'has_top', merge(1, 0, ltop))
     call check(iret, 'nf90_put_att has_top')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'ztop', nestparent_ztop)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'ztop', nest_parent_ztop)
     call check(iret, 'nf90_put_att ztop')
-    iret = nf90_put_att(id, NF90_GLOBAL, 'nzone_top', nestparent_nzone_top)
+    iret = nf90_put_att(id, NF90_GLOBAL, 'nzone_top', nest_parent_nzone_top)
     call check(iret, 'nf90_put_att nzone_top')
     iret = nf90_put_att(id, NF90_GLOBAL, 'top_k_start', kt1)
     call check(iret, 'nf90_put_att top_k_start')

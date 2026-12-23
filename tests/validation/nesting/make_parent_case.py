@@ -75,7 +75,7 @@ def parent_sections(preset: Preset, *, warmstart: bool, startfile: str,
     """
     nr = preset.parent_expnr
     production = warmstart
-    nestparent = OrderedDict([("lnestparent", False)])
+    nestparent = OrderedDict([("l_nest_parent", False)])
     if production and preset.writes_nestparent:
         nestparent = preset.nestparent_sections(nestparent_child)
     sections = OrderedDict([

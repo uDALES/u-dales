@@ -6,7 +6,7 @@ point of the construction is that the boundary goes steady partway through and
 stays there, so every diagnostic that matters is already in the solver's own
 stdout: ``modchecksim.chkdiv``'s ``divmax, divtot`` line (throttled by
 ``tcheck``) and ``nesting.nesting_stats``'s block (throttled by
-``nest_statint`` -- ``Phi (norm)``, the zone misfit rms, ``|grad p|`` zone /
+``dt_nest_stats`` -- ``Phi (norm)``, the zone misfit rms, ``|grad p|`` zone /
 interior / ratio).  This module parses ``child.log``, fits a trend to each
 series over the whole run, and answers the row's question directly: a slope
 indistinguishable from zero (small compared to its own standard error) *and*
@@ -83,7 +83,7 @@ def parse_log(path: Path) -> Dict[str, object]:
 
     Two independent clocks are in the file: ``checksim_t``/``checksim_dt`` (the
     ``tcheck`` cadence, carrying ``divmax``/``divtot``) and ``nest_records``
-    (the ``nest_statint`` cadence, one dict per report carrying whichever of
+    (the ``dt_nest_stats`` cadence, one dict per report carrying whichever of
     ``phi``/``phi_lid``/``phi_closed``/``misfit_rms``/``gradp_zone``/
     ``gradp_interior``/``gradp_ratio`` that report printed).  Grouping the
     ``nesting:`` block into one record per ``t`` line relies on
@@ -319,7 +319,7 @@ def analyse(parsed: Dict[str, object], *, expected_runtime_s: Optional[float] = 
     * the expected end-of-record freeze warning seen exactly once (never seen
       means the freeze was never exercised; more than once means something
       about the construction is off);
-    * no abort past the record (``nest_lendabort = .false.`` is meant to
+    * no abort past the record (``l_nest_endabort = .false.`` is meant to
       freeze the boundary, not abort);
     * when ``expected_runtime_s`` is given (the caller's intended ``RUN.runtime``
       -- a tiny smoke run and the ~1e5-step production run pass different
@@ -382,7 +382,7 @@ def analyse(parsed: Dict[str, object], *, expected_runtime_s: Optional[float] = 
     elif aborted:
         overall = "FAIL"
         reasons.append(
-            "run aborted past the parent record -- nest_lendabort = .false. "
+            "run aborted past the parent record -- l_nest_endabort = .false. "
             "should have frozen the boundary instead of aborting")
     elif n_checksim == 0 and n_nesting == 0:
         overall = "NO-DATA"
@@ -484,7 +484,7 @@ def _plot(parsed: Dict[str, object], outdir: Path) -> None:
         ax.semilogy(t2, np.abs(np.asarray(misfit)) + 1e-300, label="zone misfit rms")
     ax.set_xlabel("t [s]")
     ax.set_ylabel("nesting diagnostics")
-    ax.set_title("nesting_stats, throttled by nest_statint")
+    ax.set_title("nesting_stats, throttled by dt_nest_stats")
     ax.legend()
 
     fig.tight_layout()
@@ -509,7 +509,7 @@ def summary(result: Dict[str, object]) -> str:
         f"freeze warnings seen: {result['n_freeze_warnings']} "
         f"({'exactly once, as designed' if result['n_freeze_warnings'] == 1 else 'NOT once -- check the construction'})",
         f"aborted past the record: {result['aborted_past_record']} "
-        "(must be False -- nest_lendabort = .false. is the whole point)",
+        "(must be False -- l_nest_endabort = .false. is the whole point)",
         "",
         "| series | n | slope | slope SE | t | drift/range | verdict |",
         "|---|---|---|---|---|---|---|",

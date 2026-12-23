@@ -146,9 +146,9 @@ class TestNamelistDefaults(unittest.TestCase):
 
     def test_defaults_match_the_solver(self):
         d = NESTING_SPEC.defaults
-        self.assertEqual((d["nest_topguardwidth"], d["nest_topzonewidth"], d["nest_statint"]),
+        self.assertEqual((d["nest_topguardwidth"], d["nest_topzonewidth"], d["dt_nest_stats"]),
                          (0.0, 0.0, -1.0))
-        self.assertIs(d["nest_lendabort"], True)
+        self.assertIs(d["l_nest_endabort"], True)
 
 
 if __name__ == "__main__":

@@ -105,7 +105,7 @@ ABORT_CASES = [
     (
         "U13 building-free enforcement",
         1009,
-        {"nest_lparentgeom": ".false."},
+        {"l_nest_parentgeom": ".false."},
         "solid points found inside the relaxation zone",
     ),
     (
@@ -144,13 +144,13 @@ ABORT_CASES = [
         {"nestfile": f"'assertfire.{EXPNR}.nc'"},
         "not flux balanced",
     ),
-    # design 10.6 item 3: nest_lfluxcheckall is what catches a writer whose
+    # design 10.6 item 3: l_nest_fluxcheckall is what catches a writer whose
     # stored residual does not describe the data it stored.
     (
-        "flux: a lying stored residual is caught by nest_lfluxcheckall",
+        "flux: a lying stored residual is caught by l_nest_fluxcheckall",
         1011,
         {"nestfile": f"'assertfire_lying.{EXPNR}.nc'",
-         "nest_lfluxcheckall": ".true."},
+         "l_nest_fluxcheckall": ".true."},
         "not flux balanced",
     ),
     # ... and the reader falls back to the recompute on its own when the fluid
@@ -182,7 +182,7 @@ ABORT_CASES = [
     ),
     # review 2026-09-06 items F3-F5. F5: the stored residual is clean, so the
     # cheap init check passes and the per-level slab validator must catch the
-    # value. F4: nest_lendabort (the default) refuses at init a run that would
+    # value. F4: l_nest_endabort (the default) refuses at init a run that would
     # outlast its parent record, rather than freezing the boundary hours in.
     # F3: a nested direction must impose both of its faces; checkinitvalues
     # stops with `stop 1`, whose message survives only on rank 0 under Intel
@@ -242,7 +242,7 @@ OUTPUT_CASES = [
     ("init: a warm start says it is ignoring the switch", 1013, {},
      "the restart file wins"),
     # review 2026-09-06 items F4 and F2: the frozen-boundary warning under
-    # nest_lendabort = .false. (U44), and the solid-face mask count (U45).
+    # l_nest_endabort = .false. (U44), and the solid-face mask count (U45).
     ("F4 freeze warning", 1010, {}, "the boundary now freezes on that level"),
     ("F2 masked faces", 1012, {}, "masked west faces = 16 (0 still carried a value)"),
 ]

@@ -20,7 +20,7 @@ the metrics.  What this covers, specific to V0c:
   prolongation for the control, and the offline divergence identity therefore
   holds for ``r1`` exactly, regardless of which reconstruction is the default;
 * the pressure diagnostic (``analyse_v0.runtime_diagnostics``) now reports a
-  RESOLVED time series (``nest_statint`` is a real, finite interval on this
+  RESOLVED time series (``dt_nest_stats`` is a real, finite interval on this
   suite, not the inherited ``tstatsdump`` default V0b used) with the startup
   discarded at ``child_spinup``, and both a mean AND a spread -- review finding
   2 -- rather than V0b's two compulsory endpoints;
@@ -120,16 +120,16 @@ class TestV0cSuiteConfiguration(unittest.TestCase):
                 self.assertEqual(pt.child.timeinterp, 2, pt.key)
                 self.assertLessEqual(pt.child.c_dump_u0, 2.0, pt.key)
 
-    def test_nest_statint_is_a_real_resolved_interval(self):
+    def test_dt_nest_stats_is_a_real_resolved_interval(self):
         """Review finding 2: not the inherited tstatsdump default V0b used."""
         for name in ("v0c", "v0c-tiny"):
             suite = get_suite(name)
             for pt in suite.points:
                 p = pt.child
-                self.assertIsNotNone(p.nest_statint, pt.key)
-                self.assertGreater(p.nest_statint, 0.0, pt.key)
-                n_reports = p.production / p.nest_statint
-                n_post_discard = (p.production - p.child_spinup) / p.nest_statint
+                self.assertIsNotNone(p.dt_nest_stats, pt.key)
+                self.assertGreater(p.dt_nest_stats, 0.0, pt.key)
+                n_reports = p.production / p.dt_nest_stats
+                n_post_discard = (p.production - p.child_spinup) / p.dt_nest_stats
                 self.assertGreater(n_reports, 10, pt.key)
                 self.assertGreater(n_post_discard, 5, pt.key)
 
@@ -286,7 +286,7 @@ class TestV0cTinyPipeline(unittest.TestCase):
             rt = self.metrics[pt.key]["v0"]["runtime"]
             self.assertGreater(rt["gradp_zone"]["n"], 2,
                                f"{pt.key}: only {rt['gradp_zone']['n']} reports; "
-                               "nest_statint is not giving a resolved series")
+                               "dt_nest_stats is not giving a resolved series")
             self.assertTrue(np.isfinite(rt["gradp_zone"]["mean"]), pt.key)
             self.assertTrue(np.isfinite(rt["gradp_zone"]["std"]), pt.key)
             self.assertTrue(np.isfinite(rt["gradp_interior"]["mean"]), pt.key)

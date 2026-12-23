@@ -54,12 +54,12 @@ use mpi
                               lvreman, loneeqn, c_vreman, cs, nmason, lbuoycorr
    use nesting_scheme, only : lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau, &
                               nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
-                              nest_lparentgeom, nest_fluxtol, nest_lfluxassert, &
-                              nest_lfluxcheckall, nest_linitfromparent, nest_statint, &
-                              nest_lendabort, nest_topguardwidth, nest_topzonewidth
-   use nesting_parent, only : lnestparent, tnestparent, nestparent_x0, nestparent_y0, &
-                              nestparent_xsize, nestparent_ysize, nestparent_nzone, nestparent_linit, &
-                             nestparent_ztop, nestparent_nzone_top
+                              l_nest_parentgeom, nest_fluxtol, l_nest_fluxassert, &
+                              l_nest_fluxcheckall, l_nest_initfromparent, dt_nest_stats, &
+                              l_nest_endabort, nest_topguardwidth, nest_topzonewidth
+   use nesting_parent, only : l_nest_parent, dt_nest_parent, nest_parent_x0, nest_parent_y0, &
+                              nest_parent_xsize, nest_parent_ysize, nest_parent_nzone, l_nest_parent_init, &
+                             nest_parent_ztop, nest_parent_nzone_top
 
    implicit none
    ! private
@@ -148,12 +148,12 @@ use mpi
    namelist/NESTING/ &
       lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau, &
       nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
-      nest_lparentgeom, nest_fluxtol, nest_lfluxassert, &
-      nest_lfluxcheckall, nest_linitfromparent, nest_statint, nest_lendabort, &
+      l_nest_parentgeom, nest_fluxtol, l_nest_fluxassert, &
+      l_nest_fluxcheckall, l_nest_initfromparent, dt_nest_stats, l_nest_endabort, &
       nest_topguardwidth, nest_topzonewidth
    namelist/NESTPARENT/ &
-      lnestparent, tnestparent, nestparent_x0, nestparent_y0, nestparent_xsize, nestparent_ysize, &
-      nestparent_nzone, nestparent_linit, nestparent_ztop, nestparent_nzone_top
+      l_nest_parent, dt_nest_parent, nest_parent_x0, nest_parent_y0, nest_parent_xsize, nest_parent_ysize, &
+      nest_parent_nzone, l_nest_parent_init, nest_parent_ztop, nest_parent_nzone_top
 
 contains
    subroutine read_namelist_inputs
@@ -486,25 +486,25 @@ contains
       call MPI_BCAST(nest_top, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(nest_timeinterp, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(nest_nwall, 1, MPI_INTEGER, 0, comm3d, mpierr)
-      call MPI_BCAST(nest_lparentgeom, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_parentgeom, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(nest_fluxtol, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nest_lfluxassert, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nest_lfluxcheckall, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nest_linitfromparent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nest_statint, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nest_lendabort, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_fluxassert, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_fluxcheckall, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_initfromparent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(dt_nest_stats, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_endabort, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(nest_topguardwidth, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(nest_topzonewidth, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(lnestparent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(tnestparent, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_x0, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_y0, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_xsize, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_ysize, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_nzone, 1, MPI_INTEGER, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_linit, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_ztop, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(nestparent_nzone_top, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_parent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(dt_nest_parent, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_x0, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_y0, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_xsize, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_ysize, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_nzone, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_parent_init, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_ztop, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_nzone_top, 1, MPI_INTEGER, 0, comm3d, mpierr)
    end subroutine broadcast_nesting_parameters
 
    !-----------------------------------------------------------------|

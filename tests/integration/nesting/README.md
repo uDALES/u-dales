@@ -89,7 +89,7 @@ drift apart. Nothing is committed; the files are regenerated on every run.
 | `nesting_v1.901.nc` | the corrected field written as **schema 1**: no `flux_residual`, no initial condition. The backwards-compatibility fixture (U38). |
 | `nesting_scalars_analytic.901.nc` | schema 4: the analytic field with top slabs, the initial-condition block and the analytic scalars `thl`, `qt`, `s1` (`udprep.nesting.analytic_scalar_field`) on every slab and block (runmode 1016). |
 | `scalars_missing.901.nc` | the same with `thl`, `qt` only: a child carrying `s1` must refuse it (abort case). |
-| `assertfire_lying.901.nc` | schema 2, data not flux balanced, but with `flux_residual` overwritten with zeros. The cheap init check believes it (U39); `nest_lfluxcheckall` does not (abort case). |
+| `assertfire_lying.901.nc` | schema 2, data not flux balanced, but with `flux_residual` overwritten with zeros. The cheap init check believes it (U39); `l_nest_fluxcheckall` does not (abort case). |
 | `assertfire_area.901.nc` | the same, plus a corrupted `fluid_lateral_area`, so the reader distrusts the stored residual on its own and falls back to the recompute -- which aborts. |
 | `bad_schema/itot/xlen/zf/stagger.901.nc` | one corrupted header item each (U22). |
 | `bad_initdims/bad_initstag.901.nc` | an initial-condition block at the wrong shape and at the wrong stagger (U43). `bad_initdims` has to be rebuilt rather than edited, because netCDF4 cannot change a variable's dimensions in place. |
@@ -126,7 +126,7 @@ the non-zero exit and the message:
 
 | Case | Namelist selector | Expected message |
 |---|---|---|
-| U13 | `nest_lparentgeom = .false.` (runmode 1009) | `solid points found inside the relaxation zone` |
+| U13 | `l_nest_parentgeom = .false.` (runmode 1009) | `solid points found inside the relaxation zone` |
 
 The driver requires, for each case, the exit code `UDALES_ABORT_EXIT_CODE`
 (default 1 -- see the table above), the message, and **no crash signature**
@@ -138,7 +138,7 @@ configured value. The message cases must exit 0 as well as print their line.
 
 | U22 | `nestfile = 'bad_*.901.nc'` (runmode 1010) | `mismatch in <field>` |
 | U27 | `nestfile = 'assertfire.901.nc'` (runmode 1011) | `not flux balanced` |
-| U39a | `nestfile = 'assertfire_lying.901.nc'`, `nest_lfluxcheckall = .true.` (1011) | `not flux balanced` |
+| U39a | `nestfile = 'assertfire_lying.901.nc'`, `l_nest_fluxcheckall = .true.` (1011) | `not flux balanced` |
 | U39b | `nestfile = 'assertfire_area.901.nc'` (1011) | `does not match this run` |
 | U43a | `nestfile = 'nesting_analytic.901.nc'` (runmode 1013) | `carries no initial-condition block` |
 | U43b | `nestfile = 'bad_initdims.901.nc'` (1013) | `mismatch in u_init` |
@@ -147,8 +147,8 @@ configured value. The message cases must exit 0 as well as print their line.
 
 Runmodes 1011 and 1013 select their abort cases the same way 1010 does: 1011 on
 `index(nestfile, 'assertfire') > 0`, 1013 on the file *not* being
-`nesting_initial.<expnr>.nc`.  `nest_reinit` pins `nest_lfluxcheckall` and
-`nest_linitfromparent` to `.false.`, so every in-runmode subtest exercises the
+`nesting_initial.<expnr>.nc`.  `nest_reinit` pins `l_nest_fluxcheckall` and
+`l_nest_initfromparent` to `.false.`, so every in-runmode subtest exercises the
 path it names rather than whatever the namelist happened to select.
 
 ## Known failures and gaps
@@ -409,7 +409,7 @@ compares two runs rather than comparing one run against `U`. I3 does not see it
 because there `W == 1` everywhere, so every point is re-imposed each substep.
 
 **I10 -- the leaky lid** (design case B, section 10.6 item 5). `BCtopm_pressure`
-with `nest_lfluxassert = .true.`, which before this change was impossible.
+with `l_nest_fluxassert = .true.`, which before this change was impossible.
 
 Making the lid actually breathe takes construction, and the reason is worth
 recording. The lid velocity is driven by the horizontal mean of the accumulated
@@ -436,7 +436,7 @@ an unbalanced flux would leave a source in the top cell layer (design section
 64 x 64 x 64 m box with its windward face at `x = 24 m`, so a `3 + 20 = 23 m`
 zone puts the inner edge exactly one cell upstream of the building --
 "buildings adjacent to the zone edge", and the tightest arrangement the
-building-free rule of design section 5 allows. `nest_lparentgeom` is left at
+building-free rule of design section 5 allows. `l_nest_parentgeom` is left at
 `.false.`, so `nesting_init` aborts if any of the geometry falls inside the
 zone; it does not. The reference is the same case and the same initial
 condition, driven periodically at the same volume flow rate. Energy balance,

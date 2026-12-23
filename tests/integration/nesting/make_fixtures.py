@@ -32,7 +32,7 @@ Files written into the target directory:
                                  backwards-compatibility fixture (U38).
   assertfire_lying.<expnr>.nc    schema 2, data NOT flux balanced, but with
                                  flux_residual overwritten with zeros: the cheap
-                                 init check believes it, nest_lfluxcheckall does
+                                 init check believes it, l_nest_fluxcheckall does
                                  not (U39 and an abort case).
   assertfire_area.<expnr>.nc     the same, plus a corrupted fluid_lateral_area, so
                                  the reader must distrust the stored residual and

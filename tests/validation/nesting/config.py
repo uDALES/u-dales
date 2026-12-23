@@ -35,7 +35,7 @@ import numpy as np
 # Only ``Preset.validate`` needs ``udprep`` (to check ``prolongation`` against
 # the writer's own ``PROLONGATIONS``), and only when a preset sets that field --
 # config.py is otherwise deliberately free of solver-tooling imports (see
-# ``Preset.nestparent_nzone``).  Bootstrapped here, the same way ``caselib.py``
+# ``Preset.nest_parent_nzone``).  Bootstrapped here, the same way ``caselib.py``
 # does it, so ``python config.py ...`` works standalone and not only when
 # something else has already put ``tools/python`` on ``sys.path``.
 _PYTOOLS = _Path(__file__).resolve().parents[3] / "tools" / "python"
@@ -141,12 +141,12 @@ class Preset:
     #:                 removed from the **parent**, so the child's zone sits
     #:                 over open ground.  This is the configuration the scheme
     #:                 was designed for (design section 5, "no buildings
-    #:                 anywhere W > 0"), and it lets ``nest_lparentgeom`` be
+    #:                 anywhere W > 0"), and it lets ``l_nest_parentgeom`` be
     #:                 ``.false.`` so that ``nesting_init`` *asserts* the rule
     #:                 rather than warning about it.
     #: ``"uniform"`` -- the unbroken array, which puts buildings inside the
     #:                 zone.  Legal only for self-nesting (the parent resolves
-    #:                 the same geometry) and needs ``nest_lparentgeom = .true.``
+    #:                 the same geometry) and needs ``l_nest_parentgeom = .true.``
     #:                 It is the harder case and is kept available, but it is
     #:                 not the V1 default.
     geometry: str
@@ -168,12 +168,12 @@ class Preset:
     #: zero net flux and the divergence compatibility of design section 3.1
     #: survives between parent levels.  That was not true of the earlier
     #: Fritsch-Carlson *monotone* Hermite (README.md, "Finding N1": its
-    #: nonlinear slope limiter gave Phi = 5.2e-5 and tripped nest_lfluxassert);
+    #: nonlinear slope limiter gave Phi = 5.2e-5 and tripped l_nest_fluxassert);
     #: the limiter is gone, and 2 is now a legitimate choice.  V1/V2 ran 1; C0
     #: compares the two at the same cadence.
     timeinterp: int
     #: cold-start the child from the parent's own field at times[0]
-    #: (nest_linitfromparent + the schema-2 u_init/v_init/w_init block)
+    #: (l_nest_initfromparent + the schema-2 u_init/v_init/w_init block)
 
     # -- forcing ----------------------------------------------------------- #
     ustar: float        #: target friction velocity; sets dpdx = ustar^2/zsize
@@ -245,7 +245,7 @@ class Preset:
     #: its boundary, the child simply clears its own zone.  The parent's
     #: buildings still reach the child: their wakes are in the velocity field
     #: that is imposed on the boundary.  What the child does not carry is solid
-    #: cells where ``W > 0``, so ``nest_lparentgeom`` can stay ``.false.`` and
+    #: cells where ``W > 0``, so ``l_nest_parentgeom`` can stay ``.false.`` and
     #: ``nesting_init`` asserts the rule instead of warning about it.
     #:
     #: ``False`` -- the V1 default -- leaves the child's layout as the parent's
@@ -289,15 +289,15 @@ class Preset:
     #: a boundary that goes deliberately steady partway through lets any later
     #: growth in ``divtot``/``divmax``/`Phi` be read as numerical drift with
     #: nothing else in play.
-    nest_lendabort: bool = True
-    #: ``nesting`` ``nest_statint`` [s]: throttle on ``nesting_stats``
+    l_nest_endabort: bool = True
+    #: ``nesting`` ``dt_nest_stats`` [s]: throttle on ``nesting_stats``
     #: reports (design section 6.4).  ``None`` reproduces the Fortran default
     #: exactly (written as ``-1.0``, which ties it to ``tstatsdump``) -- every
     #: preset before V6.  V6 leaves this ``None`` too and overrides it after
     #: the case is built (``run_v6.py``'s ``--stat-interval``), because the
     #: right throttle depends on the measured step rate, not on anything
     #: ``config.py`` can know in advance.
-    nest_statint: Optional[float] = None
+    dt_nest_stats: Optional[float] = None
     #: ``trestart`` [s] for the parent's **production** phase.  ``None`` keeps
     #: the historical 1e9, i.e. the production run writes no restart of its own
     #: and so cannot be continued -- which is why no campaign parent has ever
@@ -529,7 +529,7 @@ class Preset:
         """
         return self.dtdump if self.fielddump_dtdump is None else self.fielddump_dtdump
 
-    def nestparent_nzone(self, child: Optional["Preset"] = None) -> int:
+    def nest_parent_nzone(self, child: Optional["Preset"] = None) -> int:
         """Band thickness the parent has to dump, in **parent** cells.
 
         The child's stored zone (``child.nzone`` cells of ``child.dx``) or its
@@ -561,21 +561,21 @@ class Preset:
                 raise ValueError(
                     f"nestparent {label} = {value} m is not on the {self.dx} m parent grid")
         return OrderedDict([
-            ("lnestparent", True),
-            ("tnestparent", float(self.dtdump)),
-            ("nestparent_x0", float(x0)),
-            ("nestparent_y0", float(y0)),
-            ("nestparent_xsize", float(c.child_xlen)),
-            ("nestparent_ysize", float(c.child_ylen)),
-            ("nestparent_nzone", int(self.nestparent_nzone(c))),
-            ("nestparent_linit", True),
+            ("l_nest_parent", True),
+            ("dt_nest_parent", float(self.dtdump)),
+            ("nest_parent_x0", float(x0)),
+            ("nest_parent_y0", float(y0)),
+            ("nest_parent_xsize", float(c.child_xlen)),
+            ("nest_parent_ysize", float(c.child_ylen)),
+            ("nest_parent_nzone", int(self.nest_parent_nzone(c))),
+            ("l_nest_parent_init", True),
         ] + ([
             # v2 nested top: the top band for a child lid inside the parent, at
             # the parent face zh(child_ktot + 1) (vertical ratio 1), as deep as
             # the child's stored top zone plus the one-cell margin the lateral
             # band carries; the band adds the ghost cell above the lid itself.
-            ("nestparent_ztop", float(c.child_zsize)),
-            ("nestparent_nzone_top", int(c.nzone_top) + 1),
+            ("nest_parent_ztop", float(c.child_zsize)),
+            ("nest_parent_nzone_top", int(c.nzone_top) + 1),
         ] if c.nested_top else []))
 
     @property
@@ -729,7 +729,7 @@ class Preset:
         A cube counts when it overlaps the child at all but is not wholly
         inside the child's guard + ramp + ``nest_nwall`` band -- exactly the
         condition ``nesting_init`` turns into an abort when
-        ``nest_lparentgeom = .false.``.
+        ``l_nest_parentgeom = .false.``.
         """
         half = 0.5 * self.building_width
         cx0, cy0, cx1, cy1 = self._child_box()
@@ -955,8 +955,8 @@ class Preset:
                     f"{self.prolongation!r}")
         if self.fielddump_dtdump is not None and not (self.fielddump_dtdump > 0):
             errors.append(f"fielddump_dtdump = {self.fielddump_dtdump} s is not positive")
-        if self.nest_statint is not None and not (self.nest_statint > 0):
-            errors.append(f"nest_statint = {self.nest_statint} s is not positive")
+        if self.dt_nest_stats is not None and not (self.dt_nest_stats > 0):
+            errors.append(f"dt_nest_stats = {self.dt_nest_stats} s is not positive")
         if self.writes_fielddump and self.fielddump_dtdump is not None \
                 and self.writes_nestparent and abs(self.fielddump_dtdump - self.dtdump) < 1.0e-9:
             # Not an error -- explicitly restating dtdump is harmless -- but on
@@ -977,16 +977,16 @@ class Preset:
             # inherited plaza it is almost always an oversight, so say so.
             print(f"[config] note: preset '{self.name}' inherits {len(self.cubes_in_zone())} "
                   "of the parent's cubes into its relaxation zone and does not clear "
-                  "them; it will need nest_lparentgeom = .true.")
+                  "them; it will need l_nest_parentgeom = .true.")
         if self.geometry == "plaza" and self.owns_parent_geometry:
             # When the plaza was carved for *this* child, a cube in the zone is
             # a bug in the preset: the whole point of the plaza is that
-            # nest_lparentgeom = .false. can be switched on, so check here that
+            # l_nest_parentgeom = .false. can be switched on, so check here that
             # the assertion will pass rather than discovering it three stages
             # later.  When the plaza was carved for a *different* child -- a V2
             # point reusing the V1 parent -- a cube in the zone is not a bug but
             # a measured property of the configuration, reported by
-            # `building_free_zone` and honoured by nest_lparentgeom.
+            # `building_free_zone` and honoured by l_nest_parentgeom.
             for cx, cy in self.cubes_in_zone():
                 errors.append(
                     f"a cube at ({cx:g}, {cy:g}) m survives inside the child but not "
@@ -1024,7 +1024,7 @@ class Preset:
             f"zone geometry        {'building-free' if self.building_free_zone else 'CONTAINS buildings'}, "
             f"clearance needed {self.zone_clearance:g} m of "
             f"{self.building_clearance_available:g} m the parent leaves, "
-            f"nest_lparentgeom = {'.false.' if self.building_free_zone else '.true.'}",
+            f"l_nest_parentgeom = {'.false.' if self.building_free_zone else '.true.'}",
             f"zone                 L_imp = {self.guardwidth:g} m "
             f"({self.guardwidth / self.dx:g} cells), L_rel = {self.zonewidth:g} m "
             f"({self.zonewidth / self.dx:g} cells), tau = {self.tau:g} s, nzone = {self.nzone}",
@@ -1151,7 +1151,7 @@ TINY = Preset(
 #: The construction: a short parent record (8 dumped levels, ``spinup`` just
 #: long enough for the cold random initial condition to be pressure-projected
 #: to something divergence-free before the first dump) drives a child with
-#: ``nest_lendabort = False``.  ``make_child_case.build``'s default
+#: ``l_nest_endabort = False``.  ``make_child_case.build``'s default
 #: ``margin_levels = 2`` stops the child short of the last stored level (every
 #: other preset in this file wants the target always interpolated, never
 #: held); ``run_v6.py`` deliberately overrides that after the case is built,
@@ -1160,11 +1160,11 @@ TINY = Preset(
 #: time-invariant imposed boundary, any later growth in ``divtot``, ``divmax``
 #: or the flux residual Phi is numerical drift and nothing else -- see
 #: ``src/nesting_scheme.f90``'s ``check_record_end`` (the freeze) and
-#: ``nesting_stats`` (what gets reported, throttled by ``nest_statint``).
+#: ``nesting_stats`` (what gets reported, throttled by ``dt_nest_stats``).
 #:
-#: ``nest_statint`` is left at the ``None`` default here on purpose: the right
+#: ``dt_nest_stats`` is left at the ``None`` default here on purpose: the right
 #: sample count depends on the measured step rate, which this file cannot
-#: know, so ``run_v6.py`` patches ``NESTING.nest_statint`` and
+#: know, so ``run_v6.py`` patches ``NESTING.dt_nest_stats`` and
 #: ``NAMCHECKSIM.tcheck`` to the same value after measuring it on a short probe
 #: run (``--stat-interval``), the same way it patches ``RUN.runtime``
 #: (``--runtime``). ``child_dtdump`` is set far beyond any runtime this
@@ -1182,7 +1182,7 @@ TINY = Preset(
 #: that never calls it.
 V6 = replace(
     TINY, name="v6", parent_expnr="990", child_expnr="991",
-    nest_lendabort=False, timeinterp=2,
+    l_nest_endabort=False, timeinterp=2,
     spinup=15.0, production=24.0, dtdump=3.0, child_spinup=5.0,
     child_nprocx=1, child_nprocy=1,
     child_dtdump=300000.0,
@@ -1483,7 +1483,7 @@ def _v2_sweep(base: Preset, name: str,
 #: carry the cubes that would fall in their guard + ramp band, while the parent
 #: keeps them and goes on imprinting them on the child through the imposed
 #: velocity field -- their wakes are in the flow that arrives at the boundary.
-#: Every point therefore runs ``nest_lparentgeom = .false.`` and child size is
+#: Every point therefore runs ``l_nest_parentgeom = .false.`` and child size is
 #: the only variable moving along the arm, which is what makes P2 a sharp test
 #: rather than corroboration.  ``Preset.removed_cubes_reaching_the_interior``
 #: turns "the two geometries differ only inside the band" into a checked
@@ -2355,11 +2355,11 @@ V0B_TINY = _v0b_suite(
 # settled that) and it does not add a `coarse` arm (no new coarse-LES parent
 # run; `require_paired_arms = False` for the same reason V0b sets it).
 #
-# THE PRESSURE DIAGNOSTIC.  V0b inherited `nest_statint = -1` -> `tstatsdump`,
+# THE PRESSURE DIAGNOSTIC.  V0b inherited `dt_nest_stats = -1` -> `tstatsdump`,
 # so every point got only the compulsory first/last `nesting_stats` report
-# (n = 2, the first a startup transient) -- review finding 2.  `nest_statint`
+# (n = 2, the first a startup transient) -- review finding 2.  `dt_nest_stats`
 # is a TIME interval (`nesting_scheme.f90` checks it against `timee`, not a step
-# count), so unlike V6's `nest_statint` it needs no probe run to size: 30 s
+# count), so unlike V6's `dt_nest_stats` it needs no probe run to size: 30 s
 # over the 10800 s run gives ~360 reports, ~340 of them after the 600 s
 # discard -- a genuinely resolved series to take a mean and a spread from,
 # not two endpoints.
@@ -2406,13 +2406,13 @@ V0B_TINY = _v0b_suite(
 # next one can be sized from it rather than re-deriving the arithmetic.
 V0C_FINE = replace(
     CONVERGED, name="v0c-fine", parent_expnr="982", child_expnr="983",
-    dtdump=0.5, cadence=0.5, child_dtdump=3.0, timeinterp=2, nest_statint=30.0,
+    dtdump=0.5, cadence=0.5, child_dtdump=3.0, timeinterp=2, dt_nest_stats=30.0,
 )
 #: Smoke-test twin, on ``TINY``'s window (production/child_spinup are already
 #: 120/40 s there; only the cadence/interpolant/diagnostic-interval move).
 V0C_FINE_TINY = replace(
     TINY, name="v0c-fine-tiny", parent_expnr="982", child_expnr="983",
-    dtdump=0.5, cadence=0.5, child_dtdump=3.0, timeinterp=2, nest_statint=5.0,
+    dtdump=0.5, cadence=0.5, child_dtdump=3.0, timeinterp=2, dt_nest_stats=5.0,
 )
 PRESETS[V0C_FINE.name] = V0C_FINE
 PRESETS[V0C_FINE_TINY.name] = V0C_FINE_TINY

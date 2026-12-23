@@ -24,7 +24,7 @@
 # run briefly.  The parent writes only 8 dumped levels (dtdump = 3 s,
 # production = 24 s, spin-up 15 s -- just long enough for the cold random
 # initial condition to be pressure-projected before the first dump); the
-# child is built from that short record with nest_lendabort = .false.
+# child is built from that short record with l_nest_endabort = .false.
 # (config.V6), so instead of aborting when it reads past the last stored
 # level (src/nesting_scheme.f90 check_record_end, the Fortran default), it warns
 # once and holds the boundary at that last level for the rest of the run.
@@ -68,7 +68,7 @@
 #
 # walltime=06:00:00 requested is ~7.1x that estimate -- more headroom than
 # most of this campaign's other jobs (V0b used 3.0x), deliberately: this is
-# the first time this construction (nest_lendabort = .false., a run three
+# the first time this construction (l_nest_endabort = .false., a run three
 # orders of magnitude past its own record) has been run for real, so an
 # unexpectedly slow step (e.g. a much smaller adaptive dt than the probes saw)
 # should still finish inside the request rather than be killed one step short
@@ -78,7 +78,7 @@
 # during the child phase are the cost of keeping parent and child in one PBS
 # job, the same tradeoff every other script in this directory makes.
 #
-# --stat-interval 300 s: nest_statint and tcheck are both patched to this, so
+# --stat-interval 300 s: dt_nest_stats and tcheck are both patched to this, so
 # divmax/divtot (chkdiv) and Phi/the zone misfit/|grad p| (nesting_stats) are
 # sampled on the same clock.  Over ~38000 s of simulated time that is close to
 # 127 samples -- enough to fit a trend with a meaningful standard error

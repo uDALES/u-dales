@@ -206,7 +206,7 @@ def _row(point: RefinedPoint, metrics: Dict[str, object],
         "runtime_gradp_n_reports": rt.get("gradp_zone", {}).get("n"),
         # Review finding 2: the same reduction with the startup transient
         # discarded (t < child_spinup), so a resolved series (V0c's
-        # nest_statint = 30 s) can be told apart from V0b's two compulsory
+        # dt_nest_stats = 30 s) can be told apart from V0b's two compulsory
         # endpoints.  None on any point whose log predates this field.
         "runtime_gradp_zone_mean_post_startup":
             (rt.get("gradp_zone_post_startup") or {}).get("mean"),

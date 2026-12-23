@@ -31,7 +31,7 @@ Asserted (thresholds fixed before the first run, 2026-12-23):
   analysis interior in the child's top cell, z = 31 m, just under the lid at
   2H) between 0.1 and 10 -- the conventional band between
   forced (Ri << 1) and natural (Ri >> 1) convection;
-* both children run with ``nest_lfluxassert``, ``Phi`` and ``divmax`` at
+* both children run with ``l_nest_fluxassert``, ``Phi`` and ``divmax`` at
   round-off; the solver reports two nested scalars in 933 and the not-nested
   WARNING in 934;
 * in 933 the scalar ghosts are the imposed parent values (restart files): the

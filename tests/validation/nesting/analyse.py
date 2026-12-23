@@ -285,7 +285,7 @@ def decay_length(distance: np.ndarray, error: np.ndarray, floor: np.ndarray,
         noise.  Note that the floor is estimated from two **independent** halves
         of the parent's window, whereas the child-versus-parent comparison is
         *paired* (same forcing, same geometry, and -- with
-        ``nest_linitfromparent`` -- the same initial condition), so its noise is
+        ``l_nest_initfromparent`` -- the same initial condition), so its noise is
         smaller than the floor suggests.  Read this variant as a lenient bound.
     ``vs_either``
         ``error <= max(threshold, floor)`` -- the headline number of design
@@ -793,7 +793,7 @@ def _compare(parent: Bundle, child: Bundle, preset: Preset, mask: np.ndarray,
             "zone_fraction": preset.zone_fraction,
             "zone_fraction_warns": preset.zone_fraction_warns,
             "building_free_zone": preset.building_free_zone,
-            "nest_lparentgeom": not preset.building_free_zone,
+            "l_nest_parentgeom": not preset.building_free_zone,
             "clear_child_zone": bool(preset.clear_child_zone),
             "n_cubes_child": int(len(preset.child_cube_centres())),
             "n_cubes_cleared_from_child_zone": int(preset.n_child_cubes_removed),
@@ -1076,7 +1076,7 @@ def summary(metrics: Dict) -> str:
             f"child {cfg['child_cells'][0]}x{cfg['child_cells'][1]}, "
             f"interior {cfg['interior_cells']} cells = {cfg['interior_extent_h']:.2f} h, "
             f"zone {'building-free' if cfg['building_free_zone'] else 'CONTAINS BUILDINGS'} "
-            f"(nest_lparentgeom = {'.false.' if cfg['building_free_zone'] else '.true.'})",
+            f"(l_nest_parentgeom = {'.false.' if cfg['building_free_zone'] else '.true.'})",
             f"    resolved-TKE deficit above z/h = {d['above']['z_over_h_min']:g}: "
             f"{pct(d['above']['mean_relative'])} against a half-window spread of "
             f"{pct(d['above']['mean_spread']).strip('+')} mean / "

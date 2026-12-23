@@ -20,7 +20,7 @@ under the lid.  Two children are cut from one parent run:
   ``w = 0`` at 32 m, the parent's flux through that height absorbed by the
   writer's lateral divergence correction.
 
-Asserted: both runs complete with ``nest_lfluxassert = .true.``, ``Phi`` and
+Asserted: both runs complete with ``l_nest_fluxassert = .true.``, ``Phi`` and
 ``divmax`` at round-off; the nested child's lid ``w`` is the imposed target
 (the file's ``w_top`` at the lid, interpolated to the restart time) to
 round-off, and the parent's own ``w`` there to the single-precision dump plus
@@ -269,7 +269,7 @@ class TestV8TinyNestedTop(unittest.TestCase):
         for label, q in (("nested", self.nested), ("rigid", self.rigid)):
             nl = (self.child_dir[label] / f"namoptions.{q.child_expnr}").read_text(
                 encoding="utf-8")
-            self.assertRegex(nl, r"(?m)^\s*nest_lfluxassert\s*=\s*\.true\.")
+            self.assertRegex(nl, r"(?m)^\s*l_nest_fluxassert\s*=\s*\.true\.")
 
     def test_writer_correction(self):
         """Both files are balanced; the rigid lid needed the larger correction."""

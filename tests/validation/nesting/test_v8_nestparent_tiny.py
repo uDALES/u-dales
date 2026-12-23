@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""The running parent's top band (``&NESTPARENT nestparent_ztop``, nesting v2
+"""The running parent's top band (``&NESTPARENT nest_parent_ztop``, nesting v2
 WP6) drives a nested-top child exactly as the full field dumps do.
 
-Runs the V8 parent once with **both** ``lfielddump`` and ``lnestparent`` at the
+Runs the V8 parent once with **both** ``lfielddump`` and ``l_nest_parent`` at the
 same cadence -- the band now including the top block for V8's child lid at
 32 m, half the parent's height -- builds the nested-top child's ``nesting.inp``
 from each source and requires the two files to be bit-identical, the top slabs

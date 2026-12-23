@@ -79,7 +79,7 @@ def set_namoption(path: Path, key: str, value) -> None:
 
     For patching a single value after ``write_namoptions`` has already built
     the case -- ``run_v6.py`` uses this to push ``RUN.runtime``,
-    ``NESTING.nest_statint`` and ``NAMCHECKSIM.tcheck`` out to values that
+    ``NESTING.dt_nest_stats`` and ``NAMCHECKSIM.tcheck`` out to values that
     depend on a measured step rate, which is not known when the case is first
     built.  ``run_v1.py``'s ``_set_startfile`` did this ad hoc for one key;
     this is the same regex substitution, generalised and shared.  Raises if
@@ -746,7 +746,7 @@ class NestParent:
     """Assemble the per-rank ``nesting.out.XXX.YYY.<expnr>.nc`` into the child box.
 
     The parent wrote, per rank, the intersection of its subdomain with each of
-    the four strips of the band (``nestparent_nzone`` parent cells inside each
+    the four strips of the band (``nest_parent_nzone`` parent cells inside each
     lateral face of the child box) and, once, its part of the whole box
     (``nesting.out.init.XXX.YYY.<expnr>.nc``).  Every block carries its global
     index range as attributes, so the box is assembled here without knowing the
@@ -857,7 +857,7 @@ class NestParent:
         self.ni = int(header["box_i_end"]) - self.i0
         self.nj = int(header["box_j_end"]) - self.j0
         self.nzone = int(header["nzone"])
-        self.tnestparent = float(header["tnestparent"])
+        self.dt_nest_parent = float(header["tnestparent"])
         self.schema = int(header.get("udales_nestparent_schema", 1))
         self.has_top = bool(int(header.get("has_top", 0)))
         #: 0-based: u/v top cells k1..k2 (k2 is the child's ghost cell), w faces k1..k2+1
@@ -1010,7 +1010,7 @@ class NestParent:
         if not self.init_files:
             raise FileNotFoundError(
                 f"no nesting.out.init.???.???.{self.expnr}.nc under {self.rundir}; "
-                "the parent ran with nestparent_linit = .false.")
+                "the parent ran with l_nest_parent_init = .false.")
         out = self._empty_box()
         stamp = None
         for path in self.init_files:
@@ -1035,7 +1035,7 @@ class NestParent:
 
         A child lower than the parent (``nk`` cells, v2) is cut vertically like
         :meth:`FieldDump.child_block`. With ``top`` (a nested top) the parent must
-        have written a top band for exactly that lid -- ``nestparent_ztop`` at the
+        have written a top band for exactly that lid -- ``nest_parent_ztop`` at the
         parent face ``zh(nk + 1)``, i.e. the band's ghost cell is ``nk`` (0-based)
         -- and the columns reach the ghost centre (``u``, ``v``: ``nk + 1`` levels)
         and the face above it (``w``: ``nk + 2``).
@@ -1046,13 +1046,13 @@ class NestParent:
             if top:
                 if not self.has_top:
                     raise ValueError(
-                        "a nested-top child needs a parent run with nestparent_ztop set; "
+                        "a nested-top child needs a parent run with nest_parent_ztop set; "
                         "these band files carry no top block")
                 if self.top_k2 != nk:
                     raise ValueError(
                         f"the parent's top band is for a child lid at parent face "
                         f"{self.top_k2 + 1} (1-based), but this child has {nk} cells: "
-                        "rebuild the parent with nestparent_ztop at the child's lid")
+                        "rebuild the parent with nest_parent_ztop at the child's lid")
             nuv = nk + 1 if top else nk
             u, v, w = u[:, :, :nuv], v[:, :, :nuv], w[:, :, :nuv + 1]
         if (i0, j0, ni, nj) != (self.i0, self.j0, self.ni, self.nj):
@@ -1078,7 +1078,7 @@ def check_finite_slabs(slabs: Dict[str, np.ndarray], band_cells: int, dx: float)
         raise ValueError(
             f"non-finite values in slabs {sorted(bad)} ({bad}): the parent's nestparent "
             f"band ({band_cells} cells of {dx:g} m) is too thin for this child's zone "
-            "and prolongation stencil; increase nestparent_nzone in the parent"
+            "and prolongation stencil; increase nest_parent_nzone in the parent"
         )
 
 

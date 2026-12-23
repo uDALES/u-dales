@@ -40,7 +40,7 @@
 # reached), r2, r4 (box-filtered from 982's own dumps, exactly V0b's
 # 'filtered' arm).  All at the shipped cadence (0.5 s) and interpolant
 # (Catmull-Rom), all with 'prolongation' left unset (V0b already settled
-# that).  ``nest_statint = 30 s`` gives ~360 pressure reports over the run,
+# that).  ``dt_nest_stats = 30 s`` gives ~360 pressure reports over the run,
 # ~340 after the 600 s discard -- a resolved series with a spread, not V0b's
 # two compulsory endpoints (review finding 2).
 #

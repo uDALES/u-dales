@@ -8,7 +8,7 @@ Two things are checked, and they are different kinds of claim:
   only a little past the parent's short record instead of ~1e5 steps.  This
   cannot say anything about whether mass drifts over a long run (that is what
   the production submission is for); it can and does say that the harness
-  builds a case that runs to completion with ``nest_lendabort = .false.``,
+  builds a case that runs to completion with ``l_nest_endabort = .false.``,
   that the documented freeze (``src/nesting_scheme.f90``'s ``check_record_end``)
   fires exactly once and does not abort the run, and that
   ``analyse_v6`` parses the resulting log into finite, sane numbers.
@@ -96,7 +96,7 @@ class TestV6TinyPipeline(unittest.TestCase):
         cls.manifest = json.loads((cls.child_dir / "manifest.json").read_text())
         namoptions = cls.child_dir / f"namoptions.{p.child_expnr}"
         set_namoption(namoptions, "runtime", _TINY_RUNTIME_S)
-        set_namoption(namoptions, "nest_statint", _TINY_STAT_INTERVAL_S)
+        set_namoption(namoptions, "dt_nest_stats", _TINY_STAT_INTERVAL_S)
         set_namoption(namoptions, "tcheck", _TINY_STAT_INTERVAL_S)
 
         run_solver(cls.child_dir, f"namoptions.{p.child_expnr}",
@@ -115,7 +115,7 @@ class TestV6TinyPipeline(unittest.TestCase):
     # -- the construction ---------------------------------------------------- #
 
     def test_preset_sets_lendabort_false(self):
-        self.assertFalse(self.preset.nest_lendabort)
+        self.assertFalse(self.preset.l_nest_endabort)
 
     def test_runtime_is_past_the_stored_record(self):
         """The whole point: the run has to outlast what make_child_case cut."""
@@ -131,7 +131,7 @@ class TestV6TinyPipeline(unittest.TestCase):
             f"{self.result['n_freeze_warnings']}:\n{self.child_log}")
 
     def test_run_did_not_abort(self):
-        """nest_lendabort = .false. means this must never fire."""
+        """l_nest_endabort = .false. means this must never fire."""
         self.assertFalse(self.result["aborted_past_record"])
         self.assertNotIn("ERROR", self.child_log)
 
@@ -145,7 +145,7 @@ class TestV6TinyPipeline(unittest.TestCase):
         self.assertGreater(self.result["n_checksim_samples"], 1,
                            "no divmax/divtot samples parsed -- tcheck too coarse?")
         self.assertGreater(self.result["n_nesting_samples"], 1,
-                           "no nesting_stats samples parsed -- nest_statint too coarse?")
+                           "no nesting_stats samples parsed -- dt_nest_stats too coarse?")
 
     def test_divergence_is_bounded_and_finite(self):
         for key in ("divmax", "divtot"):
@@ -217,7 +217,7 @@ class TestLinfitAndVerdict(unittest.TestCase):
             " nesting: zone misfit rms [m/s] = 3.0000E-05\n"
             " nesting: |grad p| zone = 1.2000E+00  interior = 1.1000E+00  ratio =    1.091\n"
             " nesting: WARNING t =  3.00000E+00 is past the last parent time level at "
-            "t =  2.40000E+01; the boundary now freezes on that level (nest_lendabort = .false.)\n"
+            "t =  2.40000E+01; the boundary now freezes on that level (l_nest_endabort = .false.)\n"
         )
         p = HERE / "_v6_log_fragment_test.tmp"
         p.write_text(text, encoding="ascii")
@@ -259,7 +259,7 @@ class TestBlowUpThroughTheParser(unittest.TestCase):
 
     FREEZE = (" nesting: WARNING t =  1.00000E+03 is past the last parent time"
               " level at t =  2.40000E+01; the boundary now freezes on that level"
-              " (nest_lendabort = .false.)")
+              " (l_nest_endabort = .false.)")
 
     @classmethod
     def _report(cls, t, value, diverged=False):

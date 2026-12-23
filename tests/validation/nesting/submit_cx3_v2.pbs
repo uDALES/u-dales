@@ -42,7 +42,7 @@
 # here, not 6.  run_v2.py checks 904's manifest against the preset before
 # believing its dumps.
 #
-# ALL SIX POINTS RUN nest_lparentgeom = .false.  The two smaller children of the
+# ALL SIX POINTS RUN l_nest_parentgeom = .false.  The two smaller children of the
 # size arm cannot inherit a building-free zone from this parent, so they clear
 # it themselves: the child's geometry drops the cubes that would fall in its
 # guard + ramp band while the parent keeps them and goes on imprinting them

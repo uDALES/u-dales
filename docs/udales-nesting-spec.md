@@ -67,13 +67,13 @@ The `&NESTING` variables are owned by `nesting_scheme` and the `&NESTPARENT` one
 | `nest_topzonewidth` | real | `0.` | $L_{\rm rel}$ of the top zone [m]. `>= 0`; the same `nest_tau` rule as the lateral zone applies (`nest_tau <= 0` only with `nest_topzonewidth == 0`). `nest_topguardwidth + nest_topzonewidth` must fit inside the file's top slab, i.e. not exceed `zh(ktot+1) - zh(ktot+1-nzone_top)`. |
 | `nest_timeinterp` | integer | `2` | Default 2: cubic Hermite with **unlimited Catmull-Rom** slopes; 1 = linear. The C0 cadence experiment (2026-09) showed the Hermite halves the interior TKE deficit at the same parent cadence (−9.9 % → −5.7 % at 3 s). The slopes MUST stay unlimited: the interpolant has to be linear in the data or it breaks the flux compatibility of design §3.1 (U44). |
 | `nest_nwall` | integer | `1` | wall erosion, cells |
-| `nest_lparentgeom` | logical | `.false.` | parent resolves the child geometry |
+| `l_nest_parentgeom` | logical | `.false.` | parent resolves the child geometry |
 | `nest_fluxtol` | real | `1.e-10` | abort threshold on \|Φ\| (normalised, §7) |
-| `nest_lfluxassert` | logical | `.true.` | **on by default** |
-| `nest_lfluxcheckall` | logical | `.false.` | Recompute the flux residual of **every** stored time level from the boundary slabs at init (4 × `ntime` reads on every perimeter rank) instead of validating the residual the writer stored. Off by default; the reader falls back to the recompute on its own for a schema 1 file, or when the file's `fluid_lateral_area` is not this run's. |
-| `nest_statint` | real | `-1.` | Interval [s] between `nesting_stats` reports. `< 0` means "use `tstatsdump`"; `0` reports every timestep. A report costs three `MPI_ALLREDUCE`s, three full-domain sweeps and seven lines of stdout, so it is throttled like `statsdump` rather than run every substep. Whatever the interval, the first and the last timestep always report; the energy-injection accumulators sum over every substep since the previous report, and the Φ lines carry the largest-magnitude residuals (six faces, lid, closed faces) seen since the previous report rather than one substep's instantaneous value. With `nest_lfluxassert = .false.` the flux residual is only evaluated on the substep that reports, so those maxima reduce to it. |
-| `nest_lendabort` | logical | `.true.` | What happens when the simulation time passes the last stored parent level (`time(ntime)`), beyond which the buffer clamps and the boundary freezes on that level. `.true.`: abort — at initialisation already if `timee + runtime` lies beyond the record, at the crossing otherwise. `.false.`: warn once and run on frozen. One timestep of grace is allowed at the end. A single-level file is a steady parent and never triggers this. |
-| `nest_linitfromparent` | logical | `.false.` | **Cold start only.** Fill `u0`/`um`, `v0`/`vm`, `w0`/`wm` from the file's full-domain initial-condition block instead of from `prof.inp`. Requires a schema 2 file with `has_initial_condition = 1`; errors otherwise. Ignored, with a message, on a warm start — the restart file already holds a state consistent with the parent and overwriting it would break restart parity. |
+| `l_nest_fluxassert` | logical | `.true.` | **on by default** |
+| `l_nest_fluxcheckall` | logical | `.false.` | Recompute the flux residual of **every** stored time level from the boundary slabs at init (4 × `ntime` reads on every perimeter rank) instead of validating the residual the writer stored. Off by default; the reader falls back to the recompute on its own for a schema 1 file, or when the file's `fluid_lateral_area` is not this run's. |
+| `dt_nest_stats` | real | `-1.` | Interval [s] between `nesting_stats` reports. `< 0` means "use `tstatsdump`"; `0` reports every timestep. A report costs three `MPI_ALLREDUCE`s, three full-domain sweeps and seven lines of stdout, so it is throttled like `statsdump` rather than run every substep. Whatever the interval, the first and the last timestep always report; the energy-injection accumulators sum over every substep since the previous report, and the Φ lines carry the largest-magnitude residuals (six faces, lid, closed faces) seen since the previous report rather than one substep's instantaneous value. With `l_nest_fluxassert = .false.` the flux residual is only evaluated on the substep that reports, so those maxima reduce to it. |
+| `l_nest_endabort` | logical | `.true.` | What happens when the simulation time passes the last stored parent level (`time(ntime)`), beyond which the buffer clamps and the boundary freezes on that level. `.true.`: abort — at initialisation already if `timee + runtime` lies beyond the record, at the crossing otherwise. `.false.`: warn once and run on frozen. One timestep of grace is allowed at the end. A single-level file is a steady parent and never triggers this. |
+| `l_nest_initfromparent` | logical | `.false.` | **Cold start only.** Fill `u0`/`um`, `v0`/`vm`, `w0`/`wm` from the file's full-domain initial-condition block instead of from `prof.inp`. Requires a schema 2 file with `has_initial_condition = 1`; errors otherwise. Ignored, with a message, on a warm start — the restart file already holds a state consistent with the parent and overwriting it would break restart parity. |
 
 `checkinitvalues` must, when `lnesting`:
 0. stop if `BCxm == BCxm_nesting .or. BCym == BCym_nesting` while `lnesting = .false.` (the parent field would never be imposed);
@@ -102,7 +102,7 @@ The `&NESTING` variables are owned by `nesting_scheme` and the `&NESTPARENT` one
   file will fail that check. **A partially nested child is not supported by the offline writer**:
   either nest all four lateral faces, or produce a file balanced over the set to be imposed;
 * an **optional** full-domain initial condition `u_init`/`v_init`/`w_init`, flagged by the
-  `has_initial_condition` attribute, for `nest_linitfromparent`.
+  `has_initial_condition` attribute, for `l_nest_initfromparent`.
 
 **Version 3 (v2, nested top)** adds the **optional** top slabs, flagged by `has_top`:
 
@@ -165,7 +165,7 @@ A file with `scalars = ""` is a schema 3 file in every respect except the attrib
 
 **All versions must load and run.** A version 1 file has none of the additions and behaves exactly as
 before: the solver recomputes the residual from the boundary slabs, with a warning, and
-`nest_linitfromparent` is an error against it. Everything a later version adds is therefore optional
+`l_nest_initfromparent` is an error against it. Everything a later version adds is therefore optional
 on read: version 2's `flux_residual`/`fluid_lateral_area`/`has_initial_condition` are required only
 of a file declaring schema >= 2, `has_top`/`nzone_top`/`fluid_top_area` only of schema >= 3, and
 `scalars`/`nscalar` only of schema 4. With `has_top = 0` or `scalars = ""` the file behaves like the
@@ -428,7 +428,7 @@ identically zero and the two are the same number. Under a leaky lid the top face
 which is exactly the Dirichlet-in-the-mean-mode row the solver pins (design F3). The projection is
 therefore complete for any net flux, `Phi_total = 0` is **not** a solvability requirement, and the
 lid flux is the child breathing against its reservoir rather than an error. What must still vanish
-is the flux through the faces the scheme controls. `nest_lfluxassert` therefore stays on by default
+is the flux through the faces the scheme controls. `l_nest_fluxassert` therefore stays on by default
 in both cases.
 
 **Faces inside solids.** A boundary face or ghost value whose first interior point is solid at the
@@ -499,7 +499,7 @@ the scalars lets the parent's stratification, moisture and tracer plumes stop at
   **not** IBM-masked: zero is not a neutral value for `thl`, and a scalar inside a solid is never used.
 * **Facets keep their own physics.** Wall and facet fluxes (`wfuno`, heated ground and roof facets
   in the mixed-convection cases) are the child's own; nesting touches only the zone and the ghosts.
-* **Initial condition.** With `nest_linitfromparent` the `<s>_init` blocks set `thl0`/`thlm`,
+* **Initial condition.** With `l_nest_initfromparent` the `<s>_init` blocks set `thl0`/`thlm`,
   `qt0`/`qtm`, `sv0`/`svm` like `u_init` sets `u0`/`um`.
 * **Buoyancy** is unchanged: the reference is the child's own fluid-mean `thvh(z)`. A horizontally
   uniform reference only shifts the hydrostatic pressure, which the projection removes (the
@@ -573,14 +573,14 @@ produces it from full field dumps.
 
 | Name | Default | Meaning |
 |---|---|---|
-| `lnestparent` | `.false.` | switch |
-| `tnestparent` | `1.` | dump interval [s]; tested at `rk3step == 3` on the absolute schedule `tinstantstart + n*tnestparent` the instantaneous field dump uses (`out_instants.f90`), the first dump being the first schedule instant at or after `btime`; at or below the timestep every step is written |
-| `nestparent_x0`, `nestparent_y0` | `0.` | child box origin, parent coordinates [m]; **must coincide with parent cell faces** (`xh`, `yh`) or the run aborts |
-| `nestparent_xsize`, `nestparent_ysize` | `-1.` | child box size [m]; the far faces must be parent faces too |
-| `nestparent_nzone` | `0` | band thickness in **parent** cells inside each lateral face of the box: the child's guard + ramp (or its stored `nzone`, whichever is wider) on the parent grid, rounded up, **plus one cell** for the tangential-slope stencil of `udprep.nesting.conservative_interpolate`; `2 * nestparent_nzone` must be below the box size |
-| `nestparent_linit` | `.true.` | write the whole box once, at the first dump, for the child's initial condition |
-| `nestparent_ztop` | `-1.` | **v2, nested top.** The child's lid height [m] in parent coordinates; **must be a parent z-face** `zh(klid)` with `klid <= ktot` (strictly below the parent's own lid, so the child's ghost cell lies inside the parent), else the run aborts. `<= 0`: no top band (a full-depth child) |
-| `nestparent_nzone_top` | `0` | top band depth in **parent** cells below the lid (>= 1 when `nestparent_ztop` is set): the child's `nzone_top` on the parent grid, rounded up, plus one for the prolongation stencil; the band also takes the ghost cell `klid` above the lid |
+| `l_nest_parent` | `.false.` | switch |
+| `dt_nest_parent` | `1.` | dump interval [s]; tested at `rk3step == 3` on the absolute schedule `tinstantstart + n*dt_nest_parent` the instantaneous field dump uses (`out_instants.f90`), the first dump being the first schedule instant at or after `btime`; at or below the timestep every step is written |
+| `nest_parent_x0`, `nest_parent_y0` | `0.` | child box origin, parent coordinates [m]; **must coincide with parent cell faces** (`xh`, `yh`) or the run aborts |
+| `nest_parent_xsize`, `nest_parent_ysize` | `-1.` | child box size [m]; the far faces must be parent faces too |
+| `nest_parent_nzone` | `0` | band thickness in **parent** cells inside each lateral face of the box: the child's guard + ramp (or its stored `nzone`, whichever is wider) on the parent grid, rounded up, **plus one cell** for the tangential-slope stencil of `udprep.nesting.conservative_interpolate`; `2 * nest_parent_nzone` must be below the box size |
+| `l_nest_parent_init` | `.true.` | write the whole box once, at the first dump, for the child's initial condition |
+| `nest_parent_ztop` | `-1.` | **v2, nested top.** The child's lid height [m] in parent coordinates; **must be a parent z-face** `zh(klid)` with `klid <= ktot` (strictly below the parent's own lid, so the child's ghost cell lies inside the parent), else the run aborts. `<= 0`: no top band (a full-depth child) |
+| `nest_parent_nzone_top` | `0` | top band depth in **parent** cells below the lid (>= 1 when `nest_parent_ztop` is set): the child's `nzone_top` on the parent grid, rounded up, plus one for the prolongation stencil; the band also takes the ghost cell `klid` above the lid |
 
 **Index convention.** Global 1-based parent cell indices, as `itot`/`jtot` count them. `u(i)` is the
 x-face `xh(i)` west of cell `i`, `v(j)` the y-face `yh(j)` south of cell `j`, `w(k)` the z-face
@@ -592,7 +592,7 @@ the halo exchanged immediately before the dump.
 
 **Band file** `nesting.out.<ipx>.<ipy>.<expnr>.nc`, one per rank whose subdomain meets the band; a rank
 that misses it writes nothing.  For each of the four strips the rank intersects -- west and east are
-`nestparent_nzone` cells wide over the box's full `j` range, south and north `nestparent_nzone` cells
+`nest_parent_nzone` cells wide over the box's full `j` range, south and north `nest_parent_nzone` cells
 deep over the full `i` range -- one block, named by the strip:
 
 ```
@@ -613,7 +613,7 @@ variables:
   :udales_nestparent_schema = 3 ;  :itot, :jtot, :ktot, :dx, :dy ;   // NESTPARENT_SCHEMA; 1 before v2, 2 with the top block
   :box_x0, :box_y0, :box_xsize, :box_ysize ;                 // the namelist box
   :box_i_start, :box_i_end, :box_j_start, :box_j_end, :box_ni, :box_nj ;   // the box in cells
-  :nzone = nestparent_nzone ;  :tnestparent ;
+  :nzone = nest_parent_nzone ;  :dt_nest_parent ;
   :myidx, :myidy, :nprocx, :nprocy, :rank_i_start, :rank_i_end, :rank_j_start, :rank_j_end ;
   :has_top, :ztop, :nzone_top, :top_k_start, :top_k_end ;       // see "Top block" below
   :scalars = "" or "thl qt s1 ..." ;  :nscalar = 0 or the number listed ;   // schema 3
@@ -626,8 +626,8 @@ also carries `<s><suffix>` at `"xf yf zf"` over the block's cells (`(time, zt, y
 `(time, zt_top, yt_top, xt_top)`), and the global attribute `:scalars` lists them as in the nesting
 file (with `:nscalar`, their number). `:udales_nestparent_schema = 3`.
 
-**Top block (schema 2, v2).** With `nestparent_ztop` set, every rank whose subdomain meets the box
-writes a fifth block `top` over its part of the whole box, cells `kt1 = klid - nestparent_nzone_top`
+**Top block (schema 2, v2).** With `nest_parent_ztop` set, every rank whose subdomain meets the box
+writes a fifth block `top` over its part of the whole box, cells `kt1 = klid - nest_parent_nzone_top`
 .. `kt2 = klid` (the last is the child's ghost cell), with its own vertical dimensions:
 
 ```
@@ -661,7 +661,7 @@ solver's doubles exactly as `fielddump`'s are -- a child built from either sourc
   `nesting.out.*` files are **not** continued: they are overwritten, because a new series must not be
   appended to a stale one.
 * *The schedule moves strictly past the last kept record.* The record at the restart time is kept; if
-  `btime` is an exact multiple of `tnestparent` the first scheduled dump would land on it again and
+  `btime` is an exact multiple of `dt_nest_parent` the first scheduled dump would land on it again and
   write a near-duplicate level, so `tnextnestparent` is advanced past the last kept record (the same
   value on every rank).
 * *The child box must not touch a non-periodic parent boundary.* `nestparent` runs after the halo

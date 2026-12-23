@@ -179,7 +179,7 @@ def row_from_metrics(key: str, arms: Sequence[str], expnr: str,
         "interior_extent_h": cfg["interior_extent_h"],
         "zone_free": "yes" if cfg["building_free_zone"] else "NO",
         "cubes_cleared": cfg.get("n_cubes_cleared_from_child_zone"),
-        "nest_lparentgeom": cfg["nest_lparentgeom"],
+        "l_nest_parentgeom": cfg["l_nest_parentgeom"],
         "zone_fraction": cfg["zone_fraction"],
         "zone_fraction_warns": cfg["zone_fraction_warns"],
         "n_cubes_in_zone": cfg["n_cubes_in_zone"],
@@ -382,7 +382,7 @@ def verdict(sweep: Sweep, rows: Sequence[Dict[str, object]]) -> Dict[str, object
                 r["key"] for r in rows if r.get("zone_free") == "NO"],
             "confound_note": (
                 "'confounds' lists points that carry buildings inside their "
-                "relaxation zone and so run with nest_lparentgeom = .true.; their "
+                "relaxation zone and so run with l_nest_parentgeom = .true.; their "
                 "deficits would carry a geometry change as well as the swept one. "
                 "It should be empty: every point of this sweep clears its own "
                 "zone."),

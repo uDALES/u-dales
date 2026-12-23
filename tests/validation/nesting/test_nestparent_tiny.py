@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Smoke test of the parent-side zone dump (``&NESTPARENT``, plan item D1).
 
-Runs the ``tiny`` parent once with **both** ``lfielddump`` and ``lnestparent``
+Runs the ``tiny`` parent once with **both** ``lfielddump`` and ``l_nest_parent``
 at the same cadence, then builds the child's ``nesting.inp`` from each source
 and requires the two files to be bit-identical: the band files carry exactly
 what the slab cut takes from the full dumps, promoted the same way.  It also
 reports the storage ratio between the two outputs, checks that the parent
 printed its I/O cost, and builds a refined child (``dx_child = dx_parent / 2``,
 the V0 tiny ``r2-coarse`` point) from a coarse driver that wrote only the band
-sized by :meth:`config.Preset.nestparent_nzone` -- with the interior ``NaN``, a
+sized by :meth:`config.Preset.nest_parent_nzone` -- with the interior ``NaN``, a
 band too thin for the prolongation stencil would fail that build.
 
 Run directly, or through ``tests/run_tests.py nesting-validation``:
@@ -209,7 +209,7 @@ class TestNestParentTiny(unittest.TestCase):
     def test_the_band_is_the_zone_plus_one_cell(self):
         p = self.preset
         with NestParent(self.parent_dir, p.parent_expnr, p.dx) as d:
-            self.assertEqual(d.nzone, p.nestparent_nzone())
+            self.assertEqual(d.nzone, p.nest_parent_nzone())
             self.assertEqual(d.nzone, p.zone_cells + 1)
             self.assertEqual((d.i0, d.j0, d.ni, d.nj),
                              (p.child_i0, p.child_j0, p.child_itot, p.child_jtot))
@@ -236,7 +236,7 @@ class TestNestParentTiny(unittest.TestCase):
         point = replace(point, driver=driver)
         child = point.child
         self.assertEqual(driver.dx, 2 * child.dx)
-        self.assertEqual(driver.nestparent_nzone(child),
+        self.assertEqual(driver.nest_parent_nzone(child),
                          int(np.ceil(child.nzone * child.dx / driver.dx)) + 1)
         rundir = self.rundir / "refined"
         driver_dir = _run_parent(rundir, driver, nestparent_child=child)
@@ -279,7 +279,7 @@ class TestNestParentRestart(unittest.TestCase):
     ``open_band_file`` reopens an existing band file and appends, keeping its
     original time origin, but ``write_init_file`` used to recreate
     ``nesting.out.init.*.nc`` with ``NF90_CLOBBER`` on every startup, because
-    ``linitdone`` was reset from ``nestparent_linit`` alone and never consulted
+    ``linitdone`` was reset from ``l_nest_parent_init`` alone and never consulted
     whether this run was a continuation.  A normal continuation therefore
     replaced the original full-domain snapshot with one taken at the restart
     time while keeping the first segment's band times -- and
@@ -329,7 +329,7 @@ class TestNestParentRestart(unittest.TestCase):
         run_v1._set_startfile(nml, cls.spinup_restart)
         # runtime and cadence still need patching (they are the preset's own
         # production window), but trestart now comes from the preset.
-        _set_namelist(nml, runtime=cls.SEG1_RUNTIME, tnestparent=cls.CADENCE)
+        _set_namelist(nml, runtime=cls.SEG1_RUNTIME, dt_nest_parent=cls.CADENCE)
         # captured here: segment 2 patches trestart back to 1e9 below, so the
         # file cannot be read for this after setUpClass has finished.
         cls.seg1_trestart = caselib.read_namoption(nml, "trestart")

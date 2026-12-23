@@ -303,7 +303,7 @@ class _TinyRun(unittest.TestCase):
         for c in self.exp.default_children:
             p = c.preset
             nml = (self.child_dir(c.key) / f"namoptions.{p.child_expnr}").read_text()
-            self.assertRegex(nml, r"(?im)^\s*nest_lparentgeom\s*=\s*\.false\.")
+            self.assertRegex(nml, r"(?im)^\s*l_nest_parentgeom\s*=\s*\.false\.")
             log = (self.child_dir(c.key) / "child.log").read_text(errors="replace")
             self.assertNotIn("solid points inside the relaxation zone", log, c.key)
             self.assertIn("face west is forced", log, c.key)
@@ -312,7 +312,7 @@ class _TinyRun(unittest.TestCase):
     def test_every_child_kept_the_flux_and_divergence_bounded(self):
         for c in self.exp.default_children:
             log = (self.child_dir(c.key) / "child.log").read_text(errors="replace")
-            # F1's nest_statint throttling (nesting-plan-2026-09-06.md section 3)
+            # F1's dt_nest_stats throttling (nesting-plan-2026-09-06.md section 3)
             # appends "(largest |Phi| since the previous report)" after the
             # number; take the first token after "=", not the whole remainder.
             phis = [abs(float(l.split("=")[1].split()[0])) for l in log.splitlines()
@@ -324,7 +324,7 @@ class _TinyRun(unittest.TestCase):
             self.assertLess(max(divs), 1.0e-10, f"{c.key}: divmax {max(divs):.2e}")
 
     def test_the_childs_solid_mask_is_clear_in_the_zone(self):
-        """The other end of ``nest_lparentgeom = .false.``, checked from the data."""
+        """The other end of ``l_nest_parentgeom = .false.``, checked from the data."""
         for c in self.exp.default_children:
             p = c.preset
             shape = (p.child_itot - 1, p.child_jtot - 1, p.child_ktot - 1)

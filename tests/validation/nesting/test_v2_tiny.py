@@ -6,7 +6,7 @@ physical claim -- a 96 x 96 x 32 parent run for 240 s cannot say whether the
 resolved-TKE deficit tracks the zone width or the fetch.  It tests the
 *harness*: that a sweep whose points share one parent really can share it, that
 the reference child is reused rather than silently re-run, that a child whose
-zone contains buildings runs with ``nest_lparentgeom = .true.`` instead of
+zone contains buildings runs with ``l_nest_parentgeom = .true.`` instead of
 aborting, that the common comparison block is the same physical region for every
 point, and that the summary table comes out with both arms populated and finite.
 
@@ -183,7 +183,7 @@ class TestSweepConfiguration(unittest.TestCase):
         self.assertIn("also reaches the analysis interior", str(ctx.exception))
 
     def test_clearing_off_leaves_the_child_as_the_parents_restriction(self):
-        """The V1 behaviour, and the nest_lparentgeom = .true. case, still exist."""
+        """The V1 behaviour, and the l_nest_parentgeom = .true. case, still exist."""
         from dataclasses import replace
         p = replace(get_sweep("v2").point("size64").preset,
                     name="size64-uncleared", clear_child_zone=False)
@@ -304,7 +304,7 @@ class TestV2TinySweep(unittest.TestCase):
         """The child may differ from the parent, but only inside the band.
 
         Two assertions, and the pair is the point: **zero** solid cells in the
-        child's guard + ramp band, so ``nesting_init``'s ``nest_lparentgeom =
+        child's guard + ramp band, so ``nesting_init``'s ``l_nest_parentgeom =
         .false.`` assertion has something real to pass; and solid cells
         **identical** to the parent's everywhere outside it, so the region the
         statistics are taken over is the same geometry in both runs.  Between
@@ -374,11 +374,11 @@ class TestV2TinySweep(unittest.TestCase):
     def test_the_solver_asserts_the_zone_is_clear_at_every_point(self):
         """``nesting_init`` must verify the rule, not warn about it.
 
-        Every point of the sweep runs ``nest_lparentgeom = .false.``, so the
+        Every point of the sweep runs ``l_nest_parentgeom = .false.``, so the
         solver aborts if any solid point has ``W > 0``.  Each child having
         completed is therefore already most of the proof; this checks both ends
         of it -- the namelist really says ``.false.``, and the solver did not
-        take the "allowed by nest_lparentgeom" branch.
+        take the "allowed by l_nest_parentgeom" branch.
         """
         marker = "solid points inside the relaxation zone"
         for pt in self.sweep.points:
@@ -387,7 +387,7 @@ class TestV2TinySweep(unittest.TestCase):
             log = (self._casedir(pt.key) / "child.log").read_text(errors="replace")
             nml = (self._casedir(pt.key) / f"namoptions.{p.child_expnr}"
                    ).read_text()
-            self.assertRegex(nml, r"(?im)^\s*nest_lparentgeom\s*=\s*\.false\.")
+            self.assertRegex(nml, r"(?im)^\s*l_nest_parentgeom\s*=\s*\.false\.")
             self.assertNotIn(marker, log,
                              f"{pt.key}: solid points in a zone declared clear")
 

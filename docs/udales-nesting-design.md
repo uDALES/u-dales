@@ -255,7 +255,7 @@ child where $0<W<1$ — not from the interpolation. That materially reduces C1.
 > norm *falls* as the ratio rises. The original wording and why it was not supportable at the time:
 > it said the projection absorbs the extra divergence "locally, at $1$–$3\,\%$ on the pressure
 > response". V0b inherited the default diagnostic
-> interval (`nest_statint = -1` → `tstatsdump`), so each run emitted only its compulsory **first and
+> interval (`dt_nest_stats = -1` → `tstatsdump`), so each run emitted only its compulsory **first and
 > last** pressure reports — $n=2$ for every point, the first at $t=0.4$ s, outside an averaging window
 > that starts at 600 s. Two endpoints are not a time mean, and the endpoint numbers do not support
 > locality either: at $r=4$ the *interior* norm rises more ($+11.8\,\%$) than the zone norm
@@ -317,7 +317,7 @@ collapses. Measured, with every stored level corrected to $|\Phi|\approx10^{-14}
 | Fritsch–Carlson (monotone) | **no** | $1.0\times10^{0}$ |
 
 In the solver the monotone version produced a runtime $\Phi$ of $5.2\times10^{-5}$ and a `divtot`
-of $1.7$, and aborted at the first substep under `nest_lfluxassert`. Monotonicity is the wrong
+of $1.7$, and aborted at the first substep under `l_nest_fluxassert`. Monotonicity is the wrong
 property to ask for here anyway — velocity is sign-unconstrained, and a small overshoot in an
 imposed boundary value is harmless, whereas losing compatibility is not. Test **U44** pins the
 linearity directly.
@@ -751,7 +751,7 @@ condition and are about to be interpolated); promote to double on read. uDALES a
 
 - **Full-domain field dumps are not a production path.** V1's 170 GB of 3-D dumps covered 3 h at
   3 s; at 0.5 s the same window is 1 TB. The parent must write the zone slabs and the initial block
-  only (a `lnestparent` switch in the parent, item D1 in the plan), which is $n_z(i_{tot}+j_{tot})$
+  only (a `l_nest_parent` switch in the parent, item D1 in the plan), which is $n_z(i_{tot}+j_{tot})$
   cells per level against $i_{tot}j_{tot}$ — a factor of $\approx15$ for the production case.
 - **A coarser cadence is a choice with a measured price**, not a free parameter: the deficit curve
   of §10.5 (C0) and the recovery fetch of §10.5 (V2) together say how much interior a child needs
@@ -777,8 +777,8 @@ arithmetic is comfortable. The design target is therefore *"do nothing pathologi
    trigger point has to be early.
 
 **As implemented (D1, `src/nesting_parent.f90`).** The parent writes the band with `&NESTPARENT`
-(`lnestparent`, `tnestparent`, the child box `nestparent_x0/y0/xsize/ysize` in parent coordinates on
-parent faces, `nestparent_nzone` parent cells inside each lateral face, `nestparent_linit`): each rank
+(`l_nest_parent`, `dt_nest_parent`, the child box `nest_parent_x0/y0/xsize/ysize` in parent coordinates on
+parent faces, `nest_parent_nzone` parent cells inside each lateral face, `l_nest_parent_init`): each rank
 writes the intersection of its subdomain with each of the four strips of the band, `u0/v0/w0` in
 single precision with the upper staggered faces included, to its own `nesting.out.<ipx>.<ipy>.<expnr>.nc`,
 plus its part of the whole box once to `nesting.out.init.<ipx>.<ipy>.<expnr>.nc` at the first dump
@@ -1135,13 +1135,13 @@ module nesting
   logical :: nest_top        = .false.       ! Case C
   integer :: nest_timeinterp = 2             ! 1 linear, 2 cubic Hermite (Catmull-Rom, unlimited)
   integer :: nest_nwall      = 1             ! wall erosion, cells
-  logical :: nest_lparentgeom= .false.       ! parent resolves the child geometry
+  logical :: l_nest_parentgeom= .false.       ! parent resolves the child geometry
   real    :: nest_fluxtol    = 1.e-10        ! abort threshold on Phi
-  logical :: nest_lfluxassert= .true.        ! assertion ON by default (C2)
-  logical :: nest_lfluxcheckall = .false.    ! recompute Phi from the slabs at init (10.6.3)
+  logical :: l_nest_fluxassert= .true.        ! assertion ON by default (C2)
+  logical :: l_nest_fluxcheckall = .false.    ! recompute Phi from the slabs at init (10.6.3)
                                              ! (forced on when only some faces are imposed:
                                              !  the stored residual covers all four)
-  logical :: nest_linitfromparent = .false.  ! cold start from the full-3D block (10.6.4)
+  logical :: l_nest_initfromparent = .false.  ! cold start from the full-3D block (10.6.4)
 
   !------------------------------------------------------------- zone geometry
   type zone_type                             ! one per staggered component
@@ -1206,7 +1206,7 @@ wording here ("the expected case for a mesoscale parent") is withdrawn.
 
    **This is a constraint on the child alone, and that is worth stating explicitly because it is
    easy to over-read.** The *parent* may have buildings anywhere, the zone included; only the
-   child's own solid mask has to be clear there, which is exactly what `nest_lparentgeom = .false.`
+   child's own solid mask has to be clear there, which is exactly what `l_nest_parentgeom = .false.`
    asserts. The parent's buildings are still imprinted on the flow that arrives at the boundary —
    their wakes are in the imposed velocity field — so the child's zone receives physically
    meaningful forcing while containing no solid cells of its own. **But something is lost, and V2
@@ -1255,7 +1255,7 @@ wording here ("the expected case for a mesoscale parent") is withdrawn.
    unchanged — start the buildings at the zone edge — but it now rests on the cleared-parent-cubes
    result, where a child at zero standoff off a proper parent is inside the sampling spread by
    $5h$, rather than on the argument given above, which is withdrawn.
-3. **`nest_lparentgeom` records which case applies.** When `.false.` (parent has no matching
+3. **`l_nest_parentgeom` records which case applies.** When `.false.` (parent has no matching
    geometry), `nesting_init` *requires* a building-free zone and errors otherwise; when `.true.`
    (self-nesting on identical geometry) it downgrades to a warning.
 
@@ -1342,7 +1342,7 @@ these are its first real occupants.
 | U10 | weight invariance | $\sum W$ (MPI-reduced) identical across decompositions to round-off |
 | U11 | IBM masking | no solid point has $W>0$, for a synthetic solid list covering faces, edges and corners |
 | U12 | wall erosion | no point within `nest_nwall` of a solid has $W>0$; count matches an independently computed dilation |
-| U13 | building-free enforcement | with `nest_lparentgeom=.false.` and a solid inside the zone, init **errors**; with `.true.`, warns and continues |
+| U13 | building-free enforcement | with `l_nest_parentgeom=.false.` and a solid inside the zone, init **errors**; with `.true.`, warns and continues |
 | U14 | width reporting | the cell-equivalent width reported from a width in metres is correct, and the <6-cell / >15%-of-domain warnings fire |
 
 **`TEST_NESTING_IO = 1010`** — reader and time buffer. The file is generated by the Python writer
@@ -1367,7 +1367,7 @@ from an analytic field, so this test also pins the writer/reader contract.
 | U24 | $\Phi$ decomposition invariance | identical across 1×1, 2×1, 1×2, 2×2 |
 | U25 | $\Phi$ with a masked face | with synthetic solids on a boundary face, $\Phi$ uses fluid faces only (compare against a hand-summed value) |
 | U26 | corrected input | $\Phi=0$ to round-off for every time level of a writer-corrected file |
-| U27 | assertion fires | a deliberately uncorrected file trips `nest_lfluxassert` and aborts — **the guard against C2 must itself be tested** |
+| U27 | assertion fires | a deliberately uncorrected file trips `l_nest_fluxassert` and aborts — **the guard against C2 must itself be tested** |
 | U28 | linearity of $\Phi$ in time | $\Phi$ at an interpolated time equals the interpolation of the endpoint values, confirming §3.1(2) in the code and not just on paper |
 
 **`TEST_NESTING_UPDATE = 1012`** — the relaxation update, on synthetic single points.
@@ -1389,7 +1389,7 @@ from an analytic field, so this test also pins the writer/reader contract.
 | U36 | a closed lid | with $w^\ast=0$ at the top, $\Phi_{\rm lid}$ is **exactly** zero and the asserted quantity is the old six-face $\Phi$ — so case A is unchanged |
 | U37 | the stored residual is real | `flux_residual` equals the residual recomputed from the four boundary-normal slabs, read straight through `nesting_read`, for every stored level; and `fluid_lateral_area` is this grid's |
 | U38 | schema 1 still works | a schema 1 file loads, warns that it predates schema 2, recomputes, and gives $\Phi=0$ at run time |
-| U39 | what the cheap check costs | a file whose stored residual lies is accepted at init and caught by the per-substep assertion instead — the trade-off is pinned rather than implied. Two abort cases close it: `nest_lfluxcheckall` catches the same file, and an `fluid_lateral_area` mismatch forces the recompute on its own |
+| U39 | what the cheap check costs | a file whose stored residual lies is accepted at init and caught by the per-substep assertion instead — the trade-off is pinned rather than implied. Two abort cases close it: `l_nest_fluxcheckall` catches the same file, and an `fluid_lateral_area` mismatch forces the recompute on its own |
 
 **`TEST_NESTING_INIT = 1013`** — cold-start initialisation from the parent (§10.6 item 4). Run on
 1×1, 2×1, 1×2, 2×2.
@@ -1397,7 +1397,7 @@ from an analytic field, so this test also pins the writer/reader contract.
 | ID | Isolates | Pass criterion |
 |---|---|---|
 | U40 | the block is read correctly | every point of `u0/um`, `v0/vm`, `w0/wm` that the reader must fill equals the stored block — a non-separable analytic 3-D field — to round-off, including the far faces `u(ie+1)`, `v(je+1)` and `w(ke+1)` on the ranks that own them. **This is the $t=0$ statement**, and it is made here rather than in an integration test because a restart file can only be written after a step |
-| U41 | the switch is a switch | with `nest_linitfromparent = .false.` and the same file, the fields are **bitwise** unchanged |
+| U41 | the switch is a switch | with `l_nest_initfromparent = .false.` and the same file, the fields are **bitwise** unchanged |
 | U42 | warm starts are not touched | with the switch on and `lwarmstart`, the fields are bitwise unchanged and the run says so |
 | U43 | the failure modes abort | switch on with no block; a block at the wrong shape; a block at the wrong stagger — one subtest per case, each its own process |
 
@@ -1435,8 +1435,8 @@ from an analytic field, so this test also pins the writer/reader contract.
 | I6 | **restart parity** | 100 steps vs 50 + restart + 50 on one rank; 8 vs 3 + 5 and 5 + 3 on 2×2 ranks with the cube of case 064 (`TestI6CubeRestartParity2x2`) | bitwise identical, including mid-parent-interval restarts and restarts exactly on an interval boundary; on 2×2 all 40 per-rank restart records |
 | I7 | **zone isolation** | two runs differing only in the interior, identical in the zone | the difference stays confined as expected; quantifies C1's global pressure response rather than assuming it away |
 | I8 | **IBM interaction** | buildings adjacent to the zone edge | facet stresses on the building match a no-nesting reference to a stated tolerance: `tau_y`, `tau_z`, `pres` on the windward face, `tau_x`, `tau_z`, `pres` on the side faces (`tau_x` is identically zero on a face whose normal is $x$) |
-| I9 | **cold start from the parent** | ZONED case, `prof.inp` carrying `u = 0` against a parent carrying `u = U`, run with and without `nest_linitfromparent` | the run is **bitwise identical** to one whose `prof.inp` carries the same field — two runs of this solver cannot agree bit for bit unless they started from the same bits; the first `divmax` is at round-off; the first substep's $\|\mathcal{G}p\|$ in the interior is $4\times10^{-6}$ of the `prof.inp` control's |
-| I10 | **leaky lid** (case B) | `BCtopm_pressure`, warm-started from a restart whose `pres0` carries a uniform offset, with `nest_lfluxassert = .true.` | the run completes; $\Phi_{\rm lid}$ is eight orders of magnitude above `nest_fluxtol`, so the pre-fix assertion **would** have fired; $\Phi$ over the closed faces stays at round-off; `divmax` stays at round-off |
+| I9 | **cold start from the parent** | ZONED case, `prof.inp` carrying `u = 0` against a parent carrying `u = U`, run with and without `l_nest_initfromparent` | the run is **bitwise identical** to one whose `prof.inp` carries the same field — two runs of this solver cannot agree bit for bit unless they started from the same bits; the first `divmax` is at round-off; the first substep's $\|\mathcal{G}p\|$ in the interior is $4\times10^{-6}$ of the `prof.inp` control's |
+| I10 | **leaky lid** (case B) | `BCtopm_pressure`, warm-started from a restart whose `pres0` carries a uniform offset, with `l_nest_fluxassert = .true.` | the run completes; $\Phi_{\rm lid}$ is eight orders of magnitude above `nest_fluxtol`, so the pre-fix assertion **would** have fired; $\Phi$ over the closed faces stays at round-off; `divmax` stays at round-off |
 
 **Why the I4(a) field is exact, not second order.** On the staggered grid $u$
 sits at $(x_h,y_f)$ and $v$ at $(x_f,y_h)$, and $x_h(i)+h/2=x_f(i)$. With
@@ -1461,11 +1461,11 @@ $\mathcal{D}\mathbf{u}=\frac{h^2}{24}k_xk_y(k_x^2-k_y^2)\cos k_xx_f\cos k_yy_f+O
 |---|---|---|---|
 | V1 | Does matched LES-to-LES nesting reproduce the parent? | Big Brother: periodic parent, writer dumps zone slabs, sub-domain child at matched resolution | **DONE — §10.5.** Mean flow yes ($0.008\,u_\star$); canopy turbulence yes (1–2 %); above the canopy a real $\approx10\,\%$ resolved-TKE deficit from insufficient fetch |
 | V2 | Does the zone width behave as §1.4 predicts? | V1 repeated over $N_{\rm rel}\in\{4,9,12,16\}$ at fixed child size, plus a child-size arm (interior $5h$, $9h$, $13h$) at fixed zone width, every child clearing its own zone (§9.4) | **DONE — §10.5.** Zone width moves the deficit by 0.16 % over the whole range (0.03 of a sampling spread); interior extent moves it from $-13.5$ to $-9.9\,\%$. The deficit is a recovery over fetch, and §10.5's note on *what* is being recovered from applies |
-| V3 | **Parent without buildings** (**closed — out of scope**) | parent resolves no geometry; child has buildings starting **at** the inner zone edge, compared against 0/5/15/40-cell standoffs; plus a **cleared-parent-cubes** arm at standoff 0 — the identical child, but its parent resolves V1's own aligned canopy where the child's zone sits and the child clears it (`nest_lparentgeom = .false.`) | **DONE — §10.5.** The adjustment length is **not measurable**: with a building-free parent no child equilibrated within $26h$, and the canopy wind is $38$–$57\,\%$ wrong at the last row. A parent that resolves buildings puts the same child inside the sampling spread by $5h$. §9.4's prediction that a standoff lengthens adjustment is **REFUTED**, for a configuration now out of scope. **Decision 2026-09-07: building-free parents are not supported and this row is closed** — a building-free domain struggles to generate and sustain canopy turbulence at all, so there is nothing for the child to inherit. The cleared-parent-cubes arm isolates what a genuinely absent boundary condition costs from what "parent had cubes, child removed them" costs (§0, "New from V2") |
+| V3 | **Parent without buildings** (**closed — out of scope**) | parent resolves no geometry; child has buildings starting **at** the inner zone edge, compared against 0/5/15/40-cell standoffs; plus a **cleared-parent-cubes** arm at standoff 0 — the identical child, but its parent resolves V1's own aligned canopy where the child's zone sits and the child clears it (`l_nest_parentgeom = .false.`) | **DONE — §10.5.** The adjustment length is **not measurable**: with a building-free parent no child equilibrated within $26h$, and the canopy wind is $38$–$57\,\%$ wrong at the last row. A parent that resolves buildings puts the same child inside the sampling spread by $5h$. §9.4's prediction that a standoff lengthens adjustment is **REFUTED**, for a configuration now out of scope. **Decision 2026-09-07: building-free parents are not supported and this row is closed** — a building-free domain struggles to generate and sustain canopy turbulence at all, so there is nothing for the child to inherit. The cleared-parent-cubes arm isolates what a genuinely absent boundary condition costs from what "parent had cubes, child removed them" costs (§0, "New from V2") |
 | V4 | **Different parent geometry** | parent with a different building layout, child identical to V1's | **DONE — §10.5.** Turbulence: the child's canopy is its own ($+46\,\%$ against its parent, 3–4$\sigma$) and aloft it matches its parent to $1.1\,\%$. Mean flow: **inherited, and not re-established over this fetch** — the child sits at $0.80$ of the V1 child, tracking the $0.83$ bulk ratio of the two parents. The V1-child reference is valid for turbulence only |
 | **V0** | **Does a child at higher resolution than its parent reproduce it?** | genuinely coarse parent grid ($r = 2, 4$), child at $\Delta x$; the writer's conservative interpolation carries the refinement | **DONE, both arms — §10.5**, and restated after the TKE-estimator correction. It reproduces its *parent*: with genuine 4 m / 8 m parents the child carries the parent's own $0.9$–$1.5\,u_\star$ mean-flow bias through the whole interior. Above the canopy it recovers at most a few points on its parent within $13h$; in the canopy it *overshoots* the truth by $+18$–$28\,\%$, because the too-fast imposed momentum drives too much production — **that pair of numbers is the `coarse` arm at the old 3 s cadence with the piecewise-constant reconstruction, and has not been re-run since**; the `filtered` arms at the shipped settings read $+3.7$ and $+1.6\,\%$ (V0b and V0c agree, so the window is not what moves it). Mean flow: **above the canopy it transfers well** ($\le0.02\,u_\star$ above $z/h=2$ at $r=2$), with the residual in the canopy and at roof height where a coarse parent cannot resolve the cubes. **Settled by V0c at a converged window, on the `filtered` arms**: criterion A is $0.0392$ (matched control, against V1's independent $0.0386$), $0.0479$ at $r=2$ — **inside the $0.05$ bound** — and $0.0746$ at $r=4$, which is not. The child also *beats its parent* by 7 points of resolved TKE at $r=2$ and 14 at $r=4$, a difference whose uncertainty is not yet quantified (§10.5, "what V0c does not settle") |
 | V5 | How far can the parent be coarsened? | parent smoothed at 2/4/8 in space, 10/30/60 in time | **Superseded**: the time axis is C0 (0.5–9 s, §10.5) and the space axis is V0; the ≤4/≤30 guidance is withdrawn (§1.3). C6 is a go, on the terms of §6.2 |
-| V6 | Does mass drift over long runs? | 10⁵-step run | **DONE — PASS (job 4001085).** ~100 590 steps (an estimate from sampled interval-mean timesteps, not an exact counter), 37 999 s simulated. `nest_lendabort = .false.` freezes the boundary on the last stored parent level for ~99 % of the run, so nothing at the boundary varies and any growth is numerical. All nine diagnostics — `divmax`, `divtot`, $\Phi$ and its lid/closed split, the zone misfit, $\|\mathcal{G}p\|$ over zone and interior and their ratio — are **bounded with no trend**: every fitted slope is under $1.9$ standard errors from zero and moves its series by at most 6 % of its own range over the whole run. The freeze warning fired exactly once, as designed. *A defect in the acceptance logic was found afterwards and fixed*: `analyse_v6` returned PASS whenever nothing said FAIL, so an empty log passed. PASS now requires positive evidence — every series finite and resolved, a minimum sample count, the intended duration reached, the freeze warning seen once, no abort — and a failing verdict now propagates to a non-zero exit status. The production run's PASS was re-checked against the stricter logic and stands |
+| V6 | Does mass drift over long runs? | 10⁵-step run | **DONE — PASS (job 4001085).** ~100 590 steps (an estimate from sampled interval-mean timesteps, not an exact counter), 37 999 s simulated. `l_nest_endabort = .false.` freezes the boundary on the last stored parent level for ~99 % of the run, so nothing at the boundary varies and any growth is numerical. All nine diagnostics — `divmax`, `divtot`, $\Phi$ and its lid/closed split, the zone misfit, $\|\mathcal{G}p\|$ over zone and interior and their ratio — are **bounded with no trend**: every fitted slope is under $1.9$ standard errors from zero and moves its series by at most 6 % of its own range over the whole run. The freeze warning fired exactly once, as designed. *A defect in the acceptance logic was found afterwards and fixed*: `analyse_v6` returned PASS whenever nothing said FAIL, so an empty log passed. PASS now requires positive evidence — every series finite and resolved, a minimum sample count, the intended duration reached, the freeze warning seen once, no abort — and a failing verdict now propagates to a non-zero exit status. The production run's PASS was re-checked against the stricter logic and stands |
 | V7 | Does the I/O cost anything? | production-sized case | **FAILS the stated bound — §10.5.** V0c's three children report `read time` at $48.2$, $45.7$ and $49.2\,\%$ of runtime against a $<1\,\%$ criterion, and the solver's own `WARNING parent I/O exceeds 1 %` fires on every arm. The remedy the row names — switch container, §6.3 — is therefore **live and unevaluated**; §6.3's conclusion that the simpler design stands was drawn from a smaller case |
 
 **Refinement ratio 1 is a deliberate simplification, and a temporary one.** *(Historical: written before V0 was run. V0 and V0c are now DONE, row V0 above and §10.5: $r=2$ validated, $r=4$ misses the bound.)* V1 and V2 both run
@@ -1587,7 +1587,7 @@ $L_{\rm rec}(\lambda)$: at $C_{\rm dump}=5.4$ (linear) the 8–16 m band recover
 to 0.83 at $13h$ and is still rising.
 
 **V2 results (job 3992816, 3 h 47).** Six children of the converged parent, five run and the V1
-child reused, all clearing their own zone (`nest_lparentgeom = .false.`), 3397 samples each.
+child reused, all clearing their own zone (`l_nest_parentgeom = .false.`), 3397 samples each.
 Deficit is resolved TKE above $z/h=2$; spectral ratios at $z/h=2.06$.
 
 | arm | point | interior | $N_{\rm rel}$ | deficit | 16–64 m | 8–16 m | $>L/4$ | criterion A |
@@ -1910,7 +1910,7 @@ converged-length child window** — V1's lesson, repeated.
 **V0c — refinement at a converged window, with a matched control (job 4004496, 8 h 35).** The
 experiment the 8 September review asked for: r = 1, 2 and 4 through one pipeline, the shipped
 `linear` prolongation, 0.5 s cadence with the cubic, and **the same 10 200 s window V1 converged
-used** — 3400 samples against V0b's 600. `nest_statint = 30 s` gives 361 pressure samples per run
+used** — 3400 samples against V0b's 600. `dt_nest_stats = 30 s` gives 361 pressure samples per run
 instead of V0b's two. At r = 1 the coarsening degenerates to the identity, so that arm is a plain
 slab cut and the writer never touches the prolongation: a true control.
 
@@ -2046,7 +2046,7 @@ Recorded here rather than in a tracker so they travel with the design.
 3. ~~**Init recomputes $\Phi$ from the boundary slabs for every stored time.**~~ **DONE, measured.**
    Schema 2 stores `flux_residual(time)` — the residual of the data *as stored* — next to the
    `fluid_lateral_area` it was summed over, and `check_stored_flux` validates that instead of
-   reading anything. The full recompute is kept behind `nest_lfluxcheckall` (default `.false.`) and
+   reading anything. The full recompute is kept behind `l_nest_fluxcheckall` (default `.false.`) and
    the reader falls back to it, with a named warning, for a schema 1 file or when the file's fluid
    lateral area is not this run's — so the cheap path can never silently paper over a writer/solver
    mask mismatch. Note that §6.1 always asked for "the residual $\Phi(t)$ **left by** the offline
@@ -2075,7 +2075,7 @@ Recorded here rather than in a tracker so they travel with the design.
    removes it: ~10 µs, no slab read, cold or warm, and independent of `ntime` in practice.
 4. ~~**Cold-start initialisation of `u0`/`um` from the parent is not implemented.**~~ **DONE.**
    Schema 2 carries an optional full-domain block `u_init`/`v_init`/`w_init` at the first stored
-   time, and `nest_linitfromparent` (default `.false.`) fills `u0/um`, `v0/vm`, `w0/wm` from it on a
+   time, and `l_nest_initfromparent` (default `.false.`) fills `u0/um`, `v0/vm`, `w0/wm` from it on a
    **cold start only** — a warm start already holds a consistent state and overwriting it would
    break restart parity (I6), so the switch is ignored there with a message. The writer makes the
    block usable rather than merely present: it takes the boundary-normal velocities from the
@@ -2104,7 +2104,7 @@ Recorded here rather than in a tracker so they travel with the design.
    `nest_flux_split` therefore reports $\Phi$ and the part the lid carries, and `nesting_bcpup`
    asserts on the *closed* faces — $\Phi$ under a rigid lid, $\Phi-\Phi_{\rm lid}$ under a leaky one.
    Under a rigid lid `bcpup` forces $w^\ast=0$ at the top, $\Phi_{\rm lid}$ is identically zero and
-   nothing changes. `nest_lfluxassert` is now on by default in both cases.
+   nothing changes. `l_nest_fluxassert` is now on by default in both cases.
 
    Worth recording, because it made the test hard to write: with a flux-balanced parent and a cold
    start, case B's lid **never** moves. The lid velocity is driven by $\langle p^{\rm acc}\rangle_{ktot}$,

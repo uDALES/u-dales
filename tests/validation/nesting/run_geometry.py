@@ -223,7 +223,7 @@ def analyse_child_v3(rundir: Path, exp: Experiment, c: ChildRun, casedir: Path,
             "spanwise_interior_h": (p.child_ylen - 2 * (p.guardwidth + p.zonewidth))
                                    / p.building_height,
             "building_free_zone": p.building_free_zone,
-            "nest_lparentgeom": not p.building_free_zone,
+            "l_nest_parentgeom": not p.building_free_zone,
             "n_interior_cubes": int(len(p.cubes_in_analysis_interior())),
         },
         "time_series": {"times_s": st.times.tolist(),
@@ -278,7 +278,7 @@ def analyse_child_v4(rundir: Path, exp: Experiment, c: ChildRun, casedir: Path,
             "n_cubes_child": int(len(p.child_cube_centres())),
             "n_cubes_dropped_for_the_zone": int(len(p.child_cubes_removed())),
             "building_free_zone": p.building_free_zone,
-            "nest_lparentgeom": not p.building_free_zone,
+            "l_nest_parentgeom": not p.building_free_zone,
             "interior_cells": p.interior_cells,
             "interior_extent_h": p.interior_extent_h,
         },
@@ -617,7 +617,7 @@ def _disk_estimate(exp: Experiment) -> str:
             nt = p.production / p.fielddump_interval
             gb += nt * 3 * p.itot * p.jtot * p.ktot * 4 / 1e9
         if p.writes_nestparent:
-            nb = p.nestparent_nzone()
+            nb = p.nest_parent_nzone()
             ni, nj = p.child_itot, p.child_jtot
             band_cells = ni * nj - max(ni - 2 * nb, 0) * max(nj - 2 * nb, 0)
             nt = p.production / p.dtdump
@@ -742,7 +742,7 @@ def main() -> int:
             print(f"    child case built in {t['case']:.1f} s: "
                   f"{manifest['n_parent_levels']} parent levels, |Phi|/A = "
                   f"{manifest['flux_residual_after_correction']['max_abs_normalised']:.2e}"
-                  f", nest_lparentgeom = "
+                  f", l_nest_parentgeom = "
                   f"{'.false.' if manifest['building_free_zone'] else '.true.'}")
         if wanted("child"):
             t0 = time.time()

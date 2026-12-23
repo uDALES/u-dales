@@ -119,14 +119,14 @@ diag_neighbs = .true.
 /
 
 &NESTPARENT
-lnestparent      = .true.
-tnestparent      = 0.0012
-nestparent_x0    = 0.3607031250
-nestparent_y0    = 0.6011718750
-nestparent_xsize = 0.7214062500
-nestparent_ysize = 0.6011718750
-nestparent_nzone = 13
-nestparent_linit = .true.
+l_nest_parent      = .true.
+dt_nest_parent      = 0.0012
+nest_parent_x0    = 0.3607031250
+nest_parent_y0    = 0.6011718750
+nest_parent_xsize = 0.7214062500
+nest_parent_ysize = 0.6011718750
+nest_parent_nzone = 13
+l_nest_parent_init = .true.
 /
 """
 
@@ -226,10 +226,10 @@ class TestBoxMatchesRealParent(unittest.TestCase):
         sections = gc.read_namoptions_sections(parent_dir / "namoptions.567")
         nestparent = sections["NESTPARENT"]
         box = gc.ChildBox(refine=1)
-        self.assertAlmostEqual(box.x0, float(nestparent["nestparent_x0"]), places=9)
-        self.assertAlmostEqual(box.y0, float(nestparent["nestparent_y0"]), places=9)
-        self.assertAlmostEqual(box.xlen, float(nestparent["nestparent_xsize"]), places=9)
-        self.assertAlmostEqual(box.ylen, float(nestparent["nestparent_ysize"]), places=9)
+        self.assertAlmostEqual(box.x0, float(nestparent["nest_parent_x0"]), places=9)
+        self.assertAlmostEqual(box.y0, float(nestparent["nest_parent_y0"]), places=9)
+        self.assertAlmostEqual(box.xlen, float(nestparent["nest_parent_xsize"]), places=9)
+        self.assertAlmostEqual(box.ylen, float(nestparent["nest_parent_ysize"]), places=9)
 
 
 class TestStlTranslation(unittest.TestCase):
@@ -297,7 +297,7 @@ class TestChildSections(unittest.TestCase):
 
     def test_child_starts_cold_whatever_the_parent_did(self):
         # the parent's warm start is on the parent's grid and would disable
-        # nest_linitfromparent
+        # l_nest_initfromparent
         self.parent_sections["RUN"]["lwarmstart"] = True
         self.parent_sections["RUN"]["startfile"] = "initd0000100_567.nc"
         sec, _, _ = self._sections(r=1)
@@ -312,8 +312,8 @@ class TestChildSections(unittest.TestCase):
         self.assertEqual(sec["BC"]["BCtopm"], 3)
         self.assertAlmostEqual(sec["BC"]["z0"], 0.0009, places=12)
         self.assertIs(sec["NESTING"]["lnesting"], True)
-        self.assertIs(sec["NESTING"]["nest_linitfromparent"], True)
-        self.assertIs(sec["NESTING"]["nest_lendabort"], True)
+        self.assertIs(sec["NESTING"]["l_nest_initfromparent"], True)
+        self.assertIs(sec["NESTING"]["l_nest_endabort"], True)
         self.assertEqual(sec["NESTING"]["nest_shape"], 1)
         self.assertEqual(sec["NESTING"]["nest_timeinterp"], 2)
         # tau = n_tau dt with n_tau = 2, the campaign's ratio (1.0 s at 0.5 s),
@@ -339,11 +339,11 @@ class TestChildSections(unittest.TestCase):
                 self.assertAlmostEqual(sec["NESTING"]["nest_zonewidth"],
                                        gc.ZONE_CELLS * dx_child, places=12)
 
-    def test_nest_lparentgeom_only_at_the_paper_wall(self):
+    def test_l_nest_parentgeom_only_at_the_paper_wall(self):
         sec_paper, _, _ = self._sections(r=1, t=ig.PAPER_WALL)
         sec_thin, _, _ = self._sections(r=2, t=0.010)
-        self.assertIs(sec_paper["NESTING"]["nest_lparentgeom"], True)
-        self.assertIs(sec_thin["NESTING"]["nest_lparentgeom"], False)
+        self.assertIs(sec_paper["NESTING"]["l_nest_parentgeom"], True)
+        self.assertIs(sec_thin["NESTING"]["l_nest_parentgeom"], False)
 
     def test_driver_is_reduced_to_idriver_off(self):
         sec, _, _ = self._sections(r=1)
@@ -369,7 +369,7 @@ class TestChildSections(unittest.TestCase):
 
 
 class TestChildRuntime(unittest.TestCase):
-    """nest_lendabort: the child must not outlive the parent record."""
+    """l_nest_endabort: the child must not outlive the parent record."""
 
     def test_runtime_is_the_record_span_minus_one_parent_interval(self):
         times = 100.0 + 2.5 * np.arange(21)          # span 50 s, interval 2.5 s

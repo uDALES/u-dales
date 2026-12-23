@@ -899,9 +899,9 @@ contains
   subroutine nest_reinit(fname, t0, tau, timeinterp, nwall, fluxtol, lassert)
     use modglobal,  only : timee
     use nesting_scheme, only : lnesting, nestfile, nest_tau, nest_timeinterp,  &
-                           nest_nwall, nest_fluxtol, nest_lfluxassert,     &
-                           nest_lfluxcheckall, nest_linitfromparent,       &
-                           nest_lendabort, nesting_init, nesting_finalize
+                           nest_nwall, nest_fluxtol, l_nest_fluxassert,     &
+                           l_nest_fluxcheckall, l_nest_initfromparent,       &
+                           l_nest_endabort, nesting_init, nesting_finalize
 
     character(len=*), intent(in) :: fname
     real,             intent(in) :: t0, tau, fluxtol
@@ -916,13 +916,13 @@ contains
     nest_timeinterp  = timeinterp
     nest_nwall       = nwall
     nest_fluxtol     = fluxtol
-    nest_lfluxassert = lassert
+    l_nest_fluxassert = lassert
     ! pinned, so a subtest exercises the path it names rather than whatever the
     ! namelist happened to select
-    nest_lfluxcheckall   = .false.
-    nest_linitfromparent = .false.
+    l_nest_fluxcheckall   = .false.
+    l_nest_initfromparent = .false.
     ! the fixtures end at t = 50 and U46 deliberately walks past that
-    nest_lendabort       = .false.
+    l_nest_endabort       = .false.
     timee            = t0
 
     call nesting_init
@@ -1060,7 +1060,7 @@ contains
     use modfields,  only : initfields
     use modibm,     only : createmasks
     use nesting_scheme, only : nest_stagger_coord, nest_guardwidth,            &
-                           nest_zonewidth, nest_lparentgeom, nest_nwall,   &
+                           nest_zonewidth, l_nest_parentgeom, nest_nwall,   &
                            nesting_init, nestfile, lnesting, nest_nsolid_zone
 
     implicit none
@@ -1080,7 +1080,7 @@ contains
     ! The namelist selects which half of U13 this invocation runs: the
     ! error path aborts inside nesting_init and can only be observed from
     ! outside the process, so the driver runs it as a separate case.
-    if (.not. nest_lparentgeom) then
+    if (.not. l_nest_parentgeom) then
       tests_nesting_geometry = u13_must_abort()
       deallocate(wu, wv, ww)
       return
@@ -1383,12 +1383,12 @@ contains
       u13_solid_count = (ngot == nref) .and. (nref > 0)
       if (myid == 0) write(*,'(a,i0,a,i0)') '   solid points in the zone: reported ', &
         ngot, ', reference ', nref
-      call nest_report('U13 building-free rule warns with nest_lparentgeom, count matches', &
+      call nest_report('U13 building-free rule warns with l_nest_parentgeom, count matches', &
                        u13_solid_count)
     end function u13_solid_count
 
     !> U13, error half: with solid points inside the zone and
-    !! nest_lparentgeom = .false., nesting_init must abort. Returning from it
+    !! l_nest_parentgeom = .false., nesting_init must abort. Returning from it
     !! is the failure.
     logical function u13_must_abort()
       call nest_set_solids(.true.)
@@ -1396,7 +1396,7 @@ contains
       nestfile = 'nesting_analytic.'//cexpnr//'.nc'
       nest_nwall = 1
       if (myid == 0) write(*,'(a)')                                        &
-        ' U13: nesting_init must abort (solid points in the zone, nest_lparentgeom = F)'
+        ' U13: nesting_init must abort (solid points in the zone, l_nest_parentgeom = F)'
       call nesting_init
       call nest_report('U13 building-free enforcement (init did NOT abort)', .false.)
       call nest_verdict('tests_nesting_geometry', .false.)
@@ -1535,8 +1535,8 @@ contains
                              nestio_close, nestio_hdr, nestio_check_values, &
                              nestio_fill_value
     use nesting_scheme,   only : nestfile, nesting_finalize, lnesting,          &
-                             nest_lendabort, nest_tau, nest_fluxtol,        &
-                             nest_lfluxassert, nesting_init,                &
+                             l_nest_endabort, nest_tau, nest_fluxtol,        &
+                             l_nest_fluxassert, nesting_init,                &
                              nest_record_end_warnings
 
     implicit none
@@ -1913,7 +1913,7 @@ contains
       call nest_report('U19/U21 buffer roll and full reload', u19_u21_buffer)
     end function u19_u21_buffer
 
-    !> U46 (review F4), freeze half: with nest_lendabort = .false. the target
+    !> U46 (review F4), freeze half: with l_nest_endabort = .false. the target
     !! past the last stored level is the last level itself, bitwise, and the
     !! warning is issued exactly once however often the record end is crossed.
     logical function u46_record_end()
@@ -1935,15 +1935,15 @@ contains
                        u46_record_end)
     end function u46_record_end
 
-    !> U46, abort half: with nest_lendabort (the default) a run whose end time
+    !> U46, abort half: with l_nest_endabort (the default) a run whose end time
     !! lies beyond the parent record must abort inside nesting_init. Reaching
     !! the line after nesting_init is the failure.
     logical function u46_end_aborts()
       lnesting         = .true.
       nest_tau         = 4.
       nest_fluxtol     = 1.e30
-      nest_lfluxassert = .false.
-      nest_lendabort   = .true.
+      l_nest_fluxassert = .false.
+      l_nest_endabort   = .true.
       timee            = 0.
       if (myid == 0) write(*,'(a,es10.3,a)')                                   &
         ' U46: nesting_init must abort, the run (runtime = ', runtime,          &
@@ -2016,7 +2016,7 @@ contains
     use modibm,     only : createmasks
     use nesting_scheme,   only : nest_flux_residual, nest_flux_split, nesting_bcpup, &
                              nesting_update_target, nestfile, lnesting,          &
-                             nest_fluxtol, nest_lfluxassert, nesting_init,       &
+                             nest_fluxtol, l_nest_fluxassert, nesting_init,       &
                              nesting_finalize
     use nesting_read, only : nestio_hdr, nestio_read
 
@@ -2357,7 +2357,7 @@ contains
     logical function u27_assert_fires()
       lnesting         = .true.
       nest_fluxtol     = 1.e-10
-      nest_lfluxassert = .true.
+      l_nest_fluxassert = .true.
       timee            = 0.
       if (myid == 0) write(*,'(a,a)')                                       &
         ' U27: nesting_init must abort on the uncorrected file ', trim(nestfile)
@@ -2500,7 +2500,7 @@ contains
     !> U39: the cheap check believes the writer. A file whose stored residual
     !! claims zero while its data do not is accepted at init -- and caught by the
     !! per-substep assertion in nesting_bcpup instead. The subtest pins that
-    !! trade-off rather than leaving it implied; nest_lfluxcheckall is what
+    !! trade-off rather than leaving it implied; l_nest_fluxcheckall is what
     !! closes it, and its abort case is in the driver.
     logical function u39_lying_file()
       use modglobal, only : cexpnr
@@ -2615,7 +2615,7 @@ contains
     use modfields,  only : initfields, um, up, vm, vp, wm, wp
     use modibm,     only : createmasks
     use modpois,    only : initpois
-    use nesting_scheme, only : nest_tau, nest_lparentgeom, nesting_apply,       &
+    use nesting_scheme, only : nest_tau, l_nest_parentgeom, nesting_apply,       &
                            nesting_finalize, nest_injection
 
     implicit none
@@ -2978,7 +2978,7 @@ contains
       real    :: gn
 
       call nest_set_solids(.true.)
-      nest_lparentgeom = .true.
+      l_nest_parentgeom = .true.
       call nest_reinit('nesting_analytic.'//cexpnr//'.nc', 17., 4., 2, 1, 1.e30, .false.)
 
       nest_tau = 4.
@@ -3092,7 +3092,7 @@ contains
     !! nesting_maskwest.<expnr>.nc was divergence corrected over the FLUID
     !! faces only while keeping non-zero data on the faces the child calls
     !! solid -- a parent that does not resolve the child's building, which
-    !! nest_lparentgeom = .true. permits. nesting_bcpup must impose nothing on
+    !! l_nest_parentgeom = .true. permits. nesting_bcpup must impose nothing on
     !! those faces (F2): if it did, the flux they inject is invisible to the
     !! fluid-face assertion and the Poisson problem is incompatible, which
     !! shows up as a divergence of order |Phi_solid| A / V ~ 1e-4 here. With
@@ -3123,7 +3123,7 @@ contains
         lbl = 'U45 box on the west face: masked, div at round-off'
         call nest_set_solid_box(1, 2, 5, 8, 3, 6)
         call nest_set_solids(.true.)
-        nest_lparentgeom = .true.
+        l_nest_parentgeom = .true.
         if (myid == 0) write(*,'(a)') '   U45 reads nesting_maskwest.'//cexpnr//'.nc'// &
           ' (tests/integration/nesting/make_fixtures.py); a missing file aborts here'
         call nest_reinit('nesting_maskwest.'//cexpnr//'.nc', 0., 4., 2, 1, 1.e-10, .true.)
@@ -3257,7 +3257,7 @@ contains
     use modfields,  only : initfields, u0, um, v0, vm, w0, wm
     use modibm,     only : createmasks
     use nesting_scheme, only : lnesting, nestfile, nest_tau, nest_fluxtol,       &
-                           nest_lfluxassert, nest_linitfromparent,           &
+                           l_nest_fluxassert, l_nest_initfromparent,           &
                            nesting_init, nesting_finalize
 
     implicit none
@@ -3320,8 +3320,8 @@ contains
       nestfile             = fname
       nest_tau             = 4.
       nest_fluxtol         = 1.e30
-      nest_lfluxassert     = .false.
-      nest_linitfromparent = lfrom
+      l_nest_fluxassert     = .false.
+      l_nest_initfromparent = lfrom
       lwarmstart           = lwarm
       timee                = 0.
       call nesting_init
@@ -3366,8 +3366,8 @@ contains
       lnesting             = .true.
       nest_tau             = 4.
       nest_fluxtol         = 1.e30
-      nest_lfluxassert     = .false.
-      nest_linitfromparent = .true.
+      l_nest_fluxassert     = .false.
+      l_nest_initfromparent = .true.
       lwarmstart           = .false.
       timee                = 0.
       if (myid == 0) write(*,'(a,a)')                                       &
@@ -3380,7 +3380,7 @@ contains
       u43_init_aborts = .false.
     end function u43_init_aborts
 
-    !> U40: with nest_linitfromparent the three components come back as the
+    !> U40: with l_nest_initfromparent the three components come back as the
     !! stored block, and the m-level copies are bitwise identical to the 0-level.
     logical function u40_fills_from_the_block()
       real :: du, dv, dw
@@ -4088,7 +4088,7 @@ contains
     use modfields,  only : initfields, u0, um, v0, vm, w0, wm, wp
     use modibm,     only : createmasks
     use nesting_scheme, only : nestfile, nest_top, nesting_boundary, nesting_bcpup, &
-                               nest_flux_residual, nest_lfluxcheckall, nesting_init, &
+                               nest_flux_residual, l_nest_fluxcheckall, nesting_init, &
                                nesting_finalize
     use nesting_read,   only : nestio_open, nestio_read_top, nestio_hdr, nestio_close
 
@@ -4338,9 +4338,9 @@ contains
       call nest_report('U55 five-face corrected file passes the stored-residual check', .true.)
 
       call nesting_finalize
-      nest_lfluxcheckall = .true.
+      l_nest_fluxcheckall = .true.
       call nesting_init
-      nest_lfluxcheckall = .false.
+      l_nest_fluxcheckall = .false.
       call nest_report('U55 ... and the full recompute including the lid', .true.)
 
       call nest_reinit(trim(fcor), 0., 4., 2, 1, 1.e-10, .true.)
@@ -4420,7 +4420,7 @@ contains
     use modibm,     only : createmasks
     use nesting_scheme, only : nestfile, nest_top, nesting_boundary, nesting_apply, &
                                nesting_init, nesting_finalize, nest_nscalars, &
-                               nest_linitfromparent, nest_scalar_misfit, nesting_update_target
+                               l_nest_initfromparent, nest_scalar_misfit, nesting_update_target
     use nesting_read,   only : nestio_hdr
 
     implicit none
@@ -4718,7 +4718,7 @@ contains
       end if
     end subroutine chk_ghost
 
-    !> U60: nest_linitfromparent sets s0 and sm from the <s>_init blocks.
+    !> U60: l_nest_initfromparent sets s0 and sm from the <s>_init blocks.
     logical function u60_init()
       integer :: i, j, k, n
       real    :: d0, dm, dh, x, y, hl
@@ -4726,10 +4726,10 @@ contains
       call nest_reinit(trim(fana), 0., 4., 2, 0, 1.e30, .false.)
       call nesting_finalize
       call sfill(-9., -9., 0.)
-      nest_linitfromparent = .true.
+      l_nest_initfromparent = .true.
       timee = 0.
       call nesting_init
-      nest_linitfromparent = .false.
+      l_nest_initfromparent = .false.
       d0 = 0.; dm = 0.
       do n = 1, NS
         do k = kb, ke

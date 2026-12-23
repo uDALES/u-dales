@@ -37,7 +37,7 @@
 #                                same child geometry as 922, but the parent
 #                                resolved buildings where the child's zone now
 #                                sits and the child clears them
-#                                (nest_lparentgeom = .false.).  Comparing 922
+#                                (l_nest_parentgeom = .false.).  Comparing 922
 #                                against 927 isolates what a genuinely absent
 #                                boundary condition costs the adjustment length
 #                                from what "parent had cubes, child removed

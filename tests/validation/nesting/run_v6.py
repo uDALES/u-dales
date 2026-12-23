@@ -7,8 +7,8 @@ goes steady partway through and stays there, any later growth in ``divtot``,
 else.
 
     parent case -> spin-up -> production (a handful of dumped levels)
-        -> child case (cut from those dumps, config.V6: nest_lendabort = .false.)
-        -> patch RUN.runtime, NESTING.nest_statint, NAMCHECKSIM.tcheck
+        -> child case (cut from those dumps, config.V6: l_nest_endabort = .false.)
+        -> patch RUN.runtime, NESTING.dt_nest_stats, NAMCHECKSIM.tcheck
         -> long nested run, boundary frozen on the last stored level for most of it
         -> analysis (analyse_v6.py): a trend fit per diagnostic, pass/fail
 
@@ -79,7 +79,7 @@ def main() -> int:
                              "own default -- short, stops before the record ends, "
                              "so the freeze is never exercised.")
     parser.add_argument("--stat-interval", type=float, default=None,
-                        help="NESTING.nest_statint AND NAMCHECKSIM.tcheck [s], "
+                        help="NESTING.dt_nest_stats AND NAMCHECKSIM.tcheck [s], "
                              "patched in after child-case is built. Omit to keep "
                              "the Fortran/formula defaults.")
     parser.add_argument("--no-plots", action="store_true")
@@ -142,16 +142,16 @@ def main() -> int:
         if args.runtime is not None:
             set_namoption(namoptions, "runtime", args.runtime)
         if args.stat_interval is not None:
-            set_namoption(namoptions, "nest_statint", args.stat_interval)
+            set_namoption(namoptions, "dt_nest_stats", args.stat_interval)
             set_namoption(namoptions, "tcheck", args.stat_interval)
         actual_runtime = args.runtime if args.runtime is not None else record_runtime
         past_record = actual_runtime > record_runtime
         print(f"[run_v6] child case built in {time.time() - t:.1f} s: "
               f"{manifest['n_parent_levels']} parent levels, record margin ends "
               f"{record_runtime:.1f} s in; runtime set to {actual_runtime:.1f} s "
-              f"({'PAST the record -- freeze will be exercised' if past_record else 'still inside the record -- nest_lendabort never triggers'})")
-        if preset.nest_lendabort and past_record:
-            print("[run_v6] WARNING: nest_lendabort = .true. on this preset and "
+              f"({'PAST the record -- freeze will be exercised' if past_record else 'still inside the record -- l_nest_endabort never triggers'})")
+        if preset.l_nest_endabort and past_record:
+            print("[run_v6] WARNING: l_nest_endabort = .true. on this preset and "
                   "runtime is past the record -- the run will ABORT, not freeze.",
                   file=sys.stderr)
 

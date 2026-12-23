@@ -65,8 +65,8 @@ module nesting_scheme
    ! Namelist variables: read and broadcast by readnamelists (in_readnamelists.f90).
    public :: lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau,   &
              nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
-             nest_lparentgeom, nest_fluxtol, nest_lfluxassert,                &
-             nest_lfluxcheckall, nest_linitfromparent, nest_statint, nest_lendabort, &
+             l_nest_parentgeom, nest_fluxtol, l_nest_fluxassert,                &
+             l_nest_fluxcheckall, l_nest_initfromparent, dt_nest_stats, l_nest_endabort, &
              nest_topguardwidth, nest_topzonewidth
 
    logical            :: lnesting         = .false.
@@ -90,31 +90,31 @@ module nesting_scheme
    !! (U44, design section 3.1).
    integer            :: nest_timeinterp  = 2
    integer            :: nest_nwall       = 1
-   logical            :: nest_lparentgeom = .false.
+   logical            :: l_nest_parentgeom = .false.
    real               :: nest_fluxtol     = 1.e-10
-   logical            :: nest_lfluxassert = .true.
+   logical            :: l_nest_fluxassert = .true.
    !> Recompute the flux residual of every stored time level from the boundary
    !! slabs at init, instead of validating the residual the writer stored
    !! (schema 2). Off by default: the recompute costs 4 x ntime reads on every
    !! perimeter rank (design section 10.6 item 3).
-   logical            :: nest_lfluxcheckall = .false.
+   logical            :: l_nest_fluxcheckall = .false.
    !> Cold start only: initialise u0/um, v0/vm and w0/wm from the full-domain
    !! block of a schema 2 file instead of from prof.inp.
-   logical            :: nest_linitfromparent = .false.
+   logical            :: l_nest_initfromparent = .false.
    !> Interval [s] between nesting_stats reports. Each report costs three
    !! MPI_ALLREDUCEs, three full-domain sweeps and seven lines of stdout, so it
    !! is throttled like statsdump rather than run every substep. < 0 (the
    !! default) means "use tstatsdump"; 0 reports every timestep. Whatever the
    !! interval, the first and the last timestep always report, and the
    !! injection accumulators einj_* sum over every substep in between.
-   real               :: nest_statint     = -1.
+   real               :: dt_nest_stats     = -1.
    !> What to do when the simulation time passes the last stored parent level.
    !! .true. (default): abort -- at initialisation already, if the run's end
    !! time timee + runtime lies beyond the record, and at the crossing
    !! otherwise. .false.: warn once and freeze the boundary on the last level.
    !! One timestep of grace is allowed at the end, so a record that ends
    !! exactly at the run's end time is not an error.
-   logical            :: nest_lendabort   = .true.
+   logical            :: l_nest_endabort   = .true.
 
    !----------------------------------------------------------------- internals
 
@@ -183,7 +183,7 @@ module nesting_scheme
    ! report: six faces, lid alone, closed faces. These are what the report
    ! prints -- a throttled report of one substep's instantaneous value would
    ! miss the excursions the assertion guards against (e.g. the lid breathing
-   ! in the first substep after a restart). With nest_lfluxassert off the
+   ! in the first substep after a restart). With l_nest_fluxassert off the
    ! split is only evaluated on the reporting substep, so they reduce to it.
    real    :: phi_max = 0., phi_lid_max = 0., phi_closed_max = 0.
    ! Kinetic energy per unit density injected by the zone forcing since the
@@ -243,7 +243,7 @@ contains
       if (nest_nwall < 0) call nest_abort('nest_nwall must be >= 0')
       if (nest_guardwidth <= 0.) call nest_abort('nest_guardwidth must be > 0')
       if (nest_zonewidth < 0.) call nest_abort('nest_zonewidth must be >= 0')
-      if (nest_statint < 0.) nest_statint = tstatsdump
+      if (dt_nest_stats < 0.) dt_nest_stats = tstatsdump
       tnextstat = 0.
       nendwarn  = 0
       call reset_injection
@@ -352,12 +352,12 @@ contains
 
       ! ---- building-free rule (design section 9.4 item 3) ----
       if (nsolid_zone > 0) then
-         if (.not. nest_lparentgeom) then
+         if (.not. l_nest_parentgeom) then
             call nest_abort('solid points found inside the relaxation zone and '// &
-                            'nest_lparentgeom = .false. (the zone must be building-free)')
+                            'l_nest_parentgeom = .false. (the zone must be building-free)')
          else if (myid == 0) then
             write(*,'(a,i0,a)') ' nesting: WARNING ', nsolid_zone, &
-               ' solid points inside the relaxation zone (allowed by nest_lparentgeom)'
+               ' solid points inside the relaxation zone (allowed by l_nest_parentgeom)'
          end if
       end if
 
@@ -876,7 +876,7 @@ contains
       ! datum, so only the closed faces are asserted on - see nest_flux_split.
       ! The split is one MPI_ALLREDUCE per substep, so with the assertion off
       ! it is only evaluated on the substep whose report is about to print it.
-      if (nest_lfluxassert .or. stats_due()) then
+      if (l_nest_fluxassert .or. stats_due()) then
          call nest_flux_split(pup, pvp, pwp, rk3coef, phi_last, phi_lid_last)
          if (BCtopm == BCtopm_pressure) then
             phi_closed = phi_last - phi_lid_last
@@ -888,7 +888,7 @@ contains
          if (abs(phi_closed) > abs(phi_closed_max))  phi_closed_max = phi_closed
       end if
 
-      if (.not. nest_lfluxassert) return
+      if (.not. l_nest_fluxassert) return
 
       if (abs(phi_closed) > nest_fluxtol) then
          if (myid == 0) then
@@ -906,7 +906,7 @@ contains
 
    !> Called from program.f90 alongside statsdump, i.e. every RK3 substep;
    !! returns at once unless a report is due (stats_due: third substep, and
-   !! either nest_statint has elapsed or this is the last timestep). Reports
+   !! either dt_nest_stats has elapsed or this is the last timestep). Reports
    !! the flux residual, the zone misfit, the pressure-gradient ratio, the
    !! energy injected since the previous report and the parent-file read cost
    !! (design section 6.4).
@@ -1000,10 +1000,10 @@ contains
 
       call reset_injection
       phi_max = 0.; phi_lid_max = 0.; phi_closed_max = 0.
-      if (nest_statint > 0.) then
+      if (dt_nest_stats > 0.) then
          ! next multiple of the interval, so a warm start does not replay
          ! every report it "missed" and the cadence is the same on every run
-         tnextstat = (aint(timee/nest_statint) + 1.)*nest_statint
+         tnextstat = (aint(timee/dt_nest_stats) + 1.)*dt_nest_stats
       else
          tnextstat = timee
       end if
@@ -1347,7 +1347,7 @@ contains
 
    !> Past the last stored parent level read_level and eval_target clamp, so
    !! the boundary silently freezes on that level -- a different problem from
-   !! the one the user set up. Under nest_lendabort (the default) that is
+   !! the one the user set up. Under l_nest_endabort (the default) that is
    !! fatal; otherwise it is reported once and the run goes on frozen. One
    !! timestep (dtmax: dt itself is undefined until the first tstep_update)
    !! of grace is allowed, so a record ending exactly at the run's end time,
@@ -1369,7 +1369,7 @@ contains
       grace = max(dtmax, 1.e-9*max(abs(tlast), 1.))
       if (t <= tlast + grace) return
 
-      if (nest_lendabort) then
+      if (l_nest_endabort) then
          if (myid == 0) then
             if (lend) then
                write(*,'(a,es12.5,a,es12.5)') ' nesting: the run ends at t = ', t, &
@@ -1380,7 +1380,7 @@ contains
             end if
          end if
          call nest_abort('the run extends past the end of the parent record'// &
-            ' (nest_lendabort = .false. freezes the boundary on the last level instead)')
+            ' (l_nest_endabort = .false. freezes the boundary on the last level instead)')
       end if
 
       if (nendwarn == 0) then
@@ -1389,11 +1389,11 @@ contains
             if (lend) then
                write(*,'(a,es12.5,a,es12.5,a)') ' nesting: WARNING the run ends at t = ', t, &
                   ' but the parent record ends at t = ', tlast, &
-                  '; the boundary will freeze on the last level (nest_lendabort = .false.)'
+                  '; the boundary will freeze on the last level (l_nest_endabort = .false.)'
             else
                write(*,'(a,es12.5,a,es12.5,a)') ' nesting: WARNING t = ', t, &
                   ' is past the last parent time level at t = ', tlast, &
-                  '; the boundary now freezes on that level (nest_lendabort = .false.)'
+                  '; the boundary now freezes on that level (l_nest_endabort = .false.)'
             end if
          end if
       end if
@@ -1403,7 +1403,7 @@ contains
 
    !> Test hook: the number of solid points (all three staggers, MPI-reduced)
    !! nesting_init found inside the zone -- what the building-free rule
-   !! judges and what the nest_lparentgeom warning reports.
+   !! judges and what the l_nest_parentgeom warning reports.
    integer function nest_nsolid_zone()
 
       nest_nsolid_zone = nsolid_zone
@@ -2354,7 +2354,7 @@ contains
    !! slab is read at all. Otherwise, and for a schema 1 file, which stores only
    !! the PRE-correction net_volume_flux and hence nothing about the corrected
    !! data, the residual is recomputed from the boundary slabs: 4 x ntime reads
-   !! on every perimeter rank. nest_lfluxcheckall forces the recompute
+   !! on every perimeter rank. l_nest_fluxcheckall forces the recompute
    !! unconditionally (design section 10.6 item 3).
    subroutine check_stored_flux
       use modglobal, only : ib, ie, jb, je, kb, ke, dx, dy, dzf, &
@@ -2374,7 +2374,7 @@ contains
       real, allocatable :: bw(:,:,:), be(:,:,:), bs(:,:,:), bn(:,:,:), bt(:,:,:)
 
       ! ---- decide between the cheap check and the full recompute ----
-      lfull = nest_lfluxcheckall
+      lfull = l_nest_fluxcheckall
 
       ! The stored residual, and the fluid_lateral_area it is normalised by,
       ! are sums over ALL FOUR lateral faces: that is what the offline
@@ -2597,16 +2597,16 @@ contains
       integer :: ierr, i, j, k, ni, nj, i0, j0, c
       real, allocatable :: buf(:,:,:)
 
-      if (.not. nest_linitfromparent) return
+      if (.not. l_nest_initfromparent) return
 
       if (lwarmstart .or. lstratstart) then
-         if (myid == 0) write(*,'(a)') ' nesting: nest_linitfromparent is set but this'// &
+         if (myid == 0) write(*,'(a)') ' nesting: l_nest_initfromparent is set but this'// &
             ' is a warm start; the restart file wins and the parent block is not read'
          return
       end if
 
       if (.not. nestio_hdr%has_initial_condition) call nest_abort( &
-         'nest_linitfromparent is set but '//trim(nestfile)//' carries no initial-condition'// &
+         'l_nest_initfromparent is set but '//trim(nestfile)//' carries no initial-condition'// &
          ' block (it needs schema 2 with has_initial_condition = 1)')
 
       if (abs(timee - nestio_hdr%time(1)) > 1.e-8*max(abs(timee), 1.) .and. myid == 0) then

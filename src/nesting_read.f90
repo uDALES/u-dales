@@ -826,7 +826,7 @@ contains
   !! start2/count2 index the y dimension and start3/count3 the x dimension,
   !! 1-based, and the whole vertical is read. buf is (nz, count2, count3),
   !! matching the file's Fortran dimension order (z, y, x). ierr /= 0 on failure.
-  !! Called from nesting::nesting_init for nest_linitfromparent.
+  !! Called from nesting::nesting_init for l_nest_initfromparent.
   subroutine nestio_read_block(varname, start2, count2, start3, count3, buf, ierr)
     character(len=*), intent(in)  :: varname
     integer,          intent(in)  :: start2, count2, start3, count3

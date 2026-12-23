@@ -20,7 +20,7 @@ the production writer ``tools/python/udprep/nesting.py``.
 | I6 | 100 steps == 50 + restart + 50, bitwise, on and off a parent interval boundary; and the same on 2x2 with a cube (`TestI6CubeRestartParity2x2`) |
 | I7 | a difference confined to the interior stays out of the zone, and by how much |
 | I8 | facet stresses (`tau_x`, `tau_y`, `tau_z`, `pres`) on a building at the zone edge, nested versus not |
-| I9 | a cold start with `nest_linitfromparent` starts *at* the parent, divergence free |
+| I9 | a cold start with `l_nest_initfromparent` starts *at* the parent, divergence free |
 | I10 | `BCtopm_pressure` (design case B) keeps the flux assertion on, and it is correct |
 | I11 | a nested top (v2, design case C): a stagnation flow leaving through the lid keeps `Phi`, `divmax`, the lid `w` and the ghost `u`, `v` at round-off, 2x2 == 1x1 |
 | I12 | scalar nesting (v2 WP7): a stratified `thl` stays a fixed point and a passive blob is carried in through the west face, against a control without scalar nesting |
@@ -361,22 +361,29 @@ class _I1Base(_NestingCase):
                 worst = max(worst, abs(x - y) / max(abs(x), abs(y), 1.0e-30))
         return worst
 
-    #: Floor of the divmax/divtot gate: |x-y|/max(|x|,|y|) <= 0.9 means the two
-    #: values agree to within a factor of 10 (min/max >= 0.1).  `_spread` can
-    #: never exceed 2, so a floor of 2 would pass anything.  divmax/divtot are
-    #: round-off-sized quantities (printed ~1e-9 or smaller), so two runs that
-    #: differ only in round-off legitimately differ by an O(1) factor -- a
-    #: floor near 0.1 would flake -- while a real change to the no-op path
-    #: moves them by orders of magnitude (spread -> 1).  The factor of 10 is a
-    #: judgement, not a measured value: tighten it once CI has logged the
-    #: "[I1] ... divmax/divtot" spreads printed by the tests below.
-    DIV_GATE_FLOOR = 0.9
-    #: Never let a large baseline-vs-baseline spread widen the gate past this.
-    DIV_GATE_CAP = 0.99
+    #: divmax/divtot are round-off-sized (~1e-9 or smaller) and divtot has a
+    #: random sign, so a pointwise relative spread between two runs is O(1) --
+    #: up to 2 when the signs differ -- and cannot gate anything. Gate the
+    #: SCALE instead: over the whole run, the branch's largest |divmax| and
+    #: |divtot| may not exceed DIV_SCALE_FACTOR times the largest the two
+    #: baseline runs reach. Round-off cannot trip it; a real change to the
+    #: no-op path moves the divergence by orders of magnitude and does.
+    DIV_SCALE_FACTOR = 10.0
 
-    @classmethod
-    def _div_gate(cls, reference: float) -> float:
-        return min(max(3.0 * reference, cls.DIV_GATE_FLOOR), cls.DIV_GATE_CAP)
+    @staticmethod
+    def _div_scale(div: List[Tuple[float, float]]) -> Tuple[float, float]:
+        return (max((abs(m) for m, _ in div), default=0.0),
+                max((abs(t) for _, t in div), default=0.0))
+
+    def _assert_div_scale(self, label: str, base_a, base_b, head) -> None:
+        sa, sb, sh = self._div_scale(base_a), self._div_scale(base_b), self._div_scale(head)
+        print(f"[I1] {label}divmax/divtot scale: branch {sh[0]:.3e}/{sh[1]:.3e}, "
+              f"baseline {sa[0]:.3e}/{sa[1]:.3e} and {sb[0]:.3e}/{sb[1]:.3e}", flush=True)
+        for k, name in enumerate(("divmax", "divtot")):
+            ref = max(sa[k], sb[k], 1.0e-30)
+            self.assertLessEqual(
+                sh[k], self.DIV_SCALE_FACTOR * ref,
+                f"{name} grew past {self.DIV_SCALE_FACTOR:g}x the baseline's own scale")
 
     @classmethod
     def _field_spread(cls, x: Path, y: Path) -> Dict[str, float]:
@@ -516,13 +523,7 @@ class TestI1NoOpSmallCase(_I1Base):
         for n, (a, b) in enumerate(zip(base_lines, head_lines)):
             self.assertEqual(a, b, f"stdout line {n} differs:\n  base: {a}\n  head: {b}")
         self.assertEqual(len(base_div), len(head_div))
-        reference = max(self._spread(base_div, self_div), 1.0e-3)
-        against = self._spread(base_div, head_div)
-        print(f"[I1] small case divmax/divtot: baseline-vs-branch spread {against:.3e}, "
-              f"baseline-vs-baseline {self._spread(base_div, self_div):.3e}", flush=True)
-        self.assertLessEqual(
-            against, self._div_gate(reference),
-            "divmax/divtot moved further than the baseline's own run-to-run spread")
+        self._assert_div_scale("small case ", base_div, self_div, head_div)
 
 
 
@@ -684,13 +685,7 @@ class TestI1NoOpExistingCase(_I1Base):
         for n, (a, b) in enumerate(zip(base_lines, head_lines)):
             self.assertEqual(a, b, f"stdout line {n} differs:\n  base: {a}\n  head: {b}")
         self.assertEqual(len(base_div), len(head_div))
-        reference = max(self._spread(base_div, self_div), 1.0e-3)
-        against = self._spread(base_div, head_div)
-        print(f"[I1] divmax/divtot: baseline-vs-branch spread {against:.3e}, "
-              f"baseline-vs-baseline {self._spread(base_div, self_div):.3e}", flush=True)
-        self.assertLessEqual(
-            against, self._div_gate(reference),
-            "divmax/divtot moved further than the baseline's own run-to-run spread")
+        self._assert_div_scale("", base_div, self_div, head_div)
 
 
 
@@ -1546,8 +1541,8 @@ def prepare_case_064(run_dir: Path, nested: bool, runtime: float, dt: float,
              f"nest_zonewidth = {spec.zonewidth:.10g}\n"
              f"nest_tau = {spec.tau:.10g}\n"
              "nest_shape = 1\nnest_timeinterp = 2\nnest_nwall = 1\n"
-             "nest_lparentgeom = .false.\n"
-             "nest_fluxtol = 1.e-10\nnest_lfluxassert = .true.\n/\n")
+             "l_nest_parentgeom = .false.\n"
+             "nest_fluxtol = 1.e-10\nl_nest_fluxassert = .true.\n/\n")
     nml.write_text(text, encoding="utf-8")
     if nested:
         data = mcf.build_nesting_data(spec, field, list(times), **field_kwargs)
@@ -1568,7 +1563,7 @@ class TestI8IbmInteraction(_NestingCase):
     windward face at `x = 24 m`, so a `3 + 20 = 23 m` zone puts the inner edge
     exactly one cell upstream of the building -- design section 10.3's
     "buildings adjacent to the zone edge", and the tightest arrangement the
-    building-free rule of design section 5 allows.  `nest_lparentgeom` is left
+    building-free rule of design section 5 allows.  `l_nest_parentgeom` is left
     at `.false.` on purpose: if any part of the geometry did fall inside the
     zone, `nesting_init` would abort and this test would say so.
 
@@ -1652,7 +1647,7 @@ class TestI8IbmInteraction(_NestingCase):
                     for v in ("tau_x", "tau_y", "tau_z", "pres")}
 
     def test_the_zone_is_building_free(self) -> None:
-        """`nest_lparentgeom = .false.` means init aborts if it is not."""
+        """`l_nest_parentgeom = .false.` means init aborts if it is not."""
         out = self.out["nested"]
         self.assertIn("nesting: zone points", out, "nesting never initialised")
         self.assertNotIn("solid points found inside the relaxation zone", out)
@@ -1762,7 +1757,7 @@ class TestI11NestedTop(_NestingCase):
             mcf.write_case(run_dir, cls.SPEC, "stagnation", times=(0.0, 1.0e6),
                            initial=True, U0=cls.U0, a=cls.A,
                            edits={"runtime": "10.", "dtmax": "0.25", "trestart": "10.",
-                                  "nest_linitfromparent": ".true.",
+                                  "l_nest_initfromparent": ".true.",
                                   "nprocx": str(px), "nprocy": str(py)})
             done = run_solver(run_dir, nprocs=px * py)
             cls.runs[label] = (run_dir, px, py, done.returncode,
@@ -1856,7 +1851,7 @@ class TestI11UnbalancedLid(_NestingCase):
         mcf.write_case(cls.run_dir, cls.SPEC, "stagnation", times=(0.0, 1.0e6),
                        correct=False, uprof=cls.U0, U0=cls.U0, a=cls.A, b=cls.B,
                        edits={"runtime": "2.", "dtmax": "0.25", "trestart": "2.",
-                              "nest_lfluxassert": ".false.", "nest_fluxtol": "1.e30"})
+                              "l_nest_fluxassert": ".false.", "nest_fluxtol": "1.e30"})
         done = run_solver(cls.run_dir)
         cls.output = (done.stdout or "") + (done.stderr or "")
         cls.returncode = done.returncode
@@ -2127,7 +2122,7 @@ class TestI9ColdStartFromParent(_NestingCase):
 
     SPEC = mcf.ZONED
     U = 1.0
-    #: (label, uprof, nest_linitfromparent)
+    #: (label, uprof, l_nest_initfromparent)
     RUNS = (("from_parent", 0.0, ".true."),
             ("from_prof_equal", 1.0, ".false."),
             ("from_prof_zero", 0.0, ".false."))
@@ -2144,7 +2139,7 @@ class TestI9ColdStartFromParent(_NestingCase):
                 run_dir, cls.SPEC, "uniform", times=(0.0, 1.0e6),
                 uprof=uprof, U=cls.U, initial=True,
                 edits={"runtime": "2.", "dtmax": "0.5", "trestart": "2.",
-                       "nest_linitfromparent": switch},
+                       "l_nest_initfromparent": switch},
             )
             cls.data = cls.data or data
             done = run_solver(run_dir)
@@ -2340,7 +2335,7 @@ class TestI10LeakyLid(_NestingCase):
         self.assertGreater(worst_lid, 1.0e-6,
                            "the lid carries no flux, so this case does not exercise case B")
         # This is the number the pre-fix assertion tested, and it is what used to
-        # force nest_lfluxassert = .false. on every case B run.
+        # force l_nest_fluxassert = .false. on every case B run.
         self.assertGreater(worst_all, 1.0e-10,
                            "the six-face residual is within tolerance, so the old "
                            "assertion would not have fired and nothing was fixed")
@@ -2412,7 +2407,7 @@ class TestI12ScalarNesting(_NestingCase):
                            initial=True, uprof=cls.U0, U=cls.U0, scalars=scal, nsv=1,
                            edits={"runtime": f"{cls.T_END:g}", "dtmax": "0.25",
                                   "trestart": f"{cls.T_END:g}",
-                                  "nest_linitfromparent": ".true.",
+                                  "l_nest_initfromparent": ".true.",
                                   "ltempeq": ".true.", "lbuoyancy": ".true.", "nsv": "1"})
             done = run_solver(run_dir)
             cls.runs[label] = (run_dir, done.returncode,

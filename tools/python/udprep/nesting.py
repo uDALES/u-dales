@@ -10,7 +10,7 @@ Implements work package W1-PY of the nesting feature:
   with schema validation and a refinement-ratio guard;
 * the OPTIONAL **full-domain initial condition** of schema 2 and its
   **projection** onto the discretely solenoidal subspace, so that a cold start
-  with ``nest_linitfromparent`` begins divergence free (design §10.6 item 4);
+  with ``l_nest_initfromparent`` begins divergence free (design §10.6 item 4);
 * an **analytic-field generator** used by the in-solver unit tests (U15--U22).
 
 Schema versions
@@ -2218,7 +2218,7 @@ def nesting_data_from_parent(
     arrays at their own staggers.  With ``initial=True`` the first time level is
     additionally interpolated onto the **whole** child grid and carried as the
     schema-2 initial-condition block, for a cold start with
-    ``nest_linitfromparent``.  Extra keyword arguments are passed to
+    ``l_nest_initfromparent``.  Extra keyword arguments are passed to
     :class:`NestingData` (provenance attributes, ``rhobf``, ...).
 
     The grids must nest (:func:`check_alignment`, checked once here);

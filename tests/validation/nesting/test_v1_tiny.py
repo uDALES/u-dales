@@ -188,7 +188,7 @@ class TestV1TinyPipeline(unittest.TestCase):
     def test_the_zone_is_building_free(self):
         """The design section 5 rule, as an assertion rather than a comment.
 
-        With ``geometry = 'plaza'`` the child sets ``nest_lparentgeom = .false.``,
+        With ``geometry = 'plaza'`` the child sets ``l_nest_parentgeom = .false.``,
         so ``nesting_init`` *aborts* if any solid point has ``W > 0``.  The run
         having completed is therefore already most of the proof; this checks the
         two ends of it -- that the solver did not merely warn, and that the zone

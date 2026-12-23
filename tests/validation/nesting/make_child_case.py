@@ -160,21 +160,21 @@ def child_sections(preset: Preset, runtime: float) -> "OrderedDict":
             # sits over open ground.  The 'uniform' geometry keeps the unbroken
             # array and needs .true.: legal only because the parent resolves the
             # same buildings (self-nesting), and the harder case.
-            ("nest_lparentgeom", not preset.building_free_zone),
+            ("l_nest_parentgeom", not preset.building_free_zone),
             ("nest_fluxtol", 1.0e-10),
-            ("nest_lfluxassert", True),
-            ("nest_linitfromparent", preset.init_from_parent),
+            ("l_nest_fluxassert", True),
+            ("l_nest_initfromparent", preset.init_from_parent),
             # .true. (the Fortran default) is every preset before V6: reading
             # past the last stored parent level is a configuration mistake and
             # should abort.  V6 sets this .false. on purpose -- design section
             # 10.4 row V6 wants exactly that "past the record" state, held
             # rather than fatal (nesting.check_record_end).
-            ("nest_lendabort", preset.nest_lendabort),
-            # -1.0 (the Fortran default: nest_statint <- tstatsdump) unless a
-            # preset overrides it.  config.Preset.nest_statint's docstring
+            ("l_nest_endabort", preset.l_nest_endabort),
+            # -1.0 (the Fortran default: dt_nest_stats <- tstatsdump) unless a
+            # preset overrides it.  config.Preset.dt_nest_stats's docstring
             # explains why V6 leaves this at the default here too and patches
             # it after the case is built instead.
-            ("nest_statint", preset.nest_statint if preset.nest_statint is not None
+            ("dt_nest_stats", preset.dt_nest_stats if preset.dt_nest_stats is not None
                              else -1.0),
         ])),
         ("NAMCHECKSIM", OrderedDict([
@@ -831,7 +831,7 @@ def build(parent_dir: Path, outdir: Path, preset: Preset,
     pzf = (np.arange(nkp) + 0.5) * driving.dx
     if driving.interpolates:
         # The coarse profile carried onto the child's levels.  prof.inp only has
-        # to start the child near equilibrium -- with nest_linitfromparent the
+        # to start the child near equilibrium -- with l_nest_initfromparent the
         # velocity field is overwritten by the interpolated parent block anyway
         # -- so linear interpolation, held constant outside the coarse range, is
         # ample and is not a claim about sub-parent-scale structure.

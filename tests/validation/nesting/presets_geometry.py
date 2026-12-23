@@ -30,7 +30,7 @@ Three things this module does **not** do, on purpose
 1. **It does not carve a plaza.**  A building-free zone is a constraint on the
    *child* alone (section 9.4, and the ``clear_child_zone`` work in
    ``config.py``): only the child's solid mask has to be clear where ``W > 0``,
-   which is what ``nest_lparentgeom = .false.`` asserts.  Every child here
+   which is what ``l_nest_parentgeom = .false.`` asserts.  Every child here
    generates its own layout inside its own clear box, so the parent is never
    modified for the child's benefit.  For V3 the parent has no buildings at
    all; for V4 the parent keeps its staggered array intact, zone included.
@@ -272,7 +272,7 @@ class GeoPreset(Preset):
         The nominal lattice minus every cube that would not fit entirely inside
         the clear box.  That single rule gives a building-free zone by
         construction at every point of both experiments, so
-        ``nest_lparentgeom = .false.`` and ``nesting_init`` *asserts* the design
+        ``l_nest_parentgeom = .false.`` and ``nesting_init`` *asserts* the design
         section 5 rule rather than warning about it.
         """
         return self._inside_clear_box(self._child_lattice())
@@ -290,7 +290,7 @@ class GeoPreset(Preset):
         Empty by construction -- :meth:`child_cube_centres` keeps only cubes
         inside the clear box -- and computed rather than asserted so that
         :attr:`config.Preset.building_free_zone`, which is what decides
-        ``nest_lparentgeom``, stays a measurement.
+        ``l_nest_parentgeom``, stays a measurement.
         """
         half = 0.5 * self.building_width
         cx0, cy0, cx1, cy1 = self._child_clear_box()
@@ -480,7 +480,7 @@ class GeoPreset(Preset):
                     "adjustment cannot be resolved with fewer than two")
             if len(self.cubes_in_zone()):
                 errors.append("a cube of the child's own layout intrudes into its "
-                              "zone; nest_lparentgeom = .false. would abort")
+                              "zone; l_nest_parentgeom = .false. would abort")
             for cx, cy in self.removed_cubes_reaching_the_interior():
                 errors.append(
                     f"a cube dropped at ({cx:g}, {cy:g}) m would also have reached the "
@@ -551,7 +551,7 @@ class GeoPreset(Preset):
                 f"total {self.zone_cells} cells, D = {self.optical_depth:.2f}",
                 f"zone geometry        "
                 f"{'building-free' if self.building_free_zone else 'CONTAINS BUILDINGS'}"
-                f", nest_lparentgeom = "
+                f", l_nest_parentgeom = "
                 f"{'.false.' if self.building_free_zone else '.true.'}",
                 f"interior             streamwise "
                 f"{self.child_itot - 2 * self.zone_cells} cells = "
@@ -890,7 +890,7 @@ V3 = Experiment(
         for n, s in enumerate(V3_STANDOFFS)) + (
         ChildRun("cleared-parent-cubes", V3_CLEARED, "parent-cubes",
                  "standoff 0, but the parent had cubes in the child's zone and "
-                 "the child clears them (nest_lparentgeom = .false.); compare "
+                 "the child clears them (l_nest_parentgeom = .false.); compare "
                  "against 'standoff0', where the parent never had cubes there"),
     ),
     equilibrium_key="reference",
@@ -952,7 +952,7 @@ V4_MISMATCH = GeoPreset(name="v4-mismatch", role="child",
 #: ``removed_cubes_reaching_the_interior`` refuses and should refuse.
 #:
 #: The alternatives are to keep the parent's cubes inside the zone and run
-#: ``nest_lparentgeom = .true.`` -- legal for self-nesting, but then the control
+#: ``l_nest_parentgeom = .true.`` -- legal for self-nesting, but then the control
 #: no longer shares V1's boundary treatment and stops being a control -- or to
 #: widen the zone, which changes the variable under test.  The tiny experiment
 #: does carry a matched control (a 64-cell child in a 96-cell parent clears

@@ -80,7 +80,7 @@ the scheme was designed for.
 The point of doing it this way is that the child can then set
 
 ```fortran
-nest_lparentgeom = .false.
+l_nest_parentgeom = .false.
 ```
 
 so that `nesting_init` **asserts** the rule and aborts if any solid point has
@@ -89,7 +89,7 @@ comment in a namelist.  `test_v1_tiny` checks it from the other side too: zero
 solid cells in the guard + ramp band, and more than zero in the interior.
 
 `config.py` also offers `geometry = "uniform"` -- the unbroken array, which puts
-buildings inside the zone and needs `nest_lparentgeom = .true.`.  That is legal
+buildings inside the zone and needs `l_nest_parentgeom = .true.`.  That is legal
 only because this is self-nesting (the parent resolves the same buildings), it
 is the harder case, and it is worth having; it is not the V1 default.
 
@@ -112,7 +112,7 @@ that the hand-written `lscale.inp` does not get "simplified" away later.
 ### Why the child starts from the parent's own field
 
 The nesting file carries the optional schema-2 full-domain initial condition
-(`u_init`/`v_init`/`w_init`) and the child sets `nest_linitfromparent = .true.`,
+(`u_init`/`v_init`/`w_init`) and the child sets `l_nest_initfromparent = .true.`,
 so it cold-starts from the parent's instantaneous field at the first stored
 time, made consistent with the corrected boundary data and projected
 divergence-free by the writer.  Without it the child's interior turbulence has
@@ -158,7 +158,7 @@ sampling.  Two things follow:
 | `test_v0_tiny.py` | the `v0-tiny` suite as a unittest -- the V0 harness smoke test, plus the coarsening/prolongation invariants and the production suite's configuration |
 | `test_nestparent_tiny.py` | the parent-side zone dump (D1) on the `tiny` parent: both outputs at one cadence, bit-identical child builds from each, the storage ratio, the parent's I/O accounting, and a refined child built from a band-only driver |
 | `test_v8_tiny.py` | V8 (nesting v2, design case C): the `v8` / `v8-rigid` presets -- TINY's parent driving a child cut at half its height, nested top against a rigid lid; flux and divergence at round-off, lid `w` imposed, top-band `<u>` against the parent (see "V8" at the end) |
-| `test_v8_nestparent_tiny.py` | V8, parent side (v2 WP6): the `v8` parent run with `nestparent_ztop`/`nestparent_nzone_top` writes a top band; the child file built from the band dump is bit-identical to the one from full field dumps (23 variables, `u/v/w_top` included), and a band cut for a different lid is refused (about 17 min) |
+| `test_v8_nestparent_tiny.py` | V8, parent side (v2 WP6): the `v8` parent run with `nest_parent_ztop`/`nest_parent_nzone_top` writes a top band; the child file built from the band dump is bit-identical to the one from full field dumps (23 variables, `u/v/w_top` included), and a band cut for a different lid is refused (about 17 min) |
 | `test_v9_mixedconv_tiny.py` | V9 (nesting v2 WP7, scalar nesting): the `v9` / `v9-noscalars` presets -- V8's nested-top child in mixed convection (ground and roof facets heated, `thl` + buoyancy + a passive tracer `s1`), driven from the parent's `&NESTPARENT` band with every scalar nested, against a control from a file with `scalars = ""`; `Ri_b`, scalar ghosts, band == fielddump scalar slabs, `thl`/`w'thl'`/`s1`/velocity against the parent (see "V9" at the end) |
 | `test_scalar_plumbing.py` | the harness's scalar plumbing on synthetic data, no solver: `FieldDump` scalars and their cut (full, lower child, nested top), the scalar slabs they give, `heated_facets` on a cube array, velocity-only presets writing no scalar key |
 | `submit_cx3.pbs` | the V1 production job for CX3, 64 cores / 8 h.  **Review before submitting.** |
@@ -227,10 +227,10 @@ Stages are `parent-case`, `spinup`, `production`, `child-case`, `child`,
 A parent that only drives children need not write full field dumps: with
 `Preset.parent_output = "nestparent"` its production namelist carries a
 `&NESTPARENT` block instead of `lfielddump` (`"both"` writes the two side by side),
-and `src/nesting_parent.f90` writes, per rank, only the band of `nestparent_nzone`
+and `src/nesting_parent.f90` writes, per rank, only the band of `nest_parent_nzone`
 parent cells inside each lateral face of the child box plus one whole-box
 initial block (`docs/udales-nesting-spec.md`, section 9).  The band is
-`Preset.nestparent_nzone(child)`: the child's guard + ramp on the parent grid,
+`Preset.nest_parent_nzone(child)`: the child's guard + ramp on the parent grid,
 rounded up, **plus one cell** for the prolongation's slope stencil -- so a
 driver sized for a refined child (`make_parent_case.build(...,
 nestparent_child=<fine preset>)`) can be prolonged without reaching into the
@@ -518,7 +518,7 @@ file whose stored levels are corrected to `|Phi|/A = 7.8e-15`:
 | 1 (linear) | 0 to 8.9e-16 | 4.0e-16 | -1.6e-14 |
 | 2 (monotone Hermite) | 5.2e-5 | 2.1e-4 | 1.7 |
 
-With `nest_lfluxassert = .true.` (the default) mode 2 **aborts the run** at the
+With `l_nest_fluxassert = .true.` (the default) mode 2 **aborts the run** at the
 first substep: `5.2e-5` against `nest_fluxtol = 1e-10`.  With the assertion off
 it runs, and the pure-Neumann pressure problem is left incompatible, which is
 exactly the Case-A symptom design section 3.2 predicts.
@@ -600,7 +600,7 @@ numbers.
 What the tiny run showed, for orientation only -- 24 samples over 71 s cannot
 support a physical claim:
 
-* the child ran clean with `nest_lparentgeom = .false.`, i.e. `nesting_init`
+* the child ran clean with `l_nest_parentgeom = .false.`, i.e. `nesting_init`
   verified the zone is building-free rather than warning about it: `Phi` at
   round-off (`-3.7e-16` at the first substep), `divmax` at round-off;
 * interior profiles of `<u>`, `<v>` and TKE lie close to the parent's, with rms
@@ -642,7 +642,7 @@ Those two readings are not a matter of taste.  They make opposite predictions:
 > **P2 -- child domain size should move it a lot.**  Less fetch, bigger deficit.
 
 Both arms are clean tests: every point runs the same boundary treatment
-(`nest_lparentgeom = .false.`, a building-free zone) so that in each arm exactly
+(`l_nest_parentgeom = .false.`, a building-free zone) so that in each arm exactly
 one thing moves.  See "the size arm keeps its zone building-free by clearing it
 in the child" below for how that is arranged, and what it costs.
 
@@ -707,7 +707,7 @@ rather than assumed:
   `N_rel = 16` needs `6 + 32 + 2 = 40` m, which is exactly what is there: the
   weights reach zero at 38 m and the nearest solid cell centre is at 41 m, so
   `nesting_init`'s "no solid point where `W > 0`" assertion passes with a
-  cell of margin and `nest_lparentgeom` stays `.false.`.  `N_rel = 20` needs
+  cell of margin and `l_nest_parentgeom` stays `.false.`.  `N_rel = 20` needs
   48 m.  Running it would mean either re-running the parent -- which
   destroys the identical-forcing property above -- or putting buildings inside
   the relaxation zone, which changes the boundary treatment and so confounds
@@ -731,7 +731,7 @@ rather than assumed:
   while the parent keeps them.  The parent's buildings still reach the child --
   their wakes are in the velocity field imposed on the boundary -- so the zone
   gets physically meaningful forcing without containing a single solid cell.
-  Every point of the sweep therefore runs `nest_lparentgeom = .false.`, the
+  Every point of the sweep therefore runs `l_nest_parentgeom = .false.`, the
   solver *asserts* the design section 5 rule at all six, and **child size is the
   only variable moving along the arm.  P2 is a sharp test, not corroboration.**
   `size64` clears 12 cubes and `size96` 20; the zone arm clears none, because
@@ -788,12 +788,12 @@ child", stated precisely, and it has three consequences worth naming:
   cube in this array never comes closer than 8 m to a child face.  The offline
   correction still drives the stored `Phi` to round-off and the runtime
   diagnostics stay there; the tiny sweep's cleared child shows exactly that.
-* **It does not change the boundary treatment.**  `nest_lparentgeom`, the
+* **It does not change the boundary treatment.**  `l_nest_parentgeom`, the
   weights, `tau`, the shape function and the guard width are identical at all
   six points.  What differs is *what the imposed field describes*, not how it is
   imposed -- which is precisely the difference between this and the earlier
   arrangement, where the smaller children would have had solid cells inside
-  `W > 0` and a different `nest_lparentgeom`.
+  `W > 0` and a different `l_nest_parentgeom`.
 * **It biases P2 towards confirming the fetch interpretation, not away.**  The
   imposed field injects the parent's wake turbulence at the boundary, but the
   child has no body there to sustain it, so that turbulence decays inward
@@ -831,7 +831,7 @@ size96     size        909   96x96      3+9        12      72 cells  9.00h  clea
 
 `cut` is how many of the parent's cubes the child does **not** carry, because
 they would have fallen in its guard + ramp band.  `clear` in every row is the
-consequence: every point runs `nest_lparentgeom = .false.`.
+consequence: every point runs `l_nest_parentgeom = .false.`.
 
 `ref` is the V1 `converged` child.  It sits in **both** arms -- it is the
 `N_rel = 9` point of the zone arm and the `128^2` point of the size arm -- and
@@ -839,7 +839,7 @@ it is reused, not repeated, so five children run rather than six.
 
 Everything except the zone width and the child size is held fixed: `L_imp = 3`
 cells, `tau = 1 s`, `nest_timeinterp = 1`, `nest_nwall = 1`,
-`nest_linitfromparent = .true.`, the schedule, the forcing and `child_spinup =
+`l_nest_initfromparent = .true.`, the schedule, the forcing and `child_spinup =
 600 s`.  In particular `tau` is *not* rescaled with the zone width, so the
 absorption optical depth `D = (L_imp + L_rel/2)/(U tau)` varies along the ramp:
 3.3 at `N_rel = 4`, 5.0 at 9, 6.0 at 12, 7.3 at 16.  All four clear the
@@ -931,7 +931,7 @@ so **each is read downwards**.
 | Column | Read it as |
 |---|---|
 | `N_rel`, `zone`, `child`, `int.cells`, `int./h` | the configuration; `int./h` is the free fetch in building heights and is the abscissa of P2 |
-| `zone clear`, `cubes cut` | `yes` everywhere -- every point runs `nest_lparentgeom = .false.` and the solver asserts it.  `cubes cut` is how many of the parent's cubes the child dropped to get there; nonzero means that child is not an exact sub-model of the parent *inside its band*, and nothing else |
+| `zone clear`, `cubes cut` | `yes` everywhere -- every point runs `l_nest_parentgeom = .false.` and the solver asserts it.  `cubes cut` is how many of the parent's cubes the child dropped to get there; nonzero means that child is not an exact sub-model of the parent *inside its band*, and nothing else |
 | `dTKE z/h>2 [%]` | **the headline.**  Mean resolved-TKE difference above `z/h = 2`.  V1 measured `-9.9` here |
 | `spread [%]`, `sigma`, `sigma med` | the parent's own half-window spread over the same heights, and the deficit in units of it -- `sigma` from the mean spread over the band, `sigma med` from the median.  `sigma med` is the one comparable with section 10.5; `sigma` is the conservative one.  See "the spread is the half-window spread" above |
 | `dTKE common [%]` | the same deficit over the **common central block** -- the same physical region, 40 x 40 cells at `x, y = [216, 296] m`, for every point.  Compare this column across the size arm: with the geometry confound gone it is the one remaining thing that separates "shorter fetch" from "smaller measurement window", and the V1 reference gives -8.54 % over it against -9.91 % over its own 104-cell interior, so about 1.4 points of the headline number is window rather than fetch |
@@ -1100,7 +1100,7 @@ submitted, and the new code is verified at production volume (3398 parent and
 
 ```
 V2: N_imp+N_rel = 3+9 cells, child 128x128, interior 104 cells = 13.00 h,
-    zone building-free (nest_lparentgeom = .false.)
+    zone building-free (l_nest_parentgeom = .false.)
   resolved-TKE deficit above z/h = 2:  -9.91%  (spread 4.53% mean / 1.67% median;
                                                 -2.2 sigma on the mean spread,
                                                 -4.0 per-height median)
@@ -1150,7 +1150,7 @@ than its deficits:
 * the zone arm moved the deficit by 3.4 percentage points over `N_rel = 4, 9,
   12` (`range_in_median_spreads = 0.30`), the size arm by 4.3 points between the
   64- and 96-cell children (`0.17`);
-* every child ran `nest_lparentgeom = .false.` -- `nesting_init` *verified* the
+* every child ran `l_nest_parentgeom = .false.` -- `nesting_init` *verified* the
   zone was clear rather than warning about it -- with `Phi` and `divmax` at
   round-off and all four faces forced, the 64-cell one included, which is the
   point: clearing the child's zone is what lets the smallest child assert the
@@ -1727,7 +1727,7 @@ spreads (16 %) are comparable with its deficits; the numbers below are the
 What is worth reading in it, and only this:
 
 * **every point ran.**  `nesting_init` verified the zone was building-free
-  (`nest_lparentgeom = .false.`, an assertion not a warning), all four faces
+  (`l_nest_parentgeom = .false.`, an assertion not a warning), all four faces
   were forced, the stored levels passed the flux check, and the cold start came
   from the interpolated parent block -- at `r = 2` and at `r = 4`, on both arms;
 * **`Phi` and `divmax` stayed at round-off**, `<= 9.4e-14` and `<= 9.1e-16`, so
@@ -1874,7 +1874,7 @@ first 2400 s deterministically before continuing another 8400 s beyond where
 960 stopped, and is still far cheaper than starting over: it skips the
 10800 s spin-up entirely.
 
-**The pressure diagnostic.** `nest_statint = 30 s` (not the inherited
+**The pressure diagnostic.** `dt_nest_stats = 30 s` (not the inherited
 `tstatsdump` default V0b left it at) gives ~360 `nesting_stats` reports over
 the run, ~340 after the 600 s discard -- `analyse_v0.runtime_diagnostics` now
 pairs each report with its own `nesting: t = ...` timestamp and reports
@@ -1960,7 +1960,7 @@ the earlier "refinement fails the mean-flow standard" reading was a short-window
 TKE above z/h = 2 is -1.32 / -2.18 / -9.21 % against driving-parent deficits of 0.00 / -9.20 /
 -22.82 %. The interior pressure norm is identical to 0.5 % across pre-projection divergences
 spanning six orders, so the linear prolongation's extra divergence carries no measurable pressure
-cost. `nest_statint = 30 s` gave 361 pressure samples per arm instead of V0b's two.
+cost. `dt_nest_stats = 30 s` gave 361 pressure samples per arm instead of V0b's two.
 
 Three limits are recorded in design section 10.5 under "what V0c does not settle": all three arms
 are **box-filtered** (the suite ran no genuine-coarse-parent arm), the paired differences carry
@@ -2125,7 +2125,7 @@ children   922-925  256 x 128 x 64, 512 x 256 x 128 m, origin (64, 32) m, on 'pa
                  streamwise interior 464 m = 29 h; spanwise 208 m = 13 h
 child        927  same window and zone as 922 (standoff 0), on 'parent-cubes':
                  the parent resolved buildings where the child's zone now sits
-                 and the child clears them (nest_lparentgeom = .false.) --
+                 and the child clears them (l_nest_parentgeom = .false.) --
                  'cleared-parent-cubes', compared against 922
 ```
 
@@ -2291,7 +2291,7 @@ parent    930  256 x 256 x 64 -- V1's parent, cube for cube and second for
                (udgeom.create_cubes 'SC'; same 16 m cubes, same 32 m period,
                same plan area density, so the same solid cell count)
 child     931  128 x 128 x 64 at origin (128, 128) m carrying V1's ALIGNED array
-               V1's zone (3 + 9 cells), tau, nest_nwall, nest_linitfromparent,
+               V1's zone (3 + 9 cells), tau, nest_nwall, l_nest_initfromparent,
                forcing and schedule, to the digit -- but NOT V1's boundary
                cadence or interpolant, see below
 baseline       the V1 'converged' child on disk, read and reduced, not re-run
@@ -2369,7 +2369,7 @@ V4:
   field is stored over all four faces.  The correction drives the stored `Phi` to
   round-off and the runtime diagnostic stays there, cube in the plane or not.
   `test_v34_tiny.py` checks `Phi` and `divmax` at round-off on every child.
-* **It does not change the boundary treatment.**  `nest_lparentgeom`, the
+* **It does not change the boundary treatment.**  `l_nest_parentgeom`, the
   weights, `tau`, the shape function, the guard width and `nest_nwall` are V1's,
   unchanged.  What differs is *what the imposed field describes*, not how it is
   imposed.
@@ -2408,7 +2408,7 @@ from the region the statistics are taken over, which
 `removed_cubes_reaching_the_interior` refuses and should refuse.
 
 The alternatives are to keep the parent's cubes inside the zone and run
-`nest_lparentgeom = .true.` -- legal for self-nesting, but then the control no
+`l_nest_parentgeom = .true.` -- legal for self-nesting, but then the control no
 longer shares V1's boundary treatment and stops being a control -- or to widen
 the zone, which changes the variable under test.  `test_v34_tiny.py` turns the
 argument into a checked invariant by asserting that `validate()` refuses such a
@@ -2569,7 +2569,7 @@ over a 51 s window on a 40 s spin-up cannot support any physical claim:
   (`u0 = 3` m/s) and the Catmull-Rom cubic interpolant;
 * `test_v34_tiny.py` is 37 tests, all passing in 388 s on a fresh Release
   build (was 29 in 184 s before the fine cadence and the new arm);
-* every child ran `nest_lparentgeom = .false.` with all four faces forced,
+* every child ran `l_nest_parentgeom = .false.` with all four faces forced,
   `Phi` at round-off (`~1e-14` in the stored file) and `divmax` at round-off,
   which is the point: a canopy generated with no reference to the parent's
   geometry still lets the solver *assert* the design section 5 rule;
@@ -2616,9 +2616,9 @@ level index to `ntime` (confirmed by reading the code -- `it = min(max(ilev,
 1), ntime)` and the two clamped calls to `nestio_hdr%time` in `eval_target`),
 so `tlo = thi` and the interpolation weight `th` degenerates to `0`: the
 "interpolated" target is just the last stored level, held.  This is fatal by
-default (`nest_lendabort = .true.`) -- an aborted run means the user's setup
+default (`l_nest_endabort = .true.`) -- an aborted run means the user's setup
 outlived its own boundary data, which is a real mistake worth catching -- but
-`nest_lendabort = .false.` reports it once (`nendwarn`) and lets the run
+`l_nest_endabort = .false.` reports it once (`nendwarn`) and lets the run
 continue, frozen.  `config.V6` sets exactly that.
 
 The parent stores only **8 dumped levels** (`dtdump = 3 s`, `production =
@@ -2647,7 +2647,7 @@ measured step rate `config.py` cannot know in advance):
 
 * `NAMCHECKSIM.tcheck` -- `chkdiv`'s `divmax`, `divtot`
   ([modchecksim.f90:161](../../../src/modchecksim.f90#L161));
-* `NESTING.nest_statint` -- `nesting_stats`'s flux residual `Phi` (norm and
+* `NESTING.dt_nest_stats` -- `nesting_stats`'s flux residual `Phi` (norm and
   lid/closed-face split), the zone misfit rms, and `|grad p|` zone / interior
   / ratio (design section 6.4).
 
@@ -2698,7 +2698,7 @@ without the log growing past a few thousand lines.
 
 | File | What it is |
 |---|---|
-| `config.V6` | the preset: TINY's geometry, `nest_lendabort = False`, `nest_timeinterp = 2`, an 8-level parent record |
+| `config.V6` | the preset: TINY's geometry, `l_nest_endabort = False`, `nest_timeinterp = 2`, an 8-level parent record |
 | `run_v6.py` | end-to-end driver; `--runtime` and `--stat-interval` patch the built case rather than being preset fields, because the right values depend on a measured step rate |
 | `analyse_v6.py` | parses `child.log`, fits a trend per series, reports pass/fail |
 | `test_v6_tiny.py` | harness smoke test (the construction, past the record, in about a minute) plus a pure-Python check of the trend/verdict logic against synthetic series and a synthetic log fragment |

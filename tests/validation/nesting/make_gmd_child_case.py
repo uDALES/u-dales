@@ -330,7 +330,7 @@ def child_sections(
     run["nprocx"] = int(nprocx)
     run["nprocy"] = int(nprocy)
     # The parent's warm start is on the PARENT's grid: the child starts cold (from
-    # the nesting file's initial condition, nest_linitfromparent), and a kept
+    # the nesting file's initial condition, l_nest_initfromparent), and a kept
     # lwarmstart would silently disable that.
     run["lwarmstart"] = False
     run.pop("startfile", None)
@@ -381,9 +381,9 @@ def child_sections(
         ("nest_shape", 1),
         ("nest_timeinterp", 2),
         ("nest_nwall", 1),
-        ("nest_lparentgeom", bool(abs(float(t) - ig.PAPER_WALL) < 1.0e-9)),
-        ("nest_linitfromparent", True),
-        ("nest_lendabort", True),
+        ("l_nest_parentgeom", bool(abs(float(t) - ig.PAPER_WALL) < 1.0e-9)),
+        ("l_nest_initfromparent", True),
+        ("l_nest_endabort", True),
     ])
     return sec
 
@@ -482,7 +482,7 @@ def child_runtime(times: np.ndarray, parent_dt: float) -> float:
     """The child ``runtime`` that a parent record of ``times`` can drive to the end.
 
     The child clock is the parent's, shifted so the first band level is t = 0;
-    with ``nest_lendabort = .true.`` the solver aborts as soon as it needs a
+    with ``l_nest_endabort = .true.`` the solver aborts as soon as it needs a
     boundary beyond the last level.  So ``runtime`` is the record span minus a
     safety margin of one parent output interval (``parent_dt``), which keeps the
     last time interpolation inside the record.
@@ -548,7 +548,7 @@ def build_from_parent_run(parent_dir: Path, case: ChildCase, *,
             raise RuntimeError(f"{parent_dir}: the parent wrote no nestparent band levels")
         t_offset = float(times[0])
         parent_dt = (float(np.median(np.diff(times))) if times.size > 1
-                    else float(dump.tnestparent))
+                    else float(dump.dt_nest_parent))
 
         span_chunk = min(box.itot_r1 * r // case.nprocx, box.jtot_r1 * r // case.nprocy)
         nestfile = casedir / f"nesting.inp.{nr}.nc"
@@ -577,7 +577,7 @@ def build_from_parent_run(parent_dir: Path, case: ChildCase, *,
                     if not dump.has_init:
                         raise RuntimeError(
                             f"{parent_dir}: no nesting.out.init.*.{PARENT_EXPNR}.nc; the "
-                            "parent must run with nestparent_linit = .true. (already set "
+                            "parent must run with l_nest_parent_init = .true. (already set "
                             "in namoptions.567)"
                         )
                     iu, iv, iw = dump.read_init()
@@ -608,7 +608,7 @@ def build_from_parent_run(parent_dir: Path, case: ChildCase, *,
         runtime = child_runtime(times, parent_dt)
     finally:
         dump.close()
-    # nest_lendabort = .true.: a child running past the parent record aborts, so
+    # l_nest_endabort = .true.: a child running past the parent record aborts, so
     # the namoptions runtime follows the record (written by build_case from the
     # --runtime default, which knows nothing about the parent's actual length).
     set_namoptions_runtime(casedir / f"namoptions.{nr}", runtime)
@@ -620,7 +620,7 @@ def build_from_parent_run(parent_dir: Path, case: ChildCase, *,
         "child_expnr": nr,
         "refine": r,
         "wall_thickness_m": case.t,
-        "nest_lparentgeom": bool(abs(case.t - ig.PAPER_WALL) < 1.0e-9),
+        "l_nest_parentgeom": bool(abs(case.t - ig.PAPER_WALL) < 1.0e-9),
         "roof_cells": case.roof_cells,
         "box": {"i0": box.i0, "j0": box.j0, "x0": box.x0, "y0": box.y0,
                 "xlen": box.xlen, "ylen": box.ylen},
