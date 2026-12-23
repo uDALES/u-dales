@@ -155,5 +155,38 @@
     "r_s" : 50.0,
     "dqdt": 0.0,
     "qstar" : 400.0
+  },
+  "nesting": {
+    "lnesting": false,
+    "nestfile": "",
+    "nest_guardwidth": 0.0,
+    "nest_zonewidth": 0.0,
+    "nest_tau": 0.0,
+    "nest_shape": 1,
+    "nest_lateral": [true, true, true, true],
+    "nest_top": false,
+    "nest_timeinterp": 2,
+    "nest_nwall": 1,
+    "l_nest_parentgeom": false,
+    "nest_fluxtol": 1e-10,
+    "l_nest_fluxassert": true,
+    "l_nest_fluxcheckall": false,
+    "l_nest_initfromparent": false,
+    "dt_nest_stats": -1.0,
+    "l_nest_endabort": true,
+    "nest_topguardwidth": 0.0,
+    "nest_topzonewidth": 0.0
+  },
+  "nestparent": {
+    "l_nest_parent": false,
+    "dt_nest_parent": 1.0,
+    "nest_parent_x0": 0.0,
+    "nest_parent_y0": 0.0,
+    "nest_parent_xsize": -1.0,
+    "nest_parent_ysize": -1.0,
+    "nest_parent_nzone": 0,
+    "l_nest_parent_init": true,
+    "nest_parent_ztop": -1.0,
+    "nest_parent_nzone_top": 0
   }
 }

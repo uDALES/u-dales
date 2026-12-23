@@ -82,6 +82,15 @@ module modglobal
    integer, parameter :: TEST_MPI_OPERATORS = 1005
    integer, parameter :: TEST_ZGRID_METRICS = 1006
    integer, parameter :: TEST_SGS_STATS = 1007
+   integer, parameter :: TEST_NESTING_WEIGHTS = 1008
+   integer, parameter :: TEST_NESTING_GEOMETRY = 1009
+   integer, parameter :: TEST_NESTING_IO = 1010
+   integer, parameter :: TEST_NESTING_FLUX = 1011
+   integer, parameter :: TEST_NESTING_UPDATE = 1012
+   integer, parameter :: TEST_NESTING_INIT = 1013
+   integer, parameter :: TEST_NESTING_PROLONG = 1014
+   integer, parameter :: TEST_NESTING_TOP = 1015
+   integer, parameter :: TEST_NESTING_SCALARS = 1016
    integer :: runmode = RUN_COLDSTART
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start
@@ -98,6 +107,7 @@ module modglobal
    integer, parameter :: BCxm_periodic = 1
    integer, parameter :: BCxm_profile = 2
    integer, parameter :: BCxm_driver = 3
+   integer, parameter :: BCxm_nesting = 4 !< imposed/relaxed toward a parent, see nesting_scheme
    ! temperature
    integer, parameter :: BCxT_periodic = 1
    integer, parameter :: BCxT_profile = 2
@@ -121,6 +131,7 @@ module modglobal
    ! momentum
    integer, parameter :: BCym_periodic = 1
    integer, parameter :: BCym_profile = 2
+   integer, parameter :: BCym_nesting = 3 !< imposed/relaxed toward a parent, see nesting_scheme
    ! temperature
    integer, parameter :: BCyT_periodic = 1
    integer, parameter :: BCyT_profile = 2

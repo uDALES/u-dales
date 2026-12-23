@@ -52,6 +52,14 @@ use mpi
    use decomp_2d
    use modsubgriddata, only : ldelta, lmason, cf, cn, Rigc, Prandtl, lsmagorinsky, &
                               lvreman, loneeqn, c_vreman, cs, nmason, lbuoycorr
+   use nesting_scheme, only : lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau, &
+                              nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
+                              l_nest_parentgeom, nest_fluxtol, l_nest_fluxassert, &
+                              l_nest_fluxcheckall, l_nest_initfromparent, dt_nest_stats, &
+                              l_nest_endabort, nest_topguardwidth, nest_topzonewidth
+   use nesting_parent, only : l_nest_parent, dt_nest_parent, nest_parent_x0, nest_parent_y0, &
+                              nest_parent_xsize, nest_parent_ysize, nest_parent_nzone, l_nest_parent_init, &
+                             nest_parent_ztop, nest_parent_nzone_top
 
    implicit none
    ! private
@@ -137,6 +145,15 @@ use mpi
       lheatpump, lfan_hp, nhppoints, Q_dot_hp, QH_dot_hp
    namelist/NAMSUBGRID/ &
          ldelta,lmason, cf,cn,Rigc,Prandtl,lsmagorinsky,lvreman,loneeqn,c_vreman,cs,nmason,lbuoycorr
+   namelist/NESTING/ &
+      lnesting, nestfile, nest_guardwidth, nest_zonewidth, nest_tau, &
+      nest_shape, nest_lateral, nest_top, nest_timeinterp, nest_nwall, &
+      l_nest_parentgeom, nest_fluxtol, l_nest_fluxassert, &
+      l_nest_fluxcheckall, l_nest_initfromparent, dt_nest_stats, l_nest_endabort, &
+      nest_topguardwidth, nest_topzonewidth
+   namelist/NESTPARENT/ &
+      l_nest_parent, dt_nest_parent, nest_parent_x0, nest_parent_y0, nest_parent_xsize, nest_parent_ysize, &
+      nest_parent_nzone, l_nest_parent_init, nest_parent_ztop, nest_parent_nzone_top
 
 contains
    subroutine read_namelist_inputs
@@ -292,6 +309,22 @@ contains
          !write (6, HEATPUMP)
          rewind (ifnamopt)
 
+         read (ifnamopt, NESTING, iostat=ierr)
+         if (ierr > 0) then
+            write(0, *) 'ERROR: Problem in namoptions NESTING'
+            write(0, *) 'iostat error: ', ierr
+            stop 1
+         endif
+         rewind (ifnamopt)
+
+         read (ifnamopt, NESTPARENT, iostat=ierr)
+         if (ierr > 0) then
+            write(0, *) 'ERROR: Problem in namoptions NESTPARENT'
+            write(0, *) 'iostat error: ', ierr
+            stop 1
+         endif
+         rewind (ifnamopt)
+
          read (ifnamopt, OUTPUT, iostat=ierr)
          if (ierr > 0) then
             write(0, *) 'ERROR: Problem in namoptions OUTPUT'
@@ -405,6 +438,8 @@ contains
       write(iunit, nml=PURIFS)
       write(iunit, nml=HEATPUMP)
       write(iunit, nml=NAMSUBGRID)
+      write(iunit, nml=NESTING)
+      write(iunit, nml=NESTPARENT)
       close(iunit)   
      end subroutine writenamelists
    subroutine broadcast_config_parameters
@@ -434,8 +469,43 @@ contains
       call broadcast_trees_parameters()
       call broadcast_walls_parameters()
       call broadcast_namsubgrid_parameters()
+      call broadcast_nesting_parameters()
       
    end subroutine broadcast_config_parameters
+
+   subroutine broadcast_nesting_parameters()
+      ! Broadcast NESTING and NESTPARENT namelist parameters to all processes
+      implicit none
+      call MPI_BCAST(lnesting, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nestfile, 256, MPI_CHARACTER, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_guardwidth, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_zonewidth, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_tau, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_shape, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_lateral, 4, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_top, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_timeinterp, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_nwall, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_parentgeom, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_fluxtol, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_fluxassert, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_fluxcheckall, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_initfromparent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(dt_nest_stats, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_endabort, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_topguardwidth, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_topzonewidth, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_parent, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(dt_nest_parent, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_x0, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_y0, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_xsize, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_ysize, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_nzone, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(l_nest_parent_init, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_ztop, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(nest_parent_nzone_top, 1, MPI_INTEGER, 0, comm3d, mpierr)
+   end subroutine broadcast_nesting_parameters
 
    !-----------------------------------------------------------------|
    !              MODULAR PARAMETER BROADCAST FUNCTIONS             |

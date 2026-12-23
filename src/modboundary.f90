@@ -118,11 +118,11 @@ contains
                                  BCxm, BCym, BCxT, BCyT, BCxq, BCyq, BCxs, BCys, BCtopm, BCtopT, BCtopq, BCtops, &
                                  BCtopm_freeslip, BCtopm_noslip, BCtopm_pressure, &
                                  BCtopT_flux, BCtopT_value, BCtopq_flux, BCtopq_value, BCtops_flux, BCtops_value, &
-                                 BCxm_periodic, BCxm_profile, BCxm_driver, &
+                                 BCxm_periodic, BCxm_profile, BCxm_driver, BCxm_nesting, &
                                  BCxT_periodic, BCxT_profile, BCxT_driver, &
                                  BCxq_periodic, BCxq_profile, BCxq_driver, &
                                  BCxs_periodic, BCxs_profile, BCxs_driver, BCxs_custom, &
-                                 BCym_periodic, BCym_profile, BCyT_periodic, BCyT_profile, &
+                                 BCym_periodic, BCym_profile, BCym_nesting, BCyT_periodic, BCyT_profile, &
                                  BCyq_periodic, BCyq_profile, BCys_periodic, &
                                  ibrank, ierank, jbrank, jerank, e12min, idriver, &
                                  Uinf, Vinf, &
@@ -133,11 +133,19 @@ contains
       use modmpi,         only : slabsum, avey_ibm
       use moddriver,      only : drivergen, driverchunkread
       use modinletdata,   only : ubulk, vbulk
+      use nesting_scheme,     only : nesting_boundary, nest_owns_scalars
       use decomp_2d,      only : exchange_halo_z
 
       implicit none
       real, dimension(kb:ke) :: uaverage, vaverage
       integer k, n
+      ! Scalar nesting (v2 WP7): on a nested direction nesting_boundary sets the
+      ! scalar ghosts, so the scalar inlet (which also overwrites the first
+      ! interior cell) and the convective outlet must not run there.
+      logical :: lnsx, lnsy
+
+      lnsx = nest_owns_scalars() .and. (BCxm .eq. BCxm_nesting)
+      lnsy = nest_owns_scalars() .and. (BCym .eq. BCym_nesting)
 
      ! if not using massflowrate need to set outflow velocity
      if (luoutflowr) then
@@ -275,13 +283,16 @@ contains
           call drivergen ! think this should be done at the start of an rk3 loop?
          end if
          call xmi_driver
+       case(BCxm_nesting)
+         ! Ghost planes for BOTH x faces come from the parent via nesting_boundary,
+         ! which is called once per rank below (outside the ibrank/jbrank guards).
        case default
          write(0, *) "ERROR: lateral boundary type for veloctiy in x-direction undefined"
          stop 1
        end select
 
        ! Temperature
-       if (ltempeq) then
+       if (ltempeq .and. .not. lnsx) then
          select case(BCxT)
          case(BCxT_periodic) ! periodic
            ! Handled in halos
@@ -296,7 +307,7 @@ contains
        end if
 
        ! Moisture
-       if (lmoist) then
+       if (lmoist .and. .not. lnsx) then
          select case(BCxq)
          case(BCxq_periodic)
            ! Handled in halos
@@ -311,7 +322,7 @@ contains
        end if
 
        ! Scalars
-       if (nsv > 0) then
+       if (nsv > 0 .and. .not. lnsx) then
          select case(BCxs)
          case(BCxs_periodic)
            ! Handled in halos
@@ -336,13 +347,15 @@ contains
          ! Handled in halos
        case(BCym_profile)
          call ymi_profile
+       case(BCym_nesting)
+         ! See the BCxm_nesting branch: handled by nesting_boundary below.
        case default
          write(0, *) "ERROR: lateral boundary type for veloctiy in y-direction undefined"
          stop 1
        end select
 
        ! Temperature
-       if (ltempeq) then
+       if (ltempeq .and. .not. lnsy) then
          select case(BCyT)
          case(BCyT_periodic)
            ! Handled in halos
@@ -355,7 +368,7 @@ contains
        end if
 
        ! Moisture
-       if (lmoist) then
+       if (lmoist .and. .not. lnsy) then
          select case(BCyq)
          case(BCyq_periodic)
            ! Handled in halos
@@ -367,7 +380,7 @@ contains
          end select
        end if
 
-       if (nsv > 0) then !scalars
+       if (nsv > 0 .and. .not. lnsy) then !scalars
          select case(BCys)
          case(1)
            ! Handled in halos
@@ -381,20 +394,33 @@ contains
 
      end if !jbrank
 
+     ! Nesting: fill the ghost planes on the nested domain faces from the parent.
+     ! Called exactly ONCE per rank and deliberately outside the ibrank/jbrank
+     ! guards: nesting_boundary covers all nested lateral faces itself, so calling
+     ! it from inside those guards would skip east/north-only ranks and would run
+     ! twice on a rank that is both ibrank and jbrank.
+     if ((BCxm .eq. BCxm_nesting) .or. (BCym .eq. BCym_nesting)) call nesting_boundary
+
      !> Outlet
      ! Currently only outflow boundary conditions are convective
      if (ierank) then
-       if (BCxm .ne. BCxm_periodic) call xmo_convective
-       if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
-       if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
-       if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
+       ! Nesting imposes the far face rather than convecting it (nesting_boundary).
+       if ((BCxm .ne. BCxm_periodic) .and. (BCxm .ne. BCxm_nesting)) call xmo_convective
+       if (.not. lnsx) then
+         if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
+         if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
+         if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
+       end if
      end if
 
      if (jerank) then
-       if (BCym .ne. BCym_periodic) call ymo_convective
-       if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
-       if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
-       if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       ! Nesting imposes the far face rather than convecting it (nesting_boundary).
+       if ((BCym .ne. BCym_periodic) .and. (BCym .ne. BCym_nesting)) call ymo_convective
+       if (.not. lnsy) then
+         if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
+         if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
+         if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       end if
      end if
 
    end subroutine boundary
@@ -408,7 +434,18 @@ contains
     use modfields,      only : u0, v0, um, vm, thl0, thlm, qt0, qtm
     use modsubgriddata, only : ekh, ekm
     use modsurfdata,    only : wttop, wqtop, wsvtop
+    use nesting_scheme, only : nest_owns_top, nest_owns_scalars
     implicit none
+
+    ! Nested top (design case C): the ghosts above the lid are parent values
+    ! set by nesting_boundary -- u and v always, the scalars when they are
+    ! nested. Re-imposing a flux condition here would replace them with
+    ! zero-gradient ghosts for the subgrid diffusion that follows.
+    if (nest_owns_top()) then
+      if (nest_owns_scalars()) return
+      call scalar_fluxtop
+      return
+    end if
 
     select case(BCtopm)
       case(BCtopm_freeslip)
@@ -425,6 +462,11 @@ contains
       case default
     end select
 
+    call scalar_fluxtop
+
+   contains
+
+    subroutine scalar_fluxtop
     if (ltempeq .and. (BCtopT .eq. BCtopT_flux)) then
       call fluxtop(thlm, ekh, wttop)
       call fluxtop(thl0, ekh, wttop)
@@ -439,6 +481,7 @@ contains
       call fluxtopscal(wsvtop)
       call fluxtopscal(wsvtop)
     end if
+    end subroutine scalar_fluxtop
    end subroutine reassure_fluxtop_boundary
 
 
@@ -1204,10 +1247,11 @@ contains
      use modglobal,    only : ib, ie, jb, je, ih, jh, kb, ke, kh, dxi, dyi, dzhi, &
                               ibrank, ierank, jbrank, jerank, BCxm, BCym, BCtopm, &
                               BCtopm_freeslip, BCtopm_noslip, BCtopm_pressure, &
-                              BCxm_periodic, BCxm_profile, BCxm_driver, &
-                              BCym_periodic, BCym_profile
+                              BCxm_periodic, BCxm_profile, BCxm_driver, BCxm_nesting, &
+                              BCym_periodic, BCym_profile, BCym_nesting
      use modfields,    only : pres0, up, vp, wp, um, vm, wm, u0, v0, uouttot, vouttot, uprof, vprof, pres0, IIc, IIcs
      use modmpi,       only : excjs, excis, avexy_ibm
+     use nesting_scheme,   only : nesting_bcpup
      use modinletdata, only : u0driver
      use decomp_2d,    only : exchange_halo_z
 
@@ -1313,6 +1357,9 @@ contains
          ! pup(ie+1, :, kb) = pup(ie, :, kb)
          ! up(ie+1, :, kb) = pup(ie+1, :, kb) - um(ie+1, :, kb) * rk3coefi
        end if
+
+    case(BCxm_nesting)
+      ! Both x faces are imposed by nesting_bcpup, called once below.
     end select ! BCxm
 
     select case(BCym)
@@ -1347,7 +1394,17 @@ contains
         vp(:, je+1, kb) = pvp(:, je+1, kb) - vm(:, je+1, kb)*rk3coefi
       end if
 
+    case(BCym_nesting)
+      ! Both y faces are imposed by nesting_bcpup, called once below.
     end select
+
+    ! Nesting: impose the parent boundary-normal velocity on the predicted
+    ! velocity and assert the flux residual. Called exactly ONCE per rank, hence
+    ! outside the BCxm/BCym select blocks above - it handles all nested faces and
+    ! would otherwise run twice when both directions are nested.
+    if ((BCxm .eq. BCxm_nesting) .or. (BCym .eq. BCym_nesting)) then
+      call nesting_bcpup(pup, pvp, pwp, rk3coef)
+    end if
 
    end subroutine bcpup
 
