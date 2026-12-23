@@ -7,7 +7,7 @@ run, `modglobal` sets `ih = 1` but `ihc = 2`, and `sv0`/`svp` are allocated with
 the `ihc` halos, so the explicit-shape dummies were misaligned and the cd2
 correction acted on the wrong cells of the cd2 scalar.
 
-The test runs case 101 (IBM, 2x2 ranks) for a few steps with two scalars, with
+The test runs case 101 (IBM, 2x1 ranks) for a few steps with two scalars, with
 a fixed time step so that the scheme choice cannot change `dt`:
 
 * reference: `iadv_sv = 2,2` -- both scalars cd2, `ihc = ih = 1`, always aligned;
@@ -42,7 +42,7 @@ from netCDF4 import Dataset
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CASE_ID = 101
 CASE_DIR = REPO_ROOT / "tests" / "cases" / str(CASE_ID)
-NPROCS = 4  # nprocx = nprocy = 2 in case 101
+NPROCS = 2  # nprocx = 2, nprocy = 1: fits the 3-CPU macOS CI runner (case 101 ships 2x2)
 
 UDALES_BUILD = Path(os.environ.get("UDALES_BUILD", REPO_ROOT / "build" / "release" / "u-dales"))
 RUNTIME_MODULES = os.environ.get(
@@ -85,6 +85,7 @@ def _write_case(run_dir: Path, iadv_sv: str, conservative: bool) -> None:
     path = run_dir / f"namoptions.{CASE_ID}"
     text = path.read_text(encoding="utf-8")
     edits = {
+        "nprocy": "1",
         "runmode": "1",  # cold start (case 101 ships with the sparse-input test mode)
         "runtime": "1.",
         "trestart": "1.",
