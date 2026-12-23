@@ -150,7 +150,7 @@ class TestT1TopGeometry(unittest.TestCase):
         """Level m = 1..nzt is child k = ktot - nzone_top + m (1-based)."""
         grid = stretched_grid()
         ktot = grid.ktot
-        for nzone_top in (1, 2, ktot):
+        for nzone_top in (1, 2, ktot - 1):
             k0 = top_indices(grid, nzone_top, "w")
             m = np.arange(1, nzone_top + 2)
             np.testing.assert_array_equal(k0 + 1, ktot - nzone_top + m)
@@ -646,7 +646,7 @@ class TestT10ParentMustReachAboveTheLid(unittest.TestCase):
 
     def test_parent_ending_inside_the_ghost_cell(self):
         parent = NestGrid.from_faces(np.linspace(0, 48, 7), np.linspace(0, 32, 5),
-                                     [0.0, 10.0, 20.0, 30.0, 40.0, 47.5])
+                                     [0.0, 10.0, 20.0, 30.0, 40.0, 45.0, 47.5])
         child = NestGrid.uniform(12, 8, 9, 48.0, 32.0, 45.0)        # lid 45, ghost to 50
         rng = np.random.default_rng(24)
         fields = tuple(rng.normal(size=parent.component_shape(c)) for c in COMPONENTS)

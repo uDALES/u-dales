@@ -678,7 +678,9 @@ class NestGrid:
 # --------------------------------------------------------------------------- #
 
 
-def _axis_misalignment(parent_faces: np.ndarray, child_faces: np.ndarray) -> Tuple[float, float]:
+def _axis_misalignment(
+    parent_faces: np.ndarray, child_faces: np.ndarray, check_upper_end: bool = True
+) -> Tuple[float, float]:
     """How far the child cells along one axis are from being nested in the parent's.
 
     Returns ``(worst, tol)`` in metres: ``worst`` is the largest distance from a
@@ -686,22 +688,32 @@ def _axis_misalignment(parent_faces: np.ndarray, child_faces: np.ndarray) -> Tup
     i.e. by how much a child cell straddles a parent face (0 when every parent
     face inside the child is also a child face); ``tol`` is the alignment
     tolerance, :data:`_ALIGN_RTOL` times the smallest parent spacing.
+
+    The child's own extent must also end on parent faces (``nesting_parent.f90``
+    rejects a box whose endpoints are not faces), so the distance from each end
+    of the child to the nearest parent face counts too; ``check_upper_end`` is
+    false for a grid whose upper end is a ghost-cell extension, which has no
+    reason to sit on a parent face.
     """
     parent_faces = np.asarray(parent_faces, dtype=np.float64)
     child_faces = np.asarray(child_faces, dtype=np.float64)
     tol = _ALIGN_RTOL * float(np.min(np.diff(parent_faces)))
+    ends = [child_faces[0]] + ([child_faces[-1]] if check_upper_end else [])
+    end_miss = max(float(np.min(np.abs(parent_faces - e))) for e in ends)
     inside = parent_faces[(parent_faces > child_faces[0] + tol)
                           & (parent_faces < child_faces[-1] - tol)]
     if inside.size == 0:
-        return 0.0, tol
+        return end_miss, tol
     pos = np.searchsorted(child_faces, inside)
     lo = child_faces[np.clip(pos - 1, 0, child_faces.size - 1)]
     hi = child_faces[np.clip(pos, 0, child_faces.size - 1)]
-    return float(np.max(np.minimum(np.abs(inside - lo), np.abs(hi - inside)))), tol
+    inner = float(np.max(np.minimum(np.abs(inside - lo), np.abs(hi - inside))))
+    return max(inner, end_miss), tol
 
 
 def check_alignment(
-    parent: NestGrid, child: NestGrid, allow_misaligned: bool = False
+    parent: NestGrid, child: NestGrid, allow_misaligned: bool = False,
+    ghost_top: bool = False,
 ) -> Dict[str, float]:
     """Require every child cell to lie inside exactly one parent cell.
 
@@ -719,11 +731,15 @@ def check_alignment(
     :class:`NestingAlignmentError` when any exceeds the tolerance, unless
     ``allow_misaligned`` is set, in which case the violation is logged at
     WARNING level and the numbers are returned for the caller to record.
+    The child's own domain endpoints must coincide with parent faces too
+    (before the top ghost-cell extension: pass ``ghost_top=True`` when ``child``
+    is a :func:`ghost_extended_grid`, whose upper z face is exempt).
     """
     report: Dict[str, float] = {}
     worst_axis = None
     for name, axis in (("x", 0), ("y", 1), ("z", 2)):
-        worst, tol = _axis_misalignment(parent.edges(axis), child.edges(axis))
+        worst, tol = _axis_misalignment(parent.edges(axis), child.edges(axis),
+                                        check_upper_end=not (ghost_top and axis == 2))
         report[name] = worst
         report["tolerance"] = max(report.get("tolerance", 0.0), tol)
         if worst > tol and (worst_axis is None or worst > report[worst_axis]):
@@ -731,7 +747,8 @@ def check_alignment(
     if worst_axis is not None:
         message = (
             "child cells are not nested in parent cells: a parent face lies "
-            f"{report[worst_axis]:.3g} m inside a child cell along {worst_axis} "
+            f"{report[worst_axis]:.3g} m inside a child cell (or a child domain end "
+            f"that far from a parent face) along {worst_axis} "
             f"(tolerance {report['tolerance']:.3g} m; per axis x = {report['x']:.3g}, "
             f"y = {report['y']:.3g}, z = {report['z']:.3g} m). The prolongation is "
             "conservative only for nested grids: use an integer refinement ratio "
@@ -1038,7 +1055,8 @@ def interpolate_child_scalars(
         _check_top_reach(parent, child)
         target = ghost_extended_grid(child)
     if allow_misaligned is not None:
-        check_alignment(parent, target, allow_misaligned=allow_misaligned)
+        check_alignment(parent, target, allow_misaligned=allow_misaligned,
+                        ghost_top=ghost_top)
     coords = [target.component_coords(SCALAR_COMPONENT, ax) for ax in range(3)]
     mask = None if parent_masks is None else parent_masks.get(SCALAR_COMPONENT)
     return {name: conservative_interpolate(parent, pf, SCALAR_COMPONENT, *coords,
@@ -1086,7 +1104,8 @@ def interpolate_child_fields(
         _check_top_reach(parent, child)
         target = ghost_extended_grid(child)
     if allow_misaligned is not None:
-        check_alignment(parent, target, allow_misaligned=allow_misaligned)
+        check_alignment(parent, target, allow_misaligned=allow_misaligned,
+                        ghost_top=ghost_top)
     out = []
     for component, pf in zip(COMPONENTS, (parent_u, parent_v, parent_w)):
         coords = [target.component_coords(component, ax) for ax in range(3)]
@@ -1261,9 +1280,9 @@ def _nzone_top(data: Any) -> int:
 def _check_nzone_top(grid: NestGrid, nzone_top: int) -> None:
     if nzone_top < 0:
         raise ConfigurationError(f"nzone_top must be >= 0 (0 = no top), got {nzone_top}")
-    if nzone_top > grid.ktot:
+    if nzone_top >= grid.ktot:
         raise ConfigurationError(
-            f"nzone_top = {nzone_top} exceeds the child's {grid.ktot} vertical levels"
+            f"nzone_top = {nzone_top} must be below the child's {grid.ktot} vertical levels"
         )
 
 
@@ -1514,7 +1533,7 @@ def slabs_from_parent(
         _check_top_reach(parent, child)
     if allow_misaligned is not None:
         check_alignment(parent, ghost_extended_grid(child) if nzone_top > 0 else child,
-                        allow_misaligned=allow_misaligned)
+                        allow_misaligned=allow_misaligned, ghost_top=nzone_top > 0)
     parent_fields = dict(zip(COMPONENTS, (parent_u, parent_v, parent_w)))
     slabs: Dict[str, np.ndarray] = {}
     if nzone_top > 0:
@@ -2231,7 +2250,7 @@ def nesting_data_from_parent(
     if nzone_top > 0:
         _check_top_reach(parent, child)
     check_alignment(parent, ghost_extended_grid(child) if nzone_top > 0 else child,
-                    allow_misaligned=allow_misaligned)
+                    allow_misaligned=allow_misaligned, ghost_top=nzone_top > 0)
     per_time = [slabs_from_parent(parent, *fields[n], child=child, nzone=nzone,
                                   allow_misaligned=None, prolongation=prolongation,
                                   parent_masks=parent_masks, nzone_top=nzone_top,
@@ -3759,6 +3778,25 @@ def _write_raw(path: Path, data: NestingData, schema: int = SCHEMA_VERSION) -> P
     return path
 
 
+def _validate_raw(path: Path, data: "NestingData") -> None:
+    """The value and coordinate checks of :func:`validate_nesting_file` for a raw stream."""
+    g = data.grid
+    _check_child_coordinates(path.name, g.xh, g.yh, g.zh,
+                             others=(("xf", g.xf), ("yf", g.yf), ("zf", g.zf)))
+    arrays = dict(data.slabs)
+    for key, arr in (data.initial_fields or {}).items():
+        arrays[f"{key}_init"] = arr
+    for name, arr in arrays.items():
+        if _unwritten_values(arr):
+            raise NestingSchemaError(
+                f"{path.name}: variable {name} has missing, fill or NaN values, which are an error")
+    try:
+        check_time_axis(np.asarray(data.times, dtype=np.float64), float(data.parent_dt),
+                        context=path.name)
+    except ConfigurationError as exc:
+        raise NestingSchemaError(str(exc)) from exc
+
+
 def _read_raw(path: Path) -> NestingData:
     sidecar = json.loads(_raw_sidecar_path(path).read_text())
     schema = int(sidecar.get("udales_nesting_schema", -1))
@@ -3820,6 +3858,46 @@ def _read_raw(path: Path) -> NestingData:
         nzone_top=int(attrs.get("nzone_top", 0)) if int(attrs.get("has_top", 0)) else 0,
         fluid_top_area=(float(attrs["fluid_top_area"]) if "fluid_top_area" in attrs else None),
     )
+
+
+def _unwritten_values(chunk: Any, var: Any = None) -> bool:
+    """True if ``chunk`` holds a masked, NaN/Inf or fill-valued entry.
+
+    netCDF4 returns a ``MaskedArray`` for values equal to ``_FillValue`` (or to
+    the default NF90 fill, ``9.9692e36``), which ``np.asarray`` would silently
+    strip; with auto-masking off the fill value shows up as a plain number.
+    Fortran ``nestio_check_values`` aborts on all of these.
+    """
+    if np.ma.is_masked(chunk):
+        return True
+    arr = np.asarray(np.ma.getdata(chunk), dtype=np.float64)
+    if not np.all(np.isfinite(arr)):
+        return True
+    fills = [float(_default_double_fill())]
+    explicit = getattr(var, "_FillValue", None) if var is not None else None
+    if explicit is not None:
+        fills.append(float(explicit))
+    return any(bool(np.any(arr == fill)) for fill in fills)
+
+
+def _default_double_fill() -> float:
+    import netCDF4
+
+    return netCDF4.default_fillvals["f8"]
+
+
+def _check_child_coordinates(name: str, xh, yh, zh, others=()) -> None:
+    """Monotone coordinates and the child-relative origin (spec section 5)."""
+    for label, values in (("xh", xh), ("yh", yh), ("zh", zh), *others):
+        values = np.asarray(values, dtype=np.float64)
+        if values.size > 1 and not np.all(np.diff(values) > 0.0):
+            raise NestingSchemaError(f"{name}: coordinate {label} is not increasing")
+    for label, values in (("xh", xh), ("yh", yh), ("zh", zh)):
+        first = float(np.asarray(values, dtype=np.float64)[0])
+        if first != 0.0:
+            raise NestingSchemaError(
+                f"{name}: coordinate {label}[0] = {first!r}, but the child-relative "
+                "origin requires 0.0 (spec section 5)")
 
 
 def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
@@ -3926,9 +4004,9 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
             "yf": jtot, "yh": jtot + 1, "nz": nzone, "nzh": nzone + 1,
         }
         if has_top:
-            if nzone_top > ktot:
+            if nzone_top >= ktot:
                 raise NestingSchemaError(
-                    f"{path.name}: nzone_top = {nzone_top} exceeds ktot = {ktot}")
+                    f"{path.name}: nzone_top = {nzone_top} must be below ktot = {ktot}")
             expected_dims["nzt"] = nzone_top + 1
         if "time" not in ds.dimensions:
             raise NestingSchemaError(f"{path.name}: missing dimension 'time'")
@@ -3996,12 +4074,16 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
             chunks = ((var[n] for n in range(ntime)) if dims[0] == "time" and len(dims) > 1
                       else (var[:],))
             for n, chunk in enumerate(chunks):
-                if not np.all(np.isfinite(np.asarray(chunk, dtype=np.float64))):
+                if _unwritten_values(chunk, var):
                     where = f" at time level {n}" if dims[0] == "time" and len(dims) > 1 else ""
                     raise NestingSchemaError(
-                        f"{path.name}: variable {name} has missing or NaN values{where}, "
+                        f"{path.name}: variable {name} has missing, fill or NaN values{where}, "
                         "which are an error"
                     )
+        _check_child_coordinates(
+            path.name,
+            *(ds.variables[n][:] for n in ("xh", "yh", "zh")),
+            others=tuple((n, ds.variables[n][:]) for n in ("xf", "yf", "zf")))
         velocity = [f"{c}_{f}" for f in FACES for c in COMPONENTS]
         if has_init:
             velocity += list(INIT_VARIABLES)
@@ -4033,10 +4115,6 @@ def validate_nesting_file(path: os.PathLike | str) -> Dict[str, Any]:
                     f"{path.name}: variable {name} has stagger {tag!r}, "
                     f"expected {expected!r}"
                 )
-        for name in ("xh", "yh", "zh", "xf", "yf", "zf"):
-            values = np.asarray(ds.variables[name][:], dtype=np.float64)
-            if values.size > 1 and not np.all(np.diff(values) > 0.0):
-                raise NestingSchemaError(f"{path.name}: coordinate {name} is not increasing")
         try:
             check_time_axis(np.asarray(ds.variables["time"][:], dtype=np.float64),
                             float(attrs["parent_dt"]), context=path.name)
@@ -4064,7 +4142,10 @@ def read_nesting_file(
     path = Path(path)
     backend = backend or ("raw" if path.suffix in (".dat", ".bin") else "netcdf")
     if backend == "raw":
-        return _read_raw(path)
+        data = _read_raw(path)
+        if validate:
+            _validate_raw(path, data)
+        return data
     if backend != "netcdf":
         raise ConfigurationError(f"unknown nesting file backend {backend!r}")
     if validate:
