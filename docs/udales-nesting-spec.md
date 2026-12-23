@@ -130,6 +130,35 @@ fluid area. The initial-condition block's `w_init` at the lid equals `w_top` at 
 
 A file with `has_top = 0` is a schema 2 file in every respect except the attribute values.
 
+**Version 4 (v2 WP7, scalar nesting)** adds the parent's **scalars**: every scalar the file names is
+carried on every slab the file has, at the cell-centre stagger `"xf yf zf"`. The scalar names are
+the solver's own: `thl` (liquid-water potential temperature, K), `qt` (total specific humidity,
+kg/kg) and the passive scalars `s1`..`sN` (the solver's `sv0(:,:,:,1..N)`, units as the case
+defines them). `e12` (SGS TKE) is **not** a nested scalar: it is a model quantity of the child's own
+resolution, not a parent field.
+
+```
+global attributes (schema 4, both required):
+  :scalars = "thl qt s1 s2" ;   // space-separated, in this order: thl, qt, s1..sN; "" for none
+  :nscalar = 4 ;
+variables, for each scalar <s> in :scalars:
+  double <s>_west (time, yf, zf, nz) ;   <s>_west:stagger = "xf yf zf" ;   // ... _east: same shape
+  double <s>_south(time, xf, zf, nz) ;   <s>_south:stagger = "xf yf zf" ;  // ... _north
+  double <s>_top  (time, yf, xf, nzt) ;  <s>_top:stagger = "xf yf zf" ;    // iff has_top = 1; zt_top
+                                                                          // levels, ghost centre last
+  double <s>_init (xf, yf, zf) ;         <s>_init:stagger = "xf yf zf" ;   // iff has_initial_condition
+  // each carries :units
+```
+
+Index conventions are the cell-centre ones of the velocity slabs: the west slab covers `i = 1..nzone`,
+the east `i = itot-nzone+1..itot`, south/north the same in `j`; the top slab `m = 1..nzone_top+1` is
+child `k = ktot - nzone_top + m` at `zt_top`, `m = nzone_top+1` the ghost centre above the lid.
+Scalars carry **no flux bookkeeping and no correction**: there is no scalar solvability condition,
+so the writer stores them exactly as interpolated, and `net_volume_flux`/`flux_residual` stay
+velocity-only. The value check (non-finite or fill) covers the scalar slabs and blocks too.
+
+A file with `scalars = ""` is a schema 3 file in every respect except the attribute values.
+
 **All versions must load and run.** A version 1 file has neither addition and behaves exactly as
 before: the solver recomputes the residual from the boundary slabs, with a warning, and
 `nest_linitfromparent` is an error against it. Everything version 2 adds is therefore optional on
@@ -395,12 +424,39 @@ sets to $t^{n+1}$ at the first substep, so all three RK3 substeps of a step rela
   `Phi/(itot jtot dx dy dzf(ktot))` (`Phi` the net outflow, m3 s-1) in the top cell layer (design
   section 3.2), which is why the five-face flux assertion is the guard. Integration case I11 (`TestI11UnbalancedLid`) checks this.
   The child's pressure is referenced to its own lid, not to the parent's.
-* **Scalars** are not nested at the top either: with `nest_top` the scalar top BCs
-  (`BCtopT`, `BCtopq`, `BCtops`) apply unchanged, and air entering through the lid carries the
-  interior's scalar values. Stated at init.
+* **Scalars at the top** are nested with a schema 4 file (below): the scalar ghost `ke+1` takes the
+  top slab's ghost level, overriding `BCtopT`/`BCtopq`/`BCtops`.
 
-**Scalars are not nested in v1.** Only `u`, `v`, `w` are imposed; temperature, humidity and passive
-scalars keep the profile inlet plus convective outflow treatment under the nesting BCs.
+**Scalar nesting (v2 WP7, schema 4).** Every scalar the child carries is nested: `thl` when
+`ltempeq`, `qt` when `lmoist`, and `s1..s{nsv}`. There is no switch -- nesting the velocity but not
+the scalars lets the parent's stratification, moisture and tracer plumes stop at the child's faces.
+
+* **Which file.** A schema 4 file must name every scalar the child carries, or `nesting_init`
+  aborts naming the missing ones; scalars the file carries and the child does not are ignored, with
+  a note. A schema 1-3 file has no scalars: the child then runs as before (profile inlet and
+  convective outflow under the nesting BCs, the top scalar BCs unchanged) and `nesting_init`
+  prints a WARNING that its scalars are not nested.
+* **Zone.** One more stagger, the cell centre (`ivar = 4`, `IIc`): the same face weights at
+  `(xf, yf, zf)`, the same bounded union with the top band, the same IBM masking and `nest_nwall`
+  erosion, the same building-free rule. All scalars share the one zone list.
+* **Relaxation.** The momentum update verbatim on `thlp`/`thlm`, `qtp`/`qtm` and `svp`/`svm`, with
+  the same `nest_tau` (Maarten, 2026-12-23: one relaxation time), wherever `W > 0` -- inflow and
+  outflow alike.
+* **Ghosts** (`nesting_boundary`, after the scalar BCs, on the nested faces only). Lateral: the
+  ghost `i = ib-1` takes the parent value of the first cell `i = ib` (slab `m = 1`), `ie+1` that of
+  `ie` (`m = nzone`), and likewise in `j`, over `k = kb..ke` and the tangential ghost range
+  `ib-1..ie+1`/`jb-1..je+1` -- the zero-gradient rule the tangential velocities use. Top: the ghost
+  `ke+1` takes the top slab's ghost-centre level (a true parent value, `zf(ke+1)`). Scalar ghosts are
+  **not** IBM-masked: zero is not a neutral value for `thl`, and a scalar inside a solid is never used.
+* **Facets keep their own physics.** Wall and facet fluxes (`wfuno`, heated ground and roof facets
+  in the mixed-convection cases) are the child's own; nesting touches only the zone and the ghosts.
+* **Initial condition.** With `nest_linitfromparent` the `<s>_init` blocks set `thl0`/`thlm`,
+  `qt0`/`qtm`, `sv0`/`svm` like `u_init` sets `u0`/`um`.
+* **Buoyancy** is unchanged: the reference is the child's own fluid-mean `thvh(z)`. A horizontally
+  uniform reference only shifts the hydrostatic pressure, which the projection removes (the
+  mean-mode argument under "Pressure" above), so velocities do not depend on it.
+* **Diagnostics.** `nesting_stats` reports the zone rms misfit of each nested scalar next to the
+  velocity's. Scalars have no assertion.
 
 **I/O, as implemented.** Every rank opens the file read-only and reads its own hyperslab; the one
 new level at a parent-interval crossing is read synchronously at that crossing. There is no rank-0
@@ -481,6 +537,12 @@ variables:
   :myidx, :myidy, :nprocx, :nprocy, :rank_i_start, :rank_i_end, :rank_j_start, :rank_j_end ;
   :index_convention = <the paragraph above, in one line> ;
 ```
+
+**Scalars (schema 3, v2 WP7).** When the parent carries scalars (`thl` if `ltempeq`, `qt` if
+`lmoist`, `s1..s{nsv}`) every block -- the four strips, the top block and the initial block --
+also carries `<s><suffix>` at `"xf yf zf"` over the block's cells (`(time, zt, yt, xt)`, top
+`(time, zt_top, yt_top, xt_top)`), and the global attribute `:scalars` lists them as in the nesting
+file. `:udales_nestparent_schema = 3`.
 
 **Top block (schema 2, v2).** With `nestparent_ztop` set, every rank whose subdomain meets the box
 writes a fifth block `top` over its part of the whole box, cells `kt1 = klid - nestparent_nzone_top`
