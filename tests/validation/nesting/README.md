@@ -2919,7 +2919,7 @@ records a `vertical` block in the manifest.  The refined (`r > 1`) and
 | ghost u - imposed u_top | 4.4e-16 | -- |
 | lid w - parent's own w (float32 dumps) | 1.5e-10 (max\|w\| = 1.19 m/s) | -- |
 | rms `<u>` misfit, top band z = 21-31 m [m/s] | 7.8e-3 | 3.6e-2 |
-| rms `<u>` misfit, top 3 cells [m/s] | **1.1e-3** | **3.8e-2** (36x) |
+| rms `<u>` misfit, top 3 cells [m/s] | **1.1e-3** | **3.8e-2** (34x) |
 | w_rms misfit at z = 30 m (parent 0.221 m/s) | 2.3e-2 | 1.05e-1 (4.5x) |
 
 `<u>` is the plane mean over the child's interior columns, time-averaged over
@@ -2929,7 +2929,9 @@ compared, as in `analyse.run`).  The band tolerance is the parent's own
 half-window spread of `<u>` over the band, 4.1e-2 m/s at `<u>` = 2.84 m/s; the
 nested top sits 5x inside it.  The rigid lid's misfit over the whole band is
 also inside that spread -- the band test alone does not discriminate on a run
-this short; the near-lid contrast does, by 36x in `<u>` and 4.5x in w_rms.
+this short; the near-lid contrast does, by 34x in `<u>` and 4.5x in w_rms.
+Re-run on the WP7 binary (after the `reassure_fluxtop_boundary` lid-ghost fix,
+821c7552): every number above unchanged to the digits shown.
 
 Two things worth knowing:
 
