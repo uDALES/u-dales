@@ -22,6 +22,7 @@ the production writer ``tools/python/udprep/nesting.py``.
 | I8 | facet stresses (`tau_x`, `tau_y`, `tau_z`, `pres`) on a building at the zone edge, nested versus not |
 | I9 | a cold start with `nest_linitfromparent` starts *at* the parent, divergence free |
 | I10 | `BCtopm_pressure` (design case B) keeps the flux assertion on, and it is correct |
+| I11 | a nested top (v2, design case C): a stagnation flow leaving through the lid keeps `Phi`, `divmax`, the lid `w` and the ghost `u`, `v` at round-off, 2x2 == 1x1 |
 
 Environment (see ``_launch.py`` and ``_baseline.py`` for the full lists):
   UDALES_BUILD            path to the u-dales executable
@@ -48,6 +49,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -1590,7 +1592,7 @@ class TestI8IbmInteraction(_NestingCase):
 
     @classmethod
     def _prepare(cls, label: str, nested: bool) -> Path:
-        return prepare_case_064(cls.root / f"i8_{label}", nested,
+        return prepare_case_064(cls.root / f"i11_{label}", nested,
                                 runtime=cls.RUNTIME, dt=cls.DT)
 
     @classmethod
@@ -1634,7 +1636,7 @@ class TestI8IbmInteraction(_NestingCase):
         self.assertNotIn("solid points found inside the relaxation zone", out)
         self.assertNotIn("solid points inside the relaxation zone (allowed", out)
         margin = 24.0 - (self.SPEC.guardwidth + self.SPEC.zonewidth)
-        print(f"\n[I8] zone inner edge is {margin:g} m ({margin / self.SPEC.dx:g} cells) "
+        print(f"\n[I9] zone inner edge is {margin:g} m ({margin / self.SPEC.dx:g} cells) "
               "upstream of the building", flush=True)
         self.assertLessEqual(margin, 2.0 * self.SPEC.dx,
                              "the building is not adjacent to the zone edge, so I8 "
@@ -1669,7 +1671,7 @@ class TestI8IbmInteraction(_NestingCase):
                     continue
                 rel = float(np.max(np.abs(a - b))) / scale
                 judged = face in self.FACES
-                print(f"[I8] {face:16s} {name:5s}: nested {a.mean():+.4e}  "
+                print(f"[I9] {face:16s} {name:5s}: nested {a.mean():+.4e}  "
                       f"reference {b.mean():+.4e}  relative diff {rel:.3e}"
                       f"{'' if judged else '   (reported, not judged)'}", flush=True)
                 if judged and rel > self.TOLERANCE:
@@ -1683,13 +1685,13 @@ class TestI8IbmInteraction(_NestingCase):
         stats = parse_nesting_stats(self.out["nested"])
         self.assertTrue(stats, "no nesting_stats output from the nested run")
         s = stats[-1]
-        print(f"[I8] |grad p| zone = {s['gradp_zone']:.3e}  "
+        print(f"[I9] |grad p| zone = {s['gradp_zone']:.3e}  "
               f"interior = {s['gradp_interior']:.3e}  ratio = {s['gradp_ratio']:.3f}  "
               f"misfit = {s['misfit']:.3e}  "
               f"E_guard = {s['e_guard']:.3e}  E_relax = {s['e_relax']:.3e}", flush=True)
         divs = parse_divergence(self.out["nested"])
         worst = max(abs(a) for a, _ in divs) if divs else 0.0
-        print(f"[I8] nested run max divmax = {worst:.3e}, |Phi| = {abs(s['phi']):.3e}",
+        print(f"[I9] nested run max divmax = {worst:.3e}, |Phi| = {abs(s['phi']):.3e}",
               flush=True)
         self.assertLessEqual(worst, 1.0e-12,
                              "the nested IBM run does not solve to a divergence-free field")
@@ -1697,6 +1699,115 @@ class TestI8IbmInteraction(_NestingCase):
         self.assertLess(s["gradp_ratio"], 2.0,
                         "the projection works harder in the zone than in the interior")
 
+
+
+# --------------------------------------------------------------------------- #
+# I11 -- nested top (v2, design case C)
+# --------------------------------------------------------------------------- #
+
+
+class TestI11NestedTop(_NestingCase):
+    """A stagnation flow that leaves through the lid, run with a nested top.
+
+    ``u = U0 - a (x - Lx/2)``, ``w = a z`` enters through the west face and
+    leaves through the east face and the lid -- a third of the outflow goes
+    through the lid -- so it is mass-consistent only with the lid nested. The
+    zone is the realistic one (3 m guard + 8 m ramp, tau = 4 s) with a 2 m guard
+    + 3 m ramp under the lid, and the run cold-starts from the parent.
+
+    What the nested top owns, and is asserted to round-off: the boundary flux
+    and the divergence, the lid ``w`` and the ghost ``u``/``v`` (the parent's
+    values), and 2x2 == 1x1. The interior is NOT a round-off fixed point: the
+    free-slip floor still applies a no-slip molecular stress
+    (``ekm(kb-1) = 2 numol - ekm(kb)`` in modboundary) against a ghost nothing
+    maintains, which pulls on a u that varies in x. That drift is
+    pre-existing floor physics, so it is only bounded here, and checked to
+    come from the floor rather than from the lid.
+    """
+
+    SPEC = replace(mcf.ZONED, nzone_top=6, topguardwidth=2.0, topzonewidth=3.0)
+    U0 = 1.0
+    A = 0.02
+    #: the floor's molecular stress after 10 s is ~ numol U / dz^2 * t ~ 1.5e-4
+    DRIFT_TOL = 1.0e-3
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls.runs = {}
+        for label, (px, py) in (("serial", (1, 1)), ("xy_split", (2, 2))):
+            run_dir = cls.root / f"i11_{label}"
+            mcf.write_case(run_dir, cls.SPEC, "stagnation", times=(0.0, 1.0e6),
+                           initial=True, U0=cls.U0, a=cls.A,
+                           edits={"runtime": "10.", "dtmax": "0.25", "trestart": "10.",
+                                  "nest_linitfromparent": ".true.",
+                                  "nprocx": str(px), "nprocy": str(py)})
+            done = run_solver(run_dir, nprocs=px * py)
+            cls.runs[label] = (run_dir, px, py, done.returncode,
+                               (done.stdout or "") + (done.stderr or ""))
+
+    def setUp(self) -> None:
+        for label, (_, _, _, rc, out) in self.runs.items():
+            if rc != 0:
+                self.fail(f"I11 {label} run failed\n" + _tail("output", out))
+
+    def _fields(self, label: str) -> Dict[str, np.ndarray]:
+        run_dir, px, py, _, _ = self.runs[label]
+        return read_restart_fields(run_dir, self.SPEC, px, py)
+
+    def _exact(self):
+        g = self.SPEC.grid()
+        u, v, w = mcf.stagnation(g, U0=self.U0, a=self.A)
+        # to the restart layout [k, j, i]
+        return (np.transpose(u, (2, 1, 0)), np.transpose(v, (2, 1, 0)),
+                np.transpose(w, (2, 1, 0)))
+
+    def test_flux_and_divergence_at_roundoff(self) -> None:
+        for label, (_, _, _, _, out) in self.runs.items():
+            stats = parse_nesting_stats(out)
+            divs = parse_divergence(out)
+            self.assertTrue(stats and divs, f"{label}: no diagnostics in the output")
+            phi = max(abs(s["phi"]) for s in stats)
+            divmax = max(abs(a) for a, _ in divs)
+            print(f"\n[I11 {label}] max|Phi| = {phi:.3e}  max divmax = {divmax:.3e}", flush=True)
+            # Phi is a sum over ~2000 boundary faces of O(1) m3/s fluxes
+            self.assertLessEqual(phi, 1.0e-12, f"{label}: boundary flux not balanced")
+            self.assertLessEqual(divmax, 1.0e-12, f"{label}: divergence not at round-off")
+
+    def test_lid_and_ghost_are_the_parent(self) -> None:
+        k = self.SPEC.ktot
+        ue, _, we = self._exact()
+        for label in self.runs:
+            f = self._fields(label)
+            dw = float(np.max(np.abs(interior(f["w0"])[k] - we[k])))
+            # u is independent of z, so its ghost value is u at any level
+            du = float(np.max(np.abs(interior(f["u0"])[k] - ue[0, :, :self.SPEC.itot])))
+            dv = float(np.max(np.abs(interior(f["v0"])[k])))
+            print(f"\n[I11 {label}] lid: max|w - a H| = {dw:.3e}  ghost: max|u - U| = {du:.3e}"
+                  f"  max|v| = {dv:.3e}", flush=True)
+            self.assertGreater(float(np.min(we[k])), 0.1, "the lid must carry outflow")
+            for name, d in (("lid w", dw), ("ghost u", du), ("ghost v", dv)):
+                self.assertLessEqual(d, ROUNDOFF, f"{label}: {name} is not the parent's value")
+
+    def test_decomposition_parity(self) -> None:
+        a, b = self._fields("serial"), self._fields("xy_split")
+        for name in ("u0", "v0", "w0", "pres0"):
+            d = float(np.nanmax(np.abs(interior(a[name]) - interior(b[name]))))
+            print(f"\n[I11] 2x2 vs 1x1 max|d {name}| = {d:.3e}", flush=True)
+            self.assertLessEqual(d, PARITY_TOL, f"{name} depends on the decomposition")
+
+    def test_drift_is_bounded_and_not_from_the_lid(self) -> None:
+        ue, _, we = self._exact()
+        nz, ni, nt = self.SPEC.ktot, self.SPEC.itot, self.SPEC.nzone_top
+        f = self._fields("serial")
+        eu = np.abs(interior(f["u0"])[:nz] - ue[:nz, :, :ni])
+        ew = np.abs(interior(f["w0"])[:nz + 1] - we[:nz + 1])
+        by_k = [float(max(eu[k].max(), ew[k].max())) for k in range(nz)]
+        floor, top = by_k[0], max(by_k[nz - nt:])
+        print(f"\n[I11] drift: max|u - ex| = {eu.max():.3e}  max|w - ex| = {ew.max():.3e}  "
+              f"bottom cell {floor:.3e}  top band {top:.3e}", flush=True)
+        self.assertLessEqual(float(max(eu.max(), ew.max())), self.DRIFT_TOL)
+        self.assertLess(top, 0.1 * floor, "the top band drifts as much as the floor")
 
 
 # --------------------------------------------------------------------------- #
@@ -1932,7 +2043,7 @@ class TestI9ColdStartFromParent(_NestingCase):
         cls.dirs: Dict[str, Path] = {}
         cls.data = None
         for label, uprof, switch in cls.RUNS:
-            run_dir = cls.root / f"i9_{label}"
+            run_dir = cls.root / f"i11_{label}"
             data = mcf.write_case(
                 run_dir, cls.SPEC, "uniform", times=(0.0, 1.0e6),
                 uprof=uprof, U=cls.U, initial=True,

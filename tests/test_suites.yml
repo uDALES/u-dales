@@ -424,6 +424,18 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/nesting/test_nesting_cases.py"
           - "TestI5CubeParity2x2"
+      - label: "nesting: I11 nested top, stagnation flow through the lid (1x1, 2x2)"
+        class: supported
+        kind: integration
+        component: nesting
+        platform: linux
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        env_UDALES_REQUIRE_LAUNCHER: "1"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/nesting/test_nesting_cases.py"
+          - "TestI11NestedTop"
 
       # Not a nesting feature: it lives alongside the nesting suites because it
       # shares their launch harness (tests/integration/nesting/_launch.py) and

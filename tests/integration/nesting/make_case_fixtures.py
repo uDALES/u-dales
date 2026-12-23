@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the run directories for the nesting integration matrix I1-I8.
+"""Build the run directories for the nesting integration matrix I1-I11.
 
 Companion to :mod:`make_fixtures`, which builds the fixtures for the in-solver
 unit runmodes (U1-U34).  This module builds *whole cases* -- a nesting input
@@ -46,6 +46,15 @@ Analytic fields
     divergence is genuinely ``O(h^2)``.  This is the field the second-order
     convergence half of I4 needs.
 
+``stagnation``
+    ``u = U0 - a (x - Lx/2)``, ``v = 0``, ``w = a z``: a steady, irrotational,
+    discretely solenoidal flow that enters through the west face and leaves
+    through the east face AND the lid.  Its advective tendency is the gradient
+    of a quadratic potential, which the projection removes exactly, so it is a
+    fixed point of the discrete equations -- but only if the lid is nested:
+    under a rigid lid its boundary flux does not balance.  Test I11 (v2, design
+    case C).
+
 ``unsteady_uniform``
     ``u = U0 + A sin(2 pi t/T)``, ``v = w = 0``: uniform in space, non-trivial
     in time, so the time buffer and its restart repositioning matter.  Test I6.
@@ -64,6 +73,7 @@ import numpy as np
 
 from udprep.nesting import (
     NestGrid,
+    ghost_extended_grid,
     NestingData,
     apply_divergence_correction,
     discrete_divergence as _nesting_divergence,
@@ -103,6 +113,11 @@ class CaseSpec:
     zonewidth: float = 0.0
     #: relaxation time [s]; <= 0 means Dirichlet wherever W > 0
     tau: float = 0.0
+    #: nested top (v2): levels under the lid stored in the top slab, 0 = no top
+    nzone_top: int = 0
+    #: top L_imp and L_rel [m]
+    topguardwidth: float = 0.0
+    topzonewidth: float = 0.0
 
     @property
     def dx(self) -> float:
@@ -227,12 +242,23 @@ def mixed_mode(g: NestGrid, t: float = 0.0, A: float = 1.0) -> Fields:
     return u, v, w
 
 
+def stagnation(g: NestGrid, t: float = 0.0, U0: float = 1.0, a: float = 0.02) -> Fields:
+    """Steady stagnation-point flow through the west and east faces and the lid."""
+    x, _, _ = _mesh(g, "u")
+    u = U0 - a * (x - 0.5 * g.xlen)
+    v = np.zeros(g.component_shape("v"))
+    _, _, z = _mesh(g, "w")
+    w = a * z
+    return u, v, w
+
+
 FIELDS: Dict[str, Callable[..., Fields]] = {
     "uniform": uniform,
     "unsteady_uniform": unsteady_uniform,
     "face_forced": face_forced,
     "taylor_green": taylor_green,
     "mixed_mode": mixed_mode,
+    "stagnation": stagnation,
 }
 
 
@@ -265,11 +291,16 @@ def build_nesting_data(spec: CaseSpec, fieldname: str, times: Sequence[float],
     g = spec.grid()
     fn = FIELDS[fieldname]
     times = np.asarray(times, dtype=np.float64).reshape(-1)
-    per_time = [slabs_from_fields(g, spec.nzone, *fn(g, float(t), **kwargs)) for t in times]
+    # With a nested top the field is evaluated on the grid extended by the ghost
+    # cell above the lid, which is what the top slab's ghost level samples.
+    gf = ghost_extended_grid(g) if spec.nzone_top else g
+    per_time = [slabs_from_fields(g, spec.nzone, *fn(gf, float(t), **kwargs),
+                                  nzone_top=spec.nzone_top) for t in times]
     slabs = {name: np.stack([s[name] for s in per_time], axis=0) for name in per_time[0]}
     data = NestingData(
         grid=g,
         nzone=spec.nzone,
+        nzone_top=spec.nzone_top,
         times=times,
         slabs=slabs,
         initial_fields=(initial_fields_from_fields(g, *fn(g, float(times[0]), **kwargs))
@@ -325,6 +356,9 @@ def render_namoptions(spec: CaseSpec, edits: Optional[Dict[str, str]] = None,
         "nest_guardwidth": f"{spec.guardwidth:.10g}",
         "nest_zonewidth": f"{spec.zonewidth:.10g}",
         "nest_tau": f"{spec.tau:.10g}",
+        "nest_top": ".true." if spec.nzone_top else ".false.",
+        "nest_topguardwidth": f"{spec.topguardwidth:.10g}",
+        "nest_topzonewidth": f"{spec.topzonewidth:.10g}",
     }
     settings.update(edits or {})
     for key, value in settings.items():

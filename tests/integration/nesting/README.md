@@ -210,6 +210,7 @@ way; the case-526 half is `platform: hpc`.
 | I8 | `TestI8IbmInteraction` | passes, now including `tau_x` on the cube's side faces |
 | I9 | `TestI9ColdStartFromParent` | passes |
 | I10 | `TestI10LeakyLid` | passes |
+| I11 (CI) | `TestI11NestedTop` | passes: nested top (v2, case C), stagnation flow with a third of the outflow through the lid; `Phi` 5e-15, `divmax` 1e-15, lid `w` and ghost `u`, `v` within 3e-16 of the parent, 2x2 == 1x1 exactly. The interior drifts 1.6e-4 from the floor's molecular no-slip stress (pre-existing, not nesting); the top band stays below 1e-5. ~40 s on an Intel Debug build |
 
 ## Cases and fixtures
 

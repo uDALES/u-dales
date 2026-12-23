@@ -80,6 +80,9 @@ nest_fluxtol     = 1.e-10
 nest_lfluxassert = .true.
 nest_lfluxcheckall = .false.
 nest_linitfromparent = .false.
+nest_top           = .false.
+nest_topguardwidth = 1.
+nest_topzonewidth  = 0.
 /
 
 &OUTPUT
