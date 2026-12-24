@@ -258,7 +258,7 @@ module modibm
      use modglobal, only : xhat, yhat, zhat, nfcts, ltempeq, lmoist, iwalltemp, iwallmoist
      use modtimedep, only : ltimedepsurf
      use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz, bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz
-     use initfac,   only : facnorm, facfluxh, facfluxq, facfluxset, faclGR
+     use initfac,   only : facnorm, facfluxh, facfluxq, facfluxset, faclGR, facwater
      use modmpi,    only : myid
      integer :: n, nh, nq
      logical :: lh, lq
@@ -278,7 +278,7 @@ module modibm
            is_equal(facnorm(n,:), yhat) .or. is_equal(facnorm(n,:), -yhat) .or. &
            is_equal(facnorm(n,:), zhat)) cycle
        nh = nh + 1
-       if (faclGR(n)) nq = nq + 1
+       if (faclGR(n) .or. facwater(n)) nq = nq + 1 ! green and water facets receive the prescribed moisture flux
      end do
 
      if (myid == 0) then
@@ -292,7 +292,7 @@ module modibm
 
 
    subroutine initibmnorm(fname, solid_info)
-     use readinput, only : read_sparse_ijk
+     use readsparsefiles, only : read_sparse_ijk
 
      character(11), intent(in) :: fname
 
@@ -318,7 +318,7 @@ module modibm
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
      use initfac,   only : facnorm, facz0
      use decomp_2d, only : zstart, zend
-     use readinput, only : read_sparse_ijk
+     use readsparsefiles, only : read_sparse_ijk
 
      character(20), intent(in) :: fname_bnd, fname_sec
      type(bound_info_type) :: bound_info
@@ -1525,7 +1525,7 @@ module modibm
                            xhat, yhat, zhat, vec0, ltempeq, lmoist, iwalltemp, iwallmoist, lEB, lwritefac, nfcts, rk3step, totheatflux, totqflux, &
                            lfielddump
      use modfields, only : u0, v0, w0, thl0, thlp, qt0, qtp, pres0, thl_flux
-     use initfac,   only : facT, facz0, facz0h, facnorm, facfluxh, facfluxq, facfluxset, fachf, facef, facqsat, fachurel, facf, faclGR, faca
+     use initfac,   only : facT, facz0, facz0h, facnorm, facfluxh, facfluxq, facfluxset, fachf, facef, facqsat, fachurel, facf, faclGR, facwater, faca
      use modmpi,    only : comm3d, mpi_sum, mpierr, my_real
      use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz
      use decomp_2d, only : zstart
@@ -1644,7 +1644,7 @@ module modibm
 
        ! Latent heat
        qflux = 0.
-       if (lmoist .and. faclGR(fac)) then
+       if (lmoist .and. (faclGR(fac) .or. facwater(fac))) then
          if (iwallmoist == 1) then ! prescribed flux: per facet type if given, else by direction for grid-aligned facets, else 0
            if (facfluxset(fac)) then
              qflux = facfluxq(fac)
@@ -1663,12 +1663,17 @@ module modibm
          elseif (iwallmoist == 2) then ! htc is set above (checkinitvalues requires iwalltemp = 2); zero flux where htc*utan is zero
             if (abs(htc*abs(utan)) > 0.) then
                qwall = facqsat(fac) ! saturation humidity
-               hurel = fachurel(fac) ! relative humidity
                resa = 1./(htc*abs(utan)) ! aerodynamic resistance
-               resc = facf(fac,4) ! canopy resistance
-               ress = facf(fac,5) ! soil resistance
-               cveg = 0.8 ! vegetation fraction
-               qflux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
+               if (facwater(fac)) then
+                  ! open water: saturated surface, aerodynamic resistance only
+                  qflux = moist_flux(0., resa, qtair, qwall, 1., 0., 0.)
+               else
+                  hurel = fachurel(fac) ! relative humidity
+                  resc = facf(fac,4) ! canopy resistance
+                  ress = facf(fac,5) ! soil resistance
+                  cveg = 0.8 ! vegetation fraction
+                  qflux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
+               end if
             end if
          end if
 

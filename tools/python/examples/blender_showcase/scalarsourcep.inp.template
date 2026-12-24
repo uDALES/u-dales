@@ -1,0 +1,6 @@
+# Upwind Venturi-channel inland point sources for expnr 957 (Chapter C smoke release, 0.25 m)
+# xS [m]   yS [m]   zS [m]   SS [g/s]   sigS [m]
+    52.000     52.000      3.500      6.000      0.550
+    82.000     51.000      4.000      6.000      0.550
+   118.000     51.000      4.000      6.000      0.550
+   168.000     51.000      4.000      6.000      0.550

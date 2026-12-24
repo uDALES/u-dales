@@ -51,7 +51,7 @@ Only required when `ltempeq = .true.`
 
 Determined by `BCtopT`. Possible values:
 
-- 1: constant flux given by `wttop`.
+- 1: constant flux given by `wttop`. When `lperiodicEBcorr = .true.` and `wttop` is non-zero, `periodicEBcorr` skips its top-cell volume heat sink so the `(1 - fraction)` share leaves through the lid (matching `wttop = (1 - fraction) * H_proj`, or `(1 - fraction) * bctfz` for a uniform horizontal surface flux over `xlen * ylen`).
 - 2: constant temperature given by `thl_top`.
 
 ### Bottom
@@ -72,9 +72,20 @@ Values other than 1 and 2 are rejected at start-up.
 
 ## Moisture
 
+Only required when `lmoist = .true.`
+
+### Top
+
+Determined by `BCtopq`. Possible values:
+
+- 1: constant flux given by `wqtop`. When `lperiodicEBcorr = .true.` and `wqtop` is non-zero, `periodicEBcorr` skips its top-cell volume moisture sink so the `(1 - fraction)` share leaves through the lid.
+- 2: constant moisture given by `qt_top`.
+
+### Walls
+
 Determined by `iwallmoist`. Possible values:
 
-- 1: prescribed flux, on green (`lGR`) facets only. A facet whose type is listed in `factypeflux.inp` gets the moisture flux of that type [kg/kg m/s]. Otherwise a facet with normal exactly in the -/+ x-direction gets `bcqfxm`/`bcqfxp`, in the -/+ y-direction `bcqfym`/`bcqfyp`, and in the +z direction `bcqfz`. Any other facet with no `factypeflux.inp` entry gets zero flux; a start-up line reports how many. A moisture flux listed in `factypeflux.inp` for a non-green type is ignored.
+- 1: prescribed flux, on green (`lGR`) and water facets only. A facet whose type is listed in `factypeflux.inp` gets the moisture flux of that type [kg/kg m/s]. Otherwise a facet with normal exactly in the -/+ x-direction gets `bcqfxm`/`bcqfxp`, in the -/+ y-direction `bcqfym`/`bcqfyp`, and in the +z direction `bcqfz`. Any other facet with no `factypeflux.inp` entry gets zero flux; a start-up line reports how many. A moisture flux listed in `factypeflux.inp` for a type that is neither green nor water is ignored.
 - 2: flux given by wall function. This needs the heat transfer coefficient of the temperature wall function, so it requires `ltempeq = .true.` and `iwalltemp = 2`; the run stops at start-up otherwise. Where the heat transfer coefficient times the tangential velocity is zero, the moisture flux is zero.
 
 Heat and moisture fluxes are independent: with `iwalltemp = 2` and `iwallmoist = 1` the moisture flux comes only from `bcqf*` / `factypeflux.inp`.

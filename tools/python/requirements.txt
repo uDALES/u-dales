@@ -11,6 +11,7 @@ trimesh>=3.9.0
 shapely>=2.0.0
 triangle
 matplotlib>=3.3.0
+Pillow>=9.0.0
 f90nml>=1.4.4
 # certifi is pulled in transitively (requests, netCDF4); the explicit floor forces
 # the CA bundle that dropped the compromised emSign roots (Oct 2026), also when
