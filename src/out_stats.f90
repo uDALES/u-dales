@@ -1096,9 +1096,10 @@ module stats
 
     subroutine stats_init_tavg_PSS
       implicit none
-      allocate(PSS(ib:ie,jb:je,kb:ke+kh))
+      allocate(PSS(ib:ie,jb:je,kb:ke+kh));  PSS  = 0.;
       allocate(PSSt(ib:ie,jb:je,kb:ke+kh)); PSSt = 0.;
-      call ncinfo( tVars(ctrt+1,:) , 'PSS'      , 'PSS defect'                , 'gm/s'      , 'tttt' )
+      call ncinfo( tVars(ctrt+1,:) , 'PSS'      , &
+        'PSS defect (0 where NO2 vanishes; fill value in solid cells)', 'gm/s'      , 'tttt' )
       ctrt = ctrt+1
     end subroutine stats_init_tavg_PSS
 
@@ -1987,9 +1988,14 @@ module stats
       end do
     end subroutine stats_compute_tavg_scalar
 
+    !> Photostationary-state defect. Defined only in fluid cells with non-zero
+    !> NO2; every other cell contributes 0 to the time average (the field is
+    !> cleared before each sample so no value from an earlier sample or from
+    !> uninitialised memory can enter). Solid cells are masked on output.
     subroutine stats_compute_tavg_PSS
       implicit none
       integer :: i, j, k
+      PSS = 0.
       do k=kb,ke
         do j=jb,je
           do i=ib,ie
@@ -2446,6 +2452,7 @@ module stats
       case ('qtpqtp');   fld = qtqtt(:,:,kb:ke) - qtt(:,:,kb:ke)*qtt(:,:,kb:ke)
       case ('qtsgs');    fld = qtsgst(:,:,kb:ke)
       case ('PSS');      fld = PSSt(:,:,kb:ke)
+                         where (IIc(ib:ie,jb:je,kb:ke)==0) fld = nc_fillvalue
       case default
         do n = 1, nsv
           if (name == trim(svtname(n))) then
