@@ -1,0 +1,89 @@
+&RUN
+iexpnr       = 103
+runtime      = 2.0
+trestart     = 1000.
+dtmax        = 0.25
+ladaptive    = .false.
+lrandomize   = .false.
+libm         = .false.
+nprocx       = 2
+nprocy       = 2
+/
+
+&OUTPUT
+lfielddump   = .false.
+tinstantstart = 0.0
+tinstantdump = 1.0
+lkslicedump  = .true.
+nkslice      = 2
+kslice       = 4, 7
+lislicedump  = .true.
+nislice      = 2
+islice       = 4, 6
+ljslicedump  = .true.
+njslice      = 2
+jslice       = 4, 6
+slicevars    = 'u0,v0,w0,th,ta,rh,qt,ql,s1'
+lprobedump   = .true.
+nprobe       = 4
+probevars    = 'u0,v0,w0,p0,pa,th,ta,rh,qt,ql,s1'
+ltdump       = .false.
+lxytdump     = .false.
+/
+
+&DOMAIN
+itot         = 8
+jtot         = 8
+ktot         = 8
+xlen         = 8
+ylen         = 8
+/
+
+&PHYSICS
+lbuoyancy    = .true.
+ltempeq      = .true.
+lmoist       = .true.
+ps           = 101500.
+igrw_damp    = 0
+/
+
+&DYNAMICS
+ipoiss       = 0
+iadv_thl     = 2
+iadv_qt      = 2
+iadv_sv      = 7
+/
+
+&NAMSUBGRID
+lvreman      = .true.
+/
+
+&BC
+BCbotT       = 2
+wtsurf       = 0.
+wqsurf       = 0.
+thls         = 292.
+thl_top      = 289.
+qt_top       = 0.004
+qts          = 0.006
+z0           = 0.01
+z0h          = 0.000067
+/
+
+&WALLS
+lbottom      = .true.
+/
+
+&SCALARS
+nsv          = 1
+lscasrc      = .true.
+nscasrc      = 1
+/
+
+&INPS
+zsize        = 8
+u0           = 2
+thl0         = 288.
+qt0          = 0.005
+dpdx         = 0.0001
+/

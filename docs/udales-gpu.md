@@ -186,8 +186,14 @@ about to read them:
 
 - The instantaneous outputs (`ins_field`, `ins_islice`/`ins_jslice`/`ins_kslice`,
   `ins_probe`) copy, at their sampling instants, only the fields their
-  variable lists (`fieldvars`, `slicevars`, `probevars`) name. Restart files,
-  the facet outputs and the driver planes are copied at their own write times.
+  variable lists (`fieldvars`, `slicevars`, `probevars`) name. A field that
+  `ins_field` writes is copied whole; one that only the slices or the probes
+  read is copied as the planes they read (the `kslice` levels, the local
+  `islice`/`jslice` positions, the k level of each probe, plus the next face
+  for `u`, `v` and `w`), so a run writing slices and probes without
+  `lfielddump` moves a few planes per field instead of the field. Restart
+  files, the facet outputs and the driver planes are copied at their own
+  write times.
 - The time-averaged statistics (`stats_t` and its slices, `stats_xyt`,
   `stats_yt`) are accumulated on the device. When the statistics start,
   `out_stats` allocates one device field per accumulator and checks that the
@@ -210,6 +216,8 @@ remains is the NetCDF write of `stats_t` at each dump.
 A Debug build checks, before the time loop, that one device sample agrees with
 the host sample of the same fields to 1e-10 of each accumulator's scale, and
 after every copy that the host fields the statistics read are the device fields.
+For the slices and probes the check covers exactly the planes they read, derived
+from the slice and probe positions themselves.
 
 ## Checking a GPU build
 

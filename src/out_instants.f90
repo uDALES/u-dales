@@ -43,7 +43,7 @@ module instant
   use netcdf
   implicit none
   private
-  public :: instant_init, instant_will_sample, instant_main, instant_exit
+  public :: instant_init, instant_will_sample, instant_prepare, instant_main, instant_exit
   save
 
   real    :: tnextinstantdump

@@ -123,6 +123,7 @@
       "dry-poisson-fft-two-rank-y",
       "stretched-poisson-fft-two-rank-y",
       "dry-poisson-fft-four-rank-xy",
+      "instant-slices-probes-four-rank-xy",
       "ibm-scalar-wall-two-rank-x",
       "vegetation-sveg-two-rank-x",
       "stretched-one-equation",
@@ -1551,6 +1552,43 @@
       "timeout_seconds": 180
     },
     {
+      "name": "instant-slices-probes-four-rank-xy",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.instant-slices-probes-mpi-xy",
+      "overrides": [
+        "tests/integration/gpu/fixtures/prof.inp.103",
+        "tests/integration/gpu/fixtures/scalar.inp.103",
+        "tests/integration/gpu/fixtures/scalar_sources/scalarsourcep.inp.1.103",
+        "tests/integration/gpu/fixtures/probes_mpi_xy/probe.inp.103"
+      ],
+      "nprocs": 4,
+      "minimum_gpus": 4,
+      "required_outputs": [
+        "ins_islice",
+        "ins_jslice",
+        "ins_kslice",
+        "ins_probe"
+      ],
+      "coverage": [
+        "multi-GPU",
+        "two-dimensional-decomposition",
+        "instant-slices-without-fielddump",
+        "instant-probes-without-fielddump",
+        "slice-and-probe-planes-on-rank-boundaries"
+      ],
+      "namelist_assertions": {
+        "lfielddump": false,
+        "lislicedump": true,
+        "ljslicedump": true,
+        "lkslicedump": true,
+        "lprobedump": true,
+        "nprocx": 2,
+        "nprocy": 2
+      },
+      "timeout_seconds": 300
+    },
+    {
       "name": "instant-slices-probes",
       "case_id": 103,
       "base_case": "tests/regression/david_tests/cases/103",
@@ -1814,6 +1852,14 @@
       "src/modboundary.f90:ys_periodic_device": [
         "debug-device-selftests",
         "thermo-scalar-wall"
+      ],
+      "src/modcuda.f90:pullPlaneJ": [
+        "instant-slices-probes",
+        "instant-slices-probes-four-rank-xy"
+      ],
+      "src/modcuda.f90:pullPlaneI": [
+        "instant-slices-probes",
+        "instant-slices-probes-four-rank-xy"
       ],
       "src/modcuda.f90:gatherPlane_u0": [
         "debug-device-selftests"

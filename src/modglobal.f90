@@ -1058,32 +1058,53 @@ contains
       implicit none
 
       character(len=2), intent(in) :: code
-      integer :: n, nvars
 
-      instant_wants = fielddump_wants(code)
-      if (instant_wants) return
-
-      if (lislicedump .or. ljslicedump .or. lkslicedump) then
-         nvars = (len(trim(slicevars)) + 1)/3
-         do n = 1, nvars
-            if (slicevars(3*n-2:3*n-1) == code) then
-               instant_wants = .true.
-               return
-            end if
-         end do
-      end if
-
-      if (lprobedump) then
-         nvars = (len(trim(probevars)) + 1)/3
-         do n = 1, nvars
-            if (probevars(3*n-2:3*n-1) == code) then
-               instant_wants = .true.
-               return
-            end if
-         end do
-      end if
+      instant_wants = fielddump_wants(code) .or. slice_wants(code) .or. probe_wants(code)
 
    end function instant_wants
+
+   !> Do the instantaneous slices (ins_islice, ins_jslice, ins_kslice) write
+   !! this field? The slices read a few planes of it, not the whole field,
+   !! which is what the GPU pull before instant_main relies on.
+   logical function slice_wants(code)
+      implicit none
+
+      character(len=2), intent(in) :: code
+      integer :: n, nvars
+
+      slice_wants = .false.
+      if (.not. (lislicedump .or. ljslicedump .or. lkslicedump)) return
+
+      nvars = (len(trim(slicevars)) + 1)/3
+      do n = 1, nvars
+         if (slicevars(3*n-2:3*n-1) == code) then
+            slice_wants = .true.
+            return
+         end if
+      end do
+
+   end function slice_wants
+
+   !> Do the probes (ins_probe) write this field? A probe reads one point of
+   !! it and, for a velocity, its neighbour on the next face.
+   logical function probe_wants(code)
+      implicit none
+
+      character(len=2), intent(in) :: code
+      integer :: n, nvars
+
+      probe_wants = .false.
+      if (.not. lprobedump) return
+
+      nvars = (len(trim(probevars)) + 1)/3
+      do n = 1, nvars
+         if (probevars(3*n-2:3*n-1) == code) then
+            probe_wants = .true.
+            return
+         end if
+      end do
+
+   end function probe_wants
 
    !> Does the statistics module (out_stats) read this field at a sampling step?
    !!

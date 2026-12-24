@@ -14,7 +14,10 @@ module modcuda
                              iadv_sv, iadv_thl, iadv_kappa, iadv_upw, &
                              xh, &
                              eps1, numol, prandtlmoli, prandtlturb, grav, fkar2, &
-                             fielddump_wants, instant_wants, stats_wants, mintdump_wants
+                             fielddump_wants, slice_wants, probe_wants, stats_wants, mintdump_wants, &
+                             lislicedump, ljslicedump, lkslicedump, lprobedump, &
+                             nislice, njslice, nkslice, islice, jslice, kslice, &
+                             nprobe, iprobe, jprobe, kprobe
    use modfields,      only: u0, v0, w0, pres0, e120, thl0, thl0c, qt0, sv0, &
                              ql0, ql0h, thl0h, qt0h, presf, presh, exnf, exnh, IIw, &
                              up, vp, wp, e12p, thlp, thlpc, qtp, svp, &
@@ -36,7 +39,7 @@ module modcuda
    use modinletdata,   only: u0driver, umdriver, v0driver, vmdriver, w0driver, wmdriver, &
                              thl0driver, thlmdriver, qt0driver, qtmdriver, &
                              sv0driver, svmdriver
-   use decomp_2d,      only: zstart
+   use decomp_2d,      only: zstart, zend
    implicit none
    save
 
@@ -173,6 +176,16 @@ module modcuda
                          F_P = 25, F_PUP = 26, F_PVP = 27, F_PWP = 28, &
                          F_COUNT = 28
    logical :: pulled(F_COUNT) = .false.
+
+   ! The planes the instantaneous slices and probes read, in local indices,
+   ! for a field they read but ins_field does not write (see
+   ! buildInstantPlaneLists); the extra lists hold the i+1 / j+1 / k+1
+   ! planes only um / vm / wm need. planei/planej stage the strided ones.
+   logical :: linst_planes_ready = .false.
+   integer :: ninst_k = 0, ninst_kw = 0, ninst_j = 0, ninst_jv = 0, ninst_i = 0, ninst_iu = 0
+   integer, allocatable :: inst_k(:), inst_kw(:), inst_j(:), inst_jv(:), inst_i(:), inst_iu(:)
+   real, device, allocatable :: planei_d(:,:), planej_d(:,:)
+   real, allocatable, pinned :: planei_stage(:,:), planej_stage(:,:)
 #if defined(UDALES_DEBUG)
    ! Neither assertion below means anything before the time loop starts.
    ! Initialisation and the device self-tests reach the pull routines with the
@@ -634,6 +647,9 @@ module modcuda
          if (BCxm == BCxm_driver) call deallocDriverPlanesDevice
          if (allocated(plane_d)) deallocate(plane_d, plane_stage)
          if (allocated(planec_d)) deallocate(planec_d, planec_stage)
+         if (allocated(planei_d)) deallocate(planei_d, planei_stage)
+         if (allocated(planej_d)) deallocate(planej_d, planej_stage)
+         if (allocated(inst_k)) deallocate(inst_k, inst_kw, inst_j, inst_jv, inst_i, inst_iu)
          if (loneeqn) deallocate(e120_d, e12m_d, e12p_d, sbshr_d, sbbuo_d, sbdiss_d, zlt_d, e12prof_d)
          if (ltempeq) then
             deallocate(thl0_d, thlm_d, thlp_d, thl_flux_d)
@@ -1300,24 +1316,294 @@ module modcuda
          pulled(F_PWP) = .true.
       end subroutine pull_pwp
 
+
+      ! ---------------------------------------------------------------------
+      ! Planes for the instantaneous slices and probes.
+      !
+      ! A run that writes ins_islice / ins_jslice / ins_kslice / ins_probe but
+      ! no ins_field reads a few planes of each field, not the field. These
+      ! lists hold those planes in local indices, built once from the
+      ! positions the way out_instants maps them: kslice is already a local
+      ! k, islice / jslice / the probes are global and go through zstart. A
+      ! probe needs the k plane it sits on; its i+1 / j+1 neighbours lie on
+      ! that plane. The face fields need one plane more - um at i+1 (islice,
+      ! probes), vm at j+1 (jslice, probes), wm at k+1 (kslice, probes) -
+      ! kept in separate lists so that only that field pays for them.
+      ! ---------------------------------------------------------------------
+
+      subroutine buildInstantPlaneLists
+         implicit none
+         integer :: n, ii, jj, kk, nmax, ihx, jhx, khx
+
+         ! Built again if a first call came before out_instants had read the
+         ! probe positions (the Debug self-tests call the handover before the
+         ! time loop); until they are known the lists do not count as ready.
+         if (allocated(inst_k)) deallocate(inst_k, inst_kw, inst_j, inst_jv, inst_i, inst_iu)
+         if (allocated(planej_d)) deallocate(planej_d, planej_stage)
+         if (allocated(planei_d)) deallocate(planei_d, planei_stage)
+         linst_planes_ready = .not. lprobedump
+         if (lprobedump .and. nprobe > 0) linst_planes_ready = iprobe(1) > 0
+
+         nmax = nkslice + nprobe
+         allocate(inst_k(nmax), inst_kw(nmax))
+         allocate(inst_j(njslice), inst_jv(njslice))
+         allocate(inst_i(nislice), inst_iu(nislice))
+         ninst_k = 0; ninst_kw = 0; ninst_j = 0; ninst_jv = 0; ninst_i = 0; ninst_iu = 0
+
+         if (lkslicedump) then
+            do n = 1, nkslice
+               kk = kslice(n)
+               call addPlane(inst_k,  ninst_k,  kk)
+               call addPlane(inst_kw, ninst_kw, kk + 1)
+            end do
+         end if
+         if (lprobedump) then
+            do n = 1, nprobe
+               if (iprobe(n) >= zstart(1) .and. iprobe(n) <= zend(1) .and. &
+                   jprobe(n) >= zstart(2) .and. jprobe(n) <= zend(2) .and. &
+                   kprobe(n) >= zstart(3) .and. kprobe(n) <= zend(3)) then
+                  kk = kprobe(n) - zstart(3) + 1
+                  call addPlane(inst_k,  ninst_k,  kk)
+                  call addPlane(inst_kw, ninst_kw, kk + 1)
+               end if
+            end do
+         end if
+         if (ljslicedump) then
+            do n = 1, njslice
+               if (jslice(n) >= zstart(2) .and. jslice(n) <= zend(2)) then
+                  jj = jslice(n) - zstart(2) + 1
+                  call addPlane(inst_j,  ninst_j,  jj)
+                  call addPlane(inst_jv, ninst_jv, jj + 1)
+               end if
+            end do
+         end if
+         if (lislicedump) then
+            do n = 1, nislice
+               if (islice(n) >= zstart(1) .and. islice(n) <= zend(1)) then
+                  ii = islice(n) - zstart(1) + 1
+                  call addPlane(inst_i,  ninst_i,  ii)
+                  call addPlane(inst_iu, ninst_iu, ii + 1)
+               end if
+            end do
+         end if
+
+         ! The extra planes only where the base list does not have them.
+         call dropShared(inst_kw, ninst_kw, inst_k, ninst_k)
+         call dropShared(inst_jv, ninst_jv, inst_j, ninst_j)
+         call dropShared(inst_iu, ninst_iu, inst_i, ninst_i)
+
+         ! Staging for the strided planes, sized for the widest halo in use.
+         ihx = max(ih, ihc); jhx = max(jh, jhc); khx = max(kh, khc)
+         if (ninst_j + ninst_jv > 0) then
+            allocate(planej_d    (ib-ihx:ie+ihx, kb-khx:ke+khx))
+            allocate(planej_stage(ib-ihx:ie+ihx, kb-khx:ke+khx))
+         end if
+         if (ninst_i + ninst_iu > 0) then
+            allocate(planei_d    (jb-jhx:je+jhx, kb-khx:ke+khx))
+            allocate(planei_stage(jb-jhx:je+jhx, kb-khx:ke+khx))
+         end if
+
+      contains
+
+         subroutine addPlane(list, n, idx)
+            implicit none
+            integer, intent(inout) :: list(:), n
+            integer, intent(in)    :: idx
+            if (n > 0) then
+               if (any(list(1:n) == idx)) return
+            end if
+            n = n + 1
+            list(n) = idx
+         end subroutine addPlane
+
+         subroutine dropShared(extra, nextra, base, nbase)
+            implicit none
+            integer, intent(inout) :: extra(:), nextra
+            integer, intent(in)    :: base(:), nbase
+            integer :: m, kept
+            kept = 0
+            do m = 1, nextra
+               if (nbase > 0) then
+                  if (any(base(1:nbase) == extra(m))) cycle
+               end if
+               kept = kept + 1
+               extra(kept) = extra(m)
+            end do
+            nextra = kept
+         end subroutine dropShared
+
+      end subroutine buildInstantPlaneLists
+
+      !> Do the slices or the probes write this field?
+      logical function instantPlanesWant(code)
+         implicit none
+         character(len=2), intent(in) :: code
+         instantPlanesWant = slice_wants(code) .or. probe_wants(code)
+      end function instantPlanesWant
+
+      !> Bring down the planes the slices and probes read of one field.
+      !!
+      !! Explicit-shape dummies with the field's own bounds, so that svm with
+      !! its wider halo goes through the same routine. face says which extra
+      !! planes the field needs: 'u' (i+1), 'v' (j+1), 'w' (k+1) or ' '. A k
+      !! plane is contiguous and copies directly; a j or i plane is gathered
+      !! on the device first (pullPlaneJ, pullPlaneI). The field is not
+      !! marked pulled: only these planes of the host copy are current.
+      subroutine pullInstantPlanes(host, dev, ilo, ihi, jlo, jhi, klo, khi, face)
+         implicit none
+         integer,          intent(in)    :: ilo, ihi, jlo, jhi, klo, khi
+         real,             intent(inout) :: host(ilo:ihi, jlo:jhi, klo:khi)
+         real, device,     intent(in)    :: dev (ilo:ihi, jlo:jhi, klo:khi)
+         character(len=1), intent(in)    :: face
+         integer :: n, k
+
+         if (.not. linst_planes_ready) call buildInstantPlaneLists
+
+         do n = 1, ninst_k
+            k = inst_k(n)
+            if (k >= klo .and. k <= khi) host(:, :, k) = dev(:, :, k)
+         end do
+         if (face == 'w') then
+            do n = 1, ninst_kw
+               k = inst_kw(n)
+               if (k >= klo .and. k <= khi) host(:, :, k) = dev(:, :, k)
+            end do
+         end if
+
+         do n = 1, ninst_j
+            call pullPlaneJ(host, dev, ilo, ihi, jlo, jhi, klo, khi, inst_j(n))
+         end do
+         if (face == 'v') then
+            do n = 1, ninst_jv
+               call pullPlaneJ(host, dev, ilo, ihi, jlo, jhi, klo, khi, inst_jv(n))
+            end do
+         end if
+
+         do n = 1, ninst_i
+            call pullPlaneI(host, dev, ilo, ihi, jlo, jhi, klo, khi, inst_i(n))
+         end do
+         if (face == 'u') then
+            do n = 1, ninst_iu
+               call pullPlaneI(host, dev, ilo, ihi, jlo, jhi, klo, khi, inst_iu(n))
+            end do
+         end if
+
+      end subroutine pullInstantPlanes
+
+      !> One j plane of a field: gathered into planej_d on the device, staged
+      !! through pinned memory, placed in the host field.
+      subroutine pullPlaneJ(host, dev, ilo, ihi, jlo, jhi, klo, khi, j)
+         implicit none
+         integer,      intent(in)    :: ilo, ihi, jlo, jhi, klo, khi, j
+         real,         intent(inout) :: host(ilo:ihi, jlo:jhi, klo:khi)
+         real, device, intent(in)    :: dev (ilo:ihi, jlo:jhi, klo:khi)
+         integer :: i, k
+
+         if (j < jlo .or. j > jhi) return
+
+         !$acc parallel loop collapse(2) default(present)
+         do k = klo, khi
+            do i = ilo, ihi
+               planej_d(i, k) = dev(i, j, k)
+            end do
+         end do
+         !$acc end parallel loop
+         planej_stage = planej_d
+         host(:, j, :) = planej_stage(ilo:ihi, klo:khi)
+
+      end subroutine pullPlaneJ
+
+      !> One i plane of a field, the same way through planei_d.
+      subroutine pullPlaneI(host, dev, ilo, ihi, jlo, jhi, klo, khi, i)
+         implicit none
+         integer,      intent(in)    :: ilo, ihi, jlo, jhi, klo, khi, i
+         real,         intent(inout) :: host(ilo:ihi, jlo:jhi, klo:khi)
+         real, device, intent(in)    :: dev (ilo:ihi, jlo:jhi, klo:khi)
+         integer :: j, k
+
+         if (i < ilo .or. i > ihi) return
+
+         !$acc parallel loop collapse(2) default(present)
+         do k = klo, khi
+            do j = jlo, jhi
+               planei_d(j, k) = dev(i, j, k)
+            end do
+         end do
+         !$acc end parallel loop
+         planei_stage = planei_d
+         host(i, :, :) = planei_stage(jlo:jhi, klo:khi)
+
+      end subroutine pullPlaneI
+
       !> Bring down what instant_main (fields, slices, probes) is about to read.
+      !!
+      !! A field that ins_field writes comes down whole. One that only the
+      !! slices or the probes read comes down as the planes they read
+      !! (pullInstantPlanes); the rest of its host copy stays stale, which is
+      !! why those pulls do not mark it pulled - a later reader of the whole
+      !! field still gets all of it. instant_prepare has run (program.f90),
+      !! so the probe positions are known.
       subroutine updateHostForFielddump
          implicit none
+         integer :: n
 
-         if (instant_wants('u0') .or. fielddump_wants('di') .or. fielddump_wants('ux')) call pull_um
-         if (instant_wants('v0') .or. fielddump_wants('di') .or. fielddump_wants('vy')) call pull_vm
-         if (instant_wants('w0') .or. fielddump_wants('di') .or. fielddump_wants('wz')) call pull_wm
+         if (fielddump_wants('u0') .or. fielddump_wants('di') .or. fielddump_wants('ux')) then
+            call pull_um
+         else if (instantPlanesWant('u0')) then
+            if (.not. pulled(F_UM)) call pullInstantPlanes(um, um_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, 'u')
+         end if
+         if (fielddump_wants('v0') .or. fielddump_wants('di') .or. fielddump_wants('vy')) then
+            call pull_vm
+         else if (instantPlanesWant('v0')) then
+            if (.not. pulled(F_VM)) call pullInstantPlanes(vm, vm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, 'v')
+         end if
+         if (fielddump_wants('w0') .or. fielddump_wants('di') .or. fielddump_wants('wz')) then
+            call pull_wm
+         else if (instantPlanesWant('w0')) then
+            if (.not. pulled(F_WM)) call pullInstantPlanes(wm, wm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, 'w')
+         end if
 
-         if (instant_wants('p0')) call pull_pres0
-         if (ltempeq .and. (instant_wants('th') .or. instant_wants('ta') .or. instant_wants('rh'))) call pull_thlm
-         if (lmoist  .and. (instant_wants('qt') .or. instant_wants('rh'))) call pull_qtm
-         if (ltempeq .and. (instant_wants('ql') .or. instant_wants('ta') .or. instant_wants('rh'))) call pull_ql0
+         if (fielddump_wants('p0')) then
+            call pull_pres0
+         else if (instantPlanesWant('p0')) then
+            if (.not. pulled(F_PRES0)) call pullInstantPlanes(pres0, pres0_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+         end if
+
+         if (ltempeq) then
+            if (fielddump_wants('th') .or. fielddump_wants('ta') .or. fielddump_wants('rh')) then
+               call pull_thlm
+            else if (instantPlanesWant('th') .or. instantPlanesWant('ta') .or. instantPlanesWant('rh')) then
+               if (.not. pulled(F_THLM)) call pullInstantPlanes(thlm, thlm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+            end if
+            if (fielddump_wants('ql') .or. fielddump_wants('ta') .or. fielddump_wants('rh')) then
+               call pull_ql0
+            else if (instantPlanesWant('ql') .or. instantPlanesWant('ta') .or. instantPlanesWant('rh')) then
+               if (.not. pulled(F_QL0)) call pullInstantPlanes(ql0, ql0_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+            end if
+         end if
+         if (lmoist) then
+            if (fielddump_wants('qt') .or. fielddump_wants('rh')) then
+               call pull_qtm
+            else if (instantPlanesWant('qt') .or. instantPlanesWant('rh')) then
+               if (.not. pulled(F_QTM)) call pullInstantPlanes(qtm, qtm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+            end if
+         end if
 
          ! svm comes down whole, so any one of the five scalar codes is enough.
          if (nsv > 0) then
-            if (instant_wants('s1') .or. instant_wants('s2') .or. &
-                instant_wants('s3') .or. instant_wants('s4') .or. &
-                instant_wants('s5')) call pull_svm
+            if (fielddump_wants('s1') .or. fielddump_wants('s2') .or. &
+                fielddump_wants('s3') .or. fielddump_wants('s4') .or. &
+                fielddump_wants('s5')) then
+               call pull_svm
+            else if (instantPlanesWant('s1') .or. instantPlanesWant('s2') .or. &
+                     instantPlanesWant('s3') .or. instantPlanesWant('s4') .or. &
+                     instantPlanesWant('s5')) then
+               if (.not. pulled(F_SVM)) then
+                  do n = 1, nsv
+                     call pullInstantPlanes(svm(:,:,:,n), svm_d(:,:,:,n), ib-ihc, ie+ihc, jb-jhc, je+jhc, kb-khc, ke+khc, ' ')
+                  end do
+               end if
+            end if
          end if
 
          if (fielddump_wants('tx')) call pull_tau_x
@@ -1727,9 +2013,7 @@ module modcuda
       !! is not cheap - but the GPU parity cases are 64^3 and run in a second.
       subroutine assertHostMatchesDevice(label)
          use modmpi,    only : myid
-         use modglobal, only : lfielddump, fieldvars, &
-                               lislicedump, ljslicedump, lkslicedump, slicevars, &
-                               lprobedump, probevars, &
+         use modglobal, only : lfielddump, fieldvars, slicevars, probevars, &
                                ltdump, ltislicedump, ltjslicedump, ltkslicedump, &
                                lxytdump, lxydump, lytdump, lydump, lmintdump, lstats_on_device
          implicit none
@@ -1745,30 +2029,66 @@ module modcuda
          select case (label)
 
          case ('fielddump')
-            ! Derived independently of instant_wants / fielddump_wants using
-            ! out_instants.f90's own output flags and substring matching, so a
-            ! bug in instant_wants or updateHostForFielddump aborts here.
-            if (reader_uses('u0') .or. field_uses('di') .or. field_uses('ux')) &
+            ! Derived independently of fielddump_wants / slice_wants /
+            ! probe_wants using out_instants.f90's own output flags and
+            ! substring matching, so a bug in those or in
+            ! updateHostForFielddump aborts here. A field ins_field writes
+            ! must match whole; one only the slices or probes read must match
+            ! on the planes they read, which checkPlanes derives from the
+            ! positions itself rather than from the lists the pull built.
+            if (field_uses('u0') .or. field_uses('di') .or. field_uses('ux')) then
                call check3(label, 'um', um, um_d)
-            if (reader_uses('v0') .or. field_uses('di') .or. field_uses('vy')) &
+            else if (plane_uses('u0')) then
+               call checkPlanes(label, 'um', um, um_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, 'u')
+            end if
+            if (field_uses('v0') .or. field_uses('di') .or. field_uses('vy')) then
                call check3(label, 'vm', vm, vm_d)
-            if (reader_uses('w0') .or. field_uses('di') .or. field_uses('wz')) &
+            else if (plane_uses('v0')) then
+               call checkPlanes(label, 'vm', vm, vm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, 'v')
+            end if
+            if (field_uses('w0') .or. field_uses('di') .or. field_uses('wz')) then
                call check3(label, 'wm', wm, wm_d)
+            else if (plane_uses('w0')) then
+               call checkPlanes(label, 'wm', wm, wm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, 'w')
+            end if
 
-            if (reader_uses('p0')) call check3(label, 'pres0', pres0, pres0_d)
-            if (ltempeq .and. (reader_uses('th') .or. reader_uses('ta') .or. reader_uses('rh'))) &
-               call check3(label, 'thlm', thlm, thlm_d)
-            if (lmoist  .and. (reader_uses('qt') .or. reader_uses('rh'))) &
-               call check3(label, 'qtm',  qtm,  qtm_d)
-            if (ltempeq .and. (reader_uses('ql') .or. reader_uses('ta') .or. reader_uses('rh'))) &
-               call check3(label, 'ql0',  ql0,  ql0_d)
+            if (field_uses('p0')) then
+               call check3(label, 'pres0', pres0, pres0_d)
+            else if (plane_uses('p0')) then
+               call checkPlanes(label, 'pres0', pres0, pres0_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+            end if
+            if (ltempeq) then
+               if (field_uses('th') .or. field_uses('ta') .or. field_uses('rh')) then
+                  call check3(label, 'thlm', thlm, thlm_d)
+               else if (plane_uses('th') .or. plane_uses('ta') .or. plane_uses('rh')) then
+                  call checkPlanes(label, 'thlm', thlm, thlm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+               end if
+               if (field_uses('ql') .or. field_uses('ta') .or. field_uses('rh')) then
+                  call check3(label, 'ql0',  ql0,  ql0_d)
+               else if (plane_uses('ql') .or. plane_uses('ta') .or. plane_uses('rh')) then
+                  call checkPlanes(label, 'ql0', ql0, ql0_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+               end if
+            end if
+            if (lmoist) then
+               if (field_uses('qt') .or. field_uses('rh')) then
+                  call check3(label, 'qtm',  qtm,  qtm_d)
+               else if (plane_uses('qt') .or. plane_uses('rh')) then
+                  call checkPlanes(label, 'qtm', qtm, qtm_d, ib-ih, ie+ih, jb-jh, je+jh, kb-kh, ke+kh, ' ')
+               end if
+            end if
 
             if (nsv > 0) then
-               if (reader_uses('s1') .or. reader_uses('s2') .or. &
-                   reader_uses('s3') .or. reader_uses('s4') .or. &
-                   reader_uses('s5')) then
+               if (field_uses('s1') .or. field_uses('s2') .or. &
+                   field_uses('s3') .or. field_uses('s4') .or. &
+                   field_uses('s5')) then
                   do n = 1, nsv
                      call check3(label, 'svm', svm(:,:,:,n), svm_d(:,:,:,n))
+                  end do
+               else if (plane_uses('s1') .or. plane_uses('s2') .or. &
+                        plane_uses('s3') .or. plane_uses('s4') .or. &
+                        plane_uses('s5')) then
+                  do n = 1, nsv
+                     call checkPlanes(label, 'svm', svm(:,:,:,n), svm_d(:,:,:,n), ib-ihc, ie+ihc, jb-jhc, je+jhc, kb-khc, ke+khc, ' ')
                   end do
                end if
             end if
@@ -1857,14 +2177,14 @@ module modcuda
             field_uses = lfielddump .and. index(trim(fieldvars), code) > 0
          end function field_uses
 
-         logical function reader_uses(code)
+         !> What the slices or the probes read, from their own variable lists.
+         logical function plane_uses(code)
             implicit none
             character(len=2), intent(in) :: code
-            reader_uses = field_uses(code) .or. &
-                          ((lislicedump .or. ljslicedump .or. lkslicedump) .and. &
-                           index(trim(slicevars), code) > 0) .or. &
-                          (lprobedump .and. index(trim(probevars), code) > 0)
-         end function reader_uses
+            plane_uses = ((lislicedump .or. ljslicedump .or. lkslicedump) .and. &
+                          index(trim(slicevars), code) > 0) .or. &
+                         (lprobedump .and. index(trim(probevars), code) > 0)
+         end function plane_uses
 
          !> What stats_main reads, restated from its own guards: the velocity
          !! block under any statistics output (lstatsdump in out_stats), ekh
@@ -1926,6 +2246,106 @@ module modcuda
          end subroutine check3
 
       end subroutine assertHostMatchesDevice
+
+      !> Require the planes the slices and probes read of one field to match
+      !! the device. The planes come from the positions themselves, mapped the
+      !! way out_instants maps them - not from the lists pullInstantPlanes
+      !! built, so a wrong list aborts here. face as in pullInstantPlanes.
+      subroutine checkPlanes(where, name, host, dev, ilo, ihi, jlo, jhi, klo, khi, face)
+         use modmpi, only : myid
+         implicit none
+         character(len=*), intent(in) :: where, name
+         integer,          intent(in) :: ilo, ihi, jlo, jhi, klo, khi
+         real,             intent(in) :: host(ilo:ihi, jlo:jhi, klo:khi)
+         real, device,     intent(in) :: dev (ilo:ihi, jlo:jhi, klo:khi)
+         character(len=1), intent(in) :: face
+         integer :: m, ii, jj, kk
+
+         if (lkslicedump) then
+            do m = 1, nkslice
+               kk = kslice(m)
+               call checkK(kk)
+               if (face == 'w') call checkK(kk + 1)
+            end do
+         end if
+         if (lprobedump) then
+            do m = 1, nprobe
+               if (iprobe(m) >= zstart(1) .and. iprobe(m) <= zend(1) .and. &
+                   jprobe(m) >= zstart(2) .and. jprobe(m) <= zend(2) .and. &
+                   kprobe(m) >= zstart(3) .and. kprobe(m) <= zend(3)) then
+                  kk = kprobe(m) - zstart(3) + 1
+                  call checkK(kk)
+                  if (face == 'w') call checkK(kk + 1)
+               end if
+            end do
+         end if
+         if (ljslicedump) then
+            do m = 1, njslice
+               if (jslice(m) >= zstart(2) .and. jslice(m) <= zend(2)) then
+                  jj = jslice(m) - zstart(2) + 1
+                  call checkJ(jj)
+                  if (face == 'v') call checkJ(jj + 1)
+               end if
+            end do
+         end if
+         if (lislicedump) then
+            do m = 1, nislice
+               if (islice(m) >= zstart(1) .and. islice(m) <= zend(1)) then
+                  ii = islice(m) - zstart(1) + 1
+                  call checkI(ii)
+                  if (face == 'u') call checkI(ii + 1)
+               end if
+            end do
+         end if
+
+      contains
+
+         subroutine checkK(k)
+            implicit none
+            integer, intent(in) :: k
+            real, allocatable :: back(:,:)
+            if (k < klo .or. k > khi) return
+            allocate(back(ilo:ihi, jlo:jhi))
+            back = dev(:, :, k)
+            call report(count(back /= host(:, :, k)), maxval(abs(back - host(:, :, k))), 'k', k)
+            deallocate(back)
+         end subroutine checkK
+
+         subroutine checkJ(j)
+            implicit none
+            integer, intent(in) :: j
+            real, allocatable :: back(:,:)
+            if (j < jlo .or. j > jhi) return
+            allocate(back(ilo:ihi, klo:khi))
+            back = dev(:, j, :)
+            call report(count(back /= host(:, j, :)), maxval(abs(back - host(:, j, :))), 'j', j)
+            deallocate(back)
+         end subroutine checkJ
+
+         subroutine checkI(i)
+            implicit none
+            integer, intent(in) :: i
+            real, allocatable :: back(:,:)
+            if (i < ilo .or. i > ihi) return
+            allocate(back(jlo:jhi, klo:khi))
+            back = dev(i, :, :)
+            call report(count(back /= host(i, :, :)), maxval(abs(back - host(i, :, :))), 'i', i)
+            deallocate(back)
+         end subroutine checkI
+
+         subroutine report(bad, worst, dir, idx)
+            implicit none
+            integer,          intent(in) :: bad, idx
+            real,             intent(in) :: worst
+            character(len=1), intent(in) :: dir
+            if (bad == 0) return
+            write(*,'(A,I0,9A,I0,A,I0,A,ES12.4)') 'Stale host field on rank ', myid, &
+                 ': ', trim(name), ' differs from ', trim(name), '_d at ', trim(where), &
+                 ' on plane ', dir, '=', idx, ' - ', bad, ' elements, worst ', worst
+            error stop 1
+         end subroutine report
+
+      end subroutine checkPlanes
 #endif
 
       !> Rank-local fluid-cell column sums of a device field, for avexy_ibm.

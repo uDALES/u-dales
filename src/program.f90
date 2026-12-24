@@ -79,7 +79,7 @@ program uDALES
 #if defined(_GPU)
   use modstatsdump,      only : statsdump_will_sample
   use stats,             only : stats_will_sample
-  use instant,           only : instant_will_sample
+  use instant,           only : instant_will_sample, instant_prepare
 #endif
 
 !------------------------------------------------------------------------------
@@ -281,7 +281,13 @@ program uDALES
     call stats_main
 
 #if defined(_GPU)
-    if (instant_will_sample()) call updateHostForFielddump
+    if (instant_will_sample()) then
+       ! Preparing the outputs first reads the probe positions, which the
+       ! pull needs: it brings down only the planes the slices and probes
+       ! read. instant_main finds the outputs prepared and goes on as before.
+       call instant_prepare
+       call updateHostForFielddump
+    end if
 #endif
     call instant_main
 
