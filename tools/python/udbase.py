@@ -1294,6 +1294,7 @@ class UDBase:
             - Kin: Incoming shortwave K_down (direct, sky diffuse and reflected
               by other facets)
             - Kout: Outgoing shortwave K_up, i.e. reflected shortwave
+            - Krefl: Reflected shortwave, albedo * Kin (same as Kout)
             - Lstar: Net longwave radiation, Lin - Lout
             - Lin: Incoming longwave L_down (sky and other facets, including
               their reflections)
@@ -1402,6 +1403,7 @@ class UDBase:
             'Kstar': K,
             'Kin': Kin,
             'Kout': Kout,
+            'Krefl': Kout,
             'Lstar': L,
             'Lin': Lin,
             'Lout': Lout,

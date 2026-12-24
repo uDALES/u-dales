@@ -387,7 +387,7 @@ class TestLoadSeb(_CaseBase):
         self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4)
         seb = self._sim().load_seb()
 
-        keys = {"Kstar", "Kin", "Kout", "Lstar", "Lin", "Lout", "Lemit", "Lrefl",
+        keys = {"Kstar", "Kin", "Kout", "Krefl", "Lstar", "Lin", "Lout", "Lemit", "Lrefl",
                 "H", "E", "G", "Tsurf"}
         self.assertEqual(set(seb), keys | {"t"})
         # facet-major (n_facets, n_time) = (2, 2); t is 1-D (n_time,)
@@ -411,14 +411,17 @@ class TestLoadSeb(_CaseBase):
         np.testing.assert_allclose(seb["Kin"], 6.25)
         np.testing.assert_allclose(seb["Kout"], 1.25)
         np.testing.assert_allclose(seb["Kin"] - seb["Kout"], seb["Kstar"])
+        np.testing.assert_allclose(seb["Krefl"], 0.2 * seb["Kin"])
         np.testing.assert_allclose(seb["Lrefl"], 0.1 * 4.0)
         np.testing.assert_allclose(seb["Lemit"], 1.0 - 0.1 * 4.0)
         np.testing.assert_allclose(seb["Lemit"] + seb["Lrefl"], seb["Lout"])
 
     def test_load_seb_legacy_file_warns_and_derives_shortwave(self):
         self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4, legacy=True)
-        with self.assertWarnsRegex(UserWarning, "#445"):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             seb = self._sim().load_seb()
+        self.assertTrue(any("#445" in str(w.message) for w in caught))
         np.testing.assert_allclose(seb["Kin"], 5.0 / 0.8)
         np.testing.assert_allclose(seb["Kout"], 5.0 / 0.8 - 5.0)
         np.testing.assert_allclose(seb["Lrefl"], 0.0)
@@ -427,8 +430,10 @@ class TestLoadSeb(_CaseBase):
 
     def test_load_seb_mixed_file_converts_only_old_records(self):
         self._write_seb_inputs(n_facets=2, n_time=3, lam=0.4, legacy_records=1)
-        with self.assertWarnsRegex(UserWarning, "1 of 3 records"):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             seb = self._sim().load_seb()
+        self.assertTrue(any("1 of 3 records" in str(w.message) for w in caught))
         np.testing.assert_allclose(seb["Lrefl"][:, 0], 0.0)
         np.testing.assert_allclose(seb["Lrefl"][:, 1:], 0.1 * 4.0)
         np.testing.assert_allclose(seb["Kin"], 6.25)
