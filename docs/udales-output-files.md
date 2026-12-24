@@ -45,7 +45,7 @@ emit and reflect). `hf` and `ef` are means over the interval; the radiative
 terms are evaluated from the facet temperatures at its start (the previous
 `facT` record). Longwave is exchanged between facets by solving the grey,
 diffuse radiosity system, so the net longwave of all facets equals their
-exchange with the sky. `udbase.load_seb`
+exchange with the sky. The solve stops when its error bound is below 0.1 W m⁻² + 0.1 % on every facet; if that takes more than 100 iterations, the run continues and the log gets a `WARNING` with the remaining error bound and the facet where it is largest. `udbase.load_seb`
 also returns the emitted (`Lemit`) and reflected (`Lrefl`) longwave, and `Krefl`
 (= `Kout`). Files written, wholly or partly, before
 [issue #445](https://github.com/uDALES/u-dales/issues/445) lack the global

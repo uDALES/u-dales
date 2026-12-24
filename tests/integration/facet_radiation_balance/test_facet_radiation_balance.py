@@ -391,6 +391,12 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                             f"conduction {conduction[ratio.argmax()]:.6g} J/m2",
                         )
 
+    def test_longwave_solve_converges_within_iteration_cap(self):
+        # calclw warns (and continues) if 100 iterations are not enough
+        for name, run in self.runs.items():
+            with self.subTest(run=name):
+                self.assertNotIn("radiosity not converged", run["log"])
+
     def test_eb_interval_respects_stability_limit(self):
         run = self.runs["accelerated_dense"]
         self.assertIn("facet energy balance interval limited", run["log"])

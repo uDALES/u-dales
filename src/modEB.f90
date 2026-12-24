@@ -38,7 +38,8 @@ module modEB
   logical :: lwwarm = .false. !calclw: facLWin holds a previous solution to start from
   real :: lwrho = -1.
   integer :: lwsteps = 1  !passes over which the calclw iteration contracts by lwrho
-  integer, parameter :: radmaxsteps = 16 !calclw: contraction factor of the radiosity iteration (set on first call)
+  integer, parameter :: radmaxsteps = 16
+  integer, parameter :: radmaxiter = 100  !calclw passes before it continues with a WARNING !calclw: contraction factor of the radiosity iteration (set on first call)
   !convergence of the facet radiation exchange, common to longwave (calclw) and
   !shortwave (udprep net_shortwave_reflections): the error of the returned
   !irradiance is below rad_atol + rad_rtol*|irradiance| on every facet
@@ -459,7 +460,8 @@ contains
     !when that bound is below rad_atol + rad_rtol*L_down_n on every facet (the
     !criterion udprep uses for shortwave), starting from the previous solution,
     !which changes little between EB steps. It aborts if the reflections do not
-    !decay (rho >= 1 for every p) or the bound is not met in maxiter passes.
+    !decay (rho >= 1 for every p). If the bound is not met in radmaxiter passes
+    !it continues with the last iterate and prints a WARNING with the bound.
     !On exit facLWin = L_down and facLWout = L_up, so the net longwave of a facet
     !is L* = facLWin - facLWout = eps_n (L_down_n - sigma T_n^4) to within the
     !convergence criterion.
@@ -468,11 +470,10 @@ contains
     !i.e. the net longwave gain of the surface is exactly its exchange with the
     !sky. Uniform T with L_sky = sigma T^4 gives L* = 0 on every facet, to
     !within the convergence criterion.
-    use modglobal, only:nfcts, boltz, skyLW, nnz
+    use modglobal, only:nfcts, boltz, skyLW, nnz, timee
     use initfac, only:facem, vf, svf, facT, facLWin, facLWout, vfsparse, ivfsparse, jvfsparse
-    integer, parameter :: maxiter = 10000
     real :: change, bound
-    integer :: it, iret, n
+    integer :: it, iret, n, nworst
     logical :: converged
 
     if (.not. allocated(lwemis)) then
@@ -504,12 +505,14 @@ contains
     end if
     converged = .false.
     change = 0.
+    nworst = 1
     lwirrold = lwirr  !iterate lwsteps passes back
-    do it = 1, maxiter
+    do it = 1, radmaxiter
       lwradj = lwemis + (1. - facem(1:nfcts))*lwirr
       call irradiance(lwradj, lwirr)
       if (mod(it, lwsteps) /= 0) cycle
-      change = maxval(abs(lwirr - lwirrold))
+      nworst = maxloc(abs(lwirr - lwirrold), dim=1)
+      change = abs(lwirr(nworst) - lwirrold(nworst))
       lwirrold = lwirr
       bound = lwrho/(1. - lwrho)*change
       if (bound <= rad_atol + rad_rtol*minval(abs(lwirr))) then
@@ -518,10 +521,9 @@ contains
       end if
     end do
     if (.not. converged) then
-      write(0, '(A,I0,A,ES10.3,A)') 'ERROR: calclw longwave radiosity not converged after ', &
-        maxiter, ' iterations (error bound ', bound, ' W/m2)'
-      flush(0)
-      call MPI_ABORT(MPI_COMM_WORLD, 1, iret)
+      write(*, '(A,F12.2,A,I0,A,ES10.3,A,I0,A)') 'WARNING: calclw at t = ', timee, &
+        ' s: longwave radiosity not converged after ', radmaxiter, ' iterations; error bound ', &
+        bound, ' W/m2, largest change on facet ', nworst, '; continuing'
     end if
 
     !One more pass: L_up from the converged L_down, then L_down from exactly

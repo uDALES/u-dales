@@ -206,6 +206,18 @@ class TestNetShortwaveReflections(unittest.TestCase):
             np.array([0.0, 1.0]))
         np.testing.assert_allclose(x, [30.0, 20.0])
 
+    def test_iteration_cap_warns_and_returns_last_iterate(self):
+        # slow decay (rho = 0.99) cannot meet the criterion in 5 passes
+        from udprep import _radiation_compute as rc
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            x = rc.incident_with_reflections(
+                np.array([100.0]), np.array([[0.99]]), np.array([1.0]), max_iter=5)
+        messages = [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
+        self.assertTrue(any("not converged after 5 iterations" in m and "facet 0" in m
+                            for m in messages))
+        np.testing.assert_allclose(x, 100.0 * sum(0.99**k for k in range(6)))
+
     def test_rtol_is_active(self):
         # one facet reflecting into itself: x = s/(1-r); with atol tiny the
         # relative criterion alone must stop the iteration near 1e-3

@@ -5,6 +5,8 @@ the IO/subprocess/netCDF orchestration in RadiationSection.
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 
@@ -67,6 +69,8 @@ RAD_RTOL = 1.0e-3
 RAD_ATOL = 0.1  # W/m^2
 # most passes over which the reflection iteration must contract (calclw too)
 RAD_MAX_STEPS = 16
+# passes after which the iteration stops with a warning (calclw: radmaxiter)
+RAD_MAX_ITER = 100
 
 
 def incident_with_reflections(
@@ -75,7 +79,7 @@ def incident_with_reflections(
     reflectivity: np.ndarray,
     rtol: float = RAD_RTOL,
     atol: float = RAD_ATOL,
-    max_iter: int = 10000,
+    max_iter: int = RAD_MAX_ITER,
 ) -> np.ndarray:
     """Irradiance ``x = source + F @ (reflectivity*x)`` on grey, diffuse facets.
 
@@ -89,8 +93,10 @@ def incident_with_reflections(
     Iteration stops when that bound is below ``atol + rtol*|x|`` on every
     facet, the criterion shared with calclw in src/modEB.f90. Raises
     ``RuntimeError`` when the reflections do not decay within ``RAD_MAX_STEPS``
-    passes (``rho_p >= 1``, e.g. mirrors that see only each other) or the
-    criterion is not met in ``max_iter`` passes.
+    passes (``rho_p >= 1``, e.g. mirrors that see only each other). If the
+    criterion is not met in ``max_iter`` passes, the last iterate is returned
+    with a warning giving the remaining error bound and the facet where the
+    change is largest.
     """
     source = np.asarray(source, dtype=float)
     reflectivity = np.asarray(reflectivity, dtype=float)
@@ -122,19 +128,25 @@ def incident_with_reflections(
     x = source
     x_check = x
     bound = np.inf
+    worst = 0
     for it in range(1, max_iter + 1):
         x = source + reflect(x)
         if it % steps:
             continue
-        change = float(np.max(np.abs(x - x_check)))
+        diff = np.abs(x - x_check)
+        worst = int(np.argmax(diff))
         x_check = x
-        bound = rho / (1.0 - rho) * change
+        bound = rho / (1.0 - rho) * float(diff[worst])
         if bound <= atol + rtol * float(np.min(np.abs(x))):
             return x
-    raise RuntimeError(
-        f"Facet reflections not converged after {max_iter} iterations "
-        f"(error bound {bound:.3g} W/m^2)"
+    warnings.warn(
+        f"Facet reflections not converged after {max_iter} iterations: error bound "
+        f"{bound:.3g} W/m^2 (criterion {atol:g} W/m^2 + {rtol:g} relative), largest "
+        f"change on facet {worst}",
+        RuntimeWarning,
+        stacklevel=2,
     )
+    return x
 
 
 def incident_shortwave(
@@ -145,7 +157,7 @@ def incident_shortwave(
     albedo: np.ndarray,
     rtol: float = RAD_RTOL,
     atol: float = RAD_ATOL,
-    max_iter: int = 10000,
+    max_iter: int = RAD_MAX_ITER,
 ) -> np.ndarray:
     """Incident shortwave K_down on facets, including all facet reflections:
     ``K_down = sdir + dsky*svf + F @ (albedo*K_down)``; see
@@ -168,7 +180,7 @@ def net_shortwave_reflections(
     albedo: np.ndarray,
     rtol: float = RAD_RTOL,
     atol: float = RAD_ATOL,
-    max_iter: int = 10000,
+    max_iter: int = RAD_MAX_ITER,
 ) -> np.ndarray:
     """Net (absorbed) shortwave ``(1-albedo)*K_down`` including all reflections.
 

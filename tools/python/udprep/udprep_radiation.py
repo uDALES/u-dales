@@ -630,7 +630,7 @@ class RadiationSection(Section):
         albedo: np.ndarray,
         rtol: float = _radiation_compute.RAD_RTOL,
         atol: float = _radiation_compute.RAD_ATOL,
-        max_iter: int = 10000,
+        max_iter: int = 100,
     ) -> np.ndarray:
         """Net shortwave incl. reflections (wrapper over
         :func:`_radiation_compute.net_shortwave_reflections`)."""
