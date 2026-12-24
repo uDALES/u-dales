@@ -5,8 +5,6 @@ the IO/subprocess/netCDF orchestration in RadiationSection.
 """
 from __future__ import annotations
 
-import warnings
-
 import numpy as np
 
 
@@ -67,6 +65,8 @@ def interp_makima(x: np.ndarray, y: np.ndarray, x_new: np.ndarray) -> np.ndarray
 # returned irradiance is below RAD_ATOL + RAD_RTOL*|irradiance| on every facet.
 RAD_RTOL = 1.0e-3
 RAD_ATOL = 0.1  # W/m^2
+# most passes over which the reflection iteration must contract (calclw too)
+RAD_MAX_STEPS = 16
 
 
 def incident_with_reflections(
@@ -81,14 +81,16 @@ def incident_with_reflections(
 
     ``source`` is what arrives without facet reflections (sun and sky for
     shortwave; sky and facet emission for longwave), ``F[n, m]`` the view factor
-    from facet n to facet m. Solved by Jacobi iteration, which contracts by
-    ``rho = max_n sum_m F[n, m]*reflectivity[m]``; the error after a pass is at
-    most ``rho/(1-rho)`` times its largest change. Iteration stops when that
-    bound is below ``atol + rtol*x`` on every facet, the criterion shared with
-    calclw in src/modEB.f90. If ``rho >= 1`` (a facet without sky that sees only
-    perfect reflectors) the bound is unavailable: a warning is issued and the
-    change per pass is used instead. Raises ``RuntimeError`` when the criterion
-    is not met in ``max_iter`` passes.
+    from facet n to facet m. Solved by Jacobi iteration ``x <- source + M x``
+    with ``M = F diag(reflectivity)``. With ``rho_p = max_n (M^p 1)_n < 1`` for
+    the smallest ``p <= RAD_MAX_STEPS``, the error after a pass is at most
+    ``rho_p/(1-rho_p)`` times the largest change over the last ``p`` passes;
+    ``p = 1`` except where a facet without sky sees only perfect reflectors.
+    Iteration stops when that bound is below ``atol + rtol*|x|`` on every
+    facet, the criterion shared with calclw in src/modEB.f90. Raises
+    ``RuntimeError`` when the reflections do not decay within ``RAD_MAX_STEPS``
+    passes (``rho_p >= 1``, e.g. mirrors that see only each other) or the
+    criterion is not met in ``max_iter`` passes.
     """
     source = np.asarray(source, dtype=float)
     reflectivity = np.asarray(reflectivity, dtype=float)
@@ -98,24 +100,36 @@ def incident_with_reflections(
         raise ValueError("rtol and atol must be >= 0 and not both zero")
     if max_iter <= 0:
         raise ValueError("max_iter must be > 0")
+    if source.size == 0:
+        return source.copy()
 
-    rho = float(np.max(np.asarray(vf @ reflectivity).ravel(), initial=0.0))
-    if rho >= 1.0:
-        # a facet without sky that sees only perfect reflectors: the iteration
-        # may still converge (if those see sky), but this bound is unavailable
-        warnings.warn(
-            f"Contraction factor {rho:.5f} >= 1: some facet sees only perfect "
-            "reflectors and no sky; convergence is judged on the change per pass",
-            stacklevel=2,
+    def reflect(w: np.ndarray) -> np.ndarray:
+        return np.asarray(vf @ (reflectivity * w)).ravel()
+
+    w = np.ones_like(reflectivity)
+    for steps in range(1, RAD_MAX_STEPS + 1):
+        w = reflect(w)
+        rho = float(np.max(w))
+        if rho < 1.0:
+            break
+    else:
+        raise RuntimeError(
+            f"Facet reflections do not decay (facet {int(np.argmax(w))} keeps a "
+            f"fraction {rho:.5f} after {RAD_MAX_STEPS} reflections): perfect "
+            "reflectors that see no sky or absorbers"
         )
+
     x = source
+    x_check = x
     bound = np.inf
-    for _ in range(max_iter):
-        x_new = source + np.asarray(vf @ (reflectivity * x)).ravel()
-        change = float(np.max(np.abs(x_new - x), initial=0.0))
-        x = x_new
-        bound = rho / (1.0 - rho) * change if rho < 1.0 else change
-        if bound <= atol + rtol * float(np.min(np.abs(x), initial=0.0)):
+    for it in range(1, max_iter + 1):
+        x = source + reflect(x)
+        if it % steps:
+            continue
+        change = float(np.max(np.abs(x - x_check)))
+        x_check = x
+        bound = rho / (1.0 - rho) * change
+        if bound <= atol + rtol * float(np.min(np.abs(x))):
             return x
     raise RuntimeError(
         f"Facet reflections not converged after {max_iter} iterations "

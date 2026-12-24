@@ -140,7 +140,7 @@ class TestNetShortwaveReflections(unittest.TestCase):
         args = (np.array([50.0, 50.0]), 100.0, np.array([[0.0, 0.5], [0.5, 0.0]]),
                 np.array([0.3, 0.7]), np.array([0.2, 0.2]))
         knet = self._reflect(*args)
-        np.testing.assert_allclose(knet, [74.343434, 103.434343], atol=0.08)
+        np.testing.assert_allclose(knet, [74.343434, 103.434343], atol=0.25)  # criterion: 0.1 + 0.1 % of K_down
         self._assert_within_criterion(knet, *args)
 
     def test_zero_albedo_absorbs_all_incoming(self):
@@ -196,18 +196,26 @@ class TestNetShortwaveReflections(unittest.TestCase):
             self._reflect(np.array([1.0, 0.0]), 0.0, np.array([[0.0, 1.0], [1.0, 0.0]]),
                           np.array([0.0, 0.0]), np.array([1.0, 1.0]))
 
-    def test_mirror_without_sky_warns_but_converges(self):
+    def test_mirror_without_sky_converges_with_two_step_bound(self):
         # facet 0 has no sky and sees only facet 1, a perfect mirror that sees
-        # half sky: rho = 1, so the bound is unavailable, yet x is exact
-        # after two passes: x1 = s1, x0 = s0 + x1
+        # half sky: rho_1 = 1 but rho_2 = 0, and x is exact after two passes:
+        # x1 = s1, x0 = s0 + x1
         from udprep import _radiation_compute as rc
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            x = rc.incident_with_reflections(
-                np.array([10.0, 20.0]), np.array([[0.0, 1.0], [0.5, 0.0]]),
-                np.array([0.0, 1.0]))
-        self.assertTrue(any("perfect" in str(w.message) for w in caught))
+        x = rc.incident_with_reflections(
+            np.array([10.0, 20.0]), np.array([[0.0, 1.0], [0.5, 0.0]]),
+            np.array([0.0, 1.0]))
         np.testing.assert_allclose(x, [30.0, 20.0])
+
+    def test_rtol_is_active(self):
+        # one facet reflecting into itself: x = s/(1-r); with atol tiny the
+        # relative criterion alone must stop the iteration near 1e-3
+        from udprep import _radiation_compute as rc
+        x = rc.incident_with_reflections(
+            np.array([1000.0]), np.array([[0.5]]), np.array([0.9]),
+            rtol=1e-3, atol=1e-12)
+        exact = 1000.0 / (1.0 - 0.45)
+        self.assertLessEqual(abs(x[0] - exact), 1e-3 * x[0])
+        self.assertGreater(abs(x[0] - exact), 1e-6 * exact)  # stopped early
 
     def test_section_wrapper_delegates_to_pure_function(self):
         from udprep import _radiation_compute as rc

@@ -1294,7 +1294,10 @@ class UDBase:
             - Lin: Incoming longwave L_down (sky and other facets, including
               their reflections)
             - Lout: Outgoing longwave L_up, Lemit + Lrefl
-            - Lemit: Emitted longwave, emissivity * sigma * T^4
+            - Lemit: Emitted longwave, emissivity * sigma * T^4, computed as
+              Lout - Lrefl; it equals that to within the radiation convergence
+              criterion (0.1 W/m^2 + 0.1 %), so it can be slightly negative on
+              facets with emissivity 0
             - Lrefl: Reflected longwave, (1 - emissivity) * Lin
             - H: Sensible heat flux
             - E: Latent heat flux

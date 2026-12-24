@@ -36,7 +36,9 @@ module modEB
   real, allocatable :: varsT(:,:,:), varsEB(:,:)
   real, allocatable :: lwemis(:), lwradj(:), lwirr(:), lwirrold(:) !calclw work arrays
   logical :: lwwarm = .false. !calclw: facLWin holds a previous solution to start from
-  real :: lwrho = -1. !calclw: contraction factor of the radiosity iteration (set on first call)
+  real :: lwrho = -1.
+  integer :: lwsteps = 1  !passes over which the calclw iteration contracts by lwrho
+  integer, parameter :: radmaxsteps = 16 !calclw: contraction factor of the radiosity iteration (set on first call)
   !convergence of the facet radiation exchange, common to longwave (calclw) and
   !shortwave (udprep net_shortwave_reflections): the error of the returned
   !irradiance is below rad_atol + rad_rtol*|irradiance| on every facet
@@ -284,11 +286,12 @@ contains
         badem = .true.
       end if
       !the outer layer needs heat capacity, or its relaxation time (ebdtlimit) is zero
-      nbadem = count(facets(1:nfcts) >= -100 .and. faccp(1:nfcts, 1)*facd(1:nfcts, 1) <= 0.)
+      nbadem = count(facets(1:nfcts) >= -100 .and. (faccp(1:nfcts, 1) <= 0. .or. facd(1:nfcts, 1) <= 0.))
       if (nbadem > 0) then
-        n = findloc(facets(1:nfcts) >= -100 .and. faccp(1:nfcts, 1)*facd(1:nfcts, 1) <= 0., .true., dim=1)
+        n = findloc(facets(1:nfcts) >= -100 .and. (faccp(1:nfcts, 1) <= 0. .or. facd(1:nfcts, 1) <= 0.), &
+                    .true., dim=1)
         write(0, '(A,I0,A,I0,A,I0,A)') 'ERROR: ', nbadem, ' facets with an energy balance have an outer '// &
-          'layer without heat capacity (C*d <= 0) in factypes.inp (first: facet ', n, ', type ', facets(n), ')'
+          'layer without heat capacity (heat capacity or thickness <= 0) in factypes.inp (first: facet ', n, ', type ', facets(n), ')'
         badem = .true.
       end if
       !the albedo turns the absorbed shortwave netsw into Kin and Kout
@@ -301,15 +304,17 @@ contains
       end if
 
       !the first EB interval obeys the same stability limit as the later ones
-      dtlim = ebdtlimit()
-      if (dtlim < dtEB) then
-        write(*, '(A,F10.2,A,F10.2,A)') 'NOTE: facet energy balance interval limited to ', dtlim, &
-          ' s (dtEB = ', dtEB, ' s) by the thermal relaxation time of the outer facet layers'
-        ebnoted = .true.
+      if (.not. badem) then
+        dtlim = ebdtlimit()
+        if (dtlim < dtEB) then
+          write(*, '(A,F10.2,A,F10.2,A)') 'NOTE: facet energy balance interval limited to ', dtlim, &
+            ' s (dtEB = ', dtEB, ' s) by the thermal relaxation time of the outer facet layers'
+          ebnoted = .true.
+        end if
+        !the interval runs from the last EB time tEB, which a restart may have
+        !left before timee
+        tnextEB = min(tnextEB, max(timee, tEB + dtlim))
       end if
-      !the interval runs from the last EB time tEB, which a restart may have
-      !left before timee
-      tnextEB = min(tnextEB, max(timee, tEB + dtlim))
     end if
     call MPI_BCAST(badem, 1, MPI_LOGICAL, 0, comm3d, mpierr)
     if (badem) call abort_all_ranks(1)
@@ -447,18 +452,22 @@ contains
     !   L_down_n = svf_n L_sky + sum_m F_nm L_up_m
     !
     !with F_nm the view factor from n to m. This is solved by Jacobi iteration
-    !on L_down, which contracts by rho = max_n sum_m F_nm (1 - eps_m) < 1 per
-    !pass, so the error after a pass is at most rho/(1-rho) times its largest
-    !change. It stops when that bound is below rad_atol + rad_rtol*L_down_n on
-    !every facet (the criterion udprep uses for shortwave), starting from the
-    !previous solution, which changes little between EB steps.
+    !L_down <- svf L_sky + F (eps sigma T^4 + M L_down), M = F diag(1 - eps).
+    !With rho = max_n (M^p 1)_n < 1 for the smallest p <= radmaxsteps (p = 1
+    !unless a facet without sky sees only perfect reflectors), the error is at
+    !most rho/(1-rho) times the largest change over the last p passes. It stops
+    !when that bound is below rad_atol + rad_rtol*L_down_n on every facet (the
+    !criterion udprep uses for shortwave), starting from the previous solution,
+    !which changes little between EB steps. It aborts if the reflections do not
+    !decay (rho >= 1 for every p) or the bound is not met in maxiter passes.
     !On exit facLWin = L_down and facLWout = L_up, so the net longwave of a facet
     !is L* = facLWin - facLWout = eps_n (L_down_n - sigma T_n^4) to within the
     !convergence criterion.
     !Given reciprocity (A_n F_nm = A_m F_mn) and closure (sum_m F_nm + svf_n = 1),
     !   sum_n A_n L*_n = sum_n A_n svf_n (L_sky - L_up_n),
     !i.e. the net longwave gain of the surface is exactly its exchange with the
-    !sky. Uniform T with L_sky = sigma T^4 gives L* = 0 on every facet.
+    !sky. Uniform T with L_sky = sigma T^4 gives L* = 0 on every facet, to
+    !within the convergence criterion.
     use modglobal, only:nfcts, boltz, skyLW, nnz
     use initfac, only:facem, vf, svf, facT, facLWin, facLWout, vfsparse, ivfsparse, jvfsparse
     integer, parameter :: maxiter = 10000
@@ -468,24 +477,21 @@ contains
 
     if (.not. allocated(lwemis)) then
       allocate(lwemis(nfcts), lwradj(nfcts), lwirr(nfcts), lwirrold(nfcts))
-      !contraction factor: row sums of F (1 - eps)
-      lwradj = 1. - facem(1:nfcts)
-      if (lvfsparse) then
-        lwirr = 0.
-        do n = 1, nnz
-          lwirr(ivfsparse(n)) = lwirr(ivfsparse(n)) + vfsparse(n)*lwradj(jvfsparse(n))
-        end do
-      else
-        lwirr = matmul(vf(1:nfcts, 1:nfcts), lwradj)
-      end if
-      lwrho = maxval(lwirr)
+      !contraction factor rho = max(M^p 1) for the smallest p that gives rho < 1
+      lwirr = 1.
+      do lwsteps = 1, radmaxsteps
+        lwradj = (1. - facem(1:nfcts))*lwirr
+        call reflected(lwradj, lwirr)
+        lwrho = maxval(lwirr)
+        if (lwrho < 1.) exit
+      end do
       if (lwrho >= 1.) then
-        !a facet without sky that sees only perfect reflectors: the iteration
-        !may still converge (if those see sky), but this bound is unavailable
         n = maxloc(lwirr, dim=1)
-        write(*, '(A,I0,A)') 'WARNING: calclw: facet ', n, ' sees only perfect longwave reflectors '// &
-          '(emissivity 0) and no sky; the radiosity error bound is unavailable and convergence '// &
-          'is judged on the change per pass'
+        write(0, '(A,I0,A,F8.5,A,I0,A)') 'ERROR: calclw: longwave reflections do not decay: facet ', n, &
+          ' keeps a fraction ', lwrho, ' after ', radmaxsteps, ' reflections (perfect reflectors, '// &
+          'emissivity 0, that see no sky or absorbers)'
+        flush(0)
+        call MPI_ABORT(MPI_COMM_WORLD, 1, iret)
       end if
     end if
 
@@ -498,16 +504,14 @@ contains
     end if
     converged = .false.
     change = 0.
+    lwirrold = lwirr  !iterate lwsteps passes back
     do it = 1, maxiter
-      lwirrold = lwirr
-      lwradj = lwemis + (1. - facem(1:nfcts))*lwirrold
+      lwradj = lwemis + (1. - facem(1:nfcts))*lwirr
       call irradiance(lwradj, lwirr)
+      if (mod(it, lwsteps) /= 0) cycle
       change = maxval(abs(lwirr - lwirrold))
-      if (lwrho < 1.) then
-        bound = lwrho/(1. - lwrho)*change
-      else
-        bound = change
-      end if
+      lwirrold = lwirr
+      bound = lwrho/(1. - lwrho)*change
       if (bound <= rad_atol + rad_rtol*minval(abs(lwirr))) then
         converged = .true.
         exit
@@ -536,17 +540,26 @@ contains
       !irradiance I = svf L_sky + F J
       real, intent(in) :: j(:)
       real, intent(out) :: i(:)
+
+      call reflected(j, i)
+      i = i + svf(1:nfcts)*skyLW
+    end subroutine irradiance
+
+    subroutine reflected(j, i)
+      !irradiance from the facets alone, I = F J
+      real, intent(in) :: j(:)
+      real, intent(out) :: i(:)
       integer :: n
 
-      i = svf(1:nfcts)*skyLW
       if (lvfsparse) then
+        i = 0.
         do n = 1, nnz
           i(ivfsparse(n)) = i(ivfsparse(n)) + vfsparse(n)*j(jvfsparse(n))
         end do
       else
-        i = i + matmul(vf(1:nfcts, 1:nfcts), j)
+        i = matmul(vf(1:nfcts, 1:nfcts), j)
       end if
-    end subroutine irradiance
+    end subroutine reflected
 
   end subroutine calclw
 
