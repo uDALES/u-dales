@@ -11,9 +11,12 @@ the answer is known exactly:
   pure reflector (emissivity 0) and every 50th (offset 25) has no energy
   balance (type < -100: fixed temperature, still part of the exchange).
 
-Two short MPI runs are made: dense view factors with every facet at T0 and
-L_sky = sigma T0^4, and sparse view factors (lvfsparse) with random initial
-facet temperatures. facEB/facT are then checked for:
+Three short MPI runs are made: dense view factors with every facet at T0 and
+L_sky = sigma T0^4; sparse view factors (lvfsparse) with random initial facet
+temperatures; and dense view factors with random temperatures and heat
+capacities divided by 1500, so the stability limit of the explicit surface
+fluxes shortens the energy-balance interval below dtEB. facEB/facT are then
+checked for:
 
 * uniform temperature: net longwave L* = LWin - LWout is zero on every facet,
   whatever its emissivity (without reflections a facet that sees no sky
@@ -23,7 +26,10 @@ facet temperatures. facEB/facT are then checked for:
   sum A L* = sum A svf (L_sky - L_up);
 * local radiosity: LWin (L_down) and LWout (L_up) of every facet agree with
   a direct solve of the radiosity system from the facet temperatures at the
-  start of each energy-balance interval;
+  start of each energy-balance interval, within the convergence criterion of
+  the facet radiation exchange (0.1 W/m2 + 0.1 %);
+* adaptive interval: no EB interval exceeds half the thermal relaxation time
+  of the outer facet layers (plus one LES step);
 * surface flux output consistency: netsw + LWin - LWout + hf + ef equals
   the conductive flux into the facet, -lambda dT/dz at the surface (facEB
   holds the fluxes the column solve was given);
@@ -33,7 +39,8 @@ facet temperatures. facEB/facT are then checked for:
 * facets of type < -100 keep their temperature;
 * shortwave: Kin - Kout = netsw and Kout = albedo * Kin.
 
-facEB/facT are written in single precision, so tolerances are relative ~1e-5.
+facEB/facT are written in single precision (relative ~1e-5 on top of the
+convergence criterion).
 Skips when the executable or an MPI launcher is unavailable.
 """
 
@@ -71,6 +78,14 @@ EMISSIVITY = {1: 0.95, 2: 0.7, 3: 0.4, 5: 0.0, -102: 0.85}
 # types not in the fixture, copied from fixture type 1 (z0 etc. unchanged)
 NEW_TYPES = {5: 1, -102: 1}
 RTOL = 2e-5              # single-precision output
+# convergence criterion of the facet radiation exchange (modEB rad_rtol/rad_atol)
+RAD_RTOL = 1e-3
+RAD_ATOL = 0.1           # W/m2
+# adaptive EB interval (modEB ebdtlimit): ebsafety * C1 d1 / (2 (4 eps sigma T^3 + hc))
+HC_NOMINAL = 20.0
+EB_SAFETY = 0.5
+CSCALE_ACCELERATED = 1.0 / 1500.0
+DTEB_ACCELERATED = 4.0
 
 
 def _read_inputs():
@@ -129,14 +144,18 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         tmp = Path(cls._tmp.name)
         cls.runs = {}
         rng = np.random.default_rng(445)
-        for name, sparse, tinit, skylw in (
-            ("uniform_dense", False, np.full(nfcts, T0), SIGMA * T0**4),
-            ("random_sparse", True, rng.uniform(270.0, 330.0, nfcts), 380.0),
+        for name, sparse, tinit, skylw, cscale, dteb in (
+            ("uniform_dense", False, np.full(nfcts, T0), SIGMA * T0**4, 1.0, None),
+            ("random_sparse", True, rng.uniform(270.0, 330.0, nfcts), 380.0, 1.0, None),
+            ("accelerated_dense", False, rng.uniform(285.0, 315.0, nfcts), 380.0,
+             CSCALE_ACCELERATED, DTEB_ACCELERATED),
         ):
             case_dir = tmp / name
-            cls._build_case(case_dir, sparse=sparse, tinit=tinit, skylw=skylw)
-            cls._run(case_dir)
+            cls._build_case(case_dir, sparse=sparse, tinit=tinit, skylw=skylw,
+                            cscale=cscale, dteb=dteb)
+            log = cls._run(case_dir)
             cls.runs[name] = cls._read_outputs(case_dir, tinit, skylw)
+            cls.runs[name].update(cscale=cscale, dteb=dteb, log=log)
 
     @classmethod
     def tearDownClass(cls):
@@ -147,7 +166,8 @@ class FacetRadiationBalanceTest(unittest.TestCase):
     # ----- case setup ---------------------------------------------------------
 
     @classmethod
-    def _build_case(cls, case_dir: Path, *, sparse: bool, tinit, skylw: float):
+    def _build_case(cls, case_dir: Path, *, sparse: bool, tinit, skylw: float,
+                    cscale: float = 1.0, dteb=None):
         case_dir.mkdir(parents=True)
         skip = {f"namoptions.{CASE}", f"facets.inp.{CASE}", f"factypes.inp.{CASE}",
                 f"vf.nc.inp.{CASE}", f"svf.inp.{CASE}", f"Tfacinit.inp.{CASE}",
@@ -170,12 +190,14 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                 source_rows[int(parts[0])] = list(parts)
                 if int(parts[0]) in EMISSIVITY:
                     parts[5] = f"{EMISSIVITY[int(parts[0])]:.4f}"
+                    cls._scale_capacity(parts, cscale)
                     line = "  ".join(parts)
             out.append(line)
         for new, src in NEW_TYPES.items():
             parts = list(source_rows[src])
             parts[0] = str(new)
             parts[5] = f"{EMISSIVITY[new]:.4f}"
+            cls._scale_capacity(parts, cscale)
             out.append("  ".join(parts))
         (case_dir / f"factypes.inp.{CASE}").write_text("\n".join(out) + "\n")
 
@@ -192,6 +214,8 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         output.update(lfielddump=False, ltdump=False, lxytdump=False, tinstantdump=1.0e6)
         eb = namelist["energybalance"]
         eb["skylw"] = skylw
+        if dteb is not None:
+            eb["dteb"] = dteb
         if sparse:
             i, j = np.nonzero(cls.F)
             np.savetxt(case_dir / f"vfsparse.inp.{CASE}",
@@ -206,6 +230,11 @@ class FacetRadiationBalanceTest(unittest.TestCase):
             eb["lvfsparse"] = False
         namelist.write(case_dir / f"namoptions.{CASE}", force=True)
 
+    @staticmethod
+    def _scale_capacity(parts, cscale):
+        for col in range(6 + NFACLYRS, 6 + 2 * NFACLYRS):
+            parts[col] = f"{float(parts[col]) * cscale:.6g}"
+
     @classmethod
     def _run(cls, case_dir: Path):
         cmd = [cls.mpiexec, *cls.extra_args.split(), "-n", str(NRANKS),
@@ -215,6 +244,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         if result.returncode != 0:
             tail = "\n".join(result.stdout.splitlines()[-30:])
             raise RuntimeError(f"solver failed in {case_dir.name}:\n{tail}")
+        return result.stdout
 
     @staticmethod
     def _read_outputs(case_dir: Path, tinit, skylw: float) -> dict:
@@ -252,10 +282,11 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         run = self.runs["uniform_dense"]
         bb = SIGMA * T0**4
         lstar = run["LWin"][0] - run["LWout"][0]          # first interval: all at T0
-        self.assertLess(np.abs(lstar).max(), RTOL * bb,
+        tol = self.em * (RAD_ATOL + RAD_RTOL * bb) + RTOL * bb
+        self.assertTrue(np.all(np.abs(lstar) <= tol),
                         f"max |L*| = {np.abs(lstar).max():.3f} W/m2 at uniform T")
-        np.testing.assert_allclose(run["LWin"][0], bb, rtol=RTOL)
-        np.testing.assert_allclose(run["LWout"][0], bb, rtol=RTOL)
+        np.testing.assert_allclose(run["LWin"][0], bb, rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
+        np.testing.assert_allclose(run["LWout"][0], bb, rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
 
     def test_global_longwave_conservation(self):
         for name, run in self.runs.items():
@@ -264,9 +295,12 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                     lin, lout = run["LWin"][k], run["LWout"][k]
                     surface = np.sum(self.area * (lin - lout))
                     sky = np.sum(self.area * self.svf * (run["skylw"] - lout))
-                    scale = np.sum(self.area * lout)
+                    # each facet's L_down is within the criterion; that error
+                    # reaches the budget at most once per facet
+                    tol = np.sum(self.area * (RAD_ATOL + RAD_RTOL * lin)) \
+                        + RTOL * np.sum(self.area * (lin + lout))
                     self.assertLess(
-                        abs(surface - sky), RTOL * scale,
+                        abs(surface - sky), tol,
                         f"sum A L* = {surface:.6g} W, sky exchange = {sky:.6g} W",
                     )
 
@@ -275,8 +309,10 @@ class FacetRadiationBalanceTest(unittest.TestCase):
             for k in range(run["LWin"].shape[0]):
                 with self.subTest(run=name, record=k):
                     ldown, lup = self._radiosity(run["Tstart"][k], run["skylw"])
-                    np.testing.assert_allclose(run["LWin"][k], ldown, rtol=RTOL)
-                    np.testing.assert_allclose(run["LWout"][k], lup, rtol=RTOL)
+                    np.testing.assert_allclose(run["LWin"][k], ldown,
+                                               rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
+                    np.testing.assert_allclose(run["LWout"][k], lup,
+                                               rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
 
     def test_surface_flux_output_is_consistent(self):
         # facEB holds exactly the fluxes the column solve was given:
@@ -295,7 +331,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                         f"facet {worst}: residual {residual[worst]:.4g} W/m2",
                     )
 
-    def _column(self, facet_type):
+    def _column(self, facet_type, cscale=1.0):
         """Storage weights and interface conductivities of the column scheme.
 
         Mirrors modEB/initfac: the heat the scheme conserves is
@@ -306,7 +342,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         row = self.rows[facet_type]
         N = NFACLYRS
         d = row[6:6 + N]
-        C = row[6 + N:6 + 2 * N]
+        C = row[6 + N:6 + 2 * N] * cscale
         lcol = row[6 + 2 * N:6 + 3 * N]
         lam = np.empty(N + 1)
         lam[0] = lcol[0]
@@ -334,7 +370,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                     dt = run["t"][k] - run["t"][k - 1]
                     worst = 0.0
                     for ftype in np.unique(self.types[self.seb]):
-                        F, lam = self._column(ftype)
+                        F, lam = self._column(ftype, run["cscale"])
                         idx = np.flatnonzero(self.types == ftype)
                         Tn, To = run["T"][k][:, idx], run["T"][k - 1][:, idx]
                         Tp = run["dTdz"][k][:, idx]
@@ -352,6 +388,21 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                             f"type {ftype}: storage change {storage[ratio.argmax()]:.6g} J/m2 vs "
                             f"conduction {conduction[ratio.argmax()]:.6g} J/m2",
                         )
+
+    def test_eb_interval_respects_stability_limit(self):
+        run = self.runs["accelerated_dense"]
+        self.assertIn("facet energy balance interval limited", run["log"])
+        t = np.concatenate([[0.0], run["t"]])
+        dtmax = 1.0                                   # LES dtmax of examples/201
+        for k in range(len(run["t"])):
+            Ts = np.maximum(run["Tstart"][k][self.seb], 250.0)
+            C1 = np.array([self.rows[ft][6 + NFACLYRS] for ft in self.types[self.seb]]) * run["cscale"]
+            d1 = np.array([self.rows[ft][6] for ft in self.types[self.seb]])
+            tau = C1 * d1 / (2.0 * (4.0 * self.em[self.seb] * SIGMA * Ts**3 + HC_NOMINAL))
+            limit = EB_SAFETY * tau.min()
+            with self.subTest(record=k):
+                self.assertLess(limit, run["dteb"])
+                self.assertLessEqual(t[k + 1] - t[k], limit + dtmax + 1e-6)
 
     def test_facets_without_energy_balance_keep_their_temperature(self):
         skipped = ~self.seb

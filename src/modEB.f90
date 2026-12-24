@@ -36,6 +36,15 @@ module modEB
   real, allocatable :: varsT(:,:,:), varsEB(:,:)
   real, allocatable :: lwemis(:), lwradj(:), lwirr(:), lwirrold(:) !calclw work arrays
   logical :: lwwarm = .false. !calclw: facLWin holds a previous solution to start from
+  real :: lwrho = -1. !calclw: contraction factor of the radiosity iteration (set on first call)
+  !convergence of the facet radiation exchange, common to longwave (calclw) and
+  !shortwave (udprep net_shortwave_reflections): the error of the returned
+  !irradiance is below rad_atol + rad_rtol*|irradiance| on every facet
+  real, parameter :: rad_rtol = 1.e-3, rad_atol = 0.1 ![-], [W/m2]
+  !explicit facet emission and sensible heat flux limit the EB interval to
+  !ebsafety times the thermal relaxation time of the outer facet layer
+  real, parameter :: hcnom = 20. !nominal convective heat transfer coefficient [W/m2K]
+  real, parameter :: ebsafety = 0.5
 
   save
 
@@ -250,16 +259,15 @@ contains
 
   subroutine initEB
     !initialise everything necessary to calculate the energy balance
-    use modglobal, only:AM, BM,CM,DM,EM,FM,GM, HM, IDM, inAM, bb,w,dumv,Tdash, nfcts,nfaclyrs, boltz, dtEB
-    use modmpi, only:myid, comm3d, mpierr, abort_all_ranks
+    use modglobal, only:AM, BM,CM,DM,EM,FM,GM, HM, IDM, inAM, bb,w,dumv,Tdash, nfcts,nfaclyrs, dtEB, timee, tnextEB
+    use modmpi, only:myid, comm3d, mpierr, abort_all_ranks, MY_REAL
     use modstat_nc,only: open_nc, define_nc,ncinfo,writestat_dims_nc
-    use initfac, only: facem, faccp, facd, facT, facets
+    use initfac, only: facem, facalb, facets
     use netcdf, only: nf90_redef, nf90_enddef, nf90_put_att, nf90_get_att, nf90_inq_varid, nf90_global, nf90_noerr
-    real, parameter :: hcnom = 20. !nominal convective heat transfer coefficient for the dtEB check [W/m2K]
-    integer :: j,m,n,nunstable,nbadem,iret,varid
+    integer :: j,m,n,nbadem,iret,varid
     logical :: oldfile
     logical :: badem
-    real :: tau, taumin
+    real :: dtlim
     character(80) :: convention
 
     if (.not. lEB) return
@@ -274,30 +282,26 @@ contains
           'outside [0, 1] in factypes.inp (first: facet ', n, ', type ', facets(n), ', emissivity ', facem(n), ')'
         badem = .true.
       end if
-
-      !Facet emission and the sensible heat flux are explicit, so the outer layer
-      !must not relax within one EB step: warn when dtEB exceeds
-      !tau = C1 d1 / (2 (4 eps sigma T^3 + hc)), with a nominal convective
-      !coefficient hc. The column scheme becomes unstable above about 1.2 tau
-      !(later for conductive layers, which this check flags conservatively).
-      nunstable = 0
-      taumin = huge(1.)
-      do n = 1, nfcts
-        if (facets(n) < -100 .or. facem(n) <= 0.) cycle
-        tau = faccp(n, 1)*facd(n, 1)/(2.*(4.*facem(n)*boltz*max(facT(n, 1), 300.)**3 + hcnom))
-        if (dtEB > tau) then
-          nunstable = nunstable + 1
-          taumin = min(taumin, tau)
-        end if
-      end do
-      if (nunstable > 0) then
-        write(*, '(A,I0,A,F10.1,A,F10.1,A)') 'WARNING: dtEB exceeds the thermal relaxation time of the outer layer of ', &
-          nunstable, ' facets (shortest ', taumin, ' s, dtEB = ', dtEB, &
-          ' s); facet temperatures may oscillate. Reduce dtEB below that time.'
+      !the albedo turns the absorbed shortwave netsw into Kin and Kout
+      nbadem = count(facalb(1:nfcts) < 0. .or. facalb(1:nfcts) > 1.)
+      if (nbadem > 0) then
+        n = findloc(facalb(1:nfcts) < 0. .or. facalb(1:nfcts) > 1., .true., dim=1)
+        write(0, '(A,I0,A,I0,A,I0,A,ES12.4,A)') 'ERROR: ', nbadem, ' facets have a shortwave albedo '// &
+          'outside [0, 1] in factypes.inp (first: facet ', n, ', type ', facets(n), ', albedo ', facalb(n), ')'
+        badem = .true.
       end if
+
+      !the first EB interval obeys the same stability limit as the later ones
+      dtlim = ebdtlimit()
+      if (dtlim < dtEB) then
+        write(*, '(A,F10.2,A,F10.2,A)') 'NOTE: facet energy balance interval limited to ', dtlim, &
+          ' s (dtEB = ', dtEB, ' s) by the thermal relaxation time of the outer facet layers'
+      end if
+      tnextEB = min(tnextEB, timee + dtlim)
     end if
     call MPI_BCAST(badem, 1, MPI_LOGICAL, 0, comm3d, mpierr)
     if (badem) call abort_all_ranks(1)
+    call MPI_BCAST(tnextEB, 1, MY_REAL, 0, comm3d, mpierr)
 
     allocate(AM(1:nfaclyrs+1,1:nfaclyrs+1))
     allocate(inAM(1:nfaclyrs+1,1:nfaclyrs+1))
@@ -401,6 +405,25 @@ contains
 
   end subroutine initEB
 
+  real function ebdtlimit()
+    !Largest stable EB interval. Facet emission (calclw) and the sensible heat
+    !flux are explicit, so the outer layer must not relax within one interval:
+    !the column scheme becomes unstable above about 1.2 tau, with
+    !tau = C1 d1 / (2 (4 eps sigma T^3 + hc)) at the current surface temperature
+    !and a nominal convective coefficient hc. Returns min(dtEB, ebsafety*tau).
+    use modglobal, only: nfcts, boltz, dtEB
+    use initfac, only: facem, faccp, facd, facT, facets
+    integer :: n
+    real :: tau
+
+    ebdtlimit = dtEB
+    do n = 1, nfcts
+      if (facets(n) < -100) cycle
+      tau = faccp(n, 1)*facd(n, 1)/(2.*(4.*facem(n)*boltz*max(facT(n, 1), 250.)**3 + hcnom))
+      ebdtlimit = min(ebdtlimit, ebsafety*tau)
+    end do
+  end function ebdtlimit
+
   subroutine calclw
     !Longwave exchange between facets and the sky, including multiple reflections.
     !
@@ -411,9 +434,11 @@ contains
     !   L_down_n = svf_n L_sky + sum_m F_nm L_up_m
     !
     !with F_nm the view factor from n to m. This is solved by Jacobi iteration
-    !on L_down, which contracts by max_n (1 - eps_n) sum_m F_nm < 1 per pass
-    !(= (1 - eps)(1 - svf) for closed view factors). It starts from the previous
-    !solution, which changes little between EB steps.
+    !on L_down, which contracts by rho = max_n sum_m F_nm (1 - eps_m) < 1 per
+    !pass, so the error after a pass is at most rho/(1-rho) times its largest
+    !change. It stops when that bound is below rad_atol + rad_rtol*L_down_n on
+    !every facet (the criterion udprep uses for shortwave), starting from the
+    !previous solution, which changes little between EB steps.
     !On exit facLWin = L_down and facLWout = L_up, so the net longwave of a facet
     !is L* = facLWin - facLWout = eps_n (L_down_n - sigma T_n^4).
     !Given reciprocity (A_n F_nm = A_m F_mn) and closure (sum_m F_nm + svf_n = 1),
@@ -422,14 +447,30 @@ contains
     !sky. Uniform T with L_sky = sigma T^4 gives L* = 0 on every facet.
     use modglobal, only:nfcts, boltz, skyLW, nnz
     use initfac, only:facem, vf, svf, facT, facLWin, facLWout, vfsparse, ivfsparse, jvfsparse
-    integer, parameter :: maxiter = 1000
-    real, parameter :: reltol = 1.e-10
-    real :: change, irrmax
-    integer :: it
+    integer, parameter :: maxiter = 10000
+    real :: change, bound
+    integer :: it, iret, n
     logical :: converged
 
     if (.not. allocated(lwemis)) then
       allocate(lwemis(nfcts), lwradj(nfcts), lwirr(nfcts), lwirrold(nfcts))
+      !contraction factor: row sums of F (1 - eps)
+      lwradj = 1. - facem(1:nfcts)
+      if (lvfsparse) then
+        lwirr = 0.
+        do n = 1, nnz
+          lwirr(ivfsparse(n)) = lwirr(ivfsparse(n)) + vfsparse(n)*lwradj(jvfsparse(n))
+        end do
+      else
+        lwirr = matmul(vf(1:nfcts, 1:nfcts), lwradj)
+      end if
+      lwrho = maxval(lwirr)
+      if (lwrho >= 1.) then
+        write(0, '(A,F8.5,A)') 'ERROR: calclw: longwave reflections do not decay (contraction factor ', lwrho, &
+          ' >= 1): some facets see only perfect reflectors (emissivity 0) and no sky'
+        flush(0)
+        call MPI_ABORT(MPI_COMM_WORLD, 1, iret)
+      end if
     end if
 
     lwemis = facem(1:nfcts)*boltz*facT(1:nfcts, 1)**4
@@ -446,15 +487,17 @@ contains
       lwradj = lwemis + (1. - facem(1:nfcts))*lwirrold
       call irradiance(lwradj, lwirr)
       change = maxval(abs(lwirr - lwirrold))
-      irrmax = max(maxval(abs(lwirr)), tiny(1.))
-      if (change <= reltol*irrmax) then
+      bound = lwrho/(1. - lwrho)*change
+      if (bound <= rad_atol + rad_rtol*minval(abs(lwirr))) then
         converged = .true.
         exit
       end if
     end do
     if (.not. converged) then
-      write(0, '(A,I0,A,ES10.3,A)') 'WARNING: calclw longwave radiosity not converged after ', &
-        maxiter, ' iterations (max change ', change, ' W/m2)'
+      write(0, '(A,I0,A,ES10.3,A)') 'ERROR: calclw longwave radiosity not converged after ', &
+        maxiter, ' iterations (error bound ', bound, ' W/m2)'
+      flush(0)
+      call MPI_ABORT(MPI_COMM_WORLD, 1, iret)
     end if
 
     facLWin(1:nfcts) = lwirr
@@ -546,6 +589,8 @@ contains
     use modmpi, only: myid, comm3d, mpierr, MY_REAL
     use modstat_nc, only : writestat_nc, writestat_1D_nc, writestat_2D_nc
     real  :: ca = 0., cb = 0.
+    real  :: dtlim
+    logical, save :: ebnoted = .false.
     integer :: n, m,i,j
 
     if (.not. (lEB)) return
@@ -666,7 +711,16 @@ contains
         end if
 
         tEB = timee !set time of last calculation of energy balance to current time
-        tnextEB = NINT((timee + dtEB))*1.0  !rounded to nearest integer  (e.g. if current time is 10.013s and dtEb=10s, then the next energy balance will be calculated at t>=20s)
+        dtlim = ebdtlimit()
+        if (dtlim < dtEB) then
+          !stability limit of the explicit surface fluxes (see ebdtlimit)
+          if (.not. ebnoted) write(*, '(A,F10.2,A,F10.2,A)') 'NOTE: facet energy balance interval limited to ', &
+            dtlim, ' s (dtEB = ', dtEB, ' s) by the thermal relaxation time of the outer facet layers'
+          ebnoted = .true.
+          tnextEB = timee + dtlim
+        else
+          tnextEB = NINT((timee + dtEB))*1.0  !rounded to nearest integer  (e.g. if current time is 10.013s and dtEb=10s, then the next energy balance will be calculated at t>=20s)
+        end if
         !write (*, *) "time, time next EB", timee, tnextEB
 
         do n = 1, nfcts
