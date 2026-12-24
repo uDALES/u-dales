@@ -63,6 +63,13 @@ def require_current_longwave(sim, source: str) -> None:
     except OSError:
         return  # missing or unreadable: the loader itself reports that
     if not current:
+        if source == MERGED_FACETS:
+            raise ValueError(
+                f"{path.name} has no radiation_convention={RADIATION_CONVENTION} "
+                "attribute: it was merged by an older udcomf, or from facEB files "
+                "written before uDALES #445. Merge again (merge_facet_outputs); that "
+                "rejects any source case that must be rerun."
+            )
         raise ValueError(
             f"{path.name} has no radiation_convention={RADIATION_CONVENTION} "
             "attribute: some or all of its records were written before uDALES #445, "
