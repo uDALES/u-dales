@@ -18,7 +18,7 @@ import pandas as pd
 import json
 import operator
 from pathlib import Path
-from typing import Optional, Union, Dict, Any, List
+from typing import Optional, Union, Dict, Any, List, Callable
 import importlib.util
 import warnings
 
@@ -1100,7 +1100,12 @@ class UDBase:
         return udnetcdf.load_ncdata(filename, var, time_index=time_index,
                                     vertical_indices=vertical_indices)
 
-    def _load_nc_vars(self, filename: Path, names: List[str]) -> Dict[str, np.ndarray]:
+    def _load_nc_vars(
+        self,
+        filename: Path,
+        names: List[str],
+        check_attrs: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ) -> Dict[str, np.ndarray]:
         """Load several variables from one NetCDF file in a single open.
 
         Each variable is returned as a numpy array reversed to the MATLAB
@@ -1108,13 +1113,16 @@ class UDBase:
         :func:`udnetcdf.load_ncdata` returns per variable — but the file is
         opened only once instead of once per variable. Used by
         :meth:`load_seb`, which otherwise re-opened ``facEB``/``facT`` for every
-        term.
+        term. ``check_attrs``, if given, is called with the file's global
+        attributes before any variable is read, so it can reject the file.
         """
         if not filename.exists():
             raise FileNotFoundError(f"File not found: {filename}")
 
         out: Dict[str, np.ndarray] = {}
         with xr.open_dataset(filename) as ds:
+            if check_attrs is not None:
+                check_attrs(dict(ds.attrs))
             for name in names:
                 if name not in ds.data_vars:
                     raise KeyError(f"Variable '{name}' not found in {filename.name}")
@@ -1275,11 +1283,22 @@ class UDBase:
         Returns
         -------
         dict
-            Dictionary containing all SEB terms:
-            - Kstar: Net shortwave radiation
-            - Lstar: Net longwave radiation
-            - Lin: Incoming longwave
-            - Lout: Outgoing longwave
+            Dictionary containing all SEB terms (W/m^2, facet-major
+            ``(n_facets, n_time)``), in the K_down/K_up/L_down/L_up convention:
+            - Kstar: Net shortwave radiation, Kin - Kout
+            - Kin: Incoming shortwave K_down (direct, sky diffuse and reflected
+              by other facets)
+            - Kout: Outgoing shortwave K_up, i.e. reflected shortwave
+            - Krefl: Reflected shortwave, albedo * Kin (same as Kout)
+            - Lstar: Net longwave radiation, Lin - Lout
+            - Lin: Incoming longwave L_down (sky and other facets, including
+              their reflections)
+            - Lout: Outgoing longwave L_up, Lemit + Lrefl
+            - Lemit: Emitted longwave, emissivity * sigma * T^4, computed as
+              Lout - Lrefl; it equals that to within the radiation convergence
+              criterion (0.1 W/m^2 + 0.1 %), so it can be slightly negative on
+              facets with emissivity 0
+            - Lrefl: Reflected longwave, (1 - emissivity) * Lin
             - H: Sensible heat flux
             - E: Latent heat flux
             - G: Ground heat flux
@@ -1291,18 +1310,39 @@ class UDBase:
         >>> seb = sim.load_seb()
         >>> print(seb['Kstar'].shape)
         >>> seb_avg = sim.area_average_seb(seb)
+
+        Notes
+        -----
+        Each record holds the terms applied over the energy-balance interval
+        ending at its time: H and E are interval means, the longwave terms
+        are evaluated from the facet temperatures at the start of the interval
+        (the previous Tsurf record). Facets of type < -100 have no energy
+        balance (G = 0). Files without the global attribute
+        ``radiation_convention = Kdown_Kup_Ldown_Lup`` were written, wholly or
+        partly, before uDALES issue #445, whose longwave omits facet-to-facet
+        reflections; they are rejected with a ValueError and the case must be
+        rerun.
         """
         # Read every energy-balance term in a single open of facEB (previously
         # this file was opened once per term); likewise facT in a single open.
-        try:
-            eb = self._load_nc_vars(
-                self.path / f"facEB.{self.expnr}.nc",
-                ['t', 'netsw', 'LWin', 'LWout', 'hf', 'ef'],
-            )
-        except FileNotFoundError:
+        eb_path = self.path / f"facEB.{self.expnr}.nc"
+        if not eb_path.exists():
             raise FileNotFoundError(
                 f"Surface energy balance file facEB.{self.expnr}.nc not found in {self.path}"
             )
+
+        def require_current_convention(attrs: Dict[str, Any]) -> None:
+            if attrs.get('radiation_convention') != 'Kdown_Kup_Ldown_Lup':
+                raise ValueError(
+                    f"facEB.{self.expnr}.nc predates the K_down/K_up/L_down/L_up output "
+                    "(no radiation_convention attribute): some or all of its records "
+                    "were written before uDALES #445, which omitted longwave reflections "
+                    "between facets, so its energy balance is wrong. Rerun the case."
+                )
+
+        eb = self._load_nc_vars(
+            eb_path, ['t', 'netsw', 'Kin', 'Kout', 'LWin', 'LWout', 'hf', 'ef'],
+            check_attrs=require_current_convention)
         t = eb['t']
         K = eb['netsw']
         Lin = eb['LWin']
@@ -1318,6 +1358,11 @@ class UDBase:
 
         # Calculate derived quantities
         L = Lin - Lout
+        em = self.assign_prop_to_fac('em')[:, np.newaxis]
+        Kin = np.asarray(eb['Kin'], dtype=float)
+        Kout = np.asarray(eb['Kout'], dtype=float)
+        Lrefl = (1.0 - em) * Lin
+        Lemit = Lout - Lrefl
         # Data now comes as (fct, lyr, time) from _load_ncdata, transposed to match MATLAB
         # lam is (n_facets, n_layers), dTdz is (n_facets, n_layers, n_time)
         G = -lam[:, 0, np.newaxis] * dTdz[:, 0, :]  # Ground heat flux: (n_facets, n_time)
@@ -1327,9 +1372,14 @@ class UDBase:
         # _load_ncdata transposes from NetCDF (time, fct) to (fct, time)
         return {
             'Kstar': K,
+            'Kin': Kin,
+            'Kout': Kout,
+            'Krefl': Kout,
             'Lstar': L,
             'Lin': Lin,
             'Lout': Lout,
+            'Lemit': Lemit,
+            'Lrefl': Lrefl,
             'H': -H,  # Sign convention
             'E': -E,  # Sign convention
             'G': G,

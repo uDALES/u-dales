@@ -6,6 +6,7 @@ results (task 7 prerequisite).
 """
 import sys
 import unittest
+import warnings
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -52,12 +53,53 @@ class TestInterpMakima(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.interp(np.array([0.0, 0.0]), np.array([1.0, 2.0]), np.array([0.0]))
 
-class TestNetShortwaveReflections(unittest.TestCase):
-    """Iterative multi-bounce net-shortwave physics (calc_reflections_sw).
+def _parallel_unit_squares() -> float:
+    """View factor between directly opposed unit squares one unit apart."""
+    X = Y = 1.0
+    return 2.0 / (np.pi * X * Y) * (
+        np.log(np.sqrt((1 + X**2) * (1 + Y**2) / (1 + X**2 + Y**2)))
+        + X * np.sqrt(1 + Y**2) * np.arctan(X / np.sqrt(1 + Y**2))
+        + Y * np.sqrt(1 + X**2) * np.arctan(Y / np.sqrt(1 + X**2))
+        - X * np.arctan(X) - Y * np.arctan(Y)
+    )
 
-    Ground-truth values captured from the current implementation; also checks the
-    physical invariants (no-reflection limit, energy split) so the numerics are
-    pinned before the compute is separated from the section's IO (task 7).
+
+def _perpendicular_unit_squares() -> float:
+    """View factor between perpendicular unit squares sharing an edge."""
+    W = H = 1.0
+    r = np.sqrt(H**2 + W**2)
+    a = (1 + W**2) * (1 + H**2) / (1 + W**2 + H**2)
+    b = (W**2 * (1 + W**2 + H**2) / ((1 + W**2) * (W**2 + H**2))) ** (W**2)
+    c = (H**2 * (1 + H**2 + W**2) / ((1 + H**2) * (H**2 + W**2))) ** (H**2)
+    return (W * np.arctan(1 / W) + H * np.arctan(1 / H) - r * np.arctan(1 / r)
+            + 0.25 * np.log(a * b * c)) / (np.pi * W)
+
+
+def _open_unit_cube():
+    """Floor (0) and walls (1..4, 1 facing 3, 2 facing 4) of a cube open at the top.
+
+    Analytical view factors: all faces have unit area, so F is symmetric
+    (exactly reciprocal), and each row plus the sky view factor (the open top)
+    sums to one.
+    """
+    fpar, fperp = _parallel_unit_squares(), _perpendicular_unit_squares()
+    F = np.zeros((5, 5))
+    F[0, 1:] = F[1:, 0] = fperp
+    for w in range(1, 5):
+        opposite = (w + 1) % 4 + 1
+        for v in range(1, 5):
+            if v != w:
+                F[w, v] = fpar if v == opposite else fperp
+    svf = np.array([fpar] + [fperp] * 4)
+    return F, svf
+
+
+class TestNetShortwaveReflections(unittest.TestCase):
+    """Multi-bounce net shortwave (calc_reflections_sw), uDALES #445.
+
+    Every bounce is followed until the error of the incident shortwave is within
+    the common radiation criterion RAD_ATOL + RAD_RTOL*K_down, so the shortwave
+    budget closes to that bound.
     """
 
     @staticmethod
@@ -65,6 +107,18 @@ class TestNetShortwaveReflections(unittest.TestCase):
         # self is unused by calc_reflections_sw; a bare instance is enough.
         section = object.__new__(RadiationSection)
         return section.calc_reflections_sw(*args, **kwargs)
+
+    @staticmethod
+    def _exact(sdir, dsky, vf, svf, albedo):
+        kdown = np.linalg.solve(np.eye(len(sdir)) - vf * albedo[None, :], sdir + dsky * svf)
+        return (1.0 - albedo) * kdown, kdown
+
+    def _assert_within_criterion(self, knet, sdir, dsky, vf, svf, albedo):
+        from udprep import _radiation_compute as rc
+
+        exact, kdown = self._exact(sdir, dsky, vf, svf, albedo)
+        tol = (1.0 - albedo) * (rc.RAD_ATOL + rc.RAD_RTOL * kdown)
+        self.assertTrue(np.all(np.abs(knet - exact) <= tol), (knet, exact))
 
     def test_no_view_factors_reduces_to_absorbed_direct_plus_diffuse(self):
         # With vf=0 there are no reflections: knet = (1-albedo)*(sdir + dsky*svf).
@@ -75,28 +129,58 @@ class TestNetShortwaveReflections(unittest.TestCase):
         np.testing.assert_allclose(knet, [50.0, 100.0])
 
     def test_mutual_reflection_between_two_facets(self):
-        vf = np.array([[0.0, 0.5], [0.5, 0.0]])
-        knet = self._reflect(
-            np.array([100.0, 0.0]), 0.0, vf,
-            np.array([0.5, 0.5]), np.array([0.5, 0.5]),
-        )
-        np.testing.assert_allclose(knet, [53.320312, 13.28125], rtol=1e-6)
+        # K1 = 100 + 0.25 K2, K2 = 0.25 K1  ->  knet = 0.5*(320/3, 80/3)
+        args = (np.array([100.0, 0.0]), 0.0, np.array([[0.0, 0.5], [0.5, 0.0]]),
+                np.array([0.5, 0.5]), np.array([0.5, 0.5]))
+        knet = self._reflect(*args)
+        np.testing.assert_allclose(knet, [160.0 / 3.0, 40.0 / 3.0], atol=0.05)
+        self._assert_within_criterion(knet, *args)
 
     def test_diffuse_sky_contribution(self):
-        vf = np.array([[0.0, 0.5], [0.5, 0.0]])
-        knet = self._reflect(
-            np.array([50.0, 50.0]), 100.0, vf,
-            np.array([0.3, 0.7]), np.array([0.2, 0.2]),
-        )
-        np.testing.assert_allclose(knet, [74.24, 103.36], rtol=1e-6)
+        args = (np.array([50.0, 50.0]), 100.0, np.array([[0.0, 0.5], [0.5, 0.0]]),
+                np.array([0.3, 0.7]), np.array([0.2, 0.2]))
+        knet = self._reflect(*args)
+        np.testing.assert_allclose(knet, [74.343434, 103.434343], atol=0.25)  # criterion: 0.1 + 0.1 % of K_down
+        self._assert_within_criterion(knet, *args)
 
     def test_zero_albedo_absorbs_all_incoming(self):
-        # albedo=0 -> nothing reflected -> knet == sdir + dsky*svf, one iteration.
+        # albedo=0 -> nothing reflected -> knet == sdir + dsky*svf.
         knet = self._reflect(
             np.array([80.0, 120.0]), 50.0, np.array([[0.0, 1.0], [1.0, 0.0]]),
             np.array([0.5, 0.5]), np.array([0.0, 0.0]),
         )
         np.testing.assert_allclose(knet, [80.0 + 50.0 * 0.5, 120.0 + 50.0 * 0.5])
+
+    def test_open_cube_view_factors_are_reciprocal_and_closed(self):
+        F, svf = _open_unit_cube()
+        np.testing.assert_allclose(F, F.T, atol=1e-15)
+        np.testing.assert_allclose(F.sum(axis=1) + svf, 1.0, atol=1e-12)
+
+    def test_open_cube_shortwave_budget_closes(self):
+        # What enters through the open top is absorbed or leaves through it again.
+        from udprep import _radiation_compute as rc
+
+        F, svf = _open_unit_cube()
+        sdir = np.array([600.0, 300.0, 0.0, 0.0, 0.0])
+        dsky = 120.0
+        for albedo in (np.full(5, 0.3), np.array([0.9, 0.8, 0.1, 0.5, 0.95])):
+            with self.subTest(albedo=albedo):
+                knet = self._reflect(sdir, dsky, F, svf, albedo)
+                self._assert_within_criterion(knet, sdir, dsky, F, svf, albedo)
+                kdown = knet / (1.0 - albedo)
+                entering = np.sum(sdir + dsky * svf)
+                escaping = np.sum(svf * albedo * kdown)
+                bound = np.sum(rc.RAD_ATOL + rc.RAD_RTOL * kdown)
+                self.assertLessEqual(abs(entering - knet.sum() - escaping), bound)
+
+    def test_high_albedo_is_not_truncated(self):
+        # The former 1 %-per-bounce stop lost ~1 % here; the error bound does not.
+        F, svf = _open_unit_cube()
+        sdir = np.array([800.0, 0.0, 0.0, 0.0, 0.0])
+        albedo = np.full(5, 0.9)
+        knet = self._reflect(sdir, 0.0, F, svf, albedo)
+        exact, _ = self._exact(sdir, 0.0, F, svf, albedo)
+        self.assertLess(abs(knet.sum() - exact.sum()) / exact.sum(), 1e-3)
 
     def test_validation(self):
         with self.assertRaises(ValueError):
@@ -104,7 +188,46 @@ class TestNetShortwaveReflections(unittest.TestCase):
                           np.array([1.0]), np.array([0.5, 0.5]))  # shape mismatch
         with self.assertRaises(ValueError):
             self._reflect(np.array([1.0]), 0.0, np.zeros((1, 1)),
-                          np.array([1.0]), np.array([0.5]), tol=0.0)
+                          np.array([1.0]), np.array([0.5]), rtol=0.0, atol=0.0)
+
+    def test_non_decaying_reflections_raise(self):
+        # two perfect mirrors that only see each other
+        with self.assertRaises(RuntimeError):
+            self._reflect(np.array([1.0, 0.0]), 0.0, np.array([[0.0, 1.0], [1.0, 0.0]]),
+                          np.array([0.0, 0.0]), np.array([1.0, 1.0]))
+
+    def test_mirror_without_sky_converges_with_two_step_bound(self):
+        # facet 0 has no sky and sees only facet 1, a perfect mirror that sees
+        # half sky: rho_1 = 1 but rho_2 = 0, and x is exact after two passes:
+        # x1 = s1, x0 = s0 + x1
+        from udprep import _radiation_compute as rc
+        x = rc.incident_with_reflections(
+            np.array([10.0, 20.0]), np.array([[0.0, 1.0], [0.5, 0.0]]),
+            np.array([0.0, 1.0]))
+        np.testing.assert_allclose(x, [30.0, 20.0])
+
+    def test_iteration_cap_warns_and_returns_last_iterate(self):
+        # slow decay (rho = 0.99) cannot meet the criterion in 5 passes
+        from udprep import _radiation_compute as rc
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            x = rc.incident_with_reflections(
+                np.array([100.0]), np.array([[0.99]]), np.array([1.0]), max_iter=5)
+        messages = [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
+        self.assertTrue(any("not converged after 5 iterations" in m and "facet 0" in m
+                            for m in messages))
+        np.testing.assert_allclose(x, 100.0 * sum(0.99**k for k in range(6)))
+
+    def test_rtol_is_active(self):
+        # one facet reflecting into itself: x = s/(1-r); with atol tiny the
+        # relative criterion alone must stop the iteration near 1e-3
+        from udprep import _radiation_compute as rc
+        x = rc.incident_with_reflections(
+            np.array([1000.0]), np.array([[0.5]]), np.array([0.9]),
+            rtol=1e-3, atol=1e-12)
+        exact = 1000.0 / (1.0 - 0.45)
+        self.assertLessEqual(abs(x[0] - exact), 1e-3 * x[0])
+        self.assertGreater(abs(x[0] - exact), 1e-6 * exact)  # stopped early
 
     def test_section_wrapper_delegates_to_pure_function(self):
         from udprep import _radiation_compute as rc

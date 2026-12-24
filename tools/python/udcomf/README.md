@@ -284,7 +284,7 @@ unless an explicit input/output directory is passed:
 | Gathered `stats_t.<expnr>.nc` or `stats_tkslice.<expnr>.nc` | `tha`, `pabs`, `qt`, `ql`, `ws_local`, `ws_10`, coordinates, and saved times. |
 | `shortwave_forcing.<expnr>.nc` | Atmospheric DNI, diffuse horizontal irradiance, and solar angles before facet mapping. |
 | `timedepsw.inp.<expnr>` | Facet absorbed net shortwave after uDALES preprocessing shading/reflection. |
-| `facEB.<expnr>.nc` | Facet timestamps and emitted `LWout`; also carries archived SEB output. |
+| `facEB.<expnr>.nc` | Facet timestamps and outgoing longwave `LWout`; also carries archived SEB output. |
 | `timedeplw.inp.<expnr>` | Downward sky-longwave forcing interpolated to facet-output times. |
 | `facT.<expnr>.nc` | Not read by the comfort pipeline; receptor longwave uses `facEB.LWout`. |
 
@@ -366,14 +366,15 @@ is opaque and contributes zero reflected shortwave.
 
 ### Longwave
 
-`facEB.LWout = emissivity * sigma * T_surface^4` is treated as Lambertian facet
+`facEB.LWout = emissivity * sigma * T_surface^4 + (1 - emissivity) * LWin`, the
+outgoing (emitted + reflected) longwave, is treated as Lambertian facet
 exitance, so facet radiance is `LWout/pi`. `timedeplw.LWsky` is represented as
 isotropic sky radiance `LWsky/pi` and linearly interpolated to each facet-output
-timestamp. `facEB.LWin` is emissivity-weighted absorbed longwave and is not a
-source radiance.
-
-The uDALES facet exchange does not include reflected longwave, so the
-postprocessor does not invent it. A longwave ray that reaches unmeshed ground
+timestamp. `facEB.LWin` is incoming longwave at the facet and is not a source
+radiance. facEB files written, wholly or partly, before uDALES issue #445 lack
+the global attribute `radiation_convention = Kdown_Kup_Ldown_Lup`; their
+surface energy balance ignored facet longwave reflections, so udcomf (and the
+warm-start merge) rejects them and the case must be rerun. A longwave ray that reaches unmeshed ground
 or a back-facing facet is a hard error because its source emission is unknown;
 a complete, consistently oriented ground/facet mesh is required.
 
@@ -707,8 +708,9 @@ custom person parameters, warm-start example, and `nohup` command are in the
   resources.
 - Vegetation attenuation and vegetation longwave emission are not implemented.
   Cases with loaded trees/vegetation raise instead of silently ignoring them.
-- Diffuse sky is isotropic; facet reflection/emission is Lambertian; longwave
-  reflection is absent because the uDALES facet model does not provide it.
+- Diffuse sky is isotropic; facet reflection/emission is Lambertian. Facet
+  longwave sources include reflection only for facEB files written after uDALES
+  #445; older files are rejected (see Longwave).
 - The radiation output contains irradiance in W m-2. It is never multiplied by
   receptor or facet area during the comfort calculation.
 - A complete, correctly ordered and consistently oriented triangular STL is
@@ -754,7 +756,7 @@ longwave source of its `facEB` outputs before loading longwave states. Pass
 case directories (the case itself included if its own records belong to the
 chain) to `sim.comf.prepare_facet_outputs(case_paths=[...])`; copied
 `facEB.<case>.nc` paths are accepted too. Only the facet timestamps `t` and
-the emitted longwave `LWout` are merged, because they are the only facEB
+the outgoing longwave `LWout` are merged, because they are the only facEB
 quantities any index needs; `facT` is not read by the pipeline and is not
 merged. The same operation is available without loading the full `UDBase`
 case:
@@ -822,6 +824,12 @@ albedo `a < 1`, reflected exitance is `a * netsw / (1 - a)` in W m-2. The
 receptor calculation assumes that this reflection is Lambertian, so its
 radiance is reflected exitance divided by pi. An albedo of exactly one cannot
 be inverted from absorbed flux and is rejected.
+
+Since uDALES #445 the preprocessing follows facet-to-facet reflections until
+the error bound is below 0.1 W m-2 or 0.1 % of the incident flux, so `netsw`,
+and hence the reflected exitance, includes all bounces to that accuracy. Older
+`timedepsw` files stopped earlier and can miss up to a few percent of the
+reflected shortwave in deep, bright canyons; regenerate them to correct this.
 
 The HARMONIE-derived `dsky` is diffuse **horizontal** irradiance. This stage
 assumes an isotropic upper sky with radiance `dsky / pi`. A ray from the receptor
@@ -1060,13 +1068,16 @@ forcing is linearly interpolated to the `facEB` timestamp, matching uDALES's
 time-dependent sky-longwave interpolation within the forcing range. Outside
 that range, the loader rejects the timestamp instead of guessing a value.
 
-The facet source is archived `LWout = emissivity * sigma * T_surface**4` in
-W m-2. It already incorporates the facet surface temperature and emissivity;
-the comfort calculation does not rerun the surface energy balance. In contrast,
-`facEB.LWin` is emissivity-weighted **absorbed** longwave at the facet, not a
-source radiance or pedestrian irradiance. uDALES's facet longwave exchange
-includes sky and facet emission, but not longwave reflection; this calculation
-does not add reflected longwave that the simulation did not represent.
+The facet source is archived
+`LWout = emissivity * sigma * T_surface**4 + (1 - emissivity) * LWin` in W m-2,
+the outgoing longwave of the facet over the energy-balance interval ending at
+the record time, evaluated from the facet temperature at the start of that
+interval (so it lags the record time by up to `dtEB`). It already incorporates the facet surface
+temperature, emissivity and the longwave the facet reflects (uDALES solves the
+grey, diffuse radiosity system between facets and sky since issue #445); the
+comfort calculation does not rerun the surface energy balance. In contrast,
+`facEB.LWin` is the **incoming** longwave at the facet, not a source radiance
+or pedestrian irradiance. Files written before #445 are rejected; rerun the case.
 
 `longwave_at_receptor` integrates isotropic sky radiance `LWsky / pi` and
 Lambertian facet radiance `LWout / pi` over six receiving hemispheres. A ray
@@ -1077,7 +1088,7 @@ multiple longwave times. `longwave_plane` returns native `(x, y)` arrays with
 NaN at solid or unselected cells. Window means and files are written by
 `write_radiation`.
 
-An unmeshed-ground or back-face hit is rejected: its emitted longwave is
+An unmeshed-ground or back-face hit is rejected: its outgoing longwave is
 unknown, so zero would silently bias the comfort calculation. A complete,
 consistently oriented ground facet mesh is required. Vegetation emission and
 attenuation are not implemented (vegetation cases raise). The sky is isotropic,

@@ -18,7 +18,7 @@ import numpy as np
 from udprep.solar import nsun_from_angles
 from .heights import configured_receptor_heights, height_tag, validate_heights
 from .logs import stage_logger
-from .sources import FACET_SOURCES, load_facets
+from .sources import FACET_SOURCES, load_facets, require_current_longwave
 
 log = stage_logger("radiation")
 
@@ -76,7 +76,7 @@ class ShortwaveState:
 
 @dataclass(frozen=True)
 class LongwaveState:
-    """Archived sky forcing and emitted facet exitance at one EB output time."""
+    """Archived sky forcing and outgoing facet longwave at one EB output time."""
 
     time: float
     sky_irradiance: float
@@ -457,12 +457,16 @@ class UDComfRadiation:
     def load_longwave_state(self, time_index: int, *, facet_source: str = "facEB") -> LongwaveState:
         """Read one EB record and interpolate saved sky LW to its timestamp.
 
-        uDALES writes LWout=emissivity*sigma*T_surface**4 after updating facet
-        temperature. LWin is emissivity-weighted absorption, not a source
-        radiance for pedestrian receptors. ``facet_source`` is ``facEB`` or
-        the warm-start ``merged_facEB``.
+        uDALES writes LWout = emissivity*sigma*T_surface**4 + (1 - emissivity)*LWin,
+        the outgoing (emitted + reflected) longwave over the EB interval ending
+        at the record time, evaluated from the facet temperatures at its start
+        (uDALES #445). LWin is incoming longwave at the facet, not a source
+        radiance for pedestrian receptors. ``facet_source`` is ``facEB`` or the
+        warm-start ``merged_facEB``; files written before #445 (without the
+        ``radiation_convention`` attribute) are rejected: rerun the case.
         """
         index = operator.index(time_index)
+        require_current_longwave(self.sim, facet_source)
         times = np.asarray(load_facets(self.sim, facet_source, "t"), dtype=float)
         if times.ndim != 1 or not 0 <= index < len(times):
             raise IndexError("Facet EB time_index is outside the archive")
@@ -481,7 +485,7 @@ class UDComfRadiation:
             raise ValueError("Facet EB timestamp is outside saved sky longwave forcing")
         exitance = np.asarray(load_facets(self.sim, facet_source, "LWout", time_index=index), dtype=float)
         if exitance.ndim != 1 or not np.isfinite(exitance).all() or np.any(exitance < 0):
-            raise ValueError("Facet emitted longwave exitance must be finite and nonnegative")
+            raise ValueError("Facet outgoing longwave exitance must be finite and nonnegative")
         return LongwaveState(
             time=time,
             sky_irradiance=float(np.interp(time, forcing_times, sky_flux)),
@@ -656,8 +660,8 @@ class UDComfRadiation:
         """Return six longwave irradiances [W m-2] at one fluid receptor.
 
         Sky radiance is LWsky/pi. Facet radiance is archived LWout/pi, which
-        already includes surface temperature and emissivity. uDALES does not
-        include reflected longwave in its facet exchange, so none is added.
+        already includes surface temperature, emissivity and the longwave the
+        facet reflects (uDALES #445).
         """
         point = self._point(point)
         if getattr(self.sim, "ltrees", False):
@@ -674,7 +678,7 @@ class UDComfRadiation:
         if not np.isfinite(sky_irradiance) or sky_irradiance < 0:
             raise ValueError("Sky longwave irradiance must be finite and nonnegative")
         if exitance.ndim != 1 or not np.isfinite(exitance).all() or np.any(exitance < 0):
-            raise ValueError("Facet emitted longwave exitance must be finite and nonnegative")
+            raise ValueError("Facet outgoing longwave exitance must be finite and nonnegative")
         mesh = self._mesh()
         n_facets = mesh.n_cells if mesh is not None else 0
         if exitance.size != n_facets:
@@ -756,6 +760,7 @@ class UDComfRadiation:
                 raise ValueError("Invalid archived shortwave forcing")
             return exitance, forcing["dsky"], forcing
 
+        require_current_longwave(self.sim, facet_source)
         exitance = np.asarray(load_facets(self.sim, facet_source, "LWout"), dtype=float)
         if (exitance.ndim != 2 or exitance.shape[1] != len(times)
                 or not np.isfinite(exitance).all() or np.any(exitance < 0)):

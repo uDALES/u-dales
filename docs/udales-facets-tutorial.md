@@ -479,6 +479,11 @@ Contents of facEB.065.nc:
     t        Time                 s        10020         time
 ```
 
+Files written since [issue #445](https://github.com/uDALES/u-dales/issues/445) also
+contain `Kin` and `Kout` (incoming and reflected shortwave), and `LWin`/`LWout` are
+the incoming and outgoing (emitted + reflected) longwave; see
+[output files](udales-output-files.md).
+
 Let's load and plot the net shortwave radiation at the end time
 
 ```matlab

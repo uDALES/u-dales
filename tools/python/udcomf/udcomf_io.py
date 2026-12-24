@@ -17,7 +17,7 @@ from udconfig import parse_namoptions
 from .heights import bracketing_levels, configured_receptor_heights
 from .logs import stage_logger
 from .schedule import read_stats_schedule
-from .sources import MERGED_FACETS, MERGED_STATISTICS
+from .sources import MERGED_FACETS, MERGED_STATISTICS, RADIATION_CONVENTION
 
 log = stage_logger("merge")
 
@@ -77,6 +77,12 @@ def _inspect_segment(case: str, eb_path: Path, nfcts: int) -> _Segment:
                 raise ValueError(f"Missing or malformed {name} in {eb_path}")
         if eb.variables["LWout"].dimensions != ("time", "fct"):
             raise ValueError(f"LWout must be dimensioned (time, fct) in {eb_path}")
+        if getattr(eb, "radiation_convention", None) != RADIATION_CONVENTION:
+            raise ValueError(
+                f"{eb_path.name} was written, wholly or partly, before uDALES #445 "
+                "(no radiation_convention attribute), which omitted longwave "
+                f"reflections between facets. Rerun case {case}."
+            )
         times = np.asarray(eb.variables["t"][:], dtype=float)
         if (times.ndim != 1 or times.size == 0 or not np.isfinite(times).all()
                 or np.any(np.diff(times) <= 0)):
@@ -89,7 +95,7 @@ def merge_facet_outputs(
 ) -> FacetMergeResult:
     """Merge the longwave source of warm-start facEB files into one file.
 
-    Only the facet timestamps ``t`` and the emitted longwave ``LWout`` are
+    Only the facet timestamps ``t`` and the outgoing longwave ``LWout`` are
     kept: these are the only facEB quantities the comfort indices need (MRT,
     and through it PET and UTCI, and the WBGT sensor balances). facT is not
     read by any index and is not merged. Each source is a case directory or a
@@ -157,7 +163,8 @@ def merge_facet_outputs(
             out.setncattr("udcomf_segment_first_times", json.dumps([float(s.times[0]) for s in segments]))
             out.setncattr("udcomf_segment_last_times", json.dumps([float(s.times[-1]) for s in segments]))
             out.setncattr("udcomf_boundary_gaps_seconds", json.dumps(gaps))
-            out.setncattr("udcomf_contents", "facet timestamps t and emitted longwave LWout only")
+            out.setncattr("udcomf_contents", "facet timestamps t and outgoing longwave LWout only")
+            out.setncattr("radiation_convention", RADIATION_CONVENTION)
             offset = 0
             for segment in segments:
                 with Dataset(segment.eb_path) as eb:

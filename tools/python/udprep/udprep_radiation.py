@@ -628,13 +628,14 @@ class RadiationSection(Section):
         vf,
         svf: np.ndarray,
         albedo: np.ndarray,
-        tol: float = 0.01,
-        max_iter: int = 1000,
+        rtol: float = _radiation_compute.RAD_RTOL,
+        atol: float = _radiation_compute.RAD_ATOL,
+        max_iter: int = 100,
     ) -> np.ndarray:
         """Net shortwave incl. reflections (wrapper over
         :func:`_radiation_compute.net_shortwave_reflections`)."""
         return _radiation_compute.net_shortwave_reflections(
-            sdir, dsky, vf, svf, albedo, tol=tol, max_iter=max_iter
+            sdir, dsky, vf, svf, albedo, rtol=rtol, atol=atol, max_iter=max_iter
         )
     def calc_short_wave(
         self,
