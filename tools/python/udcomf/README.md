@@ -372,7 +372,10 @@ exitance, so facet radiance is `LWout/pi`. `timedeplw.LWsky` is represented as
 isotropic sky radiance `LWsky/pi` and linearly interpolated to each facet-output
 timestamp. `facEB.LWin` is incoming longwave at the facet and is not a source
 radiance. facEB files written before uDALES issue #445 hold the emission only
-in `LWout` (the solver then ignored facet longwave reflections). A longwave ray that reaches unmeshed ground
+in `LWout` (the solver then ignored facet longwave reflections); they lack the
+global attribute `radiation_convention = Kdown_Kup_Ldown_Lup`, and udcomf warns
+that MRT from them is biased low. A warm-start merge keeps the attribute only
+when every source has it. A longwave ray that reaches unmeshed ground
 or a back-facing facet is a hard error because its source emission is unknown;
 a complete, consistently oriented ground/facet mesh is required.
 
@@ -706,8 +709,9 @@ custom person parameters, warm-start example, and `nohup` command are in the
   resources.
 - Vegetation attenuation and vegetation longwave emission are not implemented.
   Cases with loaded trees/vegetation raise instead of silently ignoring them.
-- Diffuse sky is isotropic; facet reflection/emission is Lambertian; longwave
-  reflection is absent because the uDALES facet model does not provide it.
+- Diffuse sky is isotropic; facet reflection/emission is Lambertian. Facet
+  longwave sources include reflection only for facEB files written after uDALES
+  #445; older files trigger a warning (see Longwave).
 - The radiation output contains irradiance in W m-2. It is never multiplied by
   receptor or facet area during the comfort calculation.
 - A complete, correctly ordered and consistently oriented triangular STL is
@@ -821,6 +825,12 @@ albedo `a < 1`, reflected exitance is `a * netsw / (1 - a)` in W m-2. The
 receptor calculation assumes that this reflection is Lambertian, so its
 radiance is reflected exitance divided by pi. An albedo of exactly one cannot
 be inverted from absorbed flux and is rejected.
+
+Since uDALES #445 the preprocessing follows facet-to-facet reflections until
+the error bound is below 0.1 W m-2 or 0.1 % of the incident flux, so `netsw`,
+and hence the reflected exitance, includes all bounces to that accuracy. Older
+`timedepsw` files stopped earlier and can miss up to a few percent of the
+reflected shortwave in deep, bright canyons; regenerate them to correct this.
 
 The HARMONIE-derived `dsky` is diffuse **horizontal** irradiance. This stage
 assumes an isotropic upper sky with radiance `dsky / pi`. A ray from the receptor
