@@ -77,6 +77,41 @@ def _atol_for_output(relpath: str) -> float:
     return 1.0e-10
 
 
+def _legacy_net_shortwave(sdir, dsky, vf, svf, albedo):
+    """netShortwave.m as it was when the MATLAB references were made (before
+    uDALES #445): stop once a bounce adds < 1 % and drop what is still in flight.
+    Used only to compare against the committed MATLAB netsw."""
+    kin0 = sdir + dsky * svf
+    knet = (1.0 - albedo) * kin0
+    kout = albedo * kin0
+    while True:
+        vf_kout = vf @ kout
+        kadd = (1.0 - albedo) * vf_kout
+        kout = albedo * vf_kout
+        knet = knet + kadd
+        if np.max(kadd / np.maximum(knet - kadd, 1.0e-12)) < 0.01:
+            return knet
+
+
+def _shortwave_inputs(case_dir: Path, expnr: str):
+    """Sdir, Dsky, view factors, sky view factors and albedo of a prepared case."""
+    import f90nml
+    from scipy.sparse import coo_matrix
+
+    nml = f90nml.read(case_dir / f"namoptions.{expnr}")
+    dsky = next(float(group[key]) for group in nml.values() for key in group if key.lower() == "dsky")
+    sdir = np.loadtxt(case_dir / "Sdir.txt", comments="#").ravel()
+    svf = np.loadtxt(case_dir / f"svf.inp.{expnr}", comments="#").ravel()
+    ijv = np.loadtxt(case_dir / f"vfsparse.inp.{expnr}", comments="#", ndmin=2)
+    n = len(svf)
+    vf = coo_matrix((ijv[:, 2], (ijv[:, 0].astype(int) - 1, ijv[:, 1].astype(int) - 1)), shape=(n, n)).tocsr()
+    types = np.loadtxt(case_dir / f"facets.inp.{expnr}", comments="#", ndmin=2)[:, 0].astype(int)
+    factypes = np.loadtxt(case_dir / f"factypes.inp.{expnr}", comments="#", ndmin=2)
+    albedo_of = {int(row[0]): row[4] for row in factypes}
+    albedo = np.array([albedo_of[t] for t in types])
+    return sdir, dsky, vf, svf, albedo
+
+
 def _set_namoption(path, key, value, block="INP"):
     def _format(val):
         if isinstance(val, bool):
@@ -182,6 +217,28 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
 
                         ref_data = self._load_numeric_table(reference)
                         gen_data = self._load_numeric_table(regenerated)
+                        if relpath.startswith("netsw.inp."):
+                            # The MATLAB reference predates uDALES #445, which made
+                            # the reflections converge instead of stopping at 1 % per
+                            # bounce. Compare MATLAB with the former algorithm on the
+                            # regenerated inputs, and the new netsw with the exact
+                            # solution within the common criterion.
+                            from udprep import _radiation_compute as rc
+
+                            sdir, dsky, vf, svf, albedo = _shortwave_inputs(temp_case, case_source.name)
+                            gen_data = _legacy_net_shortwave(sdir, dsky, vf, svf, albedo).reshape(ref_data.shape)
+                            regenerated_netsw = self._load_numeric_table(regenerated).ravel()
+                            n = len(svf)
+                            kdown = np.linalg.solve(
+                                np.eye(n) - vf.toarray() * albedo[None, :], sdir + dsky * svf
+                            )
+                            tol = (1.0 - albedo) * (rc.RAD_ATOL + rc.RAD_RTOL * kdown) + 1.0e-4
+                            err = np.abs(regenerated_netsw - (1.0 - albedo) * kdown)
+                            if np.any(err > tol):
+                                mismatches.append(
+                                    f"{relpath}: regenerated netsw differs from the exact solution "
+                                    f"by up to {err.max():.4g} W/m2 (facet {int(err.argmax())})"
+                                )
                         if ref_data.shape != gen_data.shape:
                             mismatches.append(
                                 f"{relpath}: shape mismatch reference {ref_data.shape} vs regenerated {gen_data.shape}"
