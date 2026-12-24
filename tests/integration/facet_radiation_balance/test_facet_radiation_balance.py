@@ -282,7 +282,9 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         run = self.runs["uniform_dense"]
         bb = SIGMA * T0**4
         lstar = run["LWin"][0] - run["LWout"][0]          # first interval: all at T0
-        tol = self.em * (RAD_ATOL + RAD_RTOL * bb) + RTOL * bb
+        # L* = eps (L_down - bb) + (1 - eps) (L_down - L_down of the previous
+        # pass): each term within the criterion, so L* is too
+        tol = RAD_ATOL + RAD_RTOL * bb + RTOL * bb
         self.assertTrue(np.all(np.abs(lstar) <= tol),
                         f"max |L*| = {np.abs(lstar).max():.3f} W/m2 at uniform T")
         np.testing.assert_allclose(run["LWin"][0], bb, rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
@@ -295,10 +297,10 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                     lin, lout = run["LWin"][k], run["LWout"][k]
                     surface = np.sum(self.area * (lin - lout))
                     sky = np.sum(self.area * self.svf * (run["skylw"] - lout))
-                    # each facet's L_down is within the criterion; that error
-                    # reaches the budget at most once per facet
-                    tol = np.sum(self.area * (RAD_ATOL + RAD_RTOL * lin)) \
-                        + RTOL * np.sum(self.area * (lin + lout))
+                    # LWout is what each facet sent and LWin what it received,
+                    # so the budget closes to single-precision round-off,
+                    # independently of the convergence criterion
+                    tol = RTOL * np.sum(self.area * (lin + lout))
                     self.assertLess(
                         abs(surface - sky), tol,
                         f"sum A L* = {surface:.6g} W, sky exchange = {sky:.6g} W",
@@ -392,6 +394,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
     def test_eb_interval_respects_stability_limit(self):
         run = self.runs["accelerated_dense"]
         self.assertIn("facet energy balance interval limited", run["log"])
+        self.assertGreater(len(run["t"]), 1)
         t = np.concatenate([[0.0], run["t"]])
         dtmax = 1.0                                   # LES dtmax of examples/201
         for k in range(len(run["t"])):
