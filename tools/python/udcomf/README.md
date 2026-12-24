@@ -371,11 +371,10 @@ outgoing (emitted + reflected) longwave, is treated as Lambertian facet
 exitance, so facet radiance is `LWout/pi`. `timedeplw.LWsky` is represented as
 isotropic sky radiance `LWsky/pi` and linearly interpolated to each facet-output
 timestamp. `facEB.LWin` is incoming longwave at the facet and is not a source
-radiance. facEB files written before uDALES issue #445 hold the emission only
-in `LWout` (the solver then ignored facet longwave reflections); they lack the
-global attribute `radiation_convention = Kdown_Kup_Ldown_Lup`, and udcomf warns
-that MRT from them is biased low. A warm-start merge keeps the attribute only
-when every source has it. A longwave ray that reaches unmeshed ground
+radiance. facEB files written, wholly or partly, before uDALES issue #445 lack
+the global attribute `radiation_convention = Kdown_Kup_Ldown_Lup`; their
+surface energy balance ignored facet longwave reflections, so udcomf (and the
+warm-start merge) rejects them and the case must be rerun. A longwave ray that reaches unmeshed ground
 or a back-facing facet is a hard error because its source emission is unknown;
 a complete, consistently oriented ground/facet mesh is required.
 
@@ -711,7 +710,7 @@ custom person parameters, warm-start example, and `nohup` command are in the
   Cases with loaded trees/vegetation raise instead of silently ignoring them.
 - Diffuse sky is isotropic; facet reflection/emission is Lambertian. Facet
   longwave sources include reflection only for facEB files written after uDALES
-  #445; older files trigger a warning (see Longwave).
+  #445; older files are rejected (see Longwave).
 - The radiation output contains irradiance in W m-2. It is never multiplied by
   receptor or facet area during the comfort calculation.
 - A complete, correctly ordered and consistently oriented triangular STL is
@@ -1078,7 +1077,7 @@ temperature, emissivity and the longwave the facet reflects (uDALES solves the
 grey, diffuse radiosity system between facets and sky since issue #445); the
 comfort calculation does not rerun the surface energy balance. In contrast,
 `facEB.LWin` is the **incoming** longwave at the facet, not a source radiance
-or pedestrian irradiance. Files written before #445 hold the emission only.
+or pedestrian irradiance. Files written before #445 are rejected; rerun the case.
 
 `longwave_at_receptor` integrates isotropic sky radiance `LWsky / pi` and
 Lambertian facet radiance `LWout / pi` over six receiving hemispheres. A ray

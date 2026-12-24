@@ -18,7 +18,7 @@ import pandas as pd
 import json
 import operator
 from pathlib import Path
-from typing import Optional, Union, Dict, Any, List
+from typing import Optional, Union, Dict, Any, List, Callable
 import importlib.util
 import warnings
 
@@ -1104,8 +1104,7 @@ class UDBase:
         self,
         filename: Path,
         names: List[str],
-        optional: Optional[List[str]] = None,
-        global_attrs: Optional[Dict[str, Any]] = None,
+        check_attrs: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> Dict[str, np.ndarray]:
         """Load several variables from one NetCDF file in a single open.
 
@@ -1114,22 +1113,18 @@ class UDBase:
         :func:`udnetcdf.load_ncdata` returns per variable — but the file is
         opened only once instead of once per variable. Used by
         :meth:`load_seb`, which otherwise re-opened ``facEB``/``facT`` for every
-        term. Names in ``optional`` are returned only when present in the file;
-        a dict passed as ``global_attrs`` is filled with the file's global
-        attributes.
+        term. ``check_attrs``, if given, is called with the file's global
+        attributes before any variable is read, so it can reject the file.
         """
-        optional = list(optional or [])
         if not filename.exists():
             raise FileNotFoundError(f"File not found: {filename}")
 
         out: Dict[str, np.ndarray] = {}
         with xr.open_dataset(filename) as ds:
-            if global_attrs is not None:
-                global_attrs.update(ds.attrs)
-            for name in list(names) + optional:
+            if check_attrs is not None:
+                check_attrs(dict(ds.attrs))
+            for name in names:
                 if name not in ds.data_vars:
-                    if name in optional:
-                        continue
                     raise KeyError(f"Variable '{name}' not found in {filename.name}")
                 data_var = ds[name]
                 if len(data_var.dims) >= 2:
@@ -1319,28 +1314,32 @@ class UDBase:
         ending at its time: H and E are interval means, the longwave terms
         are evaluated from the facet temperatures at the start of the interval
         (the previous Tsurf record). Facets of type < -100 have no energy
-        balance (G = 0). Records written before uDALES issue #445 (a whole
-        file, or the first records of a file a warm start appended to) have no
-        Kin/Kout and an older longwave convention: LWin was the absorbed
-        longwave without facet-to-facet reflections and LWout the emission.
-        For those records Kin/Kout are derived from netsw and the facet
-        albedo, Lin/Lout are returned as stored, Lemit = Lout and Lrefl = 0,
-        and a warning is issued.
+        balance (G = 0). Files without the global attribute
+        ``radiation_convention = Kdown_Kup_Ldown_Lup`` were written, wholly or
+        partly, before uDALES issue #445, whose longwave omits facet-to-facet
+        reflections; they are rejected with a ValueError and the case must be
+        rerun.
         """
         # Read every energy-balance term in a single open of facEB (previously
         # this file was opened once per term); likewise facT in a single open.
-        eb_attrs: Dict[str, Any] = {}
-        try:
-            eb = self._load_nc_vars(
-                self.path / f"facEB.{self.expnr}.nc",
-                ['t', 'netsw', 'LWin', 'LWout', 'hf', 'ef'],
-                optional=['Kin', 'Kout'],
-                global_attrs=eb_attrs,
-            )
-        except FileNotFoundError:
+        eb_path = self.path / f"facEB.{self.expnr}.nc"
+        if not eb_path.exists():
             raise FileNotFoundError(
                 f"Surface energy balance file facEB.{self.expnr}.nc not found in {self.path}"
             )
+
+        def require_current_convention(attrs: Dict[str, Any]) -> None:
+            if attrs.get('radiation_convention') != 'Kdown_Kup_Ldown_Lup':
+                raise ValueError(
+                    f"facEB.{self.expnr}.nc predates the K_down/K_up/L_down/L_up output "
+                    "(no radiation_convention attribute): some or all of its records "
+                    "were written before uDALES #445, which omitted longwave reflections "
+                    "between facets, so its energy balance is wrong. Rerun the case."
+                )
+
+        eb = self._load_nc_vars(
+            eb_path, ['t', 'netsw', 'Kin', 'Kout', 'LWin', 'LWout', 'hf', 'ef'],
+            check_attrs=require_current_convention)
         t = eb['t']
         K = eb['netsw']
         Lin = eb['LWin']
@@ -1356,42 +1355,11 @@ class UDBase:
 
         # Calculate derived quantities
         L = Lin - Lout
-        # Records written before #445 (whole file, or the leading records of a
-        # file a warm start appended to) carry no Kin/Kout and the older
-        # longwave convention; files created since carry the global attribute.
-        n_time = Lin.shape[-1]
-        if eb_attrs.get('radiation_convention') == 'Kdown_Kup_Ldown_Lup':
-            legacy = np.zeros(n_time, dtype=bool)
-        elif 'Kin' in eb and 'Kout' in eb:
-            legacy = ~np.all(np.isfinite(eb['Kin']), axis=0)
-        else:
-            legacy = np.ones(n_time, dtype=bool)
-
-        al = self.assign_prop_to_fac('al')[:, np.newaxis]
         em = self.assign_prop_to_fac('em')[:, np.newaxis]
-        if 'Kin' in eb and 'Kout' in eb:
-            Kin = np.array(eb['Kin'], dtype=float)
-            Kout = np.array(eb['Kout'], dtype=float)
-        else:
-            Kin = np.zeros_like(K, dtype=float)
-            Kout = np.zeros_like(K, dtype=float)
+        Kin = np.asarray(eb['Kin'], dtype=float)
+        Kout = np.asarray(eb['Kout'], dtype=float)
         Lrefl = (1.0 - em) * Lin
         Lemit = Lout - Lrefl
-        if legacy.any():
-            warnings.warn(
-                f"{int(legacy.sum())} of {n_time} records of facEB.{self.expnr}.nc "
-                "predate the K_down/K_up/L_down/L_up output (uDALES #445): there Lin "
-                "is absorbed longwave without facet reflections and Lout is "
-                "emission; Kin/Kout are derived from netsw and albedo and Lrefl is "
-                "set to zero.",
-                stacklevel=2,
-            )
-            with np.errstate(divide='ignore', invalid='ignore'):
-                Kin_old = np.where(al < 1.0, K / (1.0 - al), 0.0)
-            Kin[:, legacy] = Kin_old[:, legacy]
-            Kout[:, legacy] = Kin_old[:, legacy] - K[:, legacy]
-            Lrefl[:, legacy] = 0.0
-            Lemit[:, legacy] = Lout[:, legacy]
         # Data now comes as (fct, lyr, time) from _load_ncdata, transposed to match MATLAB
         # lam is (n_facets, n_layers), dTdz is (n_facets, n_layers, n_time)
         G = -lam[:, 0, np.newaxis] * dTdz[:, 0, :]  # Ground heat flux: (n_facets, n_time)

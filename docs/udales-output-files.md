@@ -46,10 +46,12 @@ terms are evaluated from the facet temperatures at its start (the previous
 `facT` record). Longwave is exchanged between facets by solving the grey,
 diffuse radiosity system, so the net longwave of all facets equals their
 exchange with the sky. `udbase.load_seb`
-also returns the emitted (`Lemit`) and reflected (`Lrefl`) longwave. Files
-written before [issue #445](https://github.com/uDALES/u-dales/issues/445) have no
-`Kin`/`Kout`; there `LWin` was the absorbed longwave without facet reflections
-and `LWout` the emission at the end of the interval.
+also returns the emitted (`Lemit`) and reflected (`Lrefl`) longwave, and `Krefl`
+(= `Kout`). Files written, wholly or partly, before
+[issue #445](https://github.com/uDALES/u-dales/issues/445) lack the global
+attribute `radiation_convention = Kdown_Kup_Ldown_Lup`. Their energy balance
+omitted longwave reflections between facets, so `udbase.load_seb` and udcomf
+reject them: rerun the case.
 
 `tkedump.<expnr>.nc` (`ltkedump`) is **disabled**: the TKE-budget terms are never accumulated, so setting `ltkedump = .true.` aborts the run with an error instead of writing a file of zeros. Tracked in [issue #352](https://github.com/uDALES/u-dales/issues/352).
 

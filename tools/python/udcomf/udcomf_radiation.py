@@ -18,7 +18,7 @@ import numpy as np
 from udprep.solar import nsun_from_angles
 from .heights import configured_receptor_heights, height_tag, validate_heights
 from .logs import stage_logger
-from .sources import FACET_SOURCES, load_facets, warn_if_legacy_longwave
+from .sources import FACET_SOURCES, load_facets, require_current_longwave
 
 log = stage_logger("radiation")
 
@@ -460,13 +460,13 @@ class UDComfRadiation:
         uDALES writes LWout = emissivity*sigma*T_surface**4 + (1 - emissivity)*LWin,
         the outgoing (emitted + reflected) longwave over the EB interval ending
         at the record time, evaluated from the facet temperatures at its start
-        (uDALES #445; older files hold the emission at the record time).
-        LWin is incoming longwave at the facet, not a source radiance for pedestrian receptors. ``facet_source`` is ``facEB`` or the
-        warm-start ``merged_facEB``; a file without the #445
-        ``radiation_convention`` attribute triggers a warning.
+        (uDALES #445). LWin is incoming longwave at the facet, not a source
+        radiance for pedestrian receptors. ``facet_source`` is ``facEB`` or the
+        warm-start ``merged_facEB``; files written before #445 (without the
+        ``radiation_convention`` attribute) are rejected: rerun the case.
         """
         index = operator.index(time_index)
-        warn_if_legacy_longwave(self.sim, facet_source)
+        require_current_longwave(self.sim, facet_source)
         times = np.asarray(load_facets(self.sim, facet_source, "t"), dtype=float)
         if times.ndim != 1 or not 0 <= index < len(times):
             raise IndexError("Facet EB time_index is outside the archive")
@@ -760,7 +760,7 @@ class UDComfRadiation:
                 raise ValueError("Invalid archived shortwave forcing")
             return exitance, forcing["dsky"], forcing
 
-        warn_if_legacy_longwave(self.sim, facet_source)
+        require_current_longwave(self.sim, facet_source)
         exitance = np.asarray(load_facets(self.sim, facet_source, "LWout"), dtype=float)
         if (exitance.ndim != 2 or exitance.shape[1] != len(times)
                 or not np.isfinite(exitance).all() or np.any(exitance < 0)):

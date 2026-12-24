@@ -59,8 +59,8 @@ def _factypes_row(nfaclyrs=3, wallid=1, lam=0.4):
     return " ".join(fields)
 
 
-def _write_nc(path, data_vars, coords):
-    ds = xr.Dataset(data_vars, coords=coords)
+def _write_nc(path, data_vars, coords, attrs=None):
+    ds = xr.Dataset(data_vars, coords=coords, attrs=attrs or {})
     ds.to_netcdf(path)
     ds.close()
 
@@ -351,7 +351,7 @@ class TestLoadSeb(_CaseBase):
     """load_seb assembles facEB + facT + material conductivity into the SEB dict."""
 
     def _write_seb_inputs(self, n_facets=2, n_time=2, lam=0.4, legacy=False,
-                          legacy_records=0):
+                          mixed=False):
         fct = list(range(n_facets))
         time = list(range(n_time))
         lyr = [0, 1, 2]
@@ -364,16 +364,21 @@ class TestLoadSeb(_CaseBase):
             "hf": (("time", "fct"), 2.0 * ones_ft),
             "ef": (("time", "fct"), 3.0 * ones_ft),
         }
+        attrs = {}
         if not legacy:
             # albedo 0.2 in _factypes_row: Kin = netsw / 0.8, Kout = Kin - netsw
             kin = 6.25 * ones_ft
             kout = 1.25 * ones_ft
-            # records a warm start appended to a pre-#445 file: Kin/Kout missing
-            kin[:legacy_records] = np.nan
-            kout[:legacy_records] = np.nan
+            if mixed:
+                # a warm start appended to a pre-#445 file: the file stays
+                # unstamped and its first records have no Kin/Kout
+                kin[:1] = np.nan
+                kout[:1] = np.nan
+            else:
+                attrs["radiation_convention"] = "Kdown_Kup_Ldown_Lup"
             eb_vars["Kin"] = (("time", "fct"), kin)
             eb_vars["Kout"] = (("time", "fct"), kout)
-        _write_nc(self.workdir / "facEB.001.nc", eb_vars, {"time": time, "fct": fct})
+        _write_nc(self.workdir / "facEB.001.nc", eb_vars, {"time": time, "fct": fct}, attrs)
         T = 300.0 * np.ones((n_time, len(lyr), n_facets))
         dTdz = np.ones((n_time, len(lyr), n_facets))  # layer-0 gradient == 1
         _write_nc(
@@ -416,28 +421,15 @@ class TestLoadSeb(_CaseBase):
         np.testing.assert_allclose(seb["Lemit"], 1.0 - 0.1 * 4.0)
         np.testing.assert_allclose(seb["Lemit"] + seb["Lrefl"], seb["Lout"])
 
-    def test_load_seb_legacy_file_warns_and_derives_shortwave(self):
+    def test_load_seb_rejects_pre_445_file(self):
         self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4, legacy=True)
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            seb = self._sim().load_seb()
-        self.assertTrue(any("#445" in str(w.message) for w in caught))
-        np.testing.assert_allclose(seb["Kin"], 5.0 / 0.8)
-        np.testing.assert_allclose(seb["Kout"], 5.0 / 0.8 - 5.0)
-        np.testing.assert_allclose(seb["Lrefl"], 0.0)
-        np.testing.assert_allclose(seb["Lemit"], seb["Lout"])
-        np.testing.assert_allclose(seb["Lstar"], 3.0)
+        with self.assertRaisesRegex(ValueError, "#445.*Rerun"):
+            self._sim().load_seb()
 
-    def test_load_seb_mixed_file_converts_only_old_records(self):
-        self._write_seb_inputs(n_facets=2, n_time=3, lam=0.4, legacy_records=1)
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            seb = self._sim().load_seb()
-        self.assertTrue(any("1 of 3 records" in str(w.message) for w in caught))
-        np.testing.assert_allclose(seb["Lrefl"][:, 0], 0.0)
-        np.testing.assert_allclose(seb["Lrefl"][:, 1:], 0.1 * 4.0)
-        np.testing.assert_allclose(seb["Kin"], 6.25)
-        np.testing.assert_allclose(seb["Kout"], 1.25)
+    def test_load_seb_rejects_file_appended_to_pre_445_file(self):
+        self._write_seb_inputs(n_facets=2, n_time=3, lam=0.4, mixed=True)
+        with self.assertRaisesRegex(ValueError, "#445.*Rerun"):
+            self._sim().load_seb()
 
     def test_load_seb_missing_file_raises(self):
         # No facEB file present.

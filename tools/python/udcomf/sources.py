@@ -10,7 +10,6 @@ those are read directly here.
 from __future__ import annotations
 
 from pathlib import Path
-import warnings
 
 from netCDF4 import Dataset
 import numpy as np
@@ -48,11 +47,11 @@ def facet_longwave_includes_reflection(path: Path) -> bool:
         return getattr(ds, "radiation_convention", None) == RADIATION_CONVENTION
 
 
-def warn_if_legacy_longwave(sim, source: str) -> None:
-    """Warn when facet LWout lacks reflected longwave (pre-#445 records).
+def require_current_longwave(sim, source: str) -> None:
+    """Reject facet output whose LWout lacks reflected longwave (pre-#445).
 
-    Such records hold only facet emission, so receptor longwave and the mean
-    radiant temperature built from it are biased low where facets see facets.
+    Such files hold, in some or all records, only facet emission, and their
+    surface energy balance omitted longwave reflections: the case must be rerun.
     """
     if source not in FACET_SOURCES:
         raise ValueError(f"source must be one of {list(FACET_SOURCES)}")
@@ -64,12 +63,10 @@ def warn_if_legacy_longwave(sim, source: str) -> None:
     except OSError:
         return  # missing or unreadable: the loader itself reports that
     if not current:
-        warnings.warn(
-            f"{path.name}: LWout has no radiation_convention={RADIATION_CONVENTION} "
-            "attribute, so some or all records predate uDALES #445 and hold facet "
-            "emission only, without reflected longwave. Receptor longwave and MRT "
-            "from those records are biased low; rerun the case to correct them.",
-            stacklevel=2,
+        raise ValueError(
+            f"{path.name} has no radiation_convention={RADIATION_CONVENTION} "
+            "attribute: some or all of its records were written before uDALES #445, "
+            "which omitted longwave reflections between facets. Rerun the case."
         )
 
 

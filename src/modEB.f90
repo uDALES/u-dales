@@ -382,7 +382,8 @@ contains
           if (oldfile) then
             write(*, '(A)') 'WARNING: '//trim(EBname)//' was written before uDALES #445; the records '// &
               'appended now use the Kdown/Kup/Ldown/Lup convention (LWin incoming, LWout emitted + '// &
-              'reflected) and add Kin/Kout. udbase.load_seb converts the older records.'
+              'reflected), but the file stays marked as old: udbase and udcomf reject it. '// &
+              'Rerun the case from the start, or move the old file aside, to get usable output.'
           end if
         end if
         if (nrecT==0) then

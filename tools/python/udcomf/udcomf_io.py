@@ -17,8 +17,7 @@ from udconfig import parse_namoptions
 from .heights import bracketing_levels, configured_receptor_heights
 from .logs import stage_logger
 from .schedule import read_stats_schedule
-from .sources import (MERGED_FACETS, MERGED_STATISTICS, RADIATION_CONVENTION,
-                      facet_longwave_includes_reflection)
+from .sources import MERGED_FACETS, MERGED_STATISTICS, RADIATION_CONVENTION
 
 log = stage_logger("merge")
 
@@ -78,6 +77,12 @@ def _inspect_segment(case: str, eb_path: Path, nfcts: int) -> _Segment:
                 raise ValueError(f"Missing or malformed {name} in {eb_path}")
         if eb.variables["LWout"].dimensions != ("time", "fct"):
             raise ValueError(f"LWout must be dimensioned (time, fct) in {eb_path}")
+        if getattr(eb, "radiation_convention", None) != RADIATION_CONVENTION:
+            raise ValueError(
+                f"{eb_path.name} was written, wholly or partly, before uDALES #445 "
+                "(no radiation_convention attribute), which omitted longwave "
+                f"reflections between facets. Rerun case {case}."
+            )
         times = np.asarray(eb.variables["t"][:], dtype=float)
         if (times.ndim != 1 or times.size == 0 or not np.isfinite(times).all()
                 or np.any(np.diff(times) <= 0)):
@@ -159,14 +164,7 @@ def merge_facet_outputs(
             out.setncattr("udcomf_segment_last_times", json.dumps([float(s.times[-1]) for s in segments]))
             out.setncattr("udcomf_boundary_gaps_seconds", json.dumps(gaps))
             out.setncattr("udcomf_contents", "facet timestamps t and outgoing longwave LWout only")
-            legacy = [s.case for s in segments
-                      if not facet_longwave_includes_reflection(s.eb_path)]
-            if legacy:
-                log.warning("facets: LWout in %s predates uDALES #445 (emission only, "
-                            "no reflected longwave); the merged file is marked legacy",
-                            legacy)
-            else:
-                out.setncattr("radiation_convention", RADIATION_CONVENTION)
+            out.setncattr("radiation_convention", RADIATION_CONVENTION)
             offset = 0
             for segment in segments:
                 with Dataset(segment.eb_path) as eb:
