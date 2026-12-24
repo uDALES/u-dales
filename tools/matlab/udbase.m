@@ -954,10 +954,6 @@ classdef udbase < dynamicprops
             %   obj = udbase(expnr);
             %   obj.load_seb();
 
-            % Since uDALES #445 LWin/LWout are incoming/outgoing (emitted +
-            % reflected) longwave and facEB also has Kin/Kout; L* = Lin - Lout
-            % holds in both conventions. Reflected components: see the Python
-            % udbase.load_seb (this MATLAB tool is being retired).
             t = load_fac_eb(obj, 't');
             K = load_fac_eb(obj, 'netsw');
             Lin = load_fac_eb(obj, 'LWin');
