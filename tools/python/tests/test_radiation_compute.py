@@ -6,6 +6,7 @@ results (task 7 prerequisite).
 """
 import sys
 import unittest
+import warnings
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -194,6 +195,19 @@ class TestNetShortwaveReflections(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._reflect(np.array([1.0, 0.0]), 0.0, np.array([[0.0, 1.0], [1.0, 0.0]]),
                           np.array([0.0, 0.0]), np.array([1.0, 1.0]))
+
+    def test_mirror_without_sky_warns_but_converges(self):
+        # facet 0 has no sky and sees only facet 1, a perfect mirror that sees
+        # half sky: rho = 1, so the bound is unavailable, yet x is exact
+        # after two passes: x1 = s1, x0 = s0 + x1
+        from udprep import _radiation_compute as rc
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            x = rc.incident_with_reflections(
+                np.array([10.0, 20.0]), np.array([[0.0, 1.0], [0.5, 0.0]]),
+                np.array([0.0, 1.0]))
+        self.assertTrue(any("perfect" in str(w.message) for w in caught))
+        np.testing.assert_allclose(x, [30.0, 20.0])
 
     def test_section_wrapper_delegates_to_pure_function(self):
         from udprep import _radiation_compute as rc

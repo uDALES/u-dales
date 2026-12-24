@@ -5,6 +5,8 @@ the IO/subprocess/netCDF orchestration in RadiationSection.
 """
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 
@@ -83,8 +85,10 @@ def incident_with_reflections(
     ``rho = max_n sum_m F[n, m]*reflectivity[m]``; the error after a pass is at
     most ``rho/(1-rho)`` times its largest change. Iteration stops when that
     bound is below ``atol + rtol*x`` on every facet, the criterion shared with
-    calclw in src/modEB.f90. Raises ``RuntimeError`` when the reflections do not
-    decay (``rho >= 1``) or the bound is not met in ``max_iter`` passes.
+    calclw in src/modEB.f90. If ``rho >= 1`` (a facet without sky that sees only
+    perfect reflectors) the bound is unavailable: a warning is issued and the
+    change per pass is used instead. Raises ``RuntimeError`` when the criterion
+    is not met in ``max_iter`` passes.
     """
     source = np.asarray(source, dtype=float)
     reflectivity = np.asarray(reflectivity, dtype=float)
@@ -97,9 +101,12 @@ def incident_with_reflections(
 
     rho = float(np.max(np.asarray(vf @ reflectivity).ravel(), initial=0.0))
     if rho >= 1.0:
-        raise RuntimeError(
-            f"Facet reflections do not decay (contraction factor {rho:.5f} >= 1): "
-            "some facets see only perfect reflectors and no sky"
+        # a facet without sky that sees only perfect reflectors: the iteration
+        # may still converge (if those see sky), but this bound is unavailable
+        warnings.warn(
+            f"Contraction factor {rho:.5f} >= 1: some facet sees only perfect "
+            "reflectors and no sky; convergence is judged on the change per pass",
+            stacklevel=2,
         )
     x = source
     bound = np.inf
@@ -107,7 +114,7 @@ def incident_with_reflections(
         x_new = source + np.asarray(vf @ (reflectivity * x)).ravel()
         change = float(np.max(np.abs(x_new - x), initial=0.0))
         x = x_new
-        bound = rho / (1.0 - rho) * change
+        bound = rho / (1.0 - rho) * change if rho < 1.0 else change
         if bound <= atol + rtol * float(np.min(np.abs(x), initial=0.0)):
             return x
     raise RuntimeError(

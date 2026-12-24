@@ -232,7 +232,7 @@ class TestPythonPreprocAgainstMatlab(unittest.TestCase):
                             kdown = np.linalg.solve(
                                 np.eye(n) - vf.toarray() * albedo[None, :], sdir + dsky * svf
                             )
-                            tol = (1.0 - albedo) * (rc.RAD_ATOL + rc.RAD_RTOL * kdown) + 1.0e-4
+                            tol = (1.0 - albedo) * (rc.RAD_ATOL + rc.RAD_RTOL * kdown) + 0.01  # Sdir.txt is f8.2
                             err = np.abs(regenerated_netsw - (1.0 - albedo) * kdown)
                             if np.any(err > tol):
                                 mismatches.append(
