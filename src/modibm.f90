@@ -234,7 +234,7 @@ module modibm
        call ncinfo(ncstatfac( 4,:),'pres', 'pressure', 'm^2/s^2','ft')
        call ncinfo(ncstatfac( 5,:),'htc', 'heat transfer coefficient', '','ft')
        call ncinfo(ncstatfac( 6,:),'cth', 'heat transfer coefficient (Ivo)', '','ft')
-       call ncinfo(ncstatfac( 7,:),'pres_flc', 'pressure fluctuation', '','ft')
+       call ncinfo(ncstatfac( 7,:),'pres_flc', 'pressure variance', '','ft')
 
        if (myid==0) then
          call open_nc(facname, ncidfac, nrecfac, nfcts=nfcts)
@@ -1336,7 +1336,7 @@ module modibm
                varsfac(:,4) = fac_pres_av(1:nfcts)/tfac
                varsfac(:,5) = fac_htc_av(1:nfcts)/tfac
                varsfac(:,6) = fac_cth_av(1:nfcts)/tfac
-               varsfac(:,7) = fac_pres2_av(1:nfcts)/tfac - (fac_pres_av(1:nfcts)/dtfac * fac_pres_av(1:nfcts)/tfac)
+               varsfac(:,7) = fac_pres2_av(1:nfcts)/tfac - (fac_pres_av(1:nfcts)/tfac)**2
                call writestat_nc(ncidfac,1,tncstatfac,(/timee/),nrecfac,.true.)
                call writestat_1D_nc(ncidfac,nstatfac,ncstatfac,varsfac,nrecfac,nfcts)
                deallocate(varsfac)
