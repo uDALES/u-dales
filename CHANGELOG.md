@@ -186,6 +186,14 @@ that they are easy to find when upgrading.
   across the whole domain, the vertical SGS transport term paired the `w`-based
   fluxes with the mean `v`, a shear-production term was double-counted, and a
   four-point average varied the wrong index.
+- **A warm start with convective outflow reproduces the continuous run.** The
+  boundary call before the time loop also applied the convective outlet
+  update, a time integration with the Runge-Kutta coefficient `dt/(4 - rk3step)`,
+  with `rk3step = 0`: a spurious quarter step on the restarted ghost cells (up
+  to 5e-4 of a plume peak, decaying over the convective time scale of one
+  cell). The update now runs only inside the time loop (#436). The warm-start
+  outflow test compares the restarted and the continuous run at matching
+  times with a round-off tolerance.
 
 ### Added
 

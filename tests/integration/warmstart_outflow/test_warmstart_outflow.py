@@ -10,6 +10,16 @@ gradient crosses the outlet cell and its ghost cell:
    linoutflow = .false., BCxs = 2): compares warm start (0 -> 0.5 -> 3.0 s) against
    continuous cold start (0 -> 3.0 s) at the east ghost cell sv0(ie + 1). Before the
    fix, uouttot = 0 on warm start froze sv0(ie + 1).
+
+   Both runs write restart files every time step (trestart = dtmax) and the fields
+   are compared at every time present in both runs, so the comparison is exact
+   in time: the restart trigger time is reached one step later after a restart
+   (tnextrestart = btime + trestart in floating point), so the last restart files
+   of the two runs are generally one step apart. With the time step fixed, a warm
+   start reproduces the continuous run to round-off; the tolerance is set
+   accordingly. Before the fix in modboundary, the boundary call before the time
+   loop applied the convective outflow update once more with rk3step = 0, moving
+   the restarted ghost cells by up to 5e-4 of the plume peak.
 2. Warm-started profile-inflow runs with luvolflowr = .true. (BCxm = 2 =>
    linoutflow = .true., u_inflow = 4.0 m/s, unused uflowrate = 1.0 m/s): compares
    luvolflowr = .true. against luvolflowr = .false. under the same warm start at
@@ -41,7 +51,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Tuple
+from typing import Dict, Tuple
 
 import numpy as np
 
@@ -51,6 +61,11 @@ CASE_DIR = REPO_ROOT / "tests" / "cases" / str(CASE_ID)
 
 UDALES_BUILD = Path(os.environ.get("UDALES_BUILD", REPO_ROOT / "build" / "release" / "u-dales"))
 RUNTIME_MODULES = os.environ.get("UDALES_RUNTIME_MODULES", "")
+
+DT = 0.05            # fixed time step (ladaptive = .false.)
+RESTART_RTOL = 1e-10  # warm vs continuous run at the same time, same binary: round-off only
+VBULK_RTOL = 1e-6     # y case: vbulk on warm start is the bulk velocity at the restart, on cold
+                      # start that of the initial profile; v is not forced, so they differ by ~1e-8
 
 sys.path.insert(0, str(REPO_ROOT / "tests" / "integration"))
 import mpi_env  # noqa: E402
@@ -230,12 +245,44 @@ dpdx         = 0.
 
 def _read_scalar_with_halo(
     inits_path: Path, itot: int = 16, jtot: int = 16, ktot: int = 32
-) -> np.ndarray:
-    """Read sv0[kb:ke, jb-1:je+1, ib-1:ie+1] of shape (ktot, jtot+2, itot+2) from inits*."""
+) -> Tuple[float, np.ndarray]:
+    """Read (timee, sv0[kb:ke, jb-1:je+1, ib-1:ie+1]) of shape (ktot, jtot+2, itot+2) from inits*."""
     recs = _records(inits_path)
     # modsave writes sv0 in record 0 (shape (ktot+1, jtot+2, itot+2) for ih=jh=kh=1), then timee in record 1
     sv0 = np.frombuffer(recs[0], dtype="<f8").reshape((ktot + 1, jtot + 2, itot + 2))
-    return sv0[:-1, :, :]
+    (timee,) = struct.unpack("<d", recs[1][:8])
+    return timee, sv0[:-1, :, :]
+
+
+def _read_all_scalars(run_dir: Path) -> Dict[float, np.ndarray]:
+    """Map timee (rounded to 1e-9 s) -> sv0 field for every inits file of a run."""
+    fields: Dict[float, np.ndarray] = {}
+    for path in sorted(run_dir.glob(f"inits*.{CASE_ID}")):
+        timee, sv0 = _read_scalar_with_halo(path)
+        fields[round(timee, 9)] = sv0
+    return fields
+
+
+def _at_last_common_time(
+    a: Dict[float, np.ndarray], b: Dict[float, np.ndarray]
+) -> Tuple[float, np.ndarray, np.ndarray]:
+    common = sorted(set(a) & set(b))
+    if not common:
+        raise AssertionError(f"no common restart time: {sorted(a)} vs {sorted(b)}")
+    t = common[-1]
+    return t, a[t], b[t]
+
+
+def _max_rel_err_over_common_times(
+    a: Dict[float, np.ndarray], b: Dict[float, np.ndarray], select, peak: float
+) -> Tuple[float, float]:
+    """Largest |a - b| / peak of the selected cells over all common restart times."""
+    worst, t_worst = 0.0, float("nan")
+    for t in sorted(set(a) & set(b)):
+        err = float(np.max(np.abs(select(a[t]) - select(b[t])))) / peak
+        if err > worst:
+            worst, t_worst = err, t
+    return worst, t_worst
 
 
 class WarmstartOutflow(unittest.TestCase):
@@ -260,7 +307,7 @@ class WarmstartOutflow(unittest.TestCase):
         t_split: float = 0.5,
         t_end: float = 3.0,
         warm: bool = True,
-    ) -> np.ndarray:
+    ) -> Dict[float, np.ndarray]:
         with tempfile.TemporaryDirectory(prefix=f"udales_outflow_bcxm{bcxm}_bcys{bcys}_") as td:
             run_dir = Path(td)
             shutil.copytree(CASE_DIR, run_dir, dirs_exist_ok=True)
@@ -274,8 +321,8 @@ class WarmstartOutflow(unittest.TestCase):
                 _write_namoptions(
                     run_dir,
                     runtime=t_end,
-                    trestart=t_end,
-                    dtmax=0.05,
+                    trestart=DT,  # restart files every step: compared at matching times
+                    dtmax=DT,
                     u_init=u_init,
                     luvolflowr=luvolflowr,
                     lvvolflowr=lvvolflowr,
@@ -288,16 +335,16 @@ class WarmstartOutflow(unittest.TestCase):
                 )
                 res = _run(run_dir)
                 self.assertEqual(res.returncode, 0, msg=f"cold run failed:\n{res.stdout}\n{res.stderr}")
-                inits = sorted(run_dir.glob(f"inits*.{CASE_ID}"))
-                self.assertEqual(len(inits), 1, msg=f"expected 1 inits file, found {inits}")
-                return _read_scalar_with_halo(inits[0])
+                fields = _read_all_scalars(run_dir)
+                self.assertGreater(len(fields), 1, msg=f"expected inits files at every step, found {sorted(fields)}")
+                return fields
 
             # Stage 1: cold start to t_split
             _write_namoptions(
                 run_dir,
                 runtime=t_split,
                 trestart=t_split,
-                dtmax=0.05,
+                dtmax=DT,
                 u_init=u_init,
                 luvolflowr=luvolflowr,
                 lvvolflowr=lvvolflowr,
@@ -316,9 +363,9 @@ class WarmstartOutflow(unittest.TestCase):
             # Stage 2: warm start from t_split to t_end
             _write_namoptions(
                 run_dir,
-                runtime=t_end,
-                trestart=t_end - t_split,
-                dtmax=0.05,
+                runtime=t_end - t_split,
+                trestart=DT,  # restart files every step: compared at matching times
+                dtmax=DT,
                 u_init=u_init,
                 luvolflowr=luvolflowr,
                 lvvolflowr=lvvolflowr,
@@ -332,41 +379,47 @@ class WarmstartOutflow(unittest.TestCase):
             )
             res2 = _run(run_dir)
             self.assertEqual(res2.returncode, 0, msg=f"warm stage failed:\n{res2.stdout}\n{res2.stderr}")
-            inits = sorted(run_dir.glob(f"inits*.{CASE_ID}"))
-            self.assertGreaterEqual(len(inits), 2, msg=f"expected >=2 inits files, found {inits}")
-            return _read_scalar_with_halo(inits[-1])
+            fields = _read_all_scalars(run_dir)
+            self.assertGreater(len(fields), 2, msg=f"expected inits files at every step, found {sorted(fields)}")
+            return fields
 
     def test_periodic_momentum_warmstart_matches_cold_outflow(self) -> None:
         """Warm-started BCxm=1, luvolflowr + BCxs=2 must match cold outflow (not freeze east ghost with uouttot=0)."""
-        sv_cold = self._run_cold_or_warm(
+        cold = self._run_cold_or_warm(
             bcxm=1, u_init=2.0, luvolflowr=True, uflowrate=2.0, t_split=0.5, t_end=3.0, warm=False
         )
-        sv_warm = self._run_cold_or_warm(
+        warm = self._run_cold_or_warm(
             bcxm=1, u_init=2.0, luvolflowr=True, uflowrate=2.0, t_split=0.5, t_end=3.0, warm=True
         )
+        t, sv_cold, sv_warm = _at_last_common_time(cold, warm)
+        self.assertGreater(t, 2.5, msg=f"last common restart time {t} too early")
         east_cold, ghost_cold = sv_cold[:, 1:-1, -2], sv_cold[:, 1:-1, -1]
         east_warm, ghost_warm = sv_warm[:, 1:-1, -2], sv_warm[:, 1:-1, -1]
         ghost_peak = float(ghost_cold.max())
         self.assertGreater(ghost_peak, 0.5, msg=f"plume did not reach east ghost cell (ghost_peak={ghost_peak:.4f})")
-        east_rel_err = float(np.max(np.abs(east_warm - east_cold))) / float(east_cold.max())
-        ghost_rel_err = float(np.max(np.abs(ghost_warm - ghost_cold))) / ghost_peak
+        east_rel_err, t_east = _max_rel_err_over_common_times(warm, cold, lambda f: f[:, 1:-1, -2], float(east_cold.max()))
+        ghost_rel_err, t_ghost = _max_rel_err_over_common_times(warm, cold, lambda f: f[:, 1:-1, -1], ghost_peak)
         ghost_ratio = float(ghost_warm.max()) / ghost_peak
         print(
-            f"[BCxm=1 cold-vs-warm] east_rel_err={east_rel_err:.3e}  "
-            f"ghost_rel_err={ghost_rel_err:.3e}  ghost_warm/ghost_cold={ghost_ratio:.4f}",
+            f"[BCxm=1 cold-vs-warm] t_last={t:.3f}  east_rel_err={east_rel_err:.3e} (t={t_east:.3f})  "
+            f"ghost_rel_err={ghost_rel_err:.3e} (t={t_ghost:.3f})  ghost_warm/ghost_cold={ghost_ratio:.4f}",
             flush=True,
         )
-        # Ghost-cell threshold sits cleanly between fixed (~0.014, residual tracked in #436) and broken uouttot=0 (~0.971).
-        self.assertLess(ghost_rel_err, 0.10, msg=f"warm east ghost diverged from cold (rel_err={ghost_rel_err:.3e})")
+        # Same times, same binary, fixed step: the restart must reproduce the continuous run to
+        # round-off at every step (broken uouttot = 0: ~0.97 at the end; the pre-loop convective
+        # update: 5e-4 at the first step after the restart, decaying to 4e-7 by the end).
+        self.assertLess(ghost_rel_err, RESTART_RTOL, msg=f"warm east ghost diverged from cold (rel_err={ghost_rel_err:.3e})")
+        self.assertLess(east_rel_err, RESTART_RTOL, msg=f"warm east cell diverged from cold (rel_err={east_rel_err:.3e})")
 
     def test_profile_inflow_warmstart_ignores_unused_uflowrate(self) -> None:
         """Warm-started BCxm=2 (linoutflow=.true.) with unused uflowrate=1.0 must match luvolflowr=.false."""
-        sv_ref = self._run_cold_or_warm(
+        ref = self._run_cold_or_warm(
             bcxm=2, u_init=4.0, luvolflowr=False, uflowrate=1.0, t_split=0.5, t_end=2.0, warm=True
         )
-        sv_test = self._run_cold_or_warm(
+        test = self._run_cold_or_warm(
             bcxm=2, u_init=4.0, luvolflowr=True, uflowrate=1.0, t_split=0.5, t_end=2.0, warm=True
         )
+        t, sv_ref, sv_test = _at_last_common_time(ref, test)
         east_ref, ghost_ref = sv_ref[:, 1:-1, -2], sv_ref[:, 1:-1, -1]
         east_test, ghost_test = sv_test[:, 1:-1, -2], sv_test[:, 1:-1, -1]
         ghost_peak = float(ghost_ref.max())
@@ -374,7 +427,7 @@ class WarmstartOutflow(unittest.TestCase):
         east_rel_err = float(np.max(np.abs(east_test - east_ref))) / float(east_ref.max())
         ghost_rel_err = float(np.max(np.abs(ghost_test - ghost_ref))) / ghost_peak
         print(
-            f"[BCxm=2 luvolflowr T-vs-F] east_rel_err={east_rel_err:.3e}  "
+            f"[BCxm=2 luvolflowr T-vs-F] t={t:.3f}  east_rel_err={east_rel_err:.3e}  "
             f"ghost_rel_err={ghost_rel_err:.3e}",
             flush=True,
         )
@@ -397,22 +450,27 @@ class WarmstartOutflow(unittest.TestCase):
             t_split=0.5,
             t_end=3.0,
         )
-        sv_cold = self._run_cold_or_warm(**common, warm=False)
-        sv_warm = self._run_cold_or_warm(**common, warm=True)
+        cold = self._run_cold_or_warm(**common, warm=False)
+        warm = self._run_cold_or_warm(**common, warm=True)
+        t, sv_cold, sv_warm = _at_last_common_time(cold, warm)
+        self.assertGreater(t, 2.5, msg=f"last common restart time {t} too early")
         north_cold, ghost_cold = sv_cold[:, -2, 1:-1], sv_cold[:, -1, 1:-1]
         north_warm, ghost_warm = sv_warm[:, -2, 1:-1], sv_warm[:, -1, 1:-1]
         ghost_peak = float(ghost_cold.max())
         self.assertGreater(ghost_peak, 0.5, msg=f"plume did not reach north ghost cell (ghost_peak={ghost_peak:.4f})")
-        north_rel_err = float(np.max(np.abs(north_warm - north_cold))) / float(north_cold.max())
-        ghost_rel_err = float(np.max(np.abs(ghost_warm - ghost_cold))) / ghost_peak
+        north_rel_err, t_north = _max_rel_err_over_common_times(warm, cold, lambda f: f[:, -2, 1:-1], float(north_cold.max()))
+        ghost_rel_err, t_ghost = _max_rel_err_over_common_times(warm, cold, lambda f: f[:, -1, 1:-1], ghost_peak)
         ghost_ratio = float(ghost_warm.max()) / ghost_peak
         print(
-            f"[BCys=2 vbulk cold-vs-warm] north_rel_err={north_rel_err:.3e}  "
-            f"ghost_rel_err={ghost_rel_err:.3e}  ghost_warm/ghost_cold={ghost_ratio:.4f}",
+            f"[BCys=2 vbulk cold-vs-warm] t_last={t:.3f}  north_rel_err={north_rel_err:.3e} (t={t_north:.3f})  "
+            f"ghost_rel_err={ghost_rel_err:.3e} (t={t_ghost:.3f})  ghost_warm/ghost_cold={ghost_ratio:.4f}",
             flush=True,
         )
-        # Ghost-cell threshold sits cleanly between fixed (~0.014, residual tracked in #436) and broken vbulk=0 (~0.971).
-        self.assertLess(ghost_rel_err, 0.10, msg=f"warm north ghost diverged from cold (rel_err={ghost_rel_err:.3e})")
+        # Broken vbulk = 0: ~0.97 at the end; the pre-loop convective update: 5e-4 at the first step
+        # after the restart. What remains (~7e-8) is the bulk velocity itself: the cold start uses
+        # the initial profile, the warm start the field at the restart, and v is not forced.
+        self.assertLess(ghost_rel_err, VBULK_RTOL, msg=f"warm north ghost diverged from cold (rel_err={ghost_rel_err:.3e})")
+        self.assertLess(north_rel_err, VBULK_RTOL, msg=f"warm north cell diverged from cold (rel_err={north_rel_err:.3e})")
 
 
 if __name__ == "__main__":

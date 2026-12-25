@@ -391,19 +391,27 @@ contains
      end if !jbrank
 
      !> Outlet
-     ! Currently only outflow boundary conditions are convective
-     if (ierank) then
-       if (BCxm .ne. BCxm_periodic) call xmo_convective
-       if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
-       if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
-       if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
-     end if
+     ! Currently only outflow boundary conditions are convective.
+     ! The convective condition advances the outlet ghost cells in time with the
+     ! Runge-Kutta coefficient dt/(4 - rk3step); it is a time integration, not a
+     ! diagnostic condition. The call before the time loop (rk3step = 0) would add
+     ! a spurious quarter step: harmless on a cold start, where the ghost cells
+     ! equal the interior, but on a warm start it moved the restarted ghost cells
+     ! away from the values of the run being continued.
+     if (rk3step > 0) then
+       if (ierank) then
+         if (BCxm .ne. BCxm_periodic) call xmo_convective
+         if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
+         if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
+         if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
+       end if
 
-     if (jerank) then
-       if (BCym .ne. BCym_periodic) call ymo_convective
-       if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
-       if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
-       if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       if (jerank) then
+         if (BCym .ne. BCym_periodic) call ymo_convective
+         if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
+         if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
+         if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       end if
      end if
 
    end subroutine boundary
