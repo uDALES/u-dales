@@ -100,6 +100,11 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- **Facet pressure variance (`pres_flc` in `fac.<expnr>.nc`)** normalised the
+  squared mean by the nominal interval `dtfac` instead of the actual output
+  window, so windows longer than `dtfac` (a time step that does not divide
+  `dtfac`) gave negative variances. Both terms now use the window length. A
+  regression test covers the output.
 - Cell-centre velocities used by the statistics (`wc`) are computed
   correctly, and the statistics flag gating and window resets are consistent
   after every dump and across restarts.
