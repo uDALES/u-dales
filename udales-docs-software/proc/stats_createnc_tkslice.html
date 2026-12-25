@@ -1,0 +1,1031 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>stats_createnc_tkslice &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>stats_createnc_tkslice
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">17 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/out_stats.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/out_stats.f90.html'>out_stats.f90</a></li>
+                <li class="breadcrumb-item"><a href='../module/stats.html'>stats</a></li>
+            <li class="breadcrumb-item active" aria-current="page">stats_createnc_tkslice</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/stats_createnc_tkslice.html#src">stats_createnc_tkslice</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine stats_createnc_tkslice()  
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+    <em>None</em>
+    <br>
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~stats_createnc_tkslice~~CallsGraph Pages: 1 -->
+<svg id="procstats_createnc_tksliceCallsGraph" width="641pt" height="519pt"
+ viewBox="0.00 0.00 641.00 519.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~stats_createnc_tkslice~~CallsGraph" class="graph" transform="scale(0.737121 0.737121) rotate(0) translate(4 700.27)">
+<title>proc~~stats_createnc_tkslice~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-700.27 865.6,-700.27 865.6,4 -4,4"/>
+<!-- proc~stats_createnc_tkslice -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node1" class="node">
+<title>proc~stats_createnc_tkslice</title>
+<polygon fill="none" stroke="black" points="127.02,-234.27 0,-234.27 0,-210 127.02,-210 127.02,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="63.51" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50">stats_createnc_tkslice</text>
+</g>
+<!-- proc~define_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node2" class="node">
+<title>proc~define_nc</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node2"><a xlink:href="../proc/define_nc.html" xlink:title="define_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="500.69,-192.27 437.42,-192.27 437.42,-168 500.69,-168 500.69,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="469.05" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">define_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge1" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#ff0000" d="M116.92,-209.53C131.75,-206.35 147.95,-203.25 163.02,-201.13 256.21,-188.06 366.62,-183.02 425.7,-181.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="425.76,-184.66 435.65,-180.87 425.55,-177.67 425.76,-184.66"/>
+</g>
+<!-- proc~open_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node3" class="node">
+<title>proc~open_nc</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node3"><a xlink:href="../proc/open_nc.html" xlink:title="open_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="497.31,-423.27 440.79,-423.27 440.79,-399 497.31,-399 497.31,-423.27"/>
+<text xml:space="preserve" text-anchor="middle" x="469.05" y="-407.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">open_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge2" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#ff0000" d="M87.39,-234.74C107.22,-245.54 136.78,-261.33 163.02,-274.13 257.86,-320.41 371.82,-370.05 429.92,-394.94"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="428.47,-398.12 439.04,-398.84 431.23,-391.69 428.47,-398.12"/>
+</g>
+<!-- proc~stats_define_pedestrian_wind -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node4" class="node">
+<title>proc~stats_define_pedestrian_wind</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node4"><a xlink:href="../proc/stats_define_pedestrian_wind.html" xlink:title="stats_define_pedestrian_wind">
+<polygon fill="#d9534f" stroke="#d9534f" points="330.54,-234.27 163.02,-234.27 163.02,-210 330.54,-210 330.54,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="246.78" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_define_pedestrian_wind</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~stats_define_pedestrian_wind -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge3" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~stats_define_pedestrian_wind</title>
+<path fill="none" stroke="#ff0000" d="M127.4,-222.13C135.12,-222.13 143.13,-222.13 151.18,-222.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="151.05,-225.64 161.05,-222.14 151.05,-218.64 151.05,-225.64"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node5" class="node">
+<title>proc~stats_write_kslice_zcoord</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node5"><a xlink:href="../proc/stats_write_kslice_zcoord.html" xlink:title="stats_write_kslice_zcoord">
+<polygon fill="#d9534f" stroke="#d9534f" points="541.19,-150.27 396.92,-150.27 396.92,-126 541.19,-126 541.19,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="469.05" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_write_kslice_zcoord</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~stats_write_kslice_zcoord -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge4" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~stats_write_kslice_zcoord</title>
+<path fill="none" stroke="#ff0000" d="M89.8,-209.5C109.34,-200.27 137.29,-188.18 163.02,-181.13 236.71,-160.96 323.14,-149.91 385.15,-144.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="385.29,-147.59 394.93,-143.2 384.65,-140.62 385.29,-147.59"/>
+</g>
+<!-- proc~writestat_dims_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node6" class="node">
+<title>proc~writestat_dims_nc</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node6"><a xlink:href="../proc/writestat_dims_nc.html" xlink:title="writestat_dims_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="522.06,-318.27 416.04,-318.27 416.04,-294 522.06,-294 522.06,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="469.05" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_dims_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge5" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#ff0000" d="M123.36,-234.74C136.41,-237.52 150.18,-240.44 163.02,-243.13 246.47,-260.65 342.85,-280.49 404.56,-293.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="403.69,-296.54 414.19,-295.12 405.1,-289.68 403.69,-296.54"/>
+</g>
+<!-- nf90_def_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node10" class="node">
+<title>nf90_def_var</title>
+<polygon fill="#777777" stroke="#777777" points="716.96,-318.27 636.44,-318.27 636.44,-294 716.96,-294 716.96,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_var</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge6" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ff0000" d="M500.74,-179.3C522.7,-180.28 551.77,-184.97 571.56,-201.13 603.02,-226.83 577.36,-257.97 607.56,-285.13 612.81,-289.86 619.11,-293.52 625.73,-296.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="624.27,-299.55 634.86,-299.66 626.65,-292.97 624.27,-299.55"/>
+</g>
+<!-- nf90_enddef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node11" class="node">
+<title>nf90_enddef</title>
+<polygon fill="#777777" stroke="#777777" points="715.83,-150.27 637.56,-150.27 637.56,-126 715.83,-126 715.83,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_enddef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge7" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ff0000" d="M500.84,-173.85C533.98,-167.08 587.19,-156.21 626.22,-148.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="626.75,-151.7 635.85,-146.27 625.35,-144.85 626.75,-151.7"/>
+</g>
+<!-- nf90_inq_dimid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node13" class="node">
+<title>nf90_inq_dimid</title>
+<polygon fill="#777777" stroke="#777777" points="722.96,-360.27 630.44,-360.27 630.44,-336 722.96,-336 722.96,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_dimid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge8" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#ff0000" d="M500.9,-178.56C523.24,-179.13 552.7,-183.63 571.56,-201.13 614.24,-240.76 566.81,-285.53 607.56,-327.13 611.12,-330.76 615.28,-333.77 619.77,-336.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="618.08,-339.33 628.63,-340.29 620.98,-332.96 618.08,-339.33"/>
+</g>
+<!-- nf90_inq_varid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node14" class="node">
+<title>nf90_inq_varid</title>
+<polygon fill="#777777" stroke="#777777" points="721.46,-276.27 631.94,-276.27 631.94,-252 721.46,-252 721.46,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_varid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge9" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff0000" d="M500.78,-181.32C521.94,-183.32 550.02,-188.42 571.56,-201.13 592.73,-213.63 587,-229.65 607.56,-243.13 611.75,-245.88 616.32,-248.29 621.04,-250.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="619.53,-253.56 630.12,-253.96 622.1,-247.04 619.53,-253.56"/>
+</g>
+<!-- nf90_put_att -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node18" class="node">
+<title>nf90_put_att</title>
+<polygon fill="#777777" stroke="#777777" points="715.46,-108.27 637.94,-108.27 637.94,-84 715.46,-84 715.46,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_att</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge10" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ff0000" d="M500.78,-178.95C521.94,-176.95 550.02,-171.85 571.56,-159.13 592.73,-146.64 587,-130.62 607.56,-117.13 613.47,-113.26 620.13,-110.07 626.92,-107.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="627.84,-110.83 636.16,-104.28 625.57,-104.21 627.84,-110.83"/>
+</g>
+<!-- nf90_redef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node20" class="node">
+<title>nf90_redef</title>
+<polygon fill="#777777" stroke="#777777" points="710.96,-24.27 642.44,-24.27 642.44,0 710.96,0 710.96,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_redef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_redef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge11" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ff0000" d="M500.9,-181.71C523.24,-181.14 552.7,-176.64 571.56,-159.13 614.24,-119.51 566.81,-74.74 607.56,-33.13 613.95,-26.61 622.33,-22.1 631.01,-18.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="631.98,-22.35 640.58,-16.17 630,-15.63 631.98,-22.35"/>
+</g>
+<!-- proc~nchandle_error -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node22" class="node">
+<title>proc~nchandle_error</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node22"><a xlink:href="../proc/nchandle_error.html" xlink:title="nchandle_error">
+<polygon fill="#d9534f" stroke="#d9534f" points="722.96,-66.27 630.44,-66.27 630.44,-42 722.96,-42 722.96,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nchandle_error</text>
+</a>
+</g>
+</g>
+<!-- proc~define_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge12" class="edge">
+<title>proc~define_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#ff0000" d="M500.74,-180.97C522.7,-179.99 551.77,-175.3 571.56,-159.13 603.02,-133.44 577.36,-102.3 607.56,-75.13 611.28,-71.79 615.53,-68.97 620.05,-66.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="621.13,-69.95 628.87,-62.72 618.31,-63.54 621.13,-69.95"/>
+</g>
+<!-- mpi_abort -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node7" class="node">
+<title>mpi_abort</title>
+<polygon fill="#777777" stroke="#777777" points="709.46,-570.27 643.94,-570.27 643.94,-546 709.46,-546 709.46,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+</g>
+<!-- proc~open_nc&#45;&gt;mpi_abort -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge13" class="edge">
+<title>proc~open_nc&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#cbff00" d="M480.1,-423.45C501.14,-448.49 552.5,-505.58 607.56,-537.13 615.34,-541.59 624.17,-545.21 632.83,-548.1"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="631.59,-551.38 642.18,-550.95 633.63,-544.69 631.59,-551.38"/>
+</g>
+<!-- nf90_create -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node8" class="node">
+<title>nf90_create</title>
+<polygon fill="#777777" stroke="#777777" points="713.96,-696.27 639.44,-696.27 639.44,-672 713.96,-672 713.96,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_create</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_create -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge14" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_create</title>
+<path fill="none" stroke="#cbff00" d="M473.19,-423.52C484.18,-464.28 524.78,-595.49 607.56,-663.13 613.68,-668.14 620.99,-671.95 628.52,-674.86"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="627.17,-678.1 637.76,-677.92 629.37,-671.45 627.17,-678.1"/>
+</g>
+<!-- nf90_def_dim -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node9" class="node">
+<title>nf90_def_dim</title>
+<polygon fill="#777777" stroke="#777777" points="718.46,-528.27 634.94,-528.27 634.94,-504 718.46,-504 718.46,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_dim</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_dim -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge15" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_dim</title>
+<path fill="none" stroke="#cbff00" d="M487.08,-423.48C512.32,-441.32 561.66,-474.43 607.56,-495.13 612.79,-497.49 618.35,-499.68 623.96,-501.69"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="622.7,-504.96 633.29,-504.84 624.94,-498.33 622.7,-504.96"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge16" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#cbff00" d="M487.08,-398.79C512.32,-380.95 561.66,-347.84 607.56,-327.13 613.2,-324.59 619.24,-322.24 625.3,-320.1"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="626.34,-323.44 634.73,-316.97 624.13,-316.8 626.34,-323.44"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge17" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#cbff00" d="M492.85,-398.55C516.36,-384.35 552.22,-359.01 571.56,-327.13 611.17,-261.85 555.99,-215.45 607.56,-159.13 612.73,-153.49 619.37,-149.35 626.48,-146.31"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="627.38,-149.7 635.67,-143.11 625.08,-143.09 627.38,-149.7"/>
+</g>
+<!-- nf90_get_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node12" class="node">
+<title>nf90_get_var</title>
+<polygon fill="#777777" stroke="#777777" points="716.96,-444.27 636.44,-444.27 636.44,-420 716.96,-420 716.96,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_get_var</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge18" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#cbff00" d="M497.78,-413.97C530.21,-417.28 584.55,-422.83 624.66,-426.92"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="624.28,-430.4 634.59,-427.94 624.99,-423.44 624.28,-430.4"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge19" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#cbff00" d="M497.78,-402.64C529.95,-392.78 583.68,-376.32 623.69,-364.07"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="624.6,-367.45 633.14,-361.17 622.55,-360.76 624.6,-367.45"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge20" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#cbff00" d="M486.96,-398.57C507.74,-382.82 543.66,-354.55 571.56,-327.13 589.09,-309.9 587,-298.62 607.56,-285.13 611.75,-282.39 616.32,-279.98 621.04,-277.88"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="622.1,-281.23 630.12,-274.31 619.53,-274.71 622.1,-281.23"/>
+</g>
+<!-- nf90_inquire -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node15" class="node">
+<title>nf90_inquire</title>
+<polygon fill="#777777" stroke="#777777" points="715.46,-654.27 637.94,-654.27 637.94,-630 715.46,-630 715.46,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge21" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire</title>
+<path fill="none" stroke="#cbff00" d="M474.69,-423.71C488.75,-460.05 534.43,-566.11 607.56,-621.13 613.34,-625.48 620.02,-628.94 626.91,-631.68"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="625.75,-634.99 636.35,-634.95 628.04,-628.37 625.75,-634.99"/>
+</g>
+<!-- nf90_inquire_dimension -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node16" class="node">
+<title>nf90_inquire_dimension</title>
+<polygon fill="#777777" stroke="#777777" points="745.83,-486.27 607.56,-486.27 607.56,-462 745.83,-462 745.83,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire_dimension</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge22" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#cbff00" d="M497.78,-419.63C529.95,-429.49 583.68,-445.95 623.69,-458.2"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="622.55,-461.51 633.14,-461.1 624.6,-454.82 622.55,-461.51"/>
+</g>
+<!-- nf90_open -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node17" class="node">
+<title>nf90_open</title>
+<polygon fill="#777777" stroke="#777777" points="710.58,-612.27 642.81,-612.27 642.81,-588 710.58,-588 710.58,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_open</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_open -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge23" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_open</title>
+<path fill="none" stroke="#cbff00" d="M476.61,-423.35C493.83,-454.23 543.44,-536.02 607.56,-579.13 614.77,-583.99 623.16,-587.75 631.53,-590.67"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="630.38,-593.98 640.97,-593.59 632.45,-587.29 630.38,-593.98"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge24" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#cbff00" d="M493.11,-398.71C516.84,-384.64 552.88,-359.41 571.56,-327.13 618.99,-245.18 545.06,-188.28 607.56,-117.13 612.72,-111.26 619.48,-107.01 626.74,-103.93"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="627.84,-107.26 636.17,-100.71 625.57,-100.63 627.84,-107.26"/>
+</g>
+<!-- nf90_sync -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node21" class="node">
+<title>nf90_sync</title>
+<polygon fill="#777777" stroke="#777777" points="709.08,-402.27 644.31,-402.27 644.31,-378 709.08,-378 709.08,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_sync</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_sync -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge25" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#cbff00" d="M497.78,-408.3C532.41,-404.77 592.01,-398.68 632.6,-394.54"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="632.93,-398.02 642.52,-393.52 632.22,-391.06 632.93,-398.02"/>
+</g>
+<!-- proc~stats_define_pedestrian_wind&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge26" class="edge">
+<title>proc~stats_define_pedestrian_wind&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#00ff66" d="M313.87,-209.53C350.21,-202.6 394.21,-194.21 425.89,-188.17"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="426.31,-191.66 435.48,-186.34 425,-184.78 426.31,-191.66"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node23" class="node">
+<title>proc~write_pedestrian_wind_heights_nc</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node23"><a xlink:href="../proc/write_pedestrian_wind_heights_nc.html" xlink:title="write_pedestrian_wind_heights_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="565.19,-276.27 372.92,-276.27 372.92,-252 565.19,-252 565.19,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="469.05" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_pedestrian_wind_heights_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_heights_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge27" class="edge">
+<title>proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_heights_nc</title>
+<path fill="none" stroke="#00ff66" d="M313.87,-234.74C338.15,-239.37 365.86,-244.65 391.02,-249.45"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="390.04,-252.82 400.52,-251.26 391.35,-245.95 390.04,-252.82"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node24" class="node">
+<title>proc~write_pedestrian_wind_metadata_nc</title>
+<g id="a_proc~~stats_createnc_tkslice~~CallsGraph_node24"><a xlink:href="../proc/write_pedestrian_wind_metadata_nc.html" xlink:title="write_pedestrian_wind_metadata_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="571.56,-234.27 366.54,-234.27 366.54,-210 571.56,-210 571.56,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="469.05" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_pedestrian_wind_metadata_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_metadata_nc -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge28" class="edge">
+<title>proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_metadata_nc</title>
+<path fill="none" stroke="#00ff66" d="M330.74,-222.13C338.62,-222.13 346.69,-222.13 354.78,-222.13"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="354.71,-225.64 364.71,-222.14 354.71,-218.64 354.71,-225.64"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge29" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#0066ff" d="M541.4,-138.13C569.26,-138.13 600.54,-138.13 625.9,-138.13"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="625.59,-141.64 635.59,-138.14 625.59,-134.64 625.59,-141.64"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge30" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#0066ff" d="M541.43,-143.79C552.34,-147.13 562.85,-152.02 571.56,-159.13 603.02,-184.83 577.36,-215.97 607.56,-243.13 611.6,-246.77 616.27,-249.78 621.22,-252.26"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="619.71,-255.43 630.28,-256.08 622.42,-248.98 619.71,-255.43"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge31" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#0066ff" d="M531.75,-125.53C562.01,-119.35 597.96,-112.01 626.36,-106.21"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="627.05,-109.64 636.15,-104.21 625.65,-102.78 627.05,-109.64"/>
+</g>
+<!-- nf90_put_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node19" class="node">
+<title>nf90_put_var</title>
+<polygon fill="#777777" stroke="#777777" points="716.96,-192.27 636.44,-192.27 636.44,-168 716.96,-168 716.96,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_var</text>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge32" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#0066ff" d="M531.75,-150.74C561.49,-156.81 596.72,-164.01 624.89,-169.76"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="624.11,-173.17 634.61,-171.74 625.51,-166.31 624.11,-173.17"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_redef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge33" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#0066ff" d="M483.01,-125.66C506.19,-103.97 557.09,-59.13 607.56,-33.13 614.97,-29.32 623.21,-26.05 631.31,-23.32"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="632.25,-26.69 640.75,-20.36 630.16,-20.01 632.25,-26.69"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge34" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#cc00ff" d="M522.48,-295.43C552.57,-289.28 590.33,-281.57 620.83,-275.34"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="621.13,-278.85 630.23,-273.42 619.73,-271.99 621.13,-278.85"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge35" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#cc00ff" d="M489.02,-318.66C510.84,-333.74 546.82,-360.73 571.56,-390.13 592.32,-414.81 582.39,-432.97 607.56,-453.13 608.86,-454.17 610.21,-455.16 611.6,-456.1"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="609.57,-458.98 619.99,-460.88 613.03,-452.89 609.57,-458.98"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge36" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#cc00ff" d="M522.45,-304.8C539.64,-302.04 557.83,-296.35 571.56,-285.13 603.02,-259.44 577.36,-228.3 607.56,-201.13 612.81,-196.41 619.11,-192.75 625.73,-189.91"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="626.65,-193.3 634.86,-186.61 624.27,-186.72 626.65,-193.3"/>
+</g>
+<!-- nf90_strerror -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node26" class="node">
+<title>nf90_strerror</title>
+<polygon fill="#777777" stroke="#777777" points="861.6,-66.27 781.83,-66.27 781.83,-42 861.6,-42 861.6,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="821.72" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_strerror</text>
+</g>
+<!-- proc~nchandle_error&#45;&gt;nf90_strerror -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge37" class="edge">
+<title>proc~nchandle_error&#45;&gt;nf90_strerror</title>
+<path fill="none" stroke="#ff00ff" d="M723.34,-54.13C738.32,-54.13 755.06,-54.13 770.37,-54.13"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="770.23,-57.64 780.23,-54.14 770.23,-50.64 770.23,-57.64"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_dim -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge38" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_dim</title>
+<path fill="none" stroke="#ff00aa" d="M561.21,-276.67C564.95,-279.1 568.43,-281.9 571.56,-285.13 637.36,-353.23 545.06,-423.99 607.56,-495.13 612.17,-500.38 618.06,-504.34 624.44,-507.31"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="622.75,-510.42 633.34,-510.7 625.24,-503.87 622.75,-510.42"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge39" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ff00aa" d="M531.75,-276.74C561.49,-282.81 596.72,-290.01 624.89,-295.76"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="624.11,-299.17 634.61,-297.74 625.51,-292.31 624.11,-299.17"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge40" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ff00aa" d="M558.41,-251.67C563.09,-249.26 567.52,-246.44 571.56,-243.13 603.02,-217.44 577.36,-186.3 607.56,-159.13 613.13,-154.13 619.86,-150.32 626.91,-147.41"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="627.63,-150.87 635.92,-144.27 625.33,-144.26 627.63,-150.87"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge41" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#ff00aa" d="M559.86,-276.55C564.06,-278.99 568,-281.83 571.56,-285.13 614.24,-324.76 566.81,-369.53 607.56,-411.13 612.56,-416.24 618.77,-420.11 625.4,-423.05"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="624.01,-426.27 634.6,-426.41 626.41,-419.69 624.01,-426.27"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge42" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#ff00aa" d="M553.74,-276.71C559.96,-279.06 565.98,-281.84 571.56,-285.13 592.73,-297.63 587,-313.65 607.56,-327.13 611.3,-329.59 615.33,-331.76 619.51,-333.69"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="618.12,-336.91 628.7,-337.44 620.76,-330.42 618.12,-336.91"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge43" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff00aa" d="M565.65,-264.13C584.4,-264.13 603.47,-264.13 620.35,-264.13"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="620.14,-267.64 630.14,-264.14 620.14,-260.64 620.14,-267.64"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge44" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#ff00aa" d="M560.59,-276.55C564.55,-278.99 568.24,-281.84 571.56,-285.13 625.75,-338.94 555.99,-396.82 607.56,-453.13 608.03,-453.65 608.51,-454.15 609.01,-454.64"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="606.65,-457.24 616.7,-460.62 610.95,-451.72 606.65,-457.24"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge46" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ff00aa" d="M559.86,-251.72C564.06,-249.28 568,-246.44 571.56,-243.13 614.24,-203.51 566.81,-158.74 607.56,-117.13 612.91,-111.67 619.65,-107.62 626.8,-104.62"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="627.71,-108.01 636.02,-101.43 625.42,-101.39 627.71,-108.01"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge47" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ff00aa" d="M553.74,-251.56C559.96,-249.21 565.98,-246.43 571.56,-243.13 592.73,-230.64 587,-214.62 607.56,-201.13 613.06,-197.52 619.22,-194.51 625.52,-192"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="626.49,-195.37 634.74,-188.73 624.15,-188.77 626.49,-195.37"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_redef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge48" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ff00aa" d="M561.21,-251.6C564.95,-249.17 568.43,-246.37 571.56,-243.13 637.36,-175.04 545.06,-104.28 607.56,-33.13 613.77,-26.06 622.31,-21.34 631.24,-18.19"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="632.08,-21.59 640.75,-15.5 630.17,-14.86 632.08,-21.59"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_sync -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge49" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#ff00aa" d="M558.41,-276.6C563.09,-279.01 567.52,-281.83 571.56,-285.13 603.02,-310.83 577.36,-341.97 607.56,-369.13 614.77,-375.62 623.95,-380.1 633.22,-383.2"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="631.99,-386.49 642.56,-385.83 633.89,-379.75 631.99,-386.49"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge50" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#ff00aa" d="M560.59,-251.72C564.55,-249.28 568.24,-246.43 571.56,-243.13 625.75,-189.33 555.99,-131.45 607.56,-75.13 611.04,-71.34 615.19,-68.22 619.7,-65.66"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="621.03,-68.9 628.65,-61.53 618.1,-62.54 621.03,-68.9"/>
+</g>
+<!-- nf90_inquire_variable -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_node25" class="node">
+<title>nf90_inquire_variable</title>
+<polygon fill="#777777" stroke="#777777" points="739.83,-234.27 613.56,-234.27 613.56,-210 739.83,-210 739.83,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="676.7" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire_variable</text>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_variable -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge45" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_variable</title>
+<path fill="none" stroke="#ff00aa" d="M531.75,-251.53C554.12,-246.97 579.59,-241.76 602.83,-237.02"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="603.46,-240.46 612.56,-235.03 602.06,-233.6 603.46,-240.46"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge51" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ff0055" d="M553.74,-234.71C559.96,-237.06 565.98,-239.84 571.56,-243.13 592.73,-255.63 587,-271.65 607.56,-285.13 613.06,-288.75 619.22,-291.76 625.52,-294.27"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="624.15,-297.5 634.74,-297.54 626.49,-290.9 624.15,-297.5"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge52" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ff0055" d="M553.74,-209.56C559.96,-207.21 565.98,-204.43 571.56,-201.13 592.73,-188.64 587,-172.62 607.56,-159.13 613.4,-155.3 619.98,-152.14 626.68,-149.54"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="627.5,-152.96 635.81,-146.39 625.21,-146.34 627.5,-152.96"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge53" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#ff0055" d="M560.59,-234.55C564.55,-236.99 568.24,-239.84 571.56,-243.13 625.75,-296.94 555.99,-354.82 607.56,-411.13 612.44,-416.47 618.64,-420.46 625.31,-423.44"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="624.02,-426.7 634.62,-426.84 626.42,-420.12 624.02,-426.7"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge54" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff0055" d="M531.75,-234.74C560.03,-240.51 593.29,-247.3 620.7,-252.9"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="619.69,-256.27 630.19,-254.84 621.09,-249.41 619.69,-256.27"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge56" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ff0055" d="M558.41,-209.67C563.09,-207.26 567.52,-204.44 571.56,-201.13 603.02,-175.44 577.36,-144.3 607.56,-117.13 613.19,-112.07 620.01,-108.23 627.14,-105.32"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="627.96,-108.74 636.27,-102.17 625.68,-102.12 627.96,-108.74"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge57" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ff0055" d="M531.75,-209.53C561.49,-203.46 596.72,-196.26 624.89,-190.51"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="625.51,-193.96 634.61,-188.53 624.11,-187.1 625.51,-193.96"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_redef -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge58" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ff0055" d="M560.59,-209.72C564.55,-207.28 568.24,-204.43 571.56,-201.13 625.75,-147.33 555.99,-89.45 607.56,-33.13 613.86,-26.26 622.35,-21.61 631.21,-18.47"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="631.96,-21.9 640.6,-15.77 630.03,-15.17 631.96,-21.9"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_sync -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge59" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#ff0055" d="M559.86,-234.55C564.06,-236.99 568,-239.83 571.56,-243.13 614.24,-282.76 566.81,-327.53 607.56,-369.13 614.47,-376.19 623.69,-380.89 633.11,-384.01"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="632.11,-387.36 642.67,-386.61 633.94,-380.61 632.11,-387.36"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge60" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#ff0055" d="M559.86,-209.72C564.06,-207.28 568,-204.44 571.56,-201.13 614.24,-161.51 566.81,-116.74 607.56,-75.13 611.12,-71.51 615.28,-68.5 619.77,-66.01"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="620.98,-69.31 628.63,-61.98 618.08,-62.94 620.98,-69.31"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inquire_variable -->
+<g id="proc~~stats_createnc_tkslice~~CallsGraph_edge55" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inquire_variable</title>
+<path fill="none" stroke="#ff0055" d="M571.97,-222.13C582.06,-222.13 592.16,-222.13 601.89,-222.13"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="601.59,-225.64 611.59,-222.14 601.59,-218.64 601.59,-225.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocstats_createnc_tksliceCallsGraph = svgPanZoom('#procstats_createnc_tksliceCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~stats_createnc_tkslice~~CalledByGraph Pages: 1 -->
+<svg id="procstats_createnc_tksliceCalledByGraph" width="448pt" height="32pt"
+ viewBox="0.00 0.00 448.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~stats_createnc_tkslice~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 444.31,-28.27 444.31,4 -4,4"/>
+<!-- proc~stats_createnc_tkslice -->
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph_node1" class="node">
+<title>proc~stats_createnc_tkslice</title>
+<polygon fill="none" stroke="black" points="440.31,-24.27 313.29,-24.27 313.29,0 440.31,0 440.31,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="376.8" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">stats_createnc_tkslice</text>
+</g>
+<!-- proc~stats_prepare -->
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph_node2" class="node">
+<title>proc~stats_prepare</title>
+<g id="a_proc~~stats_createnc_tkslice~~CalledByGraph_node2"><a xlink:href="../proc/stats_prepare.html" xlink:title="stats_prepare">
+<polygon fill="#d9534f" stroke="#d9534f" points="277.29,-24.27 194.52,-24.27 194.52,0 277.29,0 277.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.9" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_prepare</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_tkslice -->
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph_edge1" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_tkslice</title>
+<path fill="none" stroke="#ff0000" d="M277.45,-12.13C285.1,-12.13 293.33,-12.13 301.64,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="301.47,-15.64 311.47,-12.14 301.47,-8.64 301.47,-15.64"/>
+</g>
+<!-- proc~stats_main -->
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph_node3" class="node">
+<title>proc~stats_main</title>
+<g id="a_proc~~stats_createnc_tkslice~~CalledByGraph_node3"><a xlink:href="../proc/stats_main.html" xlink:title="stats_main">
+<polygon fill="#d9534f" stroke="#d9534f" points="158.52,-24.27 90,-24.27 90,0 158.52,0 158.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="124.26" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_main</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_main&#45;&gt;proc~stats_prepare -->
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph_edge2" class="edge">
+<title>proc~stats_main&#45;&gt;proc~stats_prepare</title>
+<path fill="none" stroke="#ff0000" d="M158.75,-12.13C166.37,-12.13 174.64,-12.13 182.83,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.76,-15.64 192.76,-12.14 182.76,-8.64 182.76,-15.64"/>
+</g>
+<!-- program~udales -->
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph_node4" class="node">
+<title>program~udales</title>
+<g id="a_proc~~stats_createnc_tkslice~~CalledByGraph_node4"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;proc~stats_main -->
+<g id="proc~~stats_createnc_tkslice~~CalledByGraph_edge3" class="edge">
+<title>program~udales&#45;&gt;proc~stats_main</title>
+<path fill="none" stroke="#ff0000" d="M54.28,-12.13C61.69,-12.13 69.97,-12.13 78.16,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="78.04,-15.64 88.04,-12.14 78.04,-8.64 78.04,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">    </span><span class="k">subroutine </span><span class="n">stats_createnc_tkslice</span>
+<span class="w">      </span><span class="k">implicit none</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">myidy</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">filenametks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'stats_tkslice.xxx.xxx.nc'</span>
+<span class="w">        </span><span class="n">filenametks</span><span class="p">(</span><span class="mi">15</span><span class="p">:</span><span class="mi">17</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cmyidx</span>
+<span class="w">        </span><span class="n">filenametks</span><span class="p">(</span><span class="mi">19</span><span class="p">:</span><span class="mi">21</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cexpnr</span>
+<span class="w">        </span><span class="n">nrectks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">call </span><span class="n">open_nc</span><span class="p">(</span><span class="n">filenametks</span><span class="p">,</span><span class="w"> </span><span class="n">ncidtks</span><span class="p">,</span><span class="w"> </span><span class="n">nrectks</span><span class="p">,</span><span class="w"> </span><span class="n">n1</span><span class="o">=</span><span class="n">xdim</span><span class="p">,</span><span class="w"> </span><span class="n">n2</span><span class="o">=</span><span class="n">jtot</span><span class="p">,</span><span class="w"> </span><span class="n">n3</span><span class="o">=</span><span class="n">nkslice</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nrectks</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">          call </span><span class="n">define_nc</span><span class="p">(</span><span class="n">ncidtks</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">timeVar</span><span class="p">)</span>
+<span class="w">          </span><span class="k">call </span><span class="n">writestat_dims_nc</span><span class="p">(</span><span class="n">ncidtks</span><span class="p">)</span>
+<span class="w">          </span><span class="k">call </span><span class="n">stats_write_kslice_zcoord</span><span class="p">(</span><span class="n">ncidtks</span><span class="p">)</span>
+<span class="w">        </span><span class="k">end if</span>
+<span class="k">        call </span><span class="n">define_nc</span><span class="p">(</span><span class="n">ncidtks</span><span class="p">,</span><span class="w"> </span><span class="n">tVarsCount</span><span class="p">,</span><span class="w"> </span><span class="n">tVars</span><span class="p">)</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_define_pedestrian_wind</span><span class="p">(</span><span class="n">ncidtks</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">    end subroutine </span><span class="n">stats_createnc_tkslice</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-25 23:42 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

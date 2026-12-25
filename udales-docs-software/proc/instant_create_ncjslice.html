@@ -1,0 +1,904 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>instant_create_ncjslice &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>instant_create_ncjslice
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">26 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/out_instants.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/out_instants.f90.html'>out_instants.f90</a></li>
+                <li class="breadcrumb-item"><a href='../module/instant.html'>instant</a></li>
+            <li class="breadcrumb-item active" aria-current="page">instant_create_ncjslice</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/instant_create_ncjslice.html#src">instant_create_ncjslice</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine instant_create_ncjslice()  
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+    <em>None</em>
+    <br>
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~instant_create_ncjslice~~CallsGraph Pages: 1 -->
+<svg id="procinstant_create_ncjsliceCallsGraph" width="641pt" height="736pt"
+ viewBox="0.00 0.00 641.00 736.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~instant_create_ncjslice~~CallsGraph" class="graph" transform="scale(0.986791 0.986791) rotate(0) translate(4 742.27)">
+<title>proc~~instant_create_ncjslice~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-742.27 645.58,-742.27 645.58,4 -4,4"/>
+<!-- proc~instant_create_ncjslice -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node1" class="node">
+<title>proc~instant_create_ncjslice</title>
+<polygon fill="none" stroke="black" points="131.52,-528.27 0,-528.27 0,-504 131.52,-504 131.52,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="65.76" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50">instant_create_ncjslice</text>
+</g>
+<!-- proc~define_nc -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node2" class="node">
+<title>proc~define_nc</title>
+<g id="a_proc~~instant_create_ncjslice~~CallsGraph_node2"><a xlink:href="../proc/define_nc.html" xlink:title="define_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="291.17,-507.27 227.9,-507.27 227.9,-483 291.17,-483 291.17,-507.27"/>
+<text xml:space="preserve" text-anchor="middle" x="259.53" y="-491.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">define_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_create_ncjslice&#45;&gt;proc~define_nc -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge1" class="edge">
+<title>proc~instant_create_ncjslice&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#ff0000" d="M131.95,-509C159.89,-505.94 191.7,-502.45 216.45,-499.74"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="216.57,-503.25 226.13,-498.68 215.81,-496.29 216.57,-503.25"/>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node3" class="node">
+<title>proc~instant_write_jslice_ycoord_local</title>
+<g id="a_proc~~instant_create_ncjslice~~CallsGraph_node3"><a xlink:href="../proc/instant_write_jslice_ycoord_local.html" xlink:title="instant_write_jslice_ycoord_local">
+<polygon fill="#d9534f" stroke="#d9534f" points="351.54,-549.27 167.52,-549.27 167.52,-525 351.54,-525 351.54,-549.27"/>
+<text xml:space="preserve" text-anchor="middle" x="259.53" y="-533.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">instant_write_jslice_ycoord_local</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_create_ncjslice&#45;&gt;proc~instant_write_jslice_ycoord_local -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge2" class="edge">
+<title>proc~instant_create_ncjslice&#45;&gt;proc~instant_write_jslice_ycoord_local</title>
+<path fill="none" stroke="#ff0000" d="M131.95,-523.27C139.79,-524.13 147.93,-525.02 156.14,-525.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="155.53,-529.38 165.85,-526.99 156.29,-522.42 155.53,-529.38"/>
+</g>
+<!-- proc~open_nc -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node4" class="node">
+<title>proc~open_nc</title>
+<g id="a_proc~~instant_create_ncjslice~~CallsGraph_node4"><a xlink:href="../proc/open_nc.html" xlink:title="open_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="287.79,-297.27 231.27,-297.27 231.27,-273 287.79,-273 287.79,-297.27"/>
+<text xml:space="preserve" text-anchor="middle" x="259.53" y="-281.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">open_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_create_ncjslice&#45;&gt;proc~open_nc -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge3" class="edge">
+<title>proc~instant_create_ncjslice&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#ff0000" d="M77.07,-503.72C108.22,-466.19 201.63,-353.67 240.87,-306.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="243.51,-308.71 247.2,-298.78 238.12,-304.24 243.51,-308.71"/>
+</g>
+<!-- proc~writestat_dims_nc -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node5" class="node">
+<title>proc~writestat_dims_nc</title>
+<g id="a_proc~~instant_create_ncjslice~~CallsGraph_node5"><a xlink:href="../proc/writestat_dims_nc.html" xlink:title="writestat_dims_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="312.54,-465.27 206.52,-465.27 206.52,-441 312.54,-441 312.54,-465.27"/>
+<text xml:space="preserve" text-anchor="middle" x="259.53" y="-449.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_dims_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_create_ncjslice&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge4" class="edge">
+<title>proc~instant_create_ncjslice&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#ff0000" d="M93.24,-503.65C113.3,-494.56 141.72,-482.42 167.52,-474.13 176.4,-471.28 185.88,-468.65 195.24,-466.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="195.78,-469.76 204.67,-464 194.13,-462.96 195.78,-469.76"/>
+</g>
+<!-- zend -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node6" class="node">
+<title>zend</title>
+<polygon fill="#777777" stroke="#777777" points="483.68,-738.27 429.68,-738.27 429.68,-714 483.68,-714 483.68,-738.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-722.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zend</text>
+</g>
+<!-- proc~instant_create_ncjslice&#45;&gt;zend -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge5" class="edge">
+<title>proc~instant_create_ncjslice&#45;&gt;zend</title>
+<path fill="none" stroke="#ff0000" d="M75.67,-528.53C91.77,-550.09 127.72,-594.75 167.52,-621.13 248.69,-674.94 360.96,-705.46 418.46,-718.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="417.54,-721.88 428.06,-720.62 419.05,-715.05 417.54,-721.88"/>
+</g>
+<!-- zstart -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node7" class="node">
+<title>zstart</title>
+<polygon fill="#777777" stroke="#777777" points="483.68,-696.27 429.68,-696.27 429.68,-672 483.68,-672 483.68,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zstart</text>
+</g>
+<!-- proc~instant_create_ncjslice&#45;&gt;zstart -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge6" class="edge">
+<title>proc~instant_create_ncjslice&#45;&gt;zstart</title>
+<path fill="none" stroke="#ff0000" d="M91.24,-528.7C144.29,-555.61 274.21,-619.91 387.54,-663.13 397.37,-666.88 408.19,-670.46 418.25,-673.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="417.16,-676.89 427.75,-676.41 419.17,-670.19 417.16,-676.89"/>
+</g>
+<!-- nf90_def_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node11" class="node">
+<title>nf90_def_var</title>
+<polygon fill="#777777" stroke="#777777" points="496.94,-360.27 416.42,-360.27 416.42,-336 496.94,-336 496.94,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_var</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge7" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ff0000" d="M291.41,-495.32C310.86,-493.83 335.28,-488.79 351.54,-474.13 388.18,-441.1 352.11,-403.47 387.54,-369.13 392.67,-364.16 398.96,-360.36 405.61,-357.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="406.63,-360.81 414.84,-354.12 404.25,-354.23 406.63,-360.81"/>
+</g>
+<!-- nf90_enddef -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node12" class="node">
+<title>nf90_enddef</title>
+<polygon fill="#777777" stroke="#777777" points="495.81,-528.27 417.54,-528.27 417.54,-504 495.81,-504 495.81,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_enddef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge8" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ff0000" d="M291.45,-498.46C322.19,-501.77 369.84,-506.9 405.91,-510.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="405.36,-514.24 415.68,-511.83 406.11,-507.28 405.36,-514.24"/>
+</g>
+<!-- nf90_inq_dimid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node14" class="node">
+<title>nf90_inq_dimid</title>
+<polygon fill="#777777" stroke="#777777" points="502.94,-402.27 410.42,-402.27 410.42,-378 502.94,-378 502.94,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_dimid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge9" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#ff0000" d="M291.38,-494.16C310.34,-492.17 334.23,-487 351.54,-474.13 377.42,-454.9 362.37,-431.3 387.54,-411.13 391.24,-408.18 395.35,-405.63 399.67,-403.44"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="400.86,-406.74 408.65,-399.56 398.08,-400.32 400.86,-406.74"/>
+</g>
+<!-- nf90_inq_varid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node15" class="node">
+<title>nf90_inq_varid</title>
+<polygon fill="#777777" stroke="#777777" points="501.44,-444.27 411.92,-444.27 411.92,-420 501.44,-420 501.44,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_varid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge10" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff0000" d="M291.56,-490.37C309.49,-487.03 332.24,-481.78 351.54,-474.13 368.76,-467.31 370.58,-460.58 387.54,-453.13 391.81,-451.26 396.3,-449.48 400.86,-447.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="401.78,-451.2 410.09,-444.62 399.49,-444.58 401.78,-451.2"/>
+</g>
+<!-- nf90_put_att -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node19" class="node">
+<title>nf90_put_att</title>
+<polygon fill="#777777" stroke="#777777" points="495.44,-486.27 417.92,-486.27 417.92,-462 495.44,-462 495.44,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_att</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge11" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ff0000" d="M291.45,-491.81C322.29,-488.49 370.14,-483.34 406.25,-479.45"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="406.46,-482.95 416.02,-478.4 405.71,-475.99 406.46,-482.95"/>
+</g>
+<!-- nf90_redef -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node21" class="node">
+<title>nf90_redef</title>
+<polygon fill="#777777" stroke="#777777" points="490.94,-654.27 422.42,-654.27 422.42,-630 490.94,-630 490.94,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_redef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_redef -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge12" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ff0000" d="M291.41,-494.95C310.86,-496.44 335.28,-501.48 351.54,-516.13 388.18,-549.17 352.11,-586.8 387.54,-621.13 394.04,-627.43 402.39,-631.85 410.99,-634.94"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="409.88,-638.26 420.46,-637.76 411.88,-631.55 409.88,-638.26"/>
+</g>
+<!-- proc~nchandle_error -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node23" class="node">
+<title>proc~nchandle_error</title>
+<g id="a_proc~~instant_create_ncjslice~~CallsGraph_node23"><a xlink:href="../proc/nchandle_error.html" xlink:title="nchandle_error">
+<polygon fill="#d9534f" stroke="#d9534f" points="502.94,-612.27 410.42,-612.27 410.42,-588 502.94,-588 502.94,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nchandle_error</text>
+</a>
+</g>
+</g>
+<!-- proc~define_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge13" class="edge">
+<title>proc~define_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#ff0000" d="M291.38,-496.11C310.34,-498.1 334.23,-503.27 351.54,-516.13 377.42,-535.37 362.37,-558.97 387.54,-579.13 391.24,-582.09 395.35,-584.64 399.67,-586.83"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="398.08,-589.95 408.65,-590.71 400.86,-583.53 398.08,-589.95"/>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local&#45;&gt;zend -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge19" class="edge">
+<title>proc~instant_write_jslice_ycoord_local&#45;&gt;zend</title>
+<path fill="none" stroke="#ffff00" d="M266.34,-549.36C281.64,-580.27 326.15,-662.12 387.54,-705.13 396.62,-711.5 407.69,-715.98 418.25,-719.12"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="417.36,-722.5 427.91,-721.64 419.12,-715.73 417.36,-722.5"/>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local&#45;&gt;zstart -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge20" class="edge">
+<title>proc~instant_write_jslice_ycoord_local&#45;&gt;zstart</title>
+<path fill="none" stroke="#ffff00" d="M276.86,-549.65C295.79,-564.51 327.46,-590.53 351.54,-616.13 369.57,-635.3 365.94,-648.1 387.54,-663.13 396.64,-669.47 407.72,-673.94 418.27,-677.08"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="417.38,-680.47 427.94,-679.61 419.15,-673.69 417.38,-680.47"/>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_enddef -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge14" class="edge">
+<title>proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ffff00" d="M351.82,-527.31C370.52,-525.3 389.52,-523.25 406.08,-521.47"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="406.04,-525 415.61,-520.45 405.29,-518.04 406.04,-525"/>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge15" class="edge">
+<title>proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ffff00" d="M337.17,-524.57C342.26,-522.21 347.12,-519.42 351.54,-516.13 377.42,-496.9 362.37,-473.3 387.54,-453.13 391.67,-449.83 396.32,-447.04 401.2,-444.69"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="402.15,-448.08 410.06,-441.03 399.48,-441.61 402.15,-448.08"/>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_put_att -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge16" class="edge">
+<title>proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ffff00" d="M325.9,-524.57C334.64,-522.16 343.4,-519.36 351.54,-516.13 368.76,-509.31 370.58,-502.58 387.54,-495.13 393.64,-492.46 400.19,-489.98 406.72,-487.73"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="407.77,-491.07 416.19,-484.65 405.6,-484.42 407.77,-491.07"/>
+</g>
+<!-- nf90_put_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node20" class="node">
+<title>nf90_put_var</title>
+<polygon fill="#777777" stroke="#777777" points="496.94,-570.27 416.42,-570.27 416.42,-546 496.94,-546 496.94,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_var</text>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge17" class="edge">
+<title>proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ffff00" d="M351.82,-546.96C370.02,-548.92 388.51,-550.91 404.75,-552.65"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="404.31,-556.13 414.63,-553.72 405.06,-549.17 404.31,-556.13"/>
+</g>
+<!-- proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_redef -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge18" class="edge">
+<title>proc~instant_write_jslice_ycoord_local&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ffff00" d="M276.09,-549.57C299.21,-567.53 344.52,-600.8 387.54,-621.13 395,-624.66 403.2,-627.78 411.24,-630.46"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="410,-633.73 420.59,-633.38 412.09,-627.05 410,-633.73"/>
+</g>
+<!-- mpi_abort -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node8" class="node">
+<title>mpi_abort</title>
+<polygon fill="#777777" stroke="#777777" points="489.44,-276.27 423.92,-276.27 423.92,-252 489.44,-252 489.44,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+</g>
+<!-- proc~open_nc&#45;&gt;mpi_abort -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge21" class="edge">
+<title>proc~open_nc&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#00ff00" d="M288.08,-282.17C320.45,-278.69 374.56,-272.86 412.51,-268.78"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="412.66,-272.28 422.23,-267.73 411.91,-265.32 412.66,-272.28"/>
+</g>
+<!-- nf90_create -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node9" class="node">
+<title>nf90_create</title>
+<polygon fill="#777777" stroke="#777777" points="493.94,-234.27 419.42,-234.27 419.42,-210 493.94,-210 493.94,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_create</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_create -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge22" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_create</title>
+<path fill="none" stroke="#00ff00" d="M288.23,-275.8C313.92,-267.17 353.25,-254.09 387.54,-243.13 394.27,-240.98 401.39,-238.75 408.39,-236.57"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="409.25,-239.97 417.77,-233.67 407.18,-233.28 409.25,-239.97"/>
+</g>
+<!-- nf90_def_dim -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node10" class="node">
+<title>nf90_def_dim</title>
+<polygon fill="#777777" stroke="#777777" points="498.44,-192.27 414.92,-192.27 414.92,-168 498.44,-168 498.44,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_dim</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_dim -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge23" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_dim</title>
+<path fill="none" stroke="#00ff00" d="M276.09,-272.7C299.21,-254.74 344.52,-221.47 387.54,-201.13 392.72,-198.68 398.26,-196.43 403.85,-194.39"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="404.84,-197.75 413.17,-191.21 402.58,-191.13 404.84,-197.75"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge24" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#00ff00" d="M288.23,-294.47C313.92,-303.1 353.25,-316.18 387.54,-327.13 393.29,-328.97 399.32,-330.87 405.31,-332.74"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="403.97,-335.99 414.56,-335.61 406.04,-329.3 403.97,-335.99"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge25" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#00ff00" d="M268.47,-297.63C284.47,-322.87 321.61,-381.83 351.54,-432.13 368.03,-459.85 362.37,-474.97 387.54,-495.13 393.12,-499.6 399.65,-503.12 406.42,-505.9"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="405.12,-509.15 415.71,-509.17 407.44,-502.55 405.12,-509.15"/>
+</g>
+<!-- nf90_get_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node13" class="node">
+<title>nf90_get_var</title>
+<polygon fill="#777777" stroke="#777777" points="496.94,-150.27 416.42,-150.27 416.42,-126 496.94,-126 496.94,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_get_var</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge26" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#00ff00" d="M269.59,-272.77C288.62,-247.67 335.33,-190.44 387.54,-159.13 393.12,-155.79 399.27,-152.93 405.54,-150.51"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="406.38,-153.92 414.67,-147.32 404.07,-147.31 406.38,-153.92"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge27" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#00ff00" d="M276.09,-297.57C299.21,-315.53 344.52,-348.8 387.54,-369.13 391.46,-370.99 395.58,-372.72 399.77,-374.35"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="398.25,-377.52 408.85,-377.62 400.63,-370.93 398.25,-377.52"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge28" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#00ff00" d="M269.59,-297.5C288.62,-322.6 335.33,-379.83 387.54,-411.13 391.77,-413.67 396.34,-415.93 401.04,-417.93"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="399.44,-421.07 410.03,-421.38 401.95,-414.53 399.44,-421.07"/>
+</g>
+<!-- nf90_inquire -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node16" class="node">
+<title>nf90_inquire</title>
+<polygon fill="#777777" stroke="#777777" points="495.44,-108.27 417.92,-108.27 417.92,-84 495.44,-84 495.44,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge29" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire</title>
+<path fill="none" stroke="#00ff00" d="M266.34,-272.91C281.64,-242 326.15,-160.15 387.54,-117.14 393.39,-113.03 400.07,-109.71 406.91,-107.03"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="407.94,-110.38 416.25,-103.81 405.66,-103.76 407.94,-110.38"/>
+</g>
+<!-- nf90_inquire_dimension -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node17" class="node">
+<title>nf90_inquire_dimension</title>
+<polygon fill="#777777" stroke="#777777" points="525.81,-318.27 387.54,-318.27 387.54,-294 525.81,-294 525.81,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire_dimension</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge30" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#00ff00" d="M288.08,-288.1C310.91,-290.56 344.55,-294.18 375.71,-297.53"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="375.24,-301 385.55,-298.59 375.99,-294.04 375.24,-301"/>
+</g>
+<!-- nf90_open -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node18" class="node">
+<title>nf90_open</title>
+<polygon fill="#777777" stroke="#777777" points="490.56,-66.27 422.79,-66.27 422.79,-42 490.56,-42 490.56,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_open</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_open -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge31" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_open</title>
+<path fill="none" stroke="#00ff00" d="M264.53,-272.56C276.73,-236.24 317.01,-130.2 387.54,-75.14 394.61,-69.62 403.13,-65.54 411.71,-62.53"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="412.51,-65.95 421.07,-59.7 410.49,-59.25 412.51,-65.95"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge32" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#00ff00" d="M266.34,-297.36C281.64,-328.27 326.15,-410.12 387.54,-453.13 393.39,-457.24 400.07,-460.56 406.91,-463.24"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="405.66,-466.51 416.25,-466.46 407.94,-459.89 405.66,-466.51"/>
+</g>
+<!-- nf90_sync -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node22" class="node">
+<title>nf90_sync</title>
+<polygon fill="#777777" stroke="#777777" points="489.06,-24.27 424.29,-24.27 424.29,0 489.06,0 489.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="456.68" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_sync</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge33" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#00ff00" d="M263.13,-272.76C272.34,-232.04 307.26,-100.95 387.54,-33.13 394.8,-27 403.83,-22.66 412.93,-19.58"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="413.83,-22.97 422.47,-16.84 411.9,-16.24 413.83,-22.97"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge34" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#00ffff" d="M312.83,-447.51C339.79,-444.61 372.69,-441.06 400.12,-438.11"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="400.43,-441.6 410,-437.05 399.68,-434.64 400.43,-441.6"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge35" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#00ffff" d="M269.59,-440.77C288.62,-415.67 335.33,-358.44 387.54,-327.13 389.82,-325.77 392.21,-324.48 394.65,-323.27"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="395.86,-326.56 403.6,-319.33 393.04,-320.15 395.86,-326.56"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge36" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#00ffff" d="M312.82,-457.61C326.4,-460.72 340.35,-465.82 351.54,-474.13 377.42,-493.37 362.37,-516.97 387.54,-537.13 392.8,-541.35 398.91,-544.72 405.26,-547.42"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="404.06,-550.71 414.66,-550.83 406.45,-544.13 404.06,-550.71"/>
+</g>
+<!-- nf90_strerror -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_node24" class="node">
+<title>nf90_strerror</title>
+<polygon fill="#777777" stroke="#777777" points="641.58,-612.27 561.81,-612.27 561.81,-588 641.58,-588 641.58,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="601.7" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_strerror</text>
+</g>
+<!-- proc~nchandle_error&#45;&gt;nf90_strerror -->
+<g id="proc~~instant_create_ncjslice~~CallsGraph_edge37" class="edge">
+<title>proc~nchandle_error&#45;&gt;nf90_strerror</title>
+<path fill="none" stroke="#ff005f" d="M503.32,-600.13C518.3,-600.13 535.04,-600.13 550.35,-600.13"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="550.21,-603.64 560.21,-600.14 550.21,-596.64 550.21,-603.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocinstant_create_ncjsliceCallsGraph = svgPanZoom('#procinstant_create_ncjsliceCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~instant_create_ncjslice~~CalledByGraph Pages: 1 -->
+<svg id="procinstant_create_ncjsliceCalledByGraph" width="610pt" height="32pt"
+ viewBox="0.00 0.00 610.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~instant_create_ncjslice~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~instant_create_ncjslice~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 605.83,-28.27 605.83,4 -4,4"/>
+<!-- proc~instant_create_ncjslice -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_node1" class="node">
+<title>proc~instant_create_ncjslice</title>
+<polygon fill="none" stroke="black" points="601.83,-24.27 470.31,-24.27 470.31,0 601.83,0 601.83,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="536.07" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">instant_create_ncjslice</text>
+</g>
+<!-- proc~instant_slice_init -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_node2" class="node">
+<title>proc~instant_slice_init</title>
+<g id="a_proc~~instant_create_ncjslice~~CalledByGraph_node2"><a xlink:href="../proc/instant_slice_init.html" xlink:title="instant_slice_init">
+<polygon fill="#d9534f" stroke="#d9534f" points="434.31,-24.27 335.79,-24.27 335.79,0 434.31,0 434.31,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="385.05" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">instant_slice_init</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_slice_init&#45;&gt;proc~instant_create_ncjslice -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_edge1" class="edge">
+<title>proc~instant_slice_init&#45;&gt;proc~instant_create_ncjslice</title>
+<path fill="none" stroke="#ff0000" d="M434.43,-12.13C442.12,-12.13 450.22,-12.13 458.36,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="458.34,-15.64 468.34,-12.14 458.34,-8.64 458.34,-15.64"/>
+</g>
+<!-- proc~instant_prepare -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_node3" class="node">
+<title>proc~instant_prepare</title>
+<g id="a_proc~~instant_create_ncjslice~~CalledByGraph_node3"><a xlink:href="../proc/instant_prepare.html" xlink:title="instant_prepare">
+<polygon fill="#d9534f" stroke="#d9534f" points="299.79,-24.27 205.77,-24.27 205.77,0 299.79,0 299.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="252.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">instant_prepare</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_prepare&#45;&gt;proc~instant_slice_init -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_edge2" class="edge">
+<title>proc~instant_prepare&#45;&gt;proc~instant_slice_init</title>
+<path fill="none" stroke="#ff0000" d="M300.08,-12.13C307.93,-12.13 316.18,-12.13 324.32,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="324.19,-15.64 334.19,-12.14 324.19,-8.64 324.19,-15.64"/>
+</g>
+<!-- proc~instant_main -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_node4" class="node">
+<title>proc~instant_main</title>
+<g id="a_proc~~instant_create_ncjslice~~CalledByGraph_node4"><a xlink:href="../proc/instant_main.html" xlink:title="instant_main">
+<polygon fill="#d9534f" stroke="#d9534f" points="169.77,-24.27 90,-24.27 90,0 169.77,0 169.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="129.88" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">instant_main</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_main&#45;&gt;proc~instant_prepare -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_edge3" class="edge">
+<title>proc~instant_main&#45;&gt;proc~instant_prepare</title>
+<path fill="none" stroke="#ff0000" d="M170.14,-12.13C177.82,-12.13 186.03,-12.13 194.17,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.06,-15.64 204.06,-12.14 194.06,-8.64 194.06,-15.64"/>
+</g>
+<!-- program~udales -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_node5" class="node">
+<title>program~udales</title>
+<g id="a_proc~~instant_create_ncjslice~~CalledByGraph_node5"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;proc~instant_main -->
+<g id="proc~~instant_create_ncjslice~~CalledByGraph_edge4" class="edge">
+<title>program~udales&#45;&gt;proc~instant_main</title>
+<path fill="none" stroke="#ff0000" d="M54.24,-12.13C61.71,-12.13 70.1,-12.13 78.49,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="78.33,-15.64 88.33,-12.14 78.33,-8.64 78.33,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">    </span><span class="k">subroutine </span><span class="n">instant_create_ncjslice</span>
+<span class="w">      </span><span class="k">implicit none</span>
+<span class="k">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">j</span>
+<span class="w">      </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">has_jslice</span>
+
+<span class="w">      </span><span class="c">! Count how many jslices are assigned to this Y-processor</span>
+<span class="w">      </span><span class="n">local_njslice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">      </span><span class="n">has_jslice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">      </span><span class="k">do </span><span class="n">j</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">njslice</span>
+<span class="w">        </span><span class="c">! if (jslice(j) &gt;= ystart(2) .and. jslice(j) &lt;= yend(2)) then</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">jslice</span><span class="p">(</span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">jslice</span><span class="p">(</span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">          </span><span class="n">local_njslice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_njslice</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">          </span><span class="n">has_jslice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+<span class="w">        </span><span class="k">end if</span>
+<span class="k">      end do</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! Only processors with myidx==0 create files for their myidy column</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">has_jslice</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">myidx</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">filenamejslice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'ins_jslice.xxx.xxx.nc'</span>
+<span class="w">        </span><span class="n">filenamejslice</span><span class="p">(</span><span class="mi">12</span><span class="p">:</span><span class="mi">14</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cmyidy</span><span class="w">   </span><span class="c">! Y-processor ID</span>
+<span class="w">        </span><span class="n">filenamejslice</span><span class="p">(</span><span class="mi">16</span><span class="p">:</span><span class="mi">18</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cexpnr</span><span class="w">  </span><span class="c">! Experiment number</span>
+<span class="w">        </span>
+<span class="w">        </span><span class="n">nrecjslice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="c">! Use itot as x-dimension (global), local_n as jslice-dimension, zdim as z</span>
+<span class="w">        </span><span class="k">call </span><span class="n">open_nc</span><span class="p">(</span><span class="n">filenamejslice</span><span class="p">,</span><span class="w"> </span><span class="n">ncidjslice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecjslice</span><span class="p">,</span><span class="w"> </span><span class="n">n1</span><span class="o">=</span><span class="n">itot</span><span class="p">,</span><span class="w"> </span><span class="n">n2</span><span class="o">=</span><span class="n">local_njslice</span><span class="p">,</span><span class="w"> </span><span class="n">n3</span><span class="o">=</span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nrecjslice</span><span class="o">==</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">          call </span><span class="n">define_nc</span><span class="p">(</span><span class="n">ncidjslice</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">slicetimeVar</span><span class="p">)</span>
+<span class="w">          </span><span class="k">call </span><span class="n">writestat_dims_nc</span><span class="p">(</span><span class="n">ncidjslice</span><span class="p">)</span>
+<span class="w">          </span><span class="k">call </span><span class="n">instant_write_jslice_ycoord_local</span><span class="p">(</span><span class="n">ncidjslice</span><span class="p">,</span><span class="w"> </span><span class="n">local_njslice</span><span class="p">,</span><span class="w"> </span><span class="n">njslice</span><span class="p">,</span><span class="w"> </span><span class="n">jslice</span><span class="p">)</span>
+<span class="w">        </span><span class="k">end if</span>
+<span class="k">        call </span><span class="n">define_nc</span><span class="p">(</span><span class="n">ncidjslice</span><span class="p">,</span><span class="w"> </span><span class="n">nslicevars</span><span class="p">,</span><span class="w"> </span><span class="n">jsliceVars</span><span class="p">)</span>
+<span class="w">        </span><span class="c">! write(*,'(A,A,A,I2,A)') '  Processor (myidy=', cmyidy, ') created islice file with ', local_njslice, ' slices'</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">    end subroutine </span><span class="n">instant_create_ncjslice</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-25 23:42 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

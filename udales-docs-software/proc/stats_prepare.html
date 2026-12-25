@@ -1,0 +1,2383 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>stats_prepare &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>stats_prepare
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.7% of total for procedures.">118 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/out_stats.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/out_stats.f90.html'>out_stats.f90</a></li>
+                <li class="breadcrumb-item"><a href='../module/stats.html'>stats</a></li>
+            <li class="breadcrumb-item active" aria-current="page">stats_prepare</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/stats_prepare.html#src">stats_prepare</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine stats_prepare()  
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+    <em>None</em>
+    <br>
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~stats_prepare~~CallsGraph Pages: 1 -->
+<svg id="procstats_prepareCallsGraph" width="641pt" height="1298pt"
+ viewBox="0.00 0.00 641.00 1298.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~stats_prepare~~CallsGraph" class="graph" transform="scale(0.568706 0.568706) rotate(0) translate(4 2278.27)">
+<title>proc~~stats_prepare~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-2278.27 1123.12,-2278.27 1123.12,4 -4,4"/>
+<!-- proc~stats_prepare -->
+<g id="proc~~stats_prepare~~CallsGraph_node1" class="node">
+<title>proc~stats_prepare</title>
+<polygon fill="none" stroke="black" points="82.77,-1287.27 0,-1287.27 0,-1263 82.77,-1263 82.77,-1287.27"/>
+<text xml:space="preserve" text-anchor="middle" x="41.38" y="-1271.54" font-family="Helvetica,sans-Serif" font-size="10.50">stats_prepare</text>
+</g>
+<!-- proc~stats_allocate_interp_and_sgs_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node2" class="node">
+<title>proc~stats_allocate_interp_and_sgs_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node2"><a xlink:href="../proc/stats_allocate_interp_and_sgs_moist.html" xlink:title="stats_allocate_interp_and_sgs_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="339.92,-2274.27 136.4,-2274.27 136.4,-2250 339.92,-2250 339.92,-2274.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-2258.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_interp_and_sgs_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge1" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_moist</title>
+<path fill="none" stroke="#ff0000" d="M42.47,-1287.69C43.29,-1395.78 51.49,-2167.02 118.77,-2241.14 121.18,-2243.79 123.8,-2246.19 126.6,-2248.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="124.48,-2251.14 134.78,-2253.63 128.28,-2245.26 124.48,-2251.14"/>
+</g>
+<!-- proc~stats_allocate_interp_and_sgs_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_node3" class="node">
+<title>proc~stats_allocate_interp_and_sgs_scalar</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node3"><a xlink:href="../proc/stats_allocate_interp_and_sgs_scalar.html" xlink:title="stats_allocate_interp_and_sgs_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="341.42,-2232.27 134.9,-2232.27 134.9,-2208 341.42,-2208 341.42,-2232.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-2216.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_interp_and_sgs_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_edge2" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_scalar</title>
+<path fill="none" stroke="#ff0000" d="M42.51,-1287.47C43.7,-1392.1 54.34,-2128.41 118.77,-2199.14 120.77,-2201.33 122.91,-2203.34 125.17,-2205.19"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="122.97,-2207.93 133.21,-2210.68 126.92,-2202.15 122.97,-2207.93"/>
+</g>
+<!-- proc~stats_allocate_interp_and_sgs_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node4" class="node">
+<title>proc~stats_allocate_interp_and_sgs_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node4"><a xlink:href="../proc/stats_allocate_interp_and_sgs_temp.html" xlink:title="stats_allocate_interp_and_sgs_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="339.17,-2190.27 137.15,-2190.27 137.15,-2166 339.17,-2166 339.17,-2190.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-2174.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_interp_and_sgs_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge3" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_temp</title>
+<path fill="none" stroke="#ff0000" d="M42.56,-1287.55C44.15,-1389.75 57.25,-2089.86 118.77,-2157.14 121.38,-2159.98 124.22,-2162.53 127.26,-2164.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="125.3,-2167.7 135.63,-2170.03 129.01,-2161.77 125.3,-2167.7"/>
+</g>
+<!-- proc~stats_allocate_interp_and_sgs_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node5" class="node">
+<title>proc~stats_allocate_interp_and_sgs_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node5"><a xlink:href="../proc/stats_allocate_interp_and_sgs_vel.html" xlink:title="stats_allocate_interp_and_sgs_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.17,-2148.27 143.15,-2148.27 143.15,-2124 333.17,-2124 333.17,-2148.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-2132.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_interp_and_sgs_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge4" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_interp_and_sgs_vel</title>
+<path fill="none" stroke="#ff0000" d="M42.62,-1287.59C44.62,-1387.11 60.14,-2051.3 118.77,-2115.14 122.86,-2119.58 127.53,-2123.3 132.61,-2126.38"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="130.98,-2129.48 141.48,-2130.88 134.15,-2123.24 130.98,-2129.48"/>
+</g>
+<!-- proc~stats_allocate_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_node6" class="node">
+<title>proc~stats_allocate_relative_humidity</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node6"><a xlink:href="../proc/stats_allocate_relative_humidity.html" xlink:title="stats_allocate_relative_humidity">
+<polygon fill="#d9534f" stroke="#d9534f" points="328.67,-2106.27 147.65,-2106.27 147.65,-2082 328.67,-2082 328.67,-2106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-2090.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_edge5" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M42.68,-1287.57C45.11,-1384.19 63.02,-2012.73 118.77,-2073.14 124,-2078.8 130.19,-2083.27 136.95,-2086.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="135.26,-2089.85 145.83,-2090.63 138.05,-2083.43 135.26,-2089.85"/>
+</g>
+<!-- proc~stats_allocate_tavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node7" class="node">
+<title>proc~stats_allocate_tavg_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node7"><a xlink:href="../proc/stats_allocate_tavg_moist.html" xlink:title="stats_allocate_tavg_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="311.79,-2064.27 164.52,-2064.27 164.52,-2040 311.79,-2040 311.79,-2064.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-2048.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_tavg_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge6" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_moist</title>
+<path fill="none" stroke="#ff0000" d="M42.75,-1287.51C45.63,-1380.99 65.89,-1974.14 118.77,-2031.13 127.98,-2041.06 140.11,-2047.3 153.11,-2051.09"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="152.17,-2054.47 162.71,-2053.38 153.79,-2047.66 152.17,-2054.47"/>
+</g>
+<!-- proc~stats_allocate_tavg_pedestrian_wind -->
+<g id="proc~~stats_prepare~~CallsGraph_node8" class="node">
+<title>proc~stats_allocate_tavg_pedestrian_wind</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node8"><a xlink:href="../proc/stats_allocate_tavg_pedestrian_wind.html" xlink:title="stats_allocate_tavg_pedestrian_wind">
+<polygon fill="#d9534f" stroke="#d9534f" points="340.67,-2022.27 135.65,-2022.27 135.65,-1998 340.67,-1998 340.67,-2022.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-2006.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_tavg_pedestrian_wind</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_pedestrian_wind -->
+<g id="proc~~stats_prepare~~CallsGraph_edge7" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_pedestrian_wind</title>
+<path fill="none" stroke="#ff0000" d="M42.83,-1287.68C46.2,-1378.69 68.8,-1935.59 118.77,-1989.13 120.96,-1991.49 123.32,-1993.63 125.82,-1995.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="123.85,-1998.48 134.14,-2001.02 127.68,-1992.62 123.85,-1998.48"/>
+</g>
+<!-- proc~stats_allocate_tavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_node9" class="node">
+<title>proc~stats_allocate_tavg_relative_humidity</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node9"><a xlink:href="../proc/stats_allocate_tavg_relative_humidity.html" xlink:title="stats_allocate_tavg_relative_humidity">
+<polygon fill="#d9534f" stroke="#d9534f" points="342.92,-804.27 133.4,-804.27 133.4,-780 342.92,-780 342.92,-804.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-788.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_tavg_relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_edge8" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M42.58,-1262.57C43.89,-1195.4 53.48,-879.2 118.77,-813.13 120.37,-811.52 122.04,-810.01 123.78,-808.58"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="125.52,-811.64 131.77,-803.09 121.55,-805.87 125.52,-811.64"/>
+</g>
+<!-- proc~stats_allocate_tavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_node10" class="node">
+<title>proc~stats_allocate_tavg_scalar</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node10"><a xlink:href="../proc/stats_allocate_tavg_scalar.html" xlink:title="stats_allocate_tavg_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="313.29,-762.27 163.02,-762.27 163.02,-738 313.29,-738 313.29,-762.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-746.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_tavg_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_edge9" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_scalar</title>
+<path fill="none" stroke="#ff0000" d="M42.39,-1262.85C42.68,-1192.76 47.72,-844 118.77,-771.13 127.79,-761.89 139.36,-755.88 151.73,-752.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="152.45,-755.52 161.29,-749.68 150.74,-748.74 152.45,-755.52"/>
+</g>
+<!-- proc~stats_allocate_tavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node11" class="node">
+<title>proc~stats_allocate_tavg_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node11"><a xlink:href="../proc/stats_allocate_tavg_temp.html" xlink:title="stats_allocate_tavg_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="311.04,-720.27 165.27,-720.27 165.27,-696 311.04,-696 311.04,-720.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-704.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_tavg_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge10" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_temp</title>
+<path fill="none" stroke="#ff0000" d="M42.23,-1262.81C41.59,-1189.25 42.04,-808.72 118.77,-729.13 128.22,-719.33 140.54,-713.16 153.66,-709.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="154.4,-712.83 163.34,-707.14 152.81,-706.01 154.4,-712.83"/>
+</g>
+<!-- proc~stats_allocate_tavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node12" class="node">
+<title>proc~stats_allocate_tavg_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node12"><a xlink:href="../proc/stats_allocate_tavg_vel.html" xlink:title="stats_allocate_tavg_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="305.04,-678.27 171.27,-678.27 171.27,-654 305.04,-654 305.04,-678.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-662.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_allocate_tavg_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge11" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_allocate_tavg_vel</title>
+<path fill="none" stroke="#ff0000" d="M42.09,-1262.63C40.57,-1185.36 36.4,-773.41 118.77,-687.13 129.61,-675.78 144.31,-669.28 159.66,-665.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="160.2,-669.23 169.41,-663.99 158.95,-662.34 160.2,-669.23"/>
+</g>
+<!-- proc~stats_createnc_tavg -->
+<g id="proc~~stats_prepare~~CallsGraph_node13" class="node">
+<title>proc~stats_createnc_tavg</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node13"><a xlink:href="../proc/stats_createnc_tavg.html" xlink:title="stats_createnc_tavg">
+<polygon fill="#d9534f" stroke="#d9534f" points="296.42,-324.27 179.9,-324.27 179.9,-300 296.42,-300 296.42,-324.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-308.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_tavg</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_tavg -->
+<g id="proc~~stats_prepare~~CallsGraph_edge12" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_tavg</title>
+<path fill="none" stroke="#ff0000" d="M42.5,-1262.57C43.58,-1156.06 53.51,-406.47 118.77,-334.13 131.41,-320.12 149.86,-313.26 168.45,-310.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="168.67,-313.74 178.17,-309.04 167.82,-306.79 168.67,-313.74"/>
+</g>
+<!-- proc~stats_createnc_tislice -->
+<g id="proc~~stats_prepare~~CallsGraph_node14" class="node">
+<title>proc~stats_createnc_tislice</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node14"><a xlink:href="../proc/stats_createnc_tislice.html" xlink:title="stats_createnc_tislice">
+<polygon fill="#d9534f" stroke="#d9534f" points="552.81,-768.27 428.79,-768.27 428.79,-744 552.81,-744 552.81,-768.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-752.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_tislice</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_tislice -->
+<g id="proc~~stats_prepare~~CallsGraph_edge13" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_tislice</title>
+<path fill="none" stroke="#ff0000" d="M42.92,-1262.65C46.71,-1177.8 70.58,-687.83 118.77,-645.13 158.48,-609.95 313.6,-615.39 357.54,-645.13 393.21,-669.29 360.66,-707.3 393.54,-735.13 400.55,-741.07 408.85,-745.44 417.59,-748.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="416.39,-751.92 426.97,-751.54 418.45,-745.24 416.39,-751.92"/>
+</g>
+<!-- proc~stats_createnc_tjslice -->
+<g id="proc~~stats_prepare~~CallsGraph_node15" class="node">
+<title>proc~stats_createnc_tjslice</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node15"><a xlink:href="../proc/stats_createnc_tjslice.html" xlink:title="stats_createnc_tjslice">
+<polygon fill="#d9534f" stroke="#d9534f" points="552.81,-726.27 428.79,-726.27 428.79,-702 552.81,-702 552.81,-726.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-710.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_tjslice</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_tjslice -->
+<g id="proc~~stats_prepare~~CallsGraph_edge14" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_tjslice</title>
+<path fill="none" stroke="#ff0000" d="M42.86,-1262.66C46.27,-1175.69 68.48,-661.93 118.77,-617.13 198.02,-546.56 263.09,-568.75 357.54,-617.13 381.91,-629.62 372.61,-649.48 393.54,-667.13 408.26,-679.54 426.81,-689.6 443.69,-697.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="441.98,-700.26 452.55,-700.98 444.74,-693.82 441.98,-700.26"/>
+</g>
+<!-- proc~stats_createnc_tkslice -->
+<g id="proc~~stats_prepare~~CallsGraph_node16" class="node">
+<title>proc~stats_createnc_tkslice</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node16"><a xlink:href="../proc/stats_createnc_tkslice.html" xlink:title="stats_createnc_tkslice">
+<polygon fill="#d9534f" stroke="#d9534f" points="301.67,-367.27 174.65,-367.27 174.65,-343 301.67,-343 301.67,-367.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-351.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_tkslice</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_tkslice -->
+<g id="proc~~stats_prepare~~CallsGraph_edge15" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_tkslice</title>
+<path fill="none" stroke="#ff0000" d="M42.58,-1262.6C44.34,-1159.48 58.54,-452.93 118.77,-383.13 130.09,-370.02 146.31,-362.43 163.13,-358.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="163.68,-361.64 172.74,-356.16 162.23,-354.79 163.68,-361.64"/>
+</g>
+<!-- proc~stats_createnc_tree -->
+<g id="proc~~stats_prepare~~CallsGraph_node17" class="node">
+<title>proc~stats_createnc_tree</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node17"><a xlink:href="../proc/stats_createnc_tree.html" xlink:title="stats_createnc_tree">
+<polygon fill="#d9534f" stroke="#d9534f" points="547.94,-528.27 433.67,-528.27 433.67,-504 547.94,-504 547.94,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_tree</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_tree -->
+<g id="proc~~stats_prepare~~CallsGraph_edge16" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_tree</title>
+<path fill="none" stroke="#ff0000" d="M42.72,-1262.68C45.32,-1169.9 63.77,-588.5 118.77,-536.13 160.8,-496.12 327.05,-502.47 422.13,-509.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="421.6,-513.25 431.85,-510.56 422.16,-506.28 421.6,-513.25"/>
+</g>
+<!-- proc~stats_createnc_xyavg -->
+<g id="proc~~stats_prepare~~CallsGraph_node18" class="node">
+<title>proc~stats_createnc_xyavg</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node18"><a xlink:href="../proc/stats_createnc_xyavg.html" xlink:title="stats_createnc_xyavg">
+<polygon fill="#d9534f" stroke="#d9534f" points="553.19,-486.27 428.42,-486.27 428.42,-462 553.19,-462 553.19,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_xyavg</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_xyavg -->
+<g id="proc~~stats_prepare~~CallsGraph_edge17" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_xyavg</title>
+<path fill="none" stroke="#ff0000" d="M42.66,-1262.7C44.92,-1167.46 61.57,-555.74 118.77,-500.13 159.65,-460.4 320.65,-463.11 416.62,-468.61"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="416.28,-472.1 426.48,-469.21 416.7,-465.11 416.28,-472.1"/>
+</g>
+<!-- proc~stats_createnc_xytavg -->
+<g id="proc~~stats_prepare~~CallsGraph_node19" class="node">
+<title>proc~stats_createnc_xytavg</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node19"><a xlink:href="../proc/stats_createnc_xytavg.html" xlink:title="stats_createnc_xytavg">
+<polygon fill="#d9534f" stroke="#d9534f" points="555.06,-444.27 426.54,-444.27 426.54,-420 555.06,-420 555.06,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_xytavg</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_xytavg -->
+<g id="proc~~stats_prepare~~CallsGraph_edge18" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_xytavg</title>
+<path fill="none" stroke="#ff0000" d="M42.61,-1262.71C44.47,-1164.82 58.97,-520.01 118.77,-461.13 159.2,-421.33 318.76,-422.49 414.98,-427.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="414.71,-430.63 424.87,-427.65 415.07,-423.64 414.71,-430.63"/>
+</g>
+<!-- proc~stats_createnc_yavg -->
+<g id="proc~~stats_prepare~~CallsGraph_node20" class="node">
+<title>proc~stats_createnc_yavg</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node20"><a xlink:href="../proc/stats_createnc_yavg.html" xlink:title="stats_createnc_yavg">
+<polygon fill="#d9534f" stroke="#d9534f" points="550.19,-402.27 431.42,-402.27 431.42,-378 550.19,-378 550.19,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_yavg</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_yavg -->
+<g id="proc~~stats_prepare~~CallsGraph_edge19" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_yavg</title>
+<path fill="none" stroke="#ff0000" d="M42.55,-1262.75C44.02,-1162.3 56.22,-483.32 118.77,-421.13 159.68,-380.46 323.92,-381.44 419.62,-385.75"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="419.27,-389.24 429.42,-386.22 419.6,-382.25 419.27,-389.24"/>
+</g>
+<!-- proc~stats_createnc_ytavg -->
+<g id="proc~~stats_prepare~~CallsGraph_node21" class="node">
+<title>proc~stats_createnc_ytavg</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node21"><a xlink:href="../proc/stats_createnc_ytavg.html" xlink:title="stats_createnc_ytavg">
+<polygon fill="#d9534f" stroke="#d9534f" points="552.06,-570.27 429.54,-570.27 429.54,-546 552.06,-546 552.06,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_createnc_ytavg</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_createnc_ytavg -->
+<g id="proc~~stats_prepare~~CallsGraph_edge20" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_createnc_ytavg</title>
+<path fill="none" stroke="#ff0000" d="M42.77,-1262.64C45.66,-1171.97 65.46,-617.31 118.77,-568.13 160.76,-529.41 322.54,-539.52 418.06,-549.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="417.55,-552.87 427.86,-550.45 418.28,-545.91 417.55,-552.87"/>
+</g>
+<!-- proc~stats_init_tavg_pss -->
+<g id="proc~~stats_prepare~~CallsGraph_node22" class="node">
+<title>proc~stats_init_tavg_pss</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node22"><a xlink:href="../proc/stats_init_tavg_pss.html" xlink:title="stats_init_tavg_PSS">
+<polygon fill="#d9534f" stroke="#d9534f" points="293.79,-1812.27 182.52,-1812.27 182.52,-1788 293.79,-1788 293.79,-1812.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1796.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_tavg_PSS</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_tavg_pss -->
+<g id="proc~~stats_prepare~~CallsGraph_edge21" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_tavg_pss</title>
+<path fill="none" stroke="#ff0000" d="M42.39,-1287.42C42.68,-1357.51 47.72,-1706.27 118.77,-1779.13 132.35,-1793.06 151.74,-1799.63 170.9,-1802.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="170.29,-1805.81 180.61,-1803.38 171.03,-1798.85 170.29,-1805.81"/>
+</g>
+<!-- proc~stats_init_tree_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node23" class="node">
+<title>proc~stats_init_tree_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node23"><a xlink:href="../proc/stats_init_tree_moist.html" xlink:title="stats_init_tree_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="297.54,-1770.27 178.77,-1770.27 178.77,-1746 297.54,-1746 297.54,-1770.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1754.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_tree_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_tree_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge22" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_tree_moist</title>
+<path fill="none" stroke="#ff0000" d="M42.58,-1287.7C43.89,-1354.87 53.48,-1671.07 118.77,-1737.13 131.53,-1750.04 149.28,-1756.61 167.16,-1759.64"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="166.7,-1763.11 177.07,-1760.94 167.6,-1756.17 166.7,-1763.11"/>
+</g>
+<!-- proc~stats_init_tree_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_node24" class="node">
+<title>proc~stats_init_tree_scalar</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node24"><a xlink:href="../proc/stats_init_tree_scalar.html" xlink:title="stats_init_tree_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="299.04,-1728.27 177.27,-1728.27 177.27,-1704 299.04,-1704 299.04,-1728.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1712.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_tree_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_tree_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_edge23" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_tree_scalar</title>
+<path fill="none" stroke="#ff0000" d="M42.79,-1287.38C45.14,-1350.2 59.03,-1635.65 118.77,-1695.13 131.21,-1707.52 148.25,-1714.03 165.52,-1717.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="164.97,-1720.65 175.36,-1718.61 165.96,-1713.72 164.97,-1720.65"/>
+</g>
+<!-- proc~stats_init_tree_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node25" class="node">
+<title>proc~stats_init_tree_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node25"><a xlink:href="../proc/stats_init_tree_temp.html" xlink:title="stats_init_tree_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="296.79,-1686.27 179.52,-1686.27 179.52,-1662 296.79,-1662 296.79,-1686.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1670.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_tree_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_tree_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge24" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_tree_temp</title>
+<path fill="none" stroke="#ff0000" d="M43.08,-1287.71C46.63,-1347.27 64.76,-1600.4 118.77,-1653.13 131.88,-1665.94 149.92,-1672.43 167.96,-1675.43"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="167.29,-1678.87 177.66,-1676.68 168.19,-1671.93 167.29,-1678.87"/>
+</g>
+<!-- proc~stats_init_tree_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node26" class="node">
+<title>proc~stats_init_tree_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node26"><a xlink:href="../proc/stats_init_tree_vel.html" xlink:title="stats_init_tree_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="290.79,-1644.27 185.52,-1644.27 185.52,-1620 290.79,-1620 290.79,-1644.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1628.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_tree_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_tree_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge25" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_tree_vel</title>
+<path fill="none" stroke="#ff0000" d="M43.39,-1287.41C48.16,-1342.33 70.27,-1564.91 118.77,-1611.13 133.43,-1625.1 153.97,-1631.5 173.84,-1634.06"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="173.3,-1637.53 183.58,-1634.99 173.96,-1630.56 173.3,-1637.53"/>
+</g>
+<!-- proc~stats_init_xyavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node27" class="node">
+<title>proc~stats_init_xyavg_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node27"><a xlink:href="../proc/stats_init_xyavg_moist.html" xlink:title="stats_init_xyavg_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="302.79,-1602.27 173.52,-1602.27 173.52,-1578 302.79,-1578 302.79,-1602.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1586.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xyavg_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge26" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_moist</title>
+<path fill="none" stroke="#ff0000" d="M43.84,-1287.55C50.03,-1338.35 75.88,-1529.49 118.77,-1569.13 130.66,-1580.13 146.22,-1586.39 162.13,-1589.77"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="161.22,-1593.17 171.67,-1591.42 162.42,-1586.27 161.22,-1593.17"/>
+</g>
+<!-- proc~stats_init_xyavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_node28" class="node">
+<title>proc~stats_init_xyavg_relative_humidity</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node28"><a xlink:href="../proc/stats_init_xyavg_relative_humidity.html" xlink:title="stats_init_xyavg_relative_humidity">
+<polygon fill="#d9534f" stroke="#d9534f" points="333.92,-1560.27 142.4,-1560.27 142.4,-1536 333.92,-1536 333.92,-1560.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1544.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xyavg_relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_edge27" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M41.97,-1287.72C41.37,-1329.11 45.44,-1462.03 118.77,-1527.13 122.7,-1530.62 126.99,-1533.62 131.55,-1536.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="130.01,-1539.35 140.54,-1540.55 133.06,-1533.05 130.01,-1539.35"/>
+</g>
+<!-- proc~stats_init_xyavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node29" class="node">
+<title>proc~stats_init_xyavg_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node29"><a xlink:href="../proc/stats_init_xyavg_temp.html" xlink:title="stats_init_xyavg_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="302.04,-1518.27 174.27,-1518.27 174.27,-1494 302.04,-1494 302.04,-1518.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1502.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xyavg_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge28" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_temp</title>
+<path fill="none" stroke="#ff0000" d="M42.84,-1287.7C44.9,-1324.48 56.24,-1432.6 118.77,-1485.13 131.17,-1495.55 146.93,-1501.59 162.87,-1504.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="161.96,-1508.33 172.41,-1506.58 163.15,-1501.43 161.96,-1508.33"/>
+</g>
+<!-- proc~stats_init_xyavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node30" class="node">
+<title>proc~stats_init_xyavg_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node30"><a xlink:href="../proc/stats_init_xyavg_vel.html" xlink:title="stats_init_xyavg_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="296.04,-1476.27 180.27,-1476.27 180.27,-1452 296.04,-1452 296.04,-1476.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1460.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xyavg_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge29" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xyavg_vel</title>
+<path fill="none" stroke="#ff0000" d="M44.09,-1287.69C49.11,-1319.36 66.87,-1402.87 118.77,-1443.13 132.98,-1454.16 151.02,-1460.14 168.72,-1463.22"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="168.06,-1466.67 178.45,-1464.61 169.05,-1459.74 168.06,-1466.67"/>
+</g>
+<!-- proc~stats_init_xytavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node31" class="node">
+<title>proc~stats_init_xytavg_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node31"><a xlink:href="../proc/stats_init_xytavg_moist.html" xlink:title="stats_init_xytavg_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="304.67,-1434.27 171.65,-1434.27 171.65,-1410 304.67,-1410 304.67,-1434.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1418.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xytavg_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge30" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_moist</title>
+<path fill="none" stroke="#ff0000" d="M46.06,-1287.59C54.37,-1313.39 77.2,-1372.65 118.77,-1401.13 130.98,-1409.5 145.51,-1414.85 160.14,-1418.2"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="159.34,-1421.61 169.83,-1420.1 160.69,-1414.74 159.34,-1421.61"/>
+</g>
+<!-- proc~stats_init_xytavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_node32" class="node">
+<title>proc~stats_init_xytavg_relative_humidity</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node32"><a xlink:href="../proc/stats_init_xytavg_relative_humidity.html" xlink:title="stats_init_xytavg_relative_humidity">
+<polygon fill="#d9534f" stroke="#d9534f" points="335.79,-1392.27 140.52,-1392.27 140.52,-1368 335.79,-1368 335.79,-1392.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1376.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xytavg_relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_edge31" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M49.77,-1287.48C61.73,-1306.27 87.19,-1341.71 118.77,-1359.13 122.26,-1361.06 125.88,-1362.81 129.6,-1364.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="128.32,-1367.67 138.91,-1367.97 130.82,-1361.13 128.32,-1367.67"/>
+</g>
+<!-- proc~stats_init_xytavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node33" class="node">
+<title>proc~stats_init_xytavg_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node33"><a xlink:href="../proc/stats_init_xytavg_temp.html" xlink:title="stats_init_xytavg_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="303.92,-1350.27 172.4,-1350.27 172.4,-1326 303.92,-1326 303.92,-1350.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1334.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xytavg_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge32" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_temp</title>
+<path fill="none" stroke="#ff0000" d="M61.03,-1287.66C76.02,-1297.16 97.93,-1309.78 118.77,-1317.13 132.05,-1321.82 146.55,-1325.49 160.71,-1328.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="160,-1331.79 170.48,-1330.22 161.3,-1324.91 160,-1331.79"/>
+</g>
+<!-- proc~stats_init_xytavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node34" class="node">
+<title>proc~stats_init_xytavg_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node34"><a xlink:href="../proc/stats_init_xytavg_vel.html" xlink:title="stats_init_xytavg_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="297.92,-1308.27 178.4,-1308.27 178.4,-1284 297.92,-1284 297.92,-1308.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1292.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_xytavg_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge33" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_xytavg_vel</title>
+<path fill="none" stroke="#ff0000" d="M83.22,-1279.54C107.33,-1282.14 138.53,-1285.5 166.53,-1288.52"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="166.07,-1291.99 176.39,-1289.58 166.83,-1285.03 166.07,-1291.99"/>
+</g>
+<!-- proc~stats_init_yavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node35" class="node">
+<title>proc~stats_init_yavg_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node35"><a xlink:href="../proc/stats_init_yavg_moist.html" xlink:title="stats_init_yavg_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="299.79,-1266.27 176.52,-1266.27 176.52,-1242 299.79,-1242 299.79,-1266.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1250.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_yavg_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_yavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge34" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_yavg_moist</title>
+<path fill="none" stroke="#ff0000" d="M83.22,-1270.73C106.84,-1268.19 137.27,-1264.9 164.82,-1261.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="164.95,-1265.44 174.52,-1260.89 164.2,-1258.48 164.95,-1265.44"/>
+</g>
+<!-- proc~stats_init_yavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_node36" class="node">
+<title>proc~stats_init_yavg_relative_humidity</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node36"><a xlink:href="../proc/stats_init_yavg_relative_humidity.html" xlink:title="stats_init_yavg_relative_humidity">
+<polygon fill="#d9534f" stroke="#d9534f" points="330.92,-1224.27 145.4,-1224.27 145.4,-1200 330.92,-1200 330.92,-1224.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1208.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_yavg_relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_yavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_edge35" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_yavg_relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M61.03,-1262.61C76.02,-1253.11 97.93,-1240.49 118.77,-1233.13 124.55,-1231.1 130.57,-1229.25 136.68,-1227.57"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="137.48,-1230.98 146.31,-1225.12 135.75,-1224.2 137.48,-1230.98"/>
+</g>
+<!-- proc~stats_init_yavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_node37" class="node">
+<title>proc~stats_init_yavg_scalar</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node37"><a xlink:href="../proc/stats_init_yavg_scalar.html" xlink:title="stats_init_yavg_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="301.29,-1182.27 175.02,-1182.27 175.02,-1158 301.29,-1158 301.29,-1182.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1166.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_yavg_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_yavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_edge36" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_yavg_scalar</title>
+<path fill="none" stroke="#ff0000" d="M49.77,-1262.79C61.73,-1244 87.19,-1208.56 118.77,-1191.13 132.37,-1183.63 148.07,-1178.71 163.5,-1175.51"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="163.96,-1178.99 173.17,-1173.75 162.7,-1172.1 163.96,-1178.99"/>
+</g>
+<!-- proc~stats_init_yavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node38" class="node">
+<title>proc~stats_init_yavg_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node38"><a xlink:href="../proc/stats_init_yavg_temp.html" xlink:title="stats_init_yavg_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="299.04,-1140.27 177.27,-1140.27 177.27,-1116 299.04,-1116 299.04,-1140.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1124.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_yavg_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_yavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge37" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_yavg_temp</title>
+<path fill="none" stroke="#ff0000" d="M46.06,-1262.68C54.37,-1236.88 77.2,-1177.62 118.77,-1149.13 132.48,-1139.74 149.12,-1134.16 165.53,-1130.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="166.04,-1134.39 175.33,-1129.29 164.89,-1127.49 166.04,-1134.39"/>
+</g>
+<!-- proc~stats_init_yavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node39" class="node">
+<title>proc~stats_init_yavg_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node39"><a xlink:href="../proc/stats_init_yavg_vel.html" xlink:title="stats_init_yavg_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="293.04,-1098.27 183.27,-1098.27 183.27,-1074 293.04,-1074 293.04,-1098.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1082.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_yavg_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_yavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge38" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_yavg_vel</title>
+<path fill="none" stroke="#ff0000" d="M44.09,-1262.58C49.11,-1230.91 66.87,-1147.4 118.77,-1107.13 133.8,-1095.48 153.12,-1089.46 171.78,-1086.54"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="171.98,-1090.04 181.46,-1085.32 171.1,-1083.1 171.98,-1090.04"/>
+</g>
+<!-- proc~stats_init_ytavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node40" class="node">
+<title>proc~stats_init_ytavg_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node40"><a xlink:href="../proc/stats_init_ytavg_moist.html" xlink:title="stats_init_ytavg_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="301.67,-1056.27 174.65,-1056.27 174.65,-1032 301.67,-1032 301.67,-1056.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1040.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_ytavg_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge39" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_moist</title>
+<path fill="none" stroke="#ff0000" d="M42.84,-1262.57C44.9,-1225.79 56.24,-1117.67 118.77,-1065.13 131.24,-1054.66 147.1,-1048.62 163.12,-1045.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="163.45,-1048.78 172.72,-1043.64 162.27,-1041.88 163.45,-1048.78"/>
+</g>
+<!-- proc~stats_init_ytavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_node41" class="node">
+<title>proc~stats_init_ytavg_relative_humidity</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node41"><a xlink:href="../proc/stats_init_ytavg_relative_humidity.html" xlink:title="stats_init_ytavg_relative_humidity">
+<polygon fill="#d9534f" stroke="#d9534f" points="332.79,-1014.27 143.52,-1014.27 143.52,-990 332.79,-990 332.79,-1014.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-998.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_ytavg_relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_edge40" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M41.97,-1262.55C41.37,-1221.16 45.44,-1088.24 118.77,-1023.13 123.1,-1019.29 127.88,-1016.04 132.96,-1013.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="134.1,-1016.61 141.69,-1009.23 131.15,-1010.27 134.1,-1016.61"/>
+</g>
+<!-- proc~stats_init_ytavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_node42" class="node">
+<title>proc~stats_init_ytavg_scalar</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node42"><a xlink:href="../proc/stats_init_ytavg_scalar.html" xlink:title="stats_init_ytavg_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="303.17,-972.27 173.15,-972.27 173.15,-948 303.17,-948 303.17,-972.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-956.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_ytavg_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_edge41" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_scalar</title>
+<path fill="none" stroke="#ff0000" d="M43.84,-1262.72C50.03,-1211.92 75.88,-1020.78 118.77,-981.13 130.6,-970.2 146.06,-963.95 161.89,-960.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="162.12,-964.06 171.37,-958.89 160.91,-957.17 162.12,-964.06"/>
+</g>
+<!-- proc~stats_init_ytavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node43" class="node">
+<title>proc~stats_init_ytavg_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node43"><a xlink:href="../proc/stats_init_ytavg_temp.html" xlink:title="stats_init_ytavg_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="300.92,-930.27 175.4,-930.27 175.4,-906 300.92,-906 300.92,-930.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-914.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_ytavg_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge42" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_temp</title>
+<path fill="none" stroke="#ff0000" d="M43.39,-1262.86C48.16,-1207.94 70.27,-985.36 118.77,-939.13 131.04,-927.44 147.44,-921.05 164.11,-917.78"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="164.24,-921.3 173.57,-916.29 163.15,-914.39 164.24,-921.3"/>
+</g>
+<!-- proc~stats_init_ytavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node44" class="node">
+<title>proc~stats_init_ytavg_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node44"><a xlink:href="../proc/stats_init_ytavg_vel.html" xlink:title="stats_init_ytavg_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="294.92,-888.27 181.4,-888.27 181.4,-864 294.92,-864 294.92,-888.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-872.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_init_ytavg_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge43" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_init_ytavg_vel</title>
+<path fill="none" stroke="#ff0000" d="M43.08,-1262.56C46.63,-1203 64.76,-949.87 118.77,-897.13 132.31,-883.91 151.12,-877.42 169.76,-874.55"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="169.96,-878.05 179.48,-873.41 169.14,-871.1 169.96,-878.05"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_node45" class="node">
+<title>proc~stats_ncdescription_tavg_moist</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node45"><a xlink:href="../proc/stats_ncdescription_tavg_moist.html" xlink:title="stats_ncdescription_tavg_moist">
+<polygon fill="#d9534f" stroke="#d9534f" points="326.42,-846.27 149.9,-846.27 149.9,-822 326.42,-822 326.42,-846.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-830.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_ncdescription_tavg_moist</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_moist -->
+<g id="proc~~stats_prepare~~CallsGraph_edge44" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_moist</title>
+<path fill="none" stroke="#ff0000" d="M42.79,-1262.89C45.14,-1200.07 59.03,-914.62 118.77,-855.13 124.67,-849.26 131.6,-844.71 139.1,-841.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="140.21,-844.53 148.24,-837.61 137.65,-838.02 140.21,-844.53"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_node46" class="node">
+<title>proc~stats_ncdescription_tavg_relative_humidity</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node46"><a xlink:href="../proc/stats_ncdescription_tavg_relative_humidity.html" xlink:title="stats_ncdescription_tavg_relative_humidity">
+<polygon fill="#d9534f" stroke="#d9534f" points="357.54,-1980.27 118.77,-1980.27 118.77,-1956 357.54,-1956 357.54,-1980.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1964.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_ncdescription_tavg_relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_relative_humidity -->
+<g id="proc~~stats_prepare~~CallsGraph_edge45" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M42.91,-1287.5C46.76,-1374.84 71.64,-1896.97 118.77,-1947.13 119.15,-1947.53 119.53,-1947.93 119.91,-1948.32"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="117.54,-1950.9 127.46,-1954.64 122.04,-1945.53 117.54,-1950.9"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_node47" class="node">
+<title>proc~stats_ncdescription_tavg_scalar</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node47"><a xlink:href="../proc/stats_ncdescription_tavg_scalar.html" xlink:title="stats_ncdescription_tavg_scalar">
+<polygon fill="#d9534f" stroke="#d9534f" points="327.92,-1938.27 148.4,-1938.27 148.4,-1914 327.92,-1914 327.92,-1938.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1922.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_ncdescription_tavg_scalar</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_scalar -->
+<g id="proc~~stats_prepare~~CallsGraph_edge46" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_scalar</title>
+<path fill="none" stroke="#ff0000" d="M43.01,-1287.53C47.39,-1371.76 74.51,-1858.38 118.77,-1905.13 124.17,-1910.84 130.54,-1915.32 137.48,-1918.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="136.03,-1922 146.61,-1922.67 138.75,-1915.55 136.03,-1922"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_node48" class="node">
+<title>proc~stats_ncdescription_tavg_temp</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node48"><a xlink:href="../proc/stats_ncdescription_tavg_temp.html" xlink:title="stats_ncdescription_tavg_temp">
+<polygon fill="#d9534f" stroke="#d9534f" points="325.67,-1896.27 150.65,-1896.27 150.65,-1872 325.67,-1872 325.67,-1896.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1880.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_ncdescription_tavg_temp</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_temp -->
+<g id="proc~~stats_prepare~~CallsGraph_edge47" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_temp</title>
+<path fill="none" stroke="#ff0000" d="M42.09,-1287.64C40.57,-1364.91 36.4,-1776.86 118.77,-1863.13 124.78,-1869.43 131.98,-1874.24 139.82,-1877.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="138.44,-1881.09 149.03,-1881.44 140.97,-1874.56 138.44,-1881.09"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_node49" class="node">
+<title>proc~stats_ncdescription_tavg_vel</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node49"><a xlink:href="../proc/stats_ncdescription_tavg_vel.html" xlink:title="stats_ncdescription_tavg_vel">
+<polygon fill="#d9534f" stroke="#d9534f" points="319.67,-1854.27 156.65,-1854.27 156.65,-1830 319.67,-1830 319.67,-1854.27"/>
+<text xml:space="preserve" text-anchor="middle" x="238.16" y="-1838.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_ncdescription_tavg_vel</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_vel -->
+<g id="proc~~stats_prepare~~CallsGraph_edge48" class="edge">
+<title>proc~stats_prepare&#45;&gt;proc~stats_ncdescription_tavg_vel</title>
+<path fill="none" stroke="#ff0000" d="M42.23,-1287.46C41.59,-1361.02 42.04,-1741.55 118.77,-1821.13 126.24,-1828.89 135.51,-1834.37 145.55,-1838.18"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="144.21,-1841.42 154.8,-1841.11 146.32,-1834.75 144.21,-1841.42"/>
+</g>
+<!-- proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_node51" class="node">
+<title>proc~ncinfo</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node51"><a xlink:href="../proc/ncinfo.html" xlink:title="ncinfo">
+<polygon fill="#d9534f" stroke="#d9534f" points="517.8,-1434.27 463.8,-1434.27 463.8,-1410 517.8,-1410 517.8,-1434.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-1418.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ncinfo</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_allocate_tavg_pedestrian_wind&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge49" class="edge">
+<title>proc~stats_allocate_tavg_pedestrian_wind&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ffbf00" d="M341.04,-2000.74C347.03,-1997.62 352.62,-1993.8 357.54,-1989.13 438.89,-1912.03 478.55,-1542.98 487.7,-1445.69"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="491.16,-1446.29 488.59,-1436.02 484.19,-1445.65 491.16,-1446.29"/>
+</g>
+<!-- proc~stats_check_kslice_receptor_levels -->
+<g id="proc~~stats_prepare~~CallsGraph_node53" class="node">
+<title>proc~stats_check_kslice_receptor_levels</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node53"><a xlink:href="../proc/stats_check_kslice_receptor_levels.html" xlink:title="stats_check_kslice_receptor_levels">
+<polygon fill="#d9534f" stroke="#d9534f" points="588.06,-2043.27 393.54,-2043.27 393.54,-2019 588.06,-2019 588.06,-2043.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-2027.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_check_kslice_receptor_levels</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_allocate_tavg_pedestrian_wind&#45;&gt;proc~stats_check_kslice_receptor_levels -->
+<g id="proc~~stats_prepare~~CallsGraph_edge50" class="edge">
+<title>proc~stats_allocate_tavg_pedestrian_wind&#45;&gt;proc~stats_check_kslice_receptor_levels</title>
+<path fill="none" stroke="#ffbf00" d="M341.1,-2018.68C354.55,-2019.8 368.37,-2020.96 381.91,-2022.1"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="381.44,-2025.57 391.7,-2022.92 382.03,-2018.59 381.44,-2025.57"/>
+</g>
+<!-- proc~stats_find_vertical_bracket -->
+<g id="proc~~stats_prepare~~CallsGraph_node55" class="node">
+<title>proc~stats_find_vertical_bracket</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node55"><a xlink:href="../proc/stats_find_vertical_bracket.html" xlink:title="stats_find_vertical_bracket">
+<polygon fill="#d9534f" stroke="#d9534f" points="567.06,-2001.27 414.54,-2001.27 414.54,-1977 567.06,-1977 567.06,-2001.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-1985.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_find_vertical_bracket</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_allocate_tavg_pedestrian_wind&#45;&gt;proc~stats_find_vertical_bracket -->
+<g id="proc~~stats_prepare~~CallsGraph_edge51" class="edge">
+<title>proc~stats_allocate_tavg_pedestrian_wind&#45;&gt;proc~stats_find_vertical_bracket</title>
+<path fill="none" stroke="#ffbf00" d="M341.1,-2001.59C361.59,-1999.88 382.94,-1998.09 402.86,-1996.42"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="402.91,-1999.93 412.58,-1995.6 402.32,-1992.95 402.91,-1999.93"/>
+</g>
+<!-- proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_node50" class="node">
+<title>proc~define_nc</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node50"><a xlink:href="../proc/define_nc.html" xlink:title="define_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="758.21,-518.27 694.94,-518.27 694.94,-494 758.21,-494 758.21,-518.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-502.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">define_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tavg&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge52" class="edge">
+<title>proc~stats_createnc_tavg&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#9fff00" d="M296.67,-308.93C384.28,-305.32 545.49,-304.01 588.06,-340.13 638.69,-383.1 576.19,-439.12 624.06,-485.13 639.64,-500.11 662.94,-505.66 683.29,-507.33"/>
+<polygon fill="#9fff00" stroke="#9fff00" points="682.86,-510.81 693.03,-507.82 683.22,-503.82 682.86,-510.81"/>
+</g>
+<!-- proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_node52" class="node">
+<title>proc~open_nc</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node52"><a xlink:href="../proc/open_nc.html" xlink:title="open_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="754.83,-370.27 698.31,-370.27 698.31,-346 754.83,-346 754.83,-370.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-354.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">open_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tavg&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge53" class="edge">
+<title>proc~stats_createnc_tavg&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#9fff00" d="M253.2,-299.82C278.9,-278.22 336.13,-234.24 393.54,-218.13 476.78,-194.79 508.34,-184.69 588.06,-218.13 645.32,-242.16 690.75,-302.94 712.17,-335.97"/>
+<polygon fill="#9fff00" stroke="#9fff00" points="709.16,-337.76 717.46,-344.35 715.09,-334.02 709.16,-337.76"/>
+</g>
+<!-- proc~stats_define_pedestrian_wind -->
+<g id="proc~~stats_prepare~~CallsGraph_node54" class="node">
+<title>proc~stats_define_pedestrian_wind</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node54"><a xlink:href="../proc/stats_define_pedestrian_wind.html" xlink:title="stats_define_pedestrian_wind">
+<polygon fill="#d9534f" stroke="#d9534f" points="574.56,-284.27 407.04,-284.27 407.04,-260 574.56,-260 574.56,-284.27"/>
+<text xml:space="preserve" text-anchor="middle" x="490.8" y="-268.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_define_pedestrian_wind</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tavg&#45;&gt;proc~stats_define_pedestrian_wind -->
+<g id="proc~~stats_prepare~~CallsGraph_edge54" class="edge">
+<title>proc~stats_createnc_tavg&#45;&gt;proc~stats_define_pedestrian_wind</title>
+<path fill="none" stroke="#9fff00" d="M296.66,-302.96C327.18,-298.09 365.37,-291.99 399.72,-286.51"/>
+<polygon fill="#9fff00" stroke="#9fff00" points="399.9,-290.03 409.23,-284.99 398.8,-283.11 399.9,-290.03"/>
+</g>
+<!-- proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_node59" class="node">
+<title>proc~writestat_dims_nc</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node59"><a xlink:href="../proc/writestat_dims_nc.html" xlink:title="writestat_dims_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="779.58,-570.27 673.56,-570.27 673.56,-546 779.58,-546 779.58,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_dims_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tavg&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge55" class="edge">
+<title>proc~stats_createnc_tavg&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#9fff00" d="M296.71,-309.41C318.58,-311.47 341.95,-317.95 357.54,-334.13 433.88,-413.42 310.25,-507.19 393.54,-579.13 458.96,-635.65 501.85,-585.68 588.06,-579.13 612.38,-577.29 638.9,-573.63 662.12,-569.88"/>
+<polygon fill="#9fff00" stroke="#9fff00" points="662.43,-573.37 671.73,-568.29 661.29,-566.47 662.43,-573.37"/>
+</g>
+<!-- proc~stats_createnc_tislice&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge56" class="edge">
+<title>proc~stats_createnc_tislice&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#7fff00" d="M553.25,-753.72C566.24,-750.43 578.79,-744.73 588.06,-735.13 650.19,-670.79 564.61,-603.96 624.06,-537.13 639.05,-520.29 662.89,-512.47 683.71,-508.89"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="683.97,-512.39 693.39,-507.52 682.99,-505.46 683.97,-512.39"/>
+</g>
+<!-- proc~stats_createnc_tislice&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge57" class="edge">
+<title>proc~stats_createnc_tislice&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#7fff00" d="M553.29,-754.34C566.43,-751.06 579.05,-745.2 588.06,-735.13 690.87,-620.25 526.56,-509.55 624.06,-390.13 639.22,-371.57 665.07,-363.6 686.89,-360.26"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="687.18,-363.75 696.68,-359.06 686.32,-356.8 687.18,-363.75"/>
+</g>
+<!-- proc~stats_write_islice_xcoord -->
+<g id="proc~~stats_prepare~~CallsGraph_node56" class="node">
+<title>proc~stats_write_islice_xcoord</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node56"><a xlink:href="../proc/stats_write_islice_xcoord.html" xlink:title="stats_write_islice_xcoord">
+<polygon fill="#d9534f" stroke="#d9534f" points="797.58,-696.27 655.56,-696.27 655.56,-672 797.58,-672 797.58,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_write_islice_xcoord</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tislice&#45;&gt;proc~stats_write_islice_xcoord -->
+<g id="proc~~stats_prepare~~CallsGraph_edge58" class="edge">
+<title>proc~stats_createnc_tislice&#45;&gt;proc~stats_write_islice_xcoord</title>
+<path fill="none" stroke="#7fff00" d="M553.23,-744.08C564.87,-741.42 576.9,-738.4 588.06,-735.13 621.13,-725.45 657.67,-711.75 684.77,-700.98"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="686.01,-704.26 693.99,-697.29 683.41,-697.76 686.01,-704.26"/>
+</g>
+<!-- proc~stats_createnc_tislice&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge59" class="edge">
+<title>proc~stats_createnc_tislice&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#7fff00" d="M552.93,-753.4C565.93,-750.12 578.57,-744.51 588.06,-735.13 638.68,-685.12 573.18,-628.87 624.06,-579.13 634.32,-569.11 648.02,-563.29 662.04,-560.03"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="662.61,-563.49 671.8,-558.21 661.33,-556.6 662.61,-563.49"/>
+</g>
+<!-- zend -->
+<g id="proc~~stats_prepare~~CallsGraph_node60" class="node">
+<title>zend</title>
+<polygon fill="#777777" stroke="#777777" points="961.22,-738.27 907.22,-738.27 907.22,-714 961.22,-714 961.22,-738.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-722.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zend</text>
+</g>
+<!-- proc~stats_createnc_tislice&#45;&gt;zend -->
+<g id="proc~~stats_prepare~~CallsGraph_edge60" class="edge">
+<title>proc~stats_createnc_tislice&#45;&gt;zend</title>
+<path fill="none" stroke="#7fff00" d="M553.05,-752.35C620.65,-748.13 732.65,-740.98 829.08,-734.13 851.2,-732.56 875.96,-730.67 895.78,-729.12"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="895.91,-732.62 905.61,-728.34 895.36,-725.64 895.91,-732.62"/>
+</g>
+<!-- zstart -->
+<g id="proc~~stats_prepare~~CallsGraph_node61" class="node">
+<title>zstart</title>
+<polygon fill="#777777" stroke="#777777" points="961.22,-780.27 907.22,-780.27 907.22,-756 961.22,-756 961.22,-780.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-764.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zstart</text>
+</g>
+<!-- proc~stats_createnc_tislice&#45;&gt;zstart -->
+<g id="proc~~stats_prepare~~CallsGraph_edge61" class="edge">
+<title>proc~stats_createnc_tislice&#45;&gt;zstart</title>
+<path fill="none" stroke="#7fff00" d="M512.87,-768.67C538.23,-782.95 582.59,-805.44 624.06,-814.13 713.24,-832.83 739.92,-832.95 829.08,-814.13 854.82,-808.7 881.94,-796.49 902.05,-786.01"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="903.67,-789.11 910.83,-781.29 900.36,-782.94 903.67,-789.11"/>
+</g>
+<!-- proc~stats_createnc_tjslice&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge62" class="edge">
+<title>proc~stats_createnc_tjslice&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#5fff00" d="M500.51,-701.56C527.26,-663.08 607.39,-548.86 624.06,-537.13 641.49,-524.88 663.89,-517.37 683.21,-512.82"/>
+<polygon fill="#5fff00" stroke="#5fff00" points="683.95,-516.24 692.99,-510.73 682.48,-509.4 683.95,-516.24"/>
+</g>
+<!-- proc~stats_createnc_tjslice&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge63" class="edge">
+<title>proc~stats_createnc_tjslice&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#5fff00" d="M503.74,-701.51C524.4,-678.9 566.68,-629.16 588.06,-579.13 621.66,-500.5 567.24,-454.04 624.06,-390.13 639.88,-372.34 665.49,-364.35 687.03,-360.81"/>
+<polygon fill="#5fff00" stroke="#5fff00" points="687.23,-364.31 696.66,-359.5 686.28,-357.38 687.23,-364.31"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord -->
+<g id="proc~~stats_prepare~~CallsGraph_node57" class="node">
+<title>proc~stats_write_jslice_ycoord</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node57"><a xlink:href="../proc/stats_write_jslice_ycoord.html" xlink:title="stats_write_jslice_ycoord">
+<polygon fill="#d9534f" stroke="#d9534f" points="797.58,-654.27 655.56,-654.27 655.56,-630 797.58,-630 797.58,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_write_jslice_ycoord</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tjslice&#45;&gt;proc~stats_write_jslice_ycoord -->
+<g id="proc~~stats_prepare~~CallsGraph_edge64" class="edge">
+<title>proc~stats_createnc_tjslice&#45;&gt;proc~stats_write_jslice_ycoord</title>
+<path fill="none" stroke="#5fff00" d="M551.22,-701.52C563.68,-697.93 576.52,-693.5 588.06,-688.13 605.72,-679.92 606.16,-670.82 624.06,-663.13 630.46,-660.39 637.25,-657.99 644.16,-655.9"/>
+<polygon fill="#5fff00" stroke="#5fff00" points="644.93,-659.32 653.63,-653.27 643.05,-652.57 644.93,-659.32"/>
+</g>
+<!-- proc~stats_createnc_tjslice&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge65" class="edge">
+<title>proc~stats_createnc_tjslice&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#5fff00" d="M517.78,-701.65C538.84,-690.5 568.19,-672.48 588.06,-650.13 611.57,-623.69 595.95,-600.62 624.06,-579.13 635.12,-570.68 648.75,-565.42 662.41,-562.19"/>
+<polygon fill="#5fff00" stroke="#5fff00" points="662.7,-565.7 671.82,-560.31 661.33,-558.84 662.7,-565.7"/>
+</g>
+<!-- proc~stats_createnc_tjslice&#45;&gt;zend -->
+<g id="proc~~stats_prepare~~CallsGraph_edge66" class="edge">
+<title>proc~stats_createnc_tjslice&#45;&gt;zend</title>
+<path fill="none" stroke="#5fff00" d="M553.18,-715.8C646.05,-718.33 819.5,-723.04 895.69,-725.11"/>
+<polygon fill="#5fff00" stroke="#5fff00" points="895.45,-728.61 905.54,-725.38 895.64,-721.61 895.45,-728.61"/>
+</g>
+<!-- proc~stats_createnc_tjslice&#45;&gt;zstart -->
+<g id="proc~~stats_prepare~~CallsGraph_edge67" class="edge">
+<title>proc~stats_createnc_tjslice&#45;&gt;zstart</title>
+<path fill="none" stroke="#5fff00" d="M553.3,-723.96C575.56,-727.38 600.92,-731.11 624.06,-734.13 721.99,-746.92 837.79,-758.79 895.94,-764.53"/>
+<polygon fill="#5fff00" stroke="#5fff00" points="895.31,-767.98 905.61,-765.48 896,-761.02 895.31,-767.98"/>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge68" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#3fff00" d="M302.08,-349.29C390.31,-342.46 544.85,-335.95 588.06,-369.13 630.87,-402.02 584.09,-448.86 624.06,-485.13 639.99,-499.59 663.18,-505.13 683.37,-506.92"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="683.14,-510.41 693.32,-507.49 683.54,-503.42 683.14,-510.41"/>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge69" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#3fff00" d="M301.96,-354.66C321.45,-351.75 341.9,-345.54 357.54,-333.13 388.73,-308.41 360.22,-272.9 393.54,-251.13 465.92,-203.86 506.29,-223.07 588.06,-251.13 637.71,-268.18 683.24,-311.28 707.41,-337.29"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="704.72,-339.52 714.03,-344.58 709.9,-334.82 704.72,-339.52"/>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~stats_define_pedestrian_wind -->
+<g id="proc~~stats_prepare~~CallsGraph_edge70" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~stats_define_pedestrian_wind</title>
+<path fill="none" stroke="#3fff00" d="M301.93,-346.46C320.1,-343.15 339.81,-338.77 357.54,-333.13 392.7,-321.95 430.74,-303.7 456.96,-290.07"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="458.53,-293.2 465.75,-285.44 455.27,-287.01 458.53,-293.2"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord -->
+<g id="proc~~stats_prepare~~CallsGraph_node58" class="node">
+<title>proc~stats_write_kslice_zcoord</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node58"><a xlink:href="../proc/stats_write_kslice_zcoord.html" xlink:title="stats_write_kslice_zcoord">
+<polygon fill="#d9534f" stroke="#d9534f" points="798.71,-612.27 654.44,-612.27 654.44,-588 798.71,-588 798.71,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_write_kslice_zcoord</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~stats_write_kslice_zcoord -->
+<g id="proc~~stats_prepare~~CallsGraph_edge71" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~stats_write_kslice_zcoord</title>
+<path fill="none" stroke="#3fff00" d="M245.97,-367.74C275.76,-422.84 393.12,-639.88 393.54,-640.13 467.82,-684.37 504.14,-660.92 588.06,-640.13 605.62,-635.79 607.03,-627.25 624.06,-621.13 630.19,-618.93 636.62,-616.93 643.13,-615.12"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="643.89,-618.55 652.68,-612.64 642.12,-611.77 643.89,-618.55"/>
+</g>
+<!-- proc~stats_createnc_tkslice&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge72" class="edge">
+<title>proc~stats_createnc_tkslice&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#3fff00" d="M245.62,-367.44C271.64,-416.73 368.51,-597.97 393.54,-612.13 468.78,-654.71 507.49,-643.48 588.06,-612.13 608.29,-604.27 604.74,-589.02 624.06,-579.13 635.83,-573.11 649.19,-568.82 662.28,-565.76"/>
+<polygon fill="#3fff00" stroke="#3fff00" points="662.62,-569.26 671.68,-563.77 661.17,-562.41 662.62,-569.26"/>
+</g>
+<!-- proc~stats_createnc_tree&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge73" class="edge">
+<title>proc~stats_createnc_tree&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#1fff00" d="M548.39,-513.71C590.03,-511.93 645.72,-509.55 683.47,-507.94"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="683.22,-511.45 693.06,-507.53 682.92,-504.46 683.22,-511.45"/>
+</g>
+<!-- proc~stats_createnc_tree&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge74" class="edge">
+<title>proc~stats_createnc_tree&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#1fff00" d="M548.24,-513.6C562.61,-510.5 577.08,-504.92 588.06,-495.13 624.9,-462.32 588.74,-424.58 624.06,-390.13 640.8,-373.81 665.8,-365.8 686.8,-361.88"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="687.16,-365.37 696.48,-360.33 686.06,-358.46 687.16,-365.37"/>
+</g>
+<!-- proc~stats_createnc_tree&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge75" class="edge">
+<title>proc~stats_createnc_tree&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#1fff00" d="M548.39,-526.3C582.65,-532.46 626.43,-540.32 661.9,-546.7"/>
+<polygon fill="#1fff00" stroke="#1fff00" points="661.15,-550.12 671.61,-548.44 662.39,-543.23 661.15,-550.12"/>
+</g>
+<!-- proc~stats_createnc_xyavg&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge76" class="edge">
+<title>proc~stats_createnc_xyavg&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#00ff00" d="M553.53,-482.58C594.54,-488.2 647.31,-495.42 683.53,-500.38"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="682.79,-503.81 693.17,-501.7 683.74,-496.88 682.79,-503.81"/>
+</g>
+<!-- proc~stats_createnc_xyavg&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge77" class="edge">
+<title>proc~stats_createnc_xyavg&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#00ff00" d="M553.61,-468.61C565.84,-465.41 577.99,-460.52 588.06,-453.13 614.06,-434.05 598.95,-410.38 624.06,-390.13 641.94,-375.72 666.39,-367.76 686.81,-363.38"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="687.33,-366.85 696.49,-361.53 686.02,-359.97 687.33,-366.85"/>
+</g>
+<!-- proc~stats_createnc_xyavg&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge78" class="edge">
+<title>proc~stats_createnc_xyavg&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#00ff00" d="M553.5,-482.68C565.36,-485.67 577.39,-489.7 588.06,-495.13 607.14,-504.84 605.39,-516.66 624.06,-527.13 635.86,-533.76 649.24,-539.13 662.33,-543.43"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="661.18,-546.74 671.77,-546.34 663.24,-540.05 661.18,-546.74"/>
+</g>
+<!-- proc~stats_createnc_xytavg&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge79" class="edge">
+<title>proc~stats_createnc_xytavg&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#00ff1f" d="M555.54,-441.21C566.73,-444.14 578,-448.02 588.06,-453.13 607.14,-462.84 604.93,-475.53 624.06,-485.13 642.31,-494.3 664.32,-499.46 683.17,-502.37"/>
+<polygon fill="#00ff1f" stroke="#00ff1f" points="682.56,-505.82 692.94,-503.71 683.51,-498.89 682.56,-505.82"/>
+</g>
+<!-- proc~stats_createnc_xytavg&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge80" class="edge">
+<title>proc~stats_createnc_xytavg&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#00ff1f" d="M555.55,-421.18C566.57,-418.46 577.78,-415.14 588.06,-411.13 605.32,-404.41 607.12,-397.63 624.06,-390.13 644.16,-381.24 667.51,-373.7 686.74,-368.18"/>
+<polygon fill="#00ff1f" stroke="#00ff1f" points="687.67,-371.55 696.36,-365.49 685.79,-364.81 687.67,-371.55"/>
+</g>
+<!-- proc~stats_createnc_xytavg&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge81" class="edge">
+<title>proc~stats_createnc_xytavg&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#00ff1f" d="M555.5,-437.56C567.19,-440.81 578.65,-445.73 588.06,-453.13 616.81,-475.74 596.26,-503.37 624.06,-527.13 634.95,-536.44 648.58,-542.95 662.29,-547.51"/>
+<polygon fill="#00ff1f" stroke="#00ff1f" points="661.21,-550.84 671.8,-550.33 663.21,-544.13 661.21,-550.84"/>
+</g>
+<!-- proc~stats_createnc_yavg&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge82" class="edge">
+<title>proc~stats_createnc_yavg&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#00ff3f" d="M550.48,-394.27C563.87,-397.45 577.3,-402.68 588.06,-411.13 616.81,-433.74 595.19,-462.68 624.06,-485.13 640.8,-498.16 663.65,-503.64 683.43,-505.77"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="682.89,-509.23 693.14,-506.54 683.45,-502.26 682.89,-509.23"/>
+</g>
+<!-- proc~stats_createnc_yavg&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge83" class="edge">
+<title>proc~stats_createnc_yavg&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#00ff3f" d="M550.49,-382.1C593.08,-376.27 649.51,-368.55 686.65,-363.46"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="687.05,-366.94 696.49,-362.12 686.1,-360 687.05,-366.94"/>
+</g>
+<!-- proc~stats_createnc_yavg&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge84" class="edge">
+<title>proc~stats_createnc_yavg&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#00ff3f" d="M550.68,-392.97C564.3,-396.16 577.79,-401.71 588.06,-411.13 627.84,-447.63 585.8,-489.05 624.06,-527.13 634.52,-537.55 648.37,-544.48 662.46,-549.09"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="661.2,-552.37 671.78,-551.76 663.14,-545.64 661.2,-552.37"/>
+</g>
+<!-- proc~stats_createnc_ytavg&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge85" class="edge">
+<title>proc~stats_createnc_ytavg&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#00ff5f" d="M549.84,-545.54C562.45,-542.79 575.7,-539.88 588.06,-537.13 620.05,-530.04 656.18,-521.89 683.38,-515.73"/>
+<polygon fill="#00ff5f" stroke="#00ff5f" points="684,-519.17 692.98,-513.55 682.45,-512.35 684,-519.17"/>
+</g>
+<!-- proc~stats_createnc_ytavg&#45;&gt;proc~open_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge86" class="edge">
+<title>proc~stats_createnc_ytavg&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#00ff5f" d="M552.34,-555.43C565.51,-552.18 578.38,-546.57 588.06,-537.13 636.22,-490.18 578.07,-439.22 624.06,-390.13 640.16,-372.95 665.37,-364.95 686.65,-361.24"/>
+<polygon fill="#00ff5f" stroke="#00ff5f" points="687.09,-364.71 696.48,-359.81 686.08,-357.79 687.09,-364.71"/>
+</g>
+<!-- proc~stats_createnc_ytavg&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge87" class="edge">
+<title>proc~stats_createnc_ytavg&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#00ff5f" d="M552.31,-558.13C585.97,-558.13 627.85,-558.13 662,-558.13"/>
+<polygon fill="#00ff5f" stroke="#00ff5f" points="661.74,-561.64 671.74,-558.14 661.74,-554.64 661.74,-561.64"/>
+</g>
+<!-- proc~stats_init_tavg_pss&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge88" class="edge">
+<title>proc~stats_init_tavg_pss&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#00ff7f" d="M294.16,-1801.74C316.02,-1799.69 340.08,-1793.72 357.54,-1779.13 462.89,-1691.16 484.35,-1511.01 488.7,-1446.11"/>
+<polygon fill="#00ff7f" stroke="#00ff7f" points="492.19,-1446.42 489.28,-1436.24 485.2,-1446.02 492.19,-1446.42"/>
+</g>
+<!-- proc~stats_init_tree_moist&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge89" class="edge">
+<title>proc~stats_init_tree_moist&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#00ff9f" d="M297.78,-1758.95C318.52,-1756.52 340.83,-1750.5 357.54,-1737.13 452.48,-1661.24 480.17,-1505.01 487.44,-1445.69"/>
+<polygon fill="#00ff9f" stroke="#00ff9f" points="490.89,-1446.4 488.53,-1436.07 483.93,-1445.61 490.89,-1446.4"/>
+</g>
+<!-- proc~stats_init_tree_scalar&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge90" class="edge">
+<title>proc~stats_init_tree_scalar&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#00ffbf" d="M299.52,-1716.19C319.62,-1713.57 341.06,-1707.6 357.54,-1695.13 441.9,-1631.32 475.3,-1499.59 485.78,-1445.8"/>
+<polygon fill="#00ffbf" stroke="#00ffbf" points="489.17,-1446.67 487.55,-1436.2 482.29,-1445.4 489.17,-1446.67"/>
+</g>
+<!-- proc~stats_init_tree_temp&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge91" class="edge">
+<title>proc~stats_init_tree_temp&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#00ffdf" d="M297.23,-1673.78C317.8,-1671.21 340.13,-1665.39 357.54,-1653.13 431.59,-1601.03 469.77,-1493.36 483.61,-1445.71"/>
+<polygon fill="#00ffdf" stroke="#00ffdf" points="486.95,-1446.73 486.27,-1436.16 480.21,-1444.85 486.95,-1446.73"/>
+</g>
+<!-- proc~stats_init_tree_vel&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge92" class="edge">
+<title>proc~stats_init_tree_vel&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#00ffff" d="M291.27,-1631.55C313.16,-1629.2 338.01,-1623.6 357.54,-1611.13 421.9,-1570.07 463.75,-1485.36 480.92,-1444.78"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="484.07,-1446.34 484.62,-1435.76 477.59,-1443.68 484.07,-1446.34"/>
+</g>
+<!-- proc~stats_init_xyavg_moist&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge93" class="edge">
+<title>proc~stats_init_xyavg_moist&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#00dfff" d="M303.21,-1586.6C321.61,-1583.56 341.12,-1578.25 357.54,-1569.13 412.25,-1538.76 456.1,-1477.12 476.82,-1444.13"/>
+<polygon fill="#00dfff" stroke="#00dfff" points="479.69,-1446.15 481.93,-1435.79 473.72,-1442.49 479.69,-1446.15"/>
+</g>
+<!-- proc~stats_init_xyavg_relative_humidity&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge94" class="edge">
+<title>proc~stats_init_xyavg_relative_humidity&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#00bfff" d="M334.14,-1535.66C342.21,-1533.29 350.12,-1530.48 357.54,-1527.13 403.01,-1506.65 446.45,-1467.03 470.48,-1442.74"/>
+<polygon fill="#00bfff" stroke="#00bfff" points="472.92,-1445.26 477.37,-1435.64 467.9,-1440.38 472.92,-1445.26"/>
+</g>
+<!-- proc~stats_init_xyavg_temp&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge95" class="edge">
+<title>proc~stats_init_xyavg_temp&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#009fff" d="M302.28,-1498.17C320.37,-1495.02 339.95,-1490.77 357.54,-1485.13 393.3,-1473.68 431.81,-1454.48 458,-1440.28"/>
+<polygon fill="#009fff" stroke="#009fff" points="459.69,-1443.35 466.76,-1435.46 456.31,-1437.21 459.69,-1443.35"/>
+</g>
+<!-- proc~stats_init_xyavg_vel&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge96" class="edge">
+<title>proc~stats_init_xyavg_vel&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#007fff" d="M296.34,-1454.55C344.18,-1446.54 411.05,-1435.33 452.33,-1428.41"/>
+<polygon fill="#007fff" stroke="#007fff" points="452.73,-1431.9 462.02,-1426.79 451.58,-1424.99 452.73,-1431.9"/>
+</g>
+<!-- proc~stats_init_xytavg_moist&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge97" class="edge">
+<title>proc~stats_init_xytavg_moist&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#005fff" d="M305.01,-1422.13C351.93,-1422.13 413.34,-1422.13 452.19,-1422.13"/>
+<polygon fill="#005fff" stroke="#005fff" points="451.97,-1425.64 461.97,-1422.14 451.97,-1418.64 451.97,-1425.64"/>
+</g>
+<!-- proc~stats_init_xytavg_relative_humidity&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge98" class="edge">
+<title>proc~stats_init_xytavg_relative_humidity&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#003fff" d="M314.36,-1392.74C359.9,-1400.37 416.01,-1409.77 452.32,-1415.86"/>
+<polygon fill="#003fff" stroke="#003fff" points="451.45,-1419.26 461.89,-1417.46 452.6,-1412.35 451.45,-1419.26"/>
+</g>
+<!-- proc~stats_init_xytavg_temp&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge99" class="edge">
+<title>proc~stats_init_xytavg_temp&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#001fff" d="M304.13,-1346.43C321.7,-1349.54 340.54,-1353.69 357.54,-1359.13 393.3,-1370.59 431.81,-1389.79 458,-1403.99"/>
+<polygon fill="#001fff" stroke="#001fff" points="456.31,-1407.06 466.76,-1408.81 459.69,-1400.92 456.31,-1407.06"/>
+</g>
+<!-- proc~stats_init_xytavg_vel&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge100" class="edge">
+<title>proc~stats_init_xytavg_vel&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#0000ff" d="M298.37,-1300.8C317.83,-1303.84 339.17,-1308.86 357.54,-1317.13 403.01,-1337.62 446.45,-1377.24 470.48,-1401.53"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="467.9,-1403.89 477.37,-1408.63 472.92,-1399.01 467.9,-1403.89"/>
+</g>
+<!-- proc~stats_init_yavg_moist&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge101" class="edge">
+<title>proc~stats_init_yavg_moist&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#1f00ff" d="M300.16,-1257.18C319.43,-1260.14 340.2,-1265.51 357.54,-1275.13 412.25,-1305.51 456.1,-1367.15 476.82,-1400.14"/>
+<polygon fill="#1f00ff" stroke="#1f00ff" points="473.72,-1401.78 481.93,-1408.48 479.69,-1398.12 473.72,-1401.78"/>
+</g>
+<!-- proc~stats_init_yavg_relative_humidity&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge102" class="edge">
+<title>proc~stats_init_yavg_relative_humidity&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#3f00ff" d="M331.41,-1221.02C340.63,-1224.07 349.53,-1228.03 357.54,-1233.13 421.9,-1274.2 463.75,-1358.91 480.92,-1399.49"/>
+<polygon fill="#3f00ff" stroke="#3f00ff" points="477.59,-1400.59 484.62,-1408.51 484.07,-1397.93 477.59,-1400.59"/>
+</g>
+<!-- proc~stats_init_yavg_scalar&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge103" class="edge">
+<title>proc~stats_init_yavg_scalar&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#5f00ff" d="M301.49,-1171.06C320.84,-1173.89 341.32,-1179.72 357.54,-1191.13 431.59,-1243.24 469.77,-1350.91 483.61,-1398.56"/>
+<polygon fill="#5f00ff" stroke="#5f00ff" points="480.21,-1399.42 486.27,-1408.11 486.95,-1397.54 480.21,-1399.42"/>
+</g>
+<!-- proc~stats_init_yavg_temp&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge104" class="edge">
+<title>proc~stats_init_yavg_temp&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#7f00ff" d="M299.52,-1128.08C319.62,-1130.7 341.06,-1136.67 357.54,-1149.13 441.9,-1212.95 475.3,-1344.68 485.78,-1398.47"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="482.29,-1398.87 487.55,-1408.07 489.17,-1397.6 482.29,-1398.87"/>
+</g>
+<!-- proc~stats_init_yavg_vel&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge105" class="edge">
+<title>proc~stats_init_yavg_vel&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#9f00ff" d="M293.25,-1084.84C315.23,-1086.9 339.61,-1092.8 357.54,-1107.13 452.48,-1183.03 480.17,-1339.26 487.44,-1398.58"/>
+<polygon fill="#9f00ff" stroke="#9f00ff" points="483.93,-1398.66 488.53,-1408.2 490.89,-1397.87 483.93,-1398.66"/>
+</g>
+<!-- proc~stats_init_ytavg_moist&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge106" class="edge">
+<title>proc~stats_init_ytavg_moist&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#bf00ff" d="M302.06,-1043.44C321.67,-1046.13 342.16,-1052.29 357.54,-1065.13 462.89,-1153.11 484.35,-1333.26 488.7,-1398.16"/>
+<polygon fill="#bf00ff" stroke="#bf00ff" points="485.2,-1398.25 489.28,-1408.03 492.19,-1397.85 485.2,-1398.25"/>
+</g>
+<!-- proc~stats_init_ytavg_relative_humidity&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge107" class="edge">
+<title>proc~stats_init_ytavg_relative_humidity&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#df00ff" d="M333.08,-1008.78C341.99,-1012.25 350.36,-1016.92 357.54,-1023.13 473.67,-1123.59 488.25,-1328.44 489.76,-1398.23"/>
+<polygon fill="#df00ff" stroke="#df00ff" points="486.26,-1398.17 489.89,-1408.12 493.26,-1398.08 486.26,-1398.17"/>
+</g>
+<!-- proc~stats_init_ytavg_scalar&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge108" class="edge">
+<title>proc~stats_init_ytavg_scalar&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff00ff" d="M303.47,-959C322.82,-961.72 342.81,-968.02 357.54,-981.13 484.51,-1094.19 491.8,-1323.81 490.63,-1398.25"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="487.13,-1397.97 490.4,-1408.05 494.13,-1398.13 487.13,-1397.97"/>
+</g>
+<!-- proc~stats_init_ytavg_temp&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge109" class="edge">
+<title>proc~stats_init_ytavg_temp&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff00df" d="M301.2,-916.47C321.32,-918.98 342.35,-925.28 357.54,-939.13 427.79,-1003.22 474.55,-1310.43 486.68,-1398.49"/>
+<polygon fill="#ff00df" stroke="#ff00df" points="483.2,-1398.9 488.01,-1408.34 490.13,-1397.96 483.2,-1398.9"/>
+</g>
+<!-- proc~stats_init_ytavg_vel&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge110" class="edge">
+<title>proc~stats_init_ytavg_vel&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff00bf" d="M295.26,-873.64C317.17,-875.58 340.97,-881.7 357.54,-897.13 433.33,-967.71 476.64,-1305.81 487.23,-1398.56"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="483.72,-1398.69 488.32,-1408.24 490.68,-1397.91 483.72,-1398.69"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_moist&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge111" class="edge">
+<title>proc~stats_ncdescription_tavg_moist&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff009f" d="M326.89,-837.64C338.25,-841.37 348.9,-846.95 357.54,-855.13 438.89,-932.24 478.55,-1301.29 487.7,-1398.58"/>
+<polygon fill="#ff009f" stroke="#ff009f" points="484.19,-1398.62 488.59,-1408.25 491.16,-1397.98 484.19,-1398.62"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_relative_humidity&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge112" class="edge">
+<title>proc~stats_ncdescription_tavg_relative_humidity&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff007f" d="M346.38,-1955.58C350.36,-1953.14 354.1,-1950.34 357.54,-1947.13 433.33,-1876.56 476.64,-1538.46 487.23,-1445.71"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="490.68,-1446.36 488.32,-1436.03 483.72,-1445.58 490.68,-1446.36"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_scalar&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge113" class="edge">
+<title>proc~stats_ncdescription_tavg_scalar&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff005f" d="M328.41,-1921.73C339.13,-1918.06 349.21,-1912.73 357.54,-1905.13 427.79,-1841.05 474.55,-1533.84 486.68,-1445.78"/>
+<polygon fill="#ff005f" stroke="#ff005f" points="490.13,-1446.31 488.01,-1435.93 483.2,-1445.37 490.13,-1446.31"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_temp&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge114" class="edge">
+<title>proc~stats_ncdescription_tavg_temp&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff003f" d="M326.14,-1880.23C337.67,-1876.57 348.58,-1871.12 357.54,-1863.13 484.51,-1750.08 491.8,-1520.46 490.63,-1446.02"/>
+<polygon fill="#ff003f" stroke="#ff003f" points="494.13,-1446.14 490.4,-1436.22 487.13,-1446.3 494.13,-1446.14"/>
+</g>
+<!-- proc~stats_ncdescription_tavg_vel&#45;&gt;proc~ncinfo -->
+<g id="proc~~stats_prepare~~CallsGraph_edge115" class="edge">
+<title>proc~stats_ncdescription_tavg_vel&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#ff001f" d="M320.16,-1839.66C333.81,-1836.08 346.96,-1830.28 357.54,-1821.13 473.67,-1720.68 488.25,-1515.83 489.76,-1446.04"/>
+<polygon fill="#ff001f" stroke="#ff001f" points="493.26,-1446.19 489.89,-1436.15 486.26,-1446.1 493.26,-1446.19"/>
+</g>
+<!-- nf90_def_var -->
+<g id="proc~~stats_prepare~~CallsGraph_node65" class="node">
+<title>nf90_def_var</title>
+<polygon fill="#777777" stroke="#777777" points="974.48,-402.27 893.96,-402.27 893.96,-378 974.48,-378 974.48,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_var</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge116" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ff0000" d="M758.49,-506.66C780.29,-505.5 809.05,-500.71 829.08,-485.13 857.95,-462.68 837.31,-434.93 865.08,-411.13 870.38,-406.59 876.66,-403.03 883.23,-400.24"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="884.04,-403.66 892.25,-396.97 881.66,-397.08 884.04,-403.66"/>
+</g>
+<!-- nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_node66" class="node">
+<title>nf90_enddef</title>
+<polygon fill="#777777" stroke="#777777" points="973.35,-528.27 895.08,-528.27 895.08,-504 973.35,-504 973.35,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_enddef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge117" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ff0000" d="M758.36,-507.63C791.43,-509.24 844.48,-511.82 883.49,-513.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="883.18,-517.21 893.34,-514.2 883.52,-510.21 883.18,-517.21"/>
+</g>
+<!-- nf90_inq_dimid -->
+<g id="proc~~stats_prepare~~CallsGraph_node68" class="node">
+<title>nf90_inq_dimid</title>
+<polygon fill="#777777" stroke="#777777" points="980.48,-318.27 887.96,-318.27 887.96,-294 980.48,-294 980.48,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_dimid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge118" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#ff0000" d="M758.7,-508C781.18,-507.59 810.7,-503.15 829.08,-485.13 880.51,-434.72 816.1,-379.93 865.08,-327.13 868.58,-323.36 872.75,-320.25 877.27,-317.7"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="878.61,-320.94 886.24,-313.59 875.69,-314.58 878.61,-320.94"/>
+</g>
+<!-- nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_node69" class="node">
+<title>nf90_inq_varid</title>
+<polygon fill="#777777" stroke="#777777" points="978.98,-612.27 889.46,-612.27 889.46,-588 978.98,-588 978.98,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_varid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge119" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff0000" d="M758.37,-510.86C779.56,-515.18 807.65,-523.11 829.08,-537.13 849.65,-550.59 844.52,-565.65 865.08,-579.13 869.27,-581.88 873.84,-584.29 878.56,-586.39"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="877.05,-589.56 887.64,-589.96 879.62,-583.04 877.05,-589.56"/>
+</g>
+<!-- nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_node73" class="node">
+<title>nf90_put_att</title>
+<polygon fill="#777777" stroke="#777777" points="972.98,-570.27 895.46,-570.27 895.46,-546 972.98,-546 972.98,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_att</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_edge120" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ff0000" d="M758.36,-513.92C791.6,-522.33 845.04,-535.84 884.1,-545.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="883.19,-549.1 893.75,-548.15 884.91,-542.31 883.19,-549.1"/>
+</g>
+<!-- nf90_redef -->
+<g id="proc~~stats_prepare~~CallsGraph_node75" class="node">
+<title>nf90_redef</title>
+<polygon fill="#777777" stroke="#777777" points="968.48,-654.27 899.96,-654.27 899.96,-630 968.48,-630 968.48,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_redef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_redef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge121" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ff0000" d="M758.44,-508.71C780.5,-512.04 809.6,-519.66 829.08,-537.13 859.32,-564.26 834.88,-593.97 865.08,-621.13 871.81,-627.19 880.25,-631.5 888.89,-634.56"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="887.77,-637.88 898.35,-637.39 889.77,-631.17 887.77,-637.88"/>
+</g>
+<!-- proc~nchandle_error -->
+<g id="proc~~stats_prepare~~CallsGraph_node77" class="node">
+<title>proc~nchandle_error</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node77"><a xlink:href="../proc/nchandle_error.html" xlink:title="nchandle_error">
+<polygon fill="#d9534f" stroke="#d9534f" points="980.48,-486.27 887.96,-486.27 887.96,-462 980.48,-462 980.48,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nchandle_error</text>
+</a>
+</g>
+</g>
+<!-- proc~define_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~stats_prepare~~CallsGraph_edge122" class="edge">
+<title>proc~define_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#ff0000" d="M758.36,-501.34C789.56,-496.49 838.56,-488.86 876.76,-482.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="876.89,-486.44 886.23,-481.45 875.81,-479.53 876.89,-486.44"/>
+</g>
+<!-- mpi_abort -->
+<g id="proc~~stats_prepare~~CallsGraph_node62" class="node">
+<title>mpi_abort</title>
+<polygon fill="#777777" stroke="#777777" points="966.98,-150.27 901.46,-150.27 901.46,-126 966.98,-126 966.98,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+</g>
+<!-- proc~open_nc&#45;&gt;mpi_abort -->
+<g id="proc~~stats_prepare~~CallsGraph_edge123" class="edge">
+<title>proc~open_nc&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#ffff00" d="M732.62,-345.72C747.43,-310.83 794.29,-211.02 865.08,-159.13 872.45,-153.73 881.24,-149.7 890.01,-146.7"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="890.97,-150.06 899.55,-143.85 888.97,-143.35 890.97,-150.06"/>
+</g>
+<!-- nf90_create -->
+<g id="proc~~stats_prepare~~CallsGraph_node63" class="node">
+<title>nf90_create</title>
+<polygon fill="#777777" stroke="#777777" points="971.48,-108.27 896.96,-108.27 896.96,-84 971.48,-84 971.48,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-92.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_create</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_create -->
+<g id="proc~~stats_prepare~~CallsGraph_edge124" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_create</title>
+<path fill="none" stroke="#ffff00" d="M731.05,-345.73C742.79,-306.11 784.83,-181.45 865.08,-117.13 871.25,-112.19 878.59,-108.4 886.12,-105.51"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="886.97,-108.91 895.36,-102.45 884.77,-102.27 886.97,-108.91"/>
+</g>
+<!-- nf90_def_dim -->
+<g id="proc~~stats_prepare~~CallsGraph_node64" class="node">
+<title>nf90_def_dim</title>
+<polygon fill="#777777" stroke="#777777" points="975.98,-192.27 892.46,-192.27 892.46,-168 975.98,-168 975.98,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_dim</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_dim -->
+<g id="proc~~stats_prepare~~CallsGraph_edge125" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_dim</title>
+<path fill="none" stroke="#ffff00" d="M734.88,-345.88C753.06,-316.43 803.36,-241.15 865.08,-201.13 870.21,-197.81 875.89,-194.99 881.73,-192.59"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="882.69,-195.97 890.89,-189.26 880.29,-189.39 882.69,-195.97"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge126" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ffff00" d="M755.3,-362.45C787.8,-367.51 842.31,-375.99 882.44,-382.23"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="881.7,-385.66 892.12,-383.74 882.77,-378.74 881.7,-385.66"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge127" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ffff00" d="M755.16,-360.1C777.8,-363.12 809.24,-370.78 829.08,-390.13 864.4,-424.58 829.65,-460.8 865.08,-495.13 870.51,-500.4 877.24,-504.35 884.33,-507.31"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="882.84,-510.5 893.44,-510.48 885.14,-503.89 882.84,-510.5"/>
+</g>
+<!-- nf90_get_var -->
+<g id="proc~~stats_prepare~~CallsGraph_node67" class="node">
+<title>nf90_get_var</title>
+<polygon fill="#777777" stroke="#777777" points="974.48,-234.27 893.96,-234.27 893.96,-210 974.48,-210 974.48,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_get_var</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge128" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#ffff00" d="M739.21,-345.52C761.48,-322.09 812.58,-271.66 865.08,-243.13 870.72,-240.07 876.88,-237.38 883.11,-235.05"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="883.83,-238.5 892.15,-231.94 881.55,-231.88 883.83,-238.5"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge129" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#ffff00" d="M755.3,-351.12C786.2,-343.31 836.99,-330.47 876.42,-320.5"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="877.16,-323.92 886,-318.07 875.45,-317.13 877.16,-323.92"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge130" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ffff00" d="M754.98,-359.3C778.13,-361.8 810.42,-369.15 829.08,-390.13 885.9,-454.04 808.05,-515.42 865.08,-579.13 868.95,-583.46 873.7,-586.91 878.86,-589.65"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="877.23,-592.76 887.8,-593.51 880,-586.33 877.23,-592.76"/>
+</g>
+<!-- nf90_inquire -->
+<g id="proc~~stats_prepare~~CallsGraph_node70" class="node">
+<title>nf90_inquire</title>
+<polygon fill="#777777" stroke="#777777" points="972.98,-24.27 895.46,-24.27 895.46,0 972.98,0 972.98,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire -->
+<g id="proc~~stats_prepare~~CallsGraph_edge131" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire</title>
+<path fill="none" stroke="#ffff00" d="M729.07,-345.7C735.53,-297.77 765.3,-123.29 865.08,-33.13 870.7,-28.06 877.52,-24.21 884.64,-21.29"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="885.46,-24.72 893.77,-18.14 883.18,-18.1 885.46,-24.72"/>
+</g>
+<!-- nf90_inquire_dimension -->
+<g id="proc~~stats_prepare~~CallsGraph_node71" class="node">
+<title>nf90_inquire_dimension</title>
+<polygon fill="#777777" stroke="#777777" points="1003.35,-360.27 865.08,-360.27 865.08,-336 1003.35,-336 1003.35,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire_dimension</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~stats_prepare~~CallsGraph_edge132" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#ffff00" d="M755.3,-356.79C780.53,-355.56 819.02,-353.69 853.75,-352"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="853.54,-355.51 863.36,-351.53 853.2,-348.52 853.54,-355.51"/>
+</g>
+<!-- nf90_open -->
+<g id="proc~~stats_prepare~~CallsGraph_node72" class="node">
+<title>nf90_open</title>
+<polygon fill="#777777" stroke="#777777" points="968.1,-66.27 900.33,-66.27 900.33,-42 968.1,-42 968.1,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_open</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_open -->
+<g id="proc~~stats_prepare~~CallsGraph_edge133" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_open</title>
+<path fill="none" stroke="#ffff00" d="M729.91,-345.8C738.86,-301.98 775.09,-152.29 865.08,-75.13 871.95,-69.24 880.46,-65 889.1,-61.95"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="889.99,-65.34 898.56,-59.13 887.98,-58.64 889.99,-65.34"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_edge134" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ffff00" d="M755.16,-359.59C778.11,-362.3 810,-369.77 829.08,-390.13 875.07,-439.22 818.94,-488.19 865.08,-537.13 870.39,-542.76 877.16,-546.89 884.37,-549.92"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="883.1,-553.19 893.7,-553.13 885.38,-546.57 883.1,-553.19"/>
+</g>
+<!-- nf90_sync -->
+<g id="proc~~stats_prepare~~CallsGraph_node76" class="node">
+<title>nf90_sync</title>
+<polygon fill="#777777" stroke="#777777" points="966.6,-276.27 901.83,-276.27 901.83,-252 966.6,-252 966.6,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_sync</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_sync -->
+<g id="proc~~stats_prepare~~CallsGraph_edge135" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#ffff00" d="M747.94,-345.74C774.28,-330.1 821.89,-303.06 865.08,-285.13 873.19,-281.77 882.03,-278.66 890.58,-275.91"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="891.59,-279.27 900.12,-272.98 889.54,-272.58 891.59,-279.27"/>
+</g>
+<!-- proc~stats_define_pedestrian_wind&#45;&gt;proc~define_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge136" class="edge">
+<title>proc~stats_define_pedestrian_wind&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#00ff00" d="M569.84,-284.61C576.63,-288.12 582.88,-292.55 588.06,-298.13 645.66,-360.14 564.63,-424.88 624.06,-485.13 639.34,-500.63 662.84,-506.17 683.38,-507.71"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="683.08,-511.2 693.22,-508.12 683.38,-504.2 683.08,-511.2"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_node78" class="node">
+<title>proc~write_pedestrian_wind_heights_nc</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node78"><a xlink:href="../proc/write_pedestrian_wind_heights_nc.html" xlink:title="write_pedestrian_wind_heights_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="822.71,-423.27 630.44,-423.27 630.44,-399 822.71,-399 822.71,-423.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-407.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_pedestrian_wind_heights_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_heights_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge137" class="edge">
+<title>proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_heights_nc</title>
+<path fill="none" stroke="#00ff00" d="M565.71,-284.61C573.81,-288.08 581.49,-292.51 588.06,-298.13 617.98,-323.76 594.68,-352.89 624.06,-379.13 630.87,-385.22 638.83,-390.14 647.25,-394.13"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="645.73,-397.29 656.3,-397.96 648.45,-390.84 645.73,-397.29"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_node79" class="node">
+<title>proc~write_pedestrian_wind_metadata_nc</title>
+<g id="a_proc~~stats_prepare~~CallsGraph_node79"><a xlink:href="../proc/write_pedestrian_wind_metadata_nc.html" xlink:title="write_pedestrian_wind_metadata_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="829.08,-476.27 624.06,-476.27 624.06,-452 829.08,-452 829.08,-476.27"/>
+<text xml:space="preserve" text-anchor="middle" x="726.57" y="-460.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">write_pedestrian_wind_metadata_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_metadata_nc -->
+<g id="proc~~stats_prepare~~CallsGraph_edge138" class="edge">
+<title>proc~stats_define_pedestrian_wind&#45;&gt;proc~write_pedestrian_wind_metadata_nc</title>
+<path fill="none" stroke="#00ff00" d="M568.49,-284.54C575.72,-288.05 582.43,-292.5 588.06,-298.13 631.64,-341.77 581.4,-387.6 624.06,-432.13 629.68,-438.01 636.37,-442.8 643.6,-446.73"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="641.83,-449.76 652.36,-450.9 644.83,-443.44 641.83,-449.76"/>
+</g>
+<!-- proc~stats_write_islice_xcoord&#45;&gt;zend -->
+<g id="proc~~stats_prepare~~CallsGraph_edge144" class="edge">
+<title>proc~stats_write_islice_xcoord&#45;&gt;zend</title>
+<path fill="none" stroke="#00ffff" d="M789.27,-696.74C823.95,-703.82 866.09,-712.43 895.79,-718.49"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="894.93,-721.89 905.43,-720.46 896.33,-715.03 894.93,-721.89"/>
+</g>
+<!-- proc~stats_write_islice_xcoord&#45;&gt;zstart -->
+<g id="proc~~stats_prepare~~CallsGraph_edge145" class="edge">
+<title>proc~stats_write_islice_xcoord&#45;&gt;zstart</title>
+<path fill="none" stroke="#00ffff" d="M752.49,-696.75C779.72,-710.25 824.84,-731.79 865.08,-747.13 874.91,-750.88 885.73,-754.46 895.79,-757.56"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="894.7,-760.89 905.29,-760.41 896.71,-754.19 894.7,-760.89"/>
+</g>
+<!-- proc~stats_write_islice_xcoord&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge139" class="edge">
+<title>proc~stats_write_islice_xcoord&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#00ffff" d="M797.93,-679.96C809.41,-676.53 820.38,-671.22 829.08,-663.13 871.76,-623.51 824.33,-578.74 865.08,-537.13 870.38,-531.73 877.03,-527.71 884.09,-524.72"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="884.9,-528.14 893.18,-521.53 882.59,-521.53 884.9,-528.14"/>
+</g>
+<!-- proc~stats_write_islice_xcoord&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge140" class="edge">
+<title>proc~stats_write_islice_xcoord&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#00ffff" d="M798.08,-675.85C808.91,-672.83 819.63,-668.71 829.08,-663.13 850.25,-650.64 844.52,-634.62 865.08,-621.13 869.27,-618.39 873.84,-615.98 878.56,-613.88"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="879.62,-617.23 887.64,-610.31 877.05,-610.71 879.62,-617.23"/>
+</g>
+<!-- proc~stats_write_islice_xcoord&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_edge141" class="edge">
+<title>proc~stats_write_islice_xcoord&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#00ffff" d="M797.9,-678.79C809.19,-675.45 820.09,-670.48 829.08,-663.13 860.54,-637.44 834.88,-606.3 865.08,-579.13 870.71,-574.07 877.53,-570.23 884.66,-567.32"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="885.48,-570.74 893.79,-564.17 883.2,-564.12 885.48,-570.74"/>
+</g>
+<!-- nf90_put_var -->
+<g id="proc~~stats_prepare~~CallsGraph_node74" class="node">
+<title>nf90_put_var</title>
+<polygon fill="#777777" stroke="#777777" points="974.48,-696.27 893.96,-696.27 893.96,-672 974.48,-672 974.48,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_var</text>
+</g>
+<!-- proc~stats_write_islice_xcoord&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge142" class="edge">
+<title>proc~stats_write_islice_xcoord&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#00ffff" d="M798.05,-684.13C825.78,-684.13 857,-684.13 882.45,-684.13"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="882.18,-687.64 892.18,-684.14 882.18,-680.64 882.18,-687.64"/>
+</g>
+<!-- proc~stats_write_islice_xcoord&#45;&gt;nf90_redef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge143" class="edge">
+<title>proc~stats_write_islice_xcoord&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#00ffff" d="M789.27,-671.53C821.23,-665.01 859.54,-657.18 888.59,-651.25"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="889.06,-654.73 898.16,-649.29 887.66,-647.87 889.06,-654.73"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord&#45;&gt;zend -->
+<g id="proc~~stats_prepare~~CallsGraph_edge151" class="edge">
+<title>proc~stats_write_jslice_ycoord&#45;&gt;zend</title>
+<path fill="none" stroke="#007fff" d="M798.08,-650.42C808.91,-653.44 819.63,-657.56 829.08,-663.13 850.25,-675.63 844.52,-691.65 865.08,-705.13 874.28,-711.17 885.3,-715.54 895.77,-718.68"/>
+<polygon fill="#007fff" stroke="#007fff" points="894.78,-722.04 905.34,-721.24 896.58,-715.28 894.78,-722.04"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord&#45;&gt;zstart -->
+<g id="proc~~stats_prepare~~CallsGraph_edge152" class="edge">
+<title>proc~stats_write_jslice_ycoord&#45;&gt;zstart</title>
+<path fill="none" stroke="#007fff" d="M797.9,-647.48C809.19,-650.82 820.09,-655.79 829.08,-663.13 860.54,-688.83 834.88,-719.97 865.08,-747.13 873.62,-754.81 884.92,-759.69 895.85,-762.78"/>
+<polygon fill="#007fff" stroke="#007fff" points="894.98,-766.17 905.51,-765.05 896.58,-759.35 894.98,-766.17"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge146" class="edge">
+<title>proc~stats_write_jslice_ycoord&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#007fff" d="M797.9,-636.79C809.19,-633.45 820.09,-628.48 829.08,-621.13 860.54,-595.44 834.88,-564.3 865.08,-537.13 870.65,-532.13 877.38,-528.32 884.43,-525.41"/>
+<polygon fill="#007fff" stroke="#007fff" points="885.15,-528.87 893.44,-522.27 882.85,-522.26 885.15,-528.87"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge147" class="edge">
+<title>proc~stats_write_jslice_ycoord&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#007fff" d="M789.27,-629.53C817.55,-623.76 850.81,-616.97 878.22,-611.37"/>
+<polygon fill="#007fff" stroke="#007fff" points="878.61,-614.86 887.71,-609.43 877.21,-608 878.61,-614.86"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_edge148" class="edge">
+<title>proc~stats_write_jslice_ycoord&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#007fff" d="M798.08,-633.85C808.91,-630.83 819.63,-626.71 829.08,-621.13 850.25,-608.64 844.52,-592.62 865.08,-579.13 870.99,-575.26 877.65,-572.07 884.44,-569.45"/>
+<polygon fill="#007fff" stroke="#007fff" points="885.36,-572.83 893.68,-566.28 883.09,-566.21 885.36,-572.83"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge149" class="edge">
+<title>proc~stats_write_jslice_ycoord&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#007fff" d="M789.27,-654.74C819.01,-660.81 854.24,-668.01 882.41,-673.76"/>
+<polygon fill="#007fff" stroke="#007fff" points="881.63,-677.17 892.13,-675.74 883.03,-670.31 881.63,-677.17"/>
+</g>
+<!-- proc~stats_write_jslice_ycoord&#45;&gt;nf90_redef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge150" class="edge">
+<title>proc~stats_write_jslice_ycoord&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#007fff" d="M798.05,-642.13C828.03,-642.13 862.1,-642.13 888.53,-642.13"/>
+<polygon fill="#007fff" stroke="#007fff" points="888.21,-645.64 898.21,-642.14 888.21,-638.64 888.21,-645.64"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge153" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#0000ff" d="M799.14,-591.55C809.61,-588.56 819.94,-584.53 829.08,-579.13 850.25,-566.64 844.52,-550.62 865.08,-537.13 870.92,-533.3 877.5,-530.14 884.2,-527.54"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="885.02,-530.96 893.33,-524.39 882.73,-524.34 885.02,-530.96"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge154" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#0000ff" d="M798.92,-600.13C824.74,-600.13 853.49,-600.13 877.74,-600.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="877.74,-603.64 887.74,-600.14 877.74,-596.64 877.74,-603.64"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_edge155" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#0000ff" d="M789.27,-587.53C819.53,-581.35 855.48,-574.01 883.88,-568.21"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="884.57,-571.64 893.67,-566.21 883.17,-564.78 884.57,-571.64"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge156" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#0000ff" d="M799.14,-608.72C809.61,-611.71 819.94,-615.74 829.08,-621.13 850.25,-633.63 844.52,-649.65 865.08,-663.13 870.58,-666.75 876.74,-669.76 883.04,-672.27"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="881.67,-675.5 892.26,-675.54 884.01,-668.9 881.67,-675.5"/>
+</g>
+<!-- proc~stats_write_kslice_zcoord&#45;&gt;nf90_redef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge157" class="edge">
+<title>proc~stats_write_kslice_zcoord&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#0000ff" d="M789.27,-612.74C821.23,-619.26 859.54,-627.09 888.59,-633.02"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="887.66,-636.4 898.16,-634.98 889.06,-629.54 887.66,-636.4"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge158" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#7f00ff" d="M780,-568.84C810.09,-574.99 847.85,-582.7 878.35,-588.93"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="877.25,-592.28 887.75,-590.85 878.65,-585.42 877.25,-592.28"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~stats_prepare~~CallsGraph_edge159" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#7f00ff" d="M779.94,-552.85C797.75,-548.54 816.34,-540.83 829.08,-527.13 878.13,-474.4 816.1,-421.93 865.08,-369.13 865.55,-368.62 866.04,-368.13 866.54,-367.64"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="868.47,-370.57 874.26,-361.69 864.2,-365.02 868.47,-370.57"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge160" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#7f00ff" d="M779.97,-559.47C797.16,-562.23 815.35,-567.92 829.08,-579.13 860.54,-604.83 834.88,-635.97 865.08,-663.13 870.33,-667.86 876.63,-671.52 883.25,-674.36"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="881.79,-677.55 892.38,-677.66 884.17,-670.97 881.79,-677.55"/>
+</g>
+<!-- nf90_strerror -->
+<g id="proc~~stats_prepare~~CallsGraph_node81" class="node">
+<title>nf90_strerror</title>
+<polygon fill="#777777" stroke="#777777" points="1119.12,-486.27 1039.35,-486.27 1039.35,-462 1119.12,-462 1119.12,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="1079.24" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_strerror</text>
+</g>
+<!-- proc~nchandle_error&#45;&gt;nf90_strerror -->
+<g id="proc~~stats_prepare~~CallsGraph_edge161" class="edge">
+<title>proc~nchandle_error&#45;&gt;nf90_strerror</title>
+<path fill="none" stroke="#ff00ff" d="M980.86,-474.13C995.84,-474.13 1012.58,-474.13 1027.89,-474.13"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="1027.75,-477.64 1037.75,-474.14 1027.75,-470.64 1027.75,-477.64"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_dim -->
+<g id="proc~~stats_prepare~~CallsGraph_edge162" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_dim</title>
+<path fill="none" stroke="#ff00aa" d="M800.9,-398.53C811.51,-393.92 821.42,-387.65 829.08,-379.13 883.05,-319.12 810.91,-260.97 865.08,-201.13 869.6,-196.14 875.29,-192.32 881.43,-189.4"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="882.6,-192.7 890.67,-185.83 880.08,-186.17 882.6,-192.7"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge163" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ff00aa" d="M823.17,-401.37C843.56,-399.29 864.33,-397.17 882.26,-395.34"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="882.49,-398.83 892.09,-394.34 881.78,-391.87 882.49,-398.83"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge164" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ff00aa" d="M789.99,-423.72C803.7,-428.35 817.55,-434.64 829.08,-443.13 851.7,-459.82 842.4,-478.53 865.08,-495.13 870.78,-499.31 877.33,-502.67 884.06,-505.37"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="882.67,-508.59 893.27,-508.58 884.98,-501.98 882.67,-508.59"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge165" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#ff00aa" d="M799.44,-398.57C810.49,-393.97 820.91,-387.69 829.08,-379.13 872.25,-333.9 821.76,-288.23 865.08,-243.13 870.09,-237.92 876.36,-233.99 883.05,-231.04"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="884.17,-234.35 892.38,-227.66 881.79,-227.77 884.17,-234.35"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge166" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#ff00aa" d="M789.99,-398.55C803.7,-393.92 817.55,-387.63 829.08,-379.13 851.7,-362.45 842.4,-343.74 865.08,-327.13 868.84,-324.38 872.98,-321.98 877.29,-319.89"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="878.32,-323.25 886.18,-316.15 875.61,-316.8 878.32,-323.25"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge167" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff00aa" d="M799.44,-423.7C810.49,-428.3 820.91,-434.58 829.08,-443.13 872.25,-488.37 821.76,-534.04 865.08,-579.13 869.05,-583.27 873.82,-586.59 878.96,-589.27"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="877.23,-592.34 887.8,-593.06 879.99,-585.9 877.23,-592.34"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~stats_prepare~~CallsGraph_edge168" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#ff00aa" d="M768.69,-398.54C801.06,-388.62 846.36,-374.74 881.24,-364.06"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="882.18,-367.43 890.72,-361.15 880.13,-360.74 882.18,-367.43"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_edge170" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ff00aa" d="M796.86,-423.73C808.65,-428.32 820,-434.59 829.08,-443.13 861.65,-473.8 832.41,-506.57 865.08,-537.13 870.61,-542.3 877.38,-546.2 884.49,-549.14"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="883.01,-552.34 893.61,-552.3 885.31,-545.72 883.01,-552.34"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge171" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ff00aa" d="M801.69,-423.72C812.07,-428.34 821.7,-434.62 829.08,-443.13 893.95,-518.03 799.97,-588.45 865.08,-663.13 870,-668.78 876.4,-672.93 883.3,-675.97"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="881.64,-679.09 892.23,-679.18 884,-672.51 881.64,-679.09"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_redef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge172" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ff00aa" d="M800.9,-423.74C811.51,-428.35 821.42,-434.62 829.08,-443.13 883.05,-503.15 810.91,-561.3 865.08,-621.13 871.34,-628.05 879.82,-632.71 888.67,-635.85"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="887.49,-639.16 898.07,-638.56 889.42,-632.43 887.49,-639.16"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_sync -->
+<g id="proc~~stats_prepare~~CallsGraph_edge173" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#ff00aa" d="M796.86,-398.54C808.65,-393.95 820,-387.68 829.08,-379.13 861.65,-348.47 832.41,-315.7 865.08,-285.13 872.16,-278.51 881.29,-273.97 890.55,-270.87"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="891.22,-274.31 899.91,-268.25 889.33,-267.57 891.22,-274.31"/>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~stats_prepare~~CallsGraph_edge174" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#ff00aa" d="M768.69,-423.73C801.06,-433.65 846.36,-447.53 881.24,-458.21"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="880.13,-461.53 890.72,-461.12 882.18,-454.84 880.13,-461.53"/>
+</g>
+<!-- nf90_inquire_variable -->
+<g id="proc~~stats_prepare~~CallsGraph_node80" class="node">
+<title>nf90_inquire_variable</title>
+<polygon fill="#777777" stroke="#777777" points="997.35,-444.27 871.08,-444.27 871.08,-420 997.35,-420 997.35,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="934.22" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire_variable</text>
+</g>
+<!-- proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_variable -->
+<g id="proc~~stats_prepare~~CallsGraph_edge169" class="edge">
+<title>proc~write_pedestrian_wind_heights_nc&#45;&gt;nf90_inquire_variable</title>
+<path fill="none" stroke="#ff00aa" d="M823.17,-420.9C835.41,-422.15 847.79,-423.41 859.6,-424.62"/>
+<polygon fill="#ff00aa" stroke="#ff00aa" points="858.93,-428.07 869.23,-425.6 859.64,-421.1 858.93,-428.07"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge175" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#ff0055" d="M775.12,-451.53C792.42,-446.33 811.93,-439.73 829.08,-432.13 846.02,-424.64 848.12,-418.58 865.08,-411.13 870.75,-408.65 876.8,-406.33 882.87,-404.21"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="883.91,-407.56 892.3,-401.1 881.71,-400.91 883.91,-407.56"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge176" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#ff0055" d="M792.74,-476.76C804.86,-479.35 817.39,-482.19 829.08,-485.13 839.8,-487.83 862.53,-494.56 884.03,-501.06"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="882.72,-504.32 893.3,-503.87 884.75,-497.62 882.72,-504.32"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge177" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#ff0055" d="M800.99,-451.61C811.59,-446.99 821.47,-440.7 829.08,-432.13 885.9,-368.23 808.05,-306.85 865.08,-243.13 870.07,-237.56 876.51,-233.44 883.42,-230.41"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="884.13,-233.88 892.37,-227.21 881.77,-227.29 884.13,-233.88"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~stats_prepare~~CallsGraph_edge178" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff0055" d="M816.57,-476.67C821.03,-479.07 825.24,-481.87 829.08,-485.13 863.17,-514.11 832.41,-548.57 865.08,-579.13 869.05,-582.85 873.67,-585.91 878.59,-588.43"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="877.05,-591.57 887.62,-592.28 879.79,-585.14 877.05,-591.57"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~stats_prepare~~CallsGraph_edge180" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#ff0055" d="M813.18,-476.72C818.77,-479.08 824.13,-481.86 829.08,-485.13 852.52,-500.65 842.4,-520.53 865.08,-537.13 870.85,-541.36 877.48,-544.75 884.29,-547.46"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="883.03,-550.72 893.62,-550.69 885.32,-544.11 883.03,-550.72"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~stats_prepare~~CallsGraph_edge181" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ff0055" d="M818.16,-476.5C822.1,-478.96 825.78,-481.82 829.08,-485.13 886.03,-542.33 810.91,-603.3 865.08,-663.13 869.93,-668.49 876.12,-672.5 882.77,-675.49"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="881.48,-678.75 892.08,-678.89 883.88,-672.17 881.48,-678.75"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_redef -->
+<g id="proc~~stats_prepare~~CallsGraph_edge182" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#ff0055" d="M817.92,-476.74C821.93,-479.14 825.68,-481.92 829.08,-485.13 874.49,-528.12 821.76,-576.04 865.08,-621.13 871.41,-627.73 879.76,-632.26 888.43,-635.38"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="887.43,-638.73 898.01,-638.19 889.4,-632.02 887.43,-638.73"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_sync -->
+<g id="proc~~stats_prepare~~CallsGraph_edge183" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#ff0055" d="M799.83,-451.59C810.77,-446.98 821.06,-440.7 829.08,-432.13 875.07,-383.05 818.94,-334.08 865.08,-285.13 871.85,-277.95 881.02,-273.2 890.44,-270.07"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="891.27,-273.47 900.01,-267.49 889.44,-266.72 891.27,-273.47"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~stats_prepare~~CallsGraph_edge184" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#ff0055" d="M829.49,-469.09C845.59,-469.87 861.71,-470.66 876.29,-471.37"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="875.95,-474.85 886.11,-471.84 876.29,-467.86 875.95,-474.85"/>
+</g>
+<!-- proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inquire_variable -->
+<g id="proc~~stats_prepare~~CallsGraph_edge179" class="edge">
+<title>proc~write_pedestrian_wind_metadata_nc&#45;&gt;nf90_inquire_variable</title>
+<path fill="none" stroke="#ff0055" d="M808.55,-451.53C825.35,-448.92 842.97,-446.18 859.5,-443.61"/>
+<polygon fill="#ff0055" stroke="#ff0055" points="859.9,-447.08 869.25,-442.09 858.83,-440.17 859.9,-447.08"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocstats_prepareCallsGraph = svgPanZoom('#procstats_prepareCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~stats_prepare~~CalledByGraph Pages: 1 -->
+<svg id="procstats_prepareCalledByGraph" width="285pt" height="32pt"
+ viewBox="0.00 0.00 285.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~stats_prepare~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~stats_prepare~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 281.29,-28.27 281.29,4 -4,4"/>
+<!-- proc~stats_prepare -->
+<g id="proc~~stats_prepare~~CalledByGraph_node1" class="node">
+<title>proc~stats_prepare</title>
+<polygon fill="none" stroke="black" points="277.29,-24.27 194.52,-24.27 194.52,0 277.29,0 277.29,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="235.9" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">stats_prepare</text>
+</g>
+<!-- proc~stats_main -->
+<g id="proc~~stats_prepare~~CalledByGraph_node2" class="node">
+<title>proc~stats_main</title>
+<g id="a_proc~~stats_prepare~~CalledByGraph_node2"><a xlink:href="../proc/stats_main.html" xlink:title="stats_main">
+<polygon fill="#d9534f" stroke="#d9534f" points="158.52,-24.27 90,-24.27 90,0 158.52,0 158.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="124.26" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_main</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_main&#45;&gt;proc~stats_prepare -->
+<g id="proc~~stats_prepare~~CalledByGraph_edge1" class="edge">
+<title>proc~stats_main&#45;&gt;proc~stats_prepare</title>
+<path fill="none" stroke="#ff0000" d="M158.75,-12.13C166.37,-12.13 174.64,-12.13 182.83,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="182.76,-15.64 192.76,-12.14 182.76,-8.64 182.76,-15.64"/>
+</g>
+<!-- program~udales -->
+<g id="proc~~stats_prepare~~CalledByGraph_node3" class="node">
+<title>program~udales</title>
+<g id="a_proc~~stats_prepare~~CalledByGraph_node3"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;proc~stats_main -->
+<g id="proc~~stats_prepare~~CalledByGraph_edge2" class="edge">
+<title>program~udales&#45;&gt;proc~stats_main</title>
+<path fill="none" stroke="#ff0000" d="M54.28,-12.13C61.69,-12.13 69.97,-12.13 78.16,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="78.04,-15.64 88.04,-12.14 78.04,-8.64 78.04,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">    </span><span class="k">subroutine </span><span class="n">stats_prepare</span>
+<span class="w">      </span><span class="k">implicit none</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">lstatsprepared</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      </span><span class="n">lstatsprepared</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+
+<span class="w">      </span><span class="k">if</span><span class="p">(</span><span class="n">lstatsdump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        call </span><span class="n">stats_allocate_interp_and_sgs_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_allocate_interp_and_sgs_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_allocate_interp_and_sgs_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="k">call </span><span class="n">stats_allocate_relative_humidity</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="p">(</span><span class="n">ltavg3d</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">lytdump</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">lydump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="k">call </span><span class="n">stats_allocate_interp_and_sgs_scalar</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">      if</span><span class="p">(</span><span class="n">lstatstavgdump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">        </span><span class="c">!&gt; allocate variables to compute time-averaged quantities</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_allocate_tavg_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltdump</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">ltkslicedump</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_allocate_tavg_pedestrian_wind</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_allocate_tavg_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_allocate_tavg_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="k">call </span><span class="n">stats_allocate_tavg_relative_humidity</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      if</span><span class="p">(</span><span class="n">ltavg3d</span><span class="w"> </span><span class="p">.</span><span class="nb">or</span><span class="p">.</span><span class="w"> </span><span class="n">lytdump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="k">call </span><span class="n">stats_allocate_tavg_scalar</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">!&gt; Variable table of the outputs built from the 3-D accumulators, shared by</span>
+<span class="w">      </span><span class="c">!&gt; stats_t.xxx.xxx.nc and the time-averaged slice files; kept for the writers.</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltavg3d</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="w">        </span><span class="c">!&gt; Total numbers of variables to be written</span>
+<span class="w">        </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">15</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">7</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">6</span><span class="o">*</span><span class="n">nsv</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">lchem</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">2</span><span class="p">))</span><span class="w"> </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">tVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="w">        </span><span class="k">allocate</span><span class="p">(</span><span class="n">tVars</span><span class="p">(</span><span class="n">tVarsCount</span><span class="p">,</span><span class="mi">4</span><span class="p">))</span><span class="w">   </span><span class="c">!!&gt; Array to store the variable description of the quantities to be written</span>
+<span class="w">        </span><span class="n">ctrt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_ncdescription_tavg_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_ncdescription_tavg_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_ncdescription_tavg_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="k">call </span><span class="n">stats_ncdescription_tavg_relative_humidity</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="k">call </span><span class="n">stats_ncdescription_tavg_scalar</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">((</span><span class="n">lchem</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">2</span><span class="p">))</span><span class="w"> </span><span class="k">call </span><span class="n">stats_init_tavg_PSS</span>
+
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltdump</span><span class="p">)</span><span class="w">       </span><span class="k">call </span><span class="n">stats_createnc_tavg</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltislicedump</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_createnc_tislice</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltjslicedump</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_createnc_tjslice</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltkslicedump</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_createnc_tkslice</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">!&gt; Generate time, y and x averaged NetCDF: stats_xyt.xxx.nc</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lxytdump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">xytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">21</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="n">xytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xytVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">6</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="n">xytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xytVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">6</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="n">xytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xytVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="w">        </span><span class="k">allocate</span><span class="p">(</span><span class="n">xytVars</span><span class="p">(</span><span class="n">xytVarsCount</span><span class="p">,</span><span class="mi">4</span><span class="p">))</span><span class="w">   </span><span class="c">!!&gt; Array to store the variable description of the quantities to be written</span>
+<span class="w">        </span><span class="n">ctrxyt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_init_xytavg_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_init_xytavg_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_init_xytavg_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="k">call </span><span class="n">stats_init_xytavg_relative_humidity</span>
+
+<span class="w">        </span><span class="k">call </span><span class="n">stats_createnc_xytavg</span>
+<span class="w">        </span>
+<span class="w">        </span><span class="k">deallocate</span><span class="p">(</span><span class="n">xytVars</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">!&gt; Generate y and x averaged NetCDF: stats_xy.xxx.nc</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lxydump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">xyVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">17</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="n">xyVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xyVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="n">xyVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xyVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="n">xyVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">xyVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="w">        </span><span class="k">allocate</span><span class="p">(</span><span class="n">xyVars</span><span class="p">(</span><span class="n">xyVarsCount</span><span class="p">,</span><span class="mi">4</span><span class="p">))</span><span class="w">   </span><span class="c">!!&gt; Array to store the variable description of the quantities to be written</span>
+<span class="w">        </span><span class="n">ctrxy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_init_xyavg_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_init_xyavg_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_init_xyavg_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="k">call </span><span class="n">stats_init_xyavg_relative_humidity</span>
+
+<span class="w">        </span><span class="k">call </span><span class="n">stats_createnc_xyavg</span>
+<span class="w">        </span>
+<span class="w">        </span><span class="k">deallocate</span><span class="p">(</span><span class="n">xyVars</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">!&gt; Generate time and y averaged NetCDF: stats_yt.xxx.xxx.nc</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lytdump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">12</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">6</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">6</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ytVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span><span class="o">*</span><span class="n">nsv</span>
+
+<span class="w">        </span><span class="k">allocate</span><span class="p">(</span><span class="n">ytVars</span><span class="p">(</span><span class="n">ytVarsCount</span><span class="p">,</span><span class="mi">4</span><span class="p">))</span><span class="w">   </span><span class="c">!!&gt; Array to store the variable description of the quantities to be written</span>
+<span class="w">        </span><span class="n">ctryt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_init_ytavg_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_init_ytavg_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_init_ytavg_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="k">call </span><span class="n">stats_init_ytavg_relative_humidity</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="k">call </span><span class="n">stats_init_ytavg_scalar</span>
+
+<span class="w">        </span><span class="k">call </span><span class="n">stats_createnc_ytavg</span>
+<span class="w">        </span>
+<span class="w">        </span><span class="k">deallocate</span><span class="p">(</span><span class="n">ytVars</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">!&gt; Generate y averaged NetCDF: stats_y.xxx.xxx.nc</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lydump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">9</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">5</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">yVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">4</span><span class="o">*</span><span class="n">nsv</span>
+
+<span class="w">        </span><span class="k">allocate</span><span class="p">(</span><span class="n">yVars</span><span class="p">(</span><span class="n">yVarsCount</span><span class="p">,</span><span class="mi">4</span><span class="p">))</span><span class="w">   </span><span class="c">!!&gt; Array to store the variable description of the quantities to be written</span>
+<span class="w">        </span><span class="n">ctry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_init_yavg_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_init_yavg_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_init_yavg_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lrh</span><span class="p">)</span><span class="w">     </span><span class="k">call </span><span class="n">stats_init_yavg_relative_humidity</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="k">call </span><span class="n">stats_init_yavg_scalar</span>
+
+<span class="w">        </span><span class="k">call </span><span class="n">stats_createnc_yavg</span>
+
+<span class="w">        </span><span class="k">deallocate</span><span class="p">(</span><span class="n">yVars</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">!&gt; Generate time averaged tree data NetCDF: stats_tree.xxx.xxx.xxx.nc</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltreedump</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">treeVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="n">treeVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">treeVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="n">treeVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">treeVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">4</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="n">treeVarsCount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">treeVarsCount</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nsv</span>
+<span class="w">        </span><span class="k">allocate</span><span class="p">(</span><span class="n">treeVars</span><span class="p">(</span><span class="n">treeVarsCount</span><span class="p">,</span><span class="mi">4</span><span class="p">))</span><span class="w">   </span><span class="c">!!&gt; Array to store the variable description of the quantities to be written</span>
+<span class="w">        </span><span class="n">ctrtree</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">call </span><span class="n">stats_init_tree_vel</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">stats_init_tree_temp</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">lmoist</span><span class="p">)</span><span class="w">  </span><span class="k">call </span><span class="n">stats_init_tree_moist</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w">   </span><span class="k">call </span><span class="n">stats_init_tree_scalar</span>
+
+<span class="w">        </span><span class="k">call </span><span class="n">stats_createnc_tree</span>
+<span class="w">        </span>
+<span class="w">        </span><span class="k">deallocate</span><span class="p">(</span><span class="n">treeVars</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">    end subroutine </span><span class="n">stats_prepare</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-25 23:42 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

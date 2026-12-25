@@ -1,0 +1,1424 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>modibmdata &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>modibmdata
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for modules and submodules.">46 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/modibmdata.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/modibmdata.f90.html'>modibmdata.f90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">modibmdata</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/modibmdata.html#variable-xwallsglobal">xwallsglobal</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ywallsglobal">ywallsglobal</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-zwallsglobal">zwallsglobal</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-xwallsshear">xwallsshear</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ywallsp">ywallsp</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ywallsm">ywallsm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-zwallsshear">zwallsshear</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-xwallsnorm">xwallsnorm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ywallsnorm">ywallsnorm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-zwallsnorm">zwallsnorm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nxwall">nxwall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ixwall">ixwall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nywall">nywall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-iyminwall">iyminwall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nyminwall">nyminwall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-iywall">iywall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nypluswall">nypluswall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-iypluswall">iypluswall</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ibmxforce">ibmxforce</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ibmxforcevol">ibmxforcevol</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-ibmxforcevolp">ibmxforcevolp</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-sumctm">sumctm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bctfluxa">bcTfluxA</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bcqfluxa">bcqfluxA</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bctfxm">bctfxm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bctfxp">bctfxp</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bctfym">bctfym</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bctfyp">bctfyp</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bctfz">bctfz</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bcqfxm">bcqfxm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bcqfxp">bcqfxp</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bcqfym">bcqfym</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bcqfyp">bcqfyp</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-bcqfz">bcqfz</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nxwallsnorm">nxwallsnorm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nywallsnorm">nywallsnorm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nzwallsnorm">nzwallsnorm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nxwallsshear">nxwallsshear</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nywallsp">nywallsp</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nywallsm">nywallsm</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-nzwallsshear">nzwallsshear</a>
+            <a class="list-group-item" href="../module/modibmdata.html#variable-offset~2">offset</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      
+<br>      
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: module~~modibmdata~~UsedByGraph Pages: 1 -->
+<svg id="modulemodibmdataUsedByGraph" width="641pt" height="531pt"
+ viewBox="0.00 0.00 641.00 531.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~modibmdata~~UsedByGraph" class="graph" transform="scale(0.971801 0.971801) rotate(0) translate(4 542.27)">
+<title>module~~modibmdata~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-542.27 655.6,-542.27 655.6,4 -4,4"/>
+<!-- module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_node1" class="node">
+<title>module~modibmdata</title>
+<polygon fill="none" stroke="black" points="79.77,-190.27 0,-190.27 0,-166 79.77,-166 79.77,-190.27"/>
+<text xml:space="preserve" text-anchor="middle" x="39.88" y="-174.53" font-family="Helvetica,sans-Serif" font-size="10.50">modibmdata</text>
+</g>
+<!-- module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_node2" class="node">
+<title>module~modibm</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node2"><a xlink:href="../module/modibm.html" xlink:title="modibm">
+<polygon fill="#337ab7" stroke="#337ab7" points="221.79,-314.27 166.02,-314.27 166.02,-290 221.79,-290 221.79,-314.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-298.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modibm</text>
+</a>
+</g>
+</g>
+<!-- module~modibm&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge1" class="edge">
+<title>module~modibm&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M165.67,-299.27C149.98,-296.56 130.51,-291.3 115.77,-281.13 86.08,-260.65 63.82,-224.44 51.57,-200.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="54.79,-199.47 47.2,-192.09 48.53,-202.6 54.79,-199.47"/>
+</g>
+<!-- module~modstartup -->
+<g id="module~~modibmdata~~UsedByGraph_node3" class="node">
+<title>module~modstartup</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node3"><a xlink:href="../module/modstartup.html" xlink:title="modstartup">
+<polygon fill="#337ab7" stroke="#337ab7" points="548.95,-454.27 475.93,-454.27 475.93,-430 548.95,-430 548.95,-454.27"/>
+<text xml:space="preserve" text-anchor="middle" x="512.44" y="-438.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modstartup</text>
+</a>
+</g>
+</g>
+<!-- module~modstartup&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge2" class="edge">
+<title>module~modstartup&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M368.67,-440.13C292.89,-425.24 259.66,-482.22 194.91,-440.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M192.91,-440.13C104.34,-382.57 61.17,-254.06 46.68,-201.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="50.13,-200.73 44.19,-191.95 43.37,-202.52 50.13,-200.73"/>
+</g>
+<!-- module~modstartup&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge12" class="edge">
+<title>module~modstartup&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M475.5,-445.14C446.83,-446.7 405.81,-447.04 370.67,-440.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M368.67,-440.13C340.24,-434.55 332.23,-432.09 308.04,-416.13 268.41,-390 231.45,-348.21 211.14,-323.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="214.11,-321.25 205.15,-315.61 208.63,-325.61 214.11,-321.25"/>
+</g>
+<!-- module~readnamelists -->
+<g id="module~~modibmdata~~UsedByGraph_node4" class="node">
+<title>module~readnamelists</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node4"><a xlink:href="../module/readnamelists.html" xlink:title="readnamelists">
+<polygon fill="#337ab7" stroke="#337ab7" points="412.93,-492.27 326.41,-492.27 326.41,-468 412.93,-468 412.93,-492.27"/>
+<text xml:space="preserve" text-anchor="middle" x="369.67" y="-476.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">readnamelists</text>
+</a>
+</g>
+</g>
+<!-- module~modstartup&#45;&gt;module~readnamelists -->
+<g id="module~~modibmdata~~UsedByGraph_edge23" class="edge">
+<title>module~modstartup&#45;&gt;module~readnamelists</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M475.56,-451.82C459.99,-456.03 441.43,-461.04 424.28,-465.67"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="423.46,-462.26 414.72,-468.25 425.29,-469.02 423.46,-462.26"/>
+</g>
+<!-- module~readnamelists&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge3" class="edge">
+<title>module~readnamelists&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M326.21,-478.45C288.93,-475.19 234.62,-465.95 194.91,-440.13"/>
+</g>
+<!-- module~readnamelists&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge13" class="edge">
+<title>module~readnamelists&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M330.72,-467.5C322.78,-463.89 314.78,-459.46 308.04,-454.13 261.4,-417.34 224.27,-356.82 206.43,-324.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="209.67,-322.98 201.86,-315.83 203.5,-326.3 209.67,-322.98"/>
+</g>
+<!-- proc~inittimedep -->
+<g id="module~~modibmdata~~UsedByGraph_node5" class="node">
+<title>proc~inittimedep</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node5"><a xlink:href="../proc/inittimedep.html" xlink:title="inittimedep">
+<polygon fill="#d9534f" stroke="#d9534f" points="230.04,-272.27 157.77,-272.27 157.77,-248 230.04,-248 230.04,-272.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-256.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">inittimedep</text>
+</a>
+</g>
+</g>
+<!-- proc~inittimedep&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge4" class="edge">
+<title>proc~inittimedep&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M157.58,-253.79C144.04,-250.53 128.73,-245.8 115.77,-239.13 95.27,-228.6 75.19,-211.79 60.99,-198.48"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="63.68,-196.21 54.05,-191.79 58.82,-201.25 63.68,-196.21"/>
+</g>
+<!-- proc~report_unprescribed_facets -->
+<g id="module~~modibmdata~~UsedByGraph_node6" class="node">
+<title>proc~report_unprescribed_facets</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node6"><a xlink:href="../proc/report_unprescribed_facets.html" xlink:title="report_unprescribed_facets">
+<polygon fill="#d9534f" stroke="#d9534f" points="272.04,-230.27 115.77,-230.27 115.77,-206 272.04,-206 272.04,-230.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-214.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">report_unprescribed_facets</text>
+</a>
+</g>
+</g>
+<!-- proc~report_unprescribed_facets&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge5" class="edge">
+<title>proc~report_unprescribed_facets&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M145.22,-205.59C128.08,-201.08 108.69,-195.98 91.32,-191.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="92.27,-188.04 81.71,-188.88 90.49,-194.81 92.27,-188.04"/>
+</g>
+<!-- proc~tests_facet_flux -->
+<g id="module~~modibmdata~~UsedByGraph_node7" class="node">
+<title>proc~tests_facet_flux</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node7"><a xlink:href="../proc/tests_facet_flux.html" xlink:title="tests_facet_flux">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="416.31,-126.27 323.04,-126.27 323.04,-102 416.31,-102 416.31,-126.27"/>
+<text xml:space="preserve" text-anchor="middle" x="369.67" y="-110.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tests_facet_flux</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_facet_flux&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge6" class="edge">
+<title>proc~tests_facet_flux&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M327.65,-126.75C320.97,-129.25 314.23,-132.06 308.04,-135.13 290.82,-143.68 290.2,-152.81 272.04,-159.13 212.49,-179.87 139.31,-182.34 91.45,-181.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="91.77,-177.65 81.66,-180.83 91.54,-184.65 91.77,-177.65"/>
+</g>
+<!-- proc~tests_facet_flux&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge16" class="edge">
+<title>proc~tests_facet_flux&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M322.57,-124.42C317.14,-127.19 312.09,-130.69 308.04,-135.13 263,-184.51 318.73,-233.31 272.04,-281.13 261.97,-291.45 247.36,-296.86 233.57,-299.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="233.12,-296.16 223.78,-301.16 234.2,-303.08 233.12,-296.16"/>
+</g>
+<!-- proc~timedepsurf -->
+<g id="module~~modibmdata~~UsedByGraph_node8" class="node">
+<title>proc~timedepsurf</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node8"><a xlink:href="../proc/timedepsurf.html" xlink:title="timedepsurf">
+<polygon fill="#d9534f" stroke="#d9534f" points="231.91,-150.27 155.9,-150.27 155.9,-126 231.91,-126 231.91,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">timedepsurf</text>
+</a>
+</g>
+</g>
+<!-- proc~timedepsurf&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge7" class="edge">
+<title>proc~timedepsurf&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M155.72,-147.92C136.27,-153.04 112.19,-159.37 91.11,-164.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.32,-161.51 81.54,-167.44 92.1,-168.28 90.32,-161.51"/>
+</g>
+<!-- proc~wallfunheat -->
+<g id="module~~modibmdata~~UsedByGraph_node9" class="node">
+<title>proc~wallfunheat</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node9"><a xlink:href="../proc/wallfunheat.html" xlink:title="wallfunheat">
+<polygon fill="#d9534f" stroke="#d9534f" points="230.79,-108.27 157.02,-108.27 157.02,-84 230.79,-84 230.79,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wallfunheat</text>
+</a>
+</g>
+</g>
+<!-- proc~wallfunheat&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge8" class="edge">
+<title>proc~wallfunheat&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M156.81,-102.67C143.45,-105.93 128.48,-110.6 115.77,-117.14 95.27,-127.67 75.19,-144.48 60.99,-157.79"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="58.82,-155.02 54.05,-164.48 63.68,-160.06 58.82,-155.02"/>
+</g>
+<!-- proc~wfmneutral -->
+<g id="module~~modibmdata~~UsedByGraph_node10" class="node">
+<title>proc~wfmneutral</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node10"><a xlink:href="../proc/wfmneutral.html" xlink:title="wfmneutral">
+<polygon fill="#d9534f" stroke="#d9534f" points="230.04,-66.27 157.77,-66.27 157.77,-42 230.04,-42 230.04,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wfmneutral</text>
+</a>
+</g>
+</g>
+<!-- proc~wfmneutral&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge9" class="edge">
+<title>proc~wfmneutral&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M157.35,-58.62C143.47,-61.65 127.99,-66.7 115.77,-75.14 86.08,-95.62 63.82,-131.83 51.57,-155.4"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="48.53,-153.67 47.2,-164.18 54.79,-156.8 48.53,-153.67"/>
+</g>
+<!-- proc~wfuno -->
+<g id="module~~modibmdata~~UsedByGraph_node11" class="node">
+<title>proc~wfuno</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node11"><a xlink:href="../proc/wfuno.html" xlink:title="wfuno">
+<polygon fill="#d9534f" stroke="#d9534f" points="220.91,-24.27 166.91,-24.27 166.91,0 220.91,0 220.91,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="193.91" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">wfuno</text>
+</a>
+</g>
+</g>
+<!-- proc~wfuno&#45;&gt;module~modibmdata -->
+<g id="module~~modibmdata~~UsedByGraph_edge10" class="edge">
+<title>proc~wfuno&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M166.54,-13.98C150.38,-16.31 130.12,-21.53 115.77,-33.13 76.5,-64.89 55.61,-122.71 46.55,-154.91"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="43.2,-153.86 44.03,-164.43 49.97,-155.66 43.2,-153.86"/>
+</g>
+<!-- module~instant -->
+<g id="module~~modibmdata~~UsedByGraph_node12" class="node">
+<title>module~instant</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node12"><a xlink:href="../module/instant.html" xlink:title="instant">
+<polygon fill="#337ab7" stroke="#337ab7" points="539.44,-354.27 485.44,-354.27 485.44,-330 539.44,-330 539.44,-354.27"/>
+<text xml:space="preserve" text-anchor="middle" x="512.44" y="-338.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">instant</text>
+</a>
+</g>
+</g>
+<!-- module~instant&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge11" class="edge">
+<title>module~instant&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M485,-338.79C429.05,-331.72 298.48,-315.22 233.32,-306.99"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="233.81,-303.52 223.45,-305.74 232.93,-310.47 233.81,-303.52"/>
+</g>
+<!-- proc~compare_boundary -->
+<g id="module~~modibmdata~~UsedByGraph_node13" class="node">
+<title>proc~compare_boundary</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node13"><a xlink:href="../proc/compare_boundary.html" xlink:title="compare_boundary">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="427.18,-374.27 312.16,-374.27 312.16,-350 427.18,-350 427.18,-374.27"/>
+<text xml:space="preserve" text-anchor="middle" x="369.67" y="-358.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compare_boundary</text>
+</a>
+</g>
+</g>
+<!-- proc~compare_boundary&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge14" class="edge">
+<title>proc~compare_boundary&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M332.25,-349.56C303.13,-339.5 262.43,-325.45 232.9,-315.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="234.21,-312 223.61,-312.05 231.92,-318.62 234.21,-312"/>
+</g>
+<!-- proc~compare_solid -->
+<g id="module~~modibmdata~~UsedByGraph_node14" class="node">
+<title>proc~compare_solid</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node14"><a xlink:href="../proc/compare_solid.html" xlink:title="compare_solid">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="414.06,-294.27 325.29,-294.27 325.29,-270 414.06,-270 414.06,-294.27"/>
+<text xml:space="preserve" text-anchor="middle" x="369.67" y="-278.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compare_solid</text>
+</a>
+</g>
+</g>
+<!-- proc~compare_solid&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge15" class="edge">
+<title>proc~compare_solid&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M324.83,-287.18C296.71,-290.42 260.56,-294.58 233.53,-297.69"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="233.22,-294.2 223.69,-298.82 234.02,-301.16 233.22,-294.2"/>
+</g>
+<!-- proc~init_tests -->
+<g id="module~~modibmdata~~UsedByGraph_node15" class="node">
+<title>proc~init_tests</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node15"><a xlink:href="../proc/init_tests.html" xlink:title="init_tests">
+<polygon fill="#d9534f" stroke="#d9534f" points="651.6,-455.27 593.58,-455.27 593.58,-431 651.6,-431 651.6,-455.27"/>
+<text xml:space="preserve" text-anchor="middle" x="622.59" y="-439.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">init_tests</text>
+</a>
+</g>
+</g>
+<!-- proc~init_tests&#45;&gt;module~modstartup -->
+<g id="module~~modibmdata~~UsedByGraph_edge21" class="edge">
+<title>proc~init_tests&#45;&gt;module~modstartup</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M593.18,-442.87C583.24,-442.78 571.79,-442.67 560.73,-442.57"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="560.97,-439.07 550.94,-442.48 560.9,-446.07 560.97,-439.07"/>
+</g>
+<!-- proc~readinitfiles -->
+<g id="module~~modibmdata~~UsedByGraph_node16" class="node">
+<title>proc~readinitfiles</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node16"><a xlink:href="../proc/readinitfiles.html" xlink:title="readinitfiles">
+<polygon fill="#d9534f" stroke="#d9534f" points="549.33,-538.27 475.56,-538.27 475.56,-514 549.33,-514 549.33,-538.27"/>
+<text xml:space="preserve" text-anchor="middle" x="512.44" y="-522.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">readinitfiles</text>
+</a>
+</g>
+</g>
+<!-- proc~readinitfiles&#45;&gt;module~readnamelists -->
+<g id="module~~modibmdata~~UsedByGraph_edge24" class="edge">
+<title>proc~readinitfiles&#45;&gt;module~readnamelists</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M475.19,-514.29C458.38,-508.8 438.15,-502.18 419.98,-496.25"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="421.3,-493 410.71,-493.22 419.13,-499.65 421.3,-493"/>
+</g>
+<!-- proc~tests_mpi_operators -->
+<g id="module~~modibmdata~~UsedByGraph_node17" class="node">
+<title>proc~tests_mpi_operators</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node17"><a xlink:href="../proc/tests_mpi_operators.html" xlink:title="tests_mpi_operators">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="429.06,-252.27 310.29,-252.27 310.29,-228 429.06,-228 429.06,-252.27"/>
+<text xml:space="preserve" text-anchor="middle" x="369.67" y="-236.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tests_mpi_operators</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_mpi_operators&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge17" class="edge">
+<title>proc~tests_mpi_operators&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M329.15,-252.71C322.03,-255.29 314.75,-258.14 308.04,-261.13 291.33,-268.6 288.99,-274.24 272.04,-281.13 259.74,-286.14 245.85,-290.34 233.29,-293.63"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="232.53,-290.22 223.67,-296.04 234.22,-297.01 232.53,-290.22"/>
+</g>
+<!-- proc~tests_read_sparse_ijk -->
+<g id="module~~modibmdata~~UsedByGraph_node18" class="node">
+<title>proc~tests_read_sparse_ijk</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node18"><a xlink:href="../proc/tests_read_sparse_ijk.html" xlink:title="tests_read_sparse_ijk">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="431.31,-210.27 308.04,-210.27 308.04,-186 431.31,-186 431.31,-210.27"/>
+<text xml:space="preserve" text-anchor="middle" x="369.67" y="-194.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tests_read_sparse_ijk</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_read_sparse_ijk&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge18" class="edge">
+<title>proc~tests_read_sparse_ijk&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M321.19,-210.77C316.49,-213.11 312,-215.88 308.04,-219.13 283.45,-239.39 297.3,-261.72 272.04,-281.13 260.98,-289.64 246.7,-294.7 233.45,-297.72"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="232.82,-294.27 223.66,-299.59 234.14,-301.15 232.82,-294.27"/>
+</g>
+<!-- proc~tests_roundtrip -->
+<g id="module~~modibmdata~~UsedByGraph_node19" class="node">
+<title>proc~tests_roundtrip</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node19"><a xlink:href="../proc/tests_roundtrip.html" xlink:title="tests_roundtrip">
+<polygon fill="#d9534f" stroke="#d9534f" points="557.58,-496.27 467.31,-496.27 467.31,-472 557.58,-472 557.58,-496.27"/>
+<text xml:space="preserve" text-anchor="middle" x="512.44" y="-480.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tests_roundtrip</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_roundtrip&#45;&gt;module~readnamelists -->
+<g id="module~~modibmdata~~UsedByGraph_edge25" class="edge">
+<title>proc~tests_roundtrip&#45;&gt;module~readnamelists</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M466.9,-482.87C453.44,-482.49 438.51,-482.06 424.5,-481.66"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="424.61,-478.17 414.52,-481.38 424.42,-485.16 424.61,-478.17"/>
+</g>
+<!-- proc~tests_sgs_statistics -->
+<g id="module~~modibmdata~~UsedByGraph_node20" class="node">
+<title>proc~tests_sgs_statistics</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node20"><a xlink:href="../proc/tests_sgs_statistics.html" xlink:title="tests_sgs_statistics">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="424.56,-168.27 314.79,-168.27 314.79,-144 424.56,-144 424.56,-168.27"/>
+<text xml:space="preserve" text-anchor="middle" x="369.67" y="-152.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tests_sgs_statistics</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge19" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M319.34,-168.69C315.2,-171.04 311.35,-173.83 308.04,-177.13 273.46,-211.72 307.77,-247.73 272.04,-281.13 261.58,-290.91 247.04,-296.22 233.39,-299.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="233.02,-295.58 223.74,-300.68 234.18,-302.49 233.02,-295.58"/>
+</g>
+<!-- program~udales -->
+<g id="module~~modibmdata~~UsedByGraph_node21" class="node">
+<title>program~udales</title>
+<g id="a_module~~modibmdata~~UsedByGraph_node21"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="649.59,-413.27 595.59,-413.27 595.59,-389 649.59,-389 649.59,-413.27"/>
+<text xml:space="preserve" text-anchor="middle" x="622.59" y="-397.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;module~modibm -->
+<g id="module~~modibmdata~~UsedByGraph_edge20" class="edge">
+<title>program~udales&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M595.44,-404.41C540.41,-410.28 409.33,-418.89 308.04,-383.13 271.57,-370.26 236.46,-341.8 215.28,-322.29"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="217.86,-319.92 208.19,-315.59 213.05,-325 217.86,-319.92"/>
+</g>
+<!-- program~udales&#45;&gt;module~modstartup -->
+<g id="module~~modibmdata~~UsedByGraph_edge22" class="edge">
+<title>program~udales&#45;&gt;module~modstartup</title>
+<path fill="none" stroke="#ff9900" stroke-dasharray="5,2" d="M595.13,-411.16C583.7,-415.5 570.02,-420.69 557.15,-425.56"/>
+<polygon fill="#ff9900" stroke="#ff9900" points="556.13,-422.21 548.02,-429.03 558.61,-428.76 556.13,-422.21"/>
+</g>
+<!-- program~udales&#45;&gt;module~instant -->
+<g id="module~~modibmdata~~UsedByGraph_edge26" class="edge">
+<title>program~udales&#45;&gt;module~instant</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M598.66,-388.62C583.46,-380.33 563.28,-369.32 546.38,-360.1"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="548.13,-357.07 537.68,-355.35 544.78,-363.22 548.13,-357.07"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panmodulemodibmdataUsedByGraph = svgPanZoom('#modulemodibmdataUsedByGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-xwallsglobal"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>xwallsglobal</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ywallsglobal"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ywallsglobal</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zwallsglobal"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>zwallsglobal</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-xwallsshear"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>xwallsshear</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ywallsp"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ywallsp</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ywallsm"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ywallsm</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zwallsshear"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>zwallsshear</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-xwallsnorm"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>xwallsnorm</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ywallsnorm"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ywallsnorm</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-zwallsnorm"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>zwallsnorm</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nxwall"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nxwall</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ixwall"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ixwall</strong>(:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nywall"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nywall</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-iyminwall"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>iyminwall</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nyminwall"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nyminwall</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-iywall"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>iywall</strong>(:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nypluswall"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nypluswall</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-iypluswall"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>iypluswall</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ibmxforce"></span>
+              real,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ibmxforce</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ibmxforcevol"></span>
+              real,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ibmxforcevol</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-ibmxforcevolp"></span>
+              real,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>ibmxforcevolp</strong>(:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-sumctm"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>sumctm</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bctfluxa"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bcTfluxA</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bcqfluxa"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bcqfluxA</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bctfxm"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bctfxm</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bctfxp"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bctfxp</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bctfym"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bctfym</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bctfyp"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bctfyp</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bctfz"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bctfz</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bcqfxm"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bcqfxm</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bcqfxp"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bcqfxp</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bcqfym"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bcqfym</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bcqfyp"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bcqfyp</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-bcqfz"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>bcqfz</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nxwallsnorm"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nxwallsnorm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nywallsnorm"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nywallsnorm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzwallsnorm"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzwallsnorm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nxwallsshear"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nxwallsshear</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nywallsp"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nywallsp</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nywallsm"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nywallsm</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-nzwallsshear"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>nzwallsshear</strong></td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-offset~2"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>offset</strong></td>
+<td> =</td>
+                <td>1</td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2026 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2026-12-25 23:42 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>
