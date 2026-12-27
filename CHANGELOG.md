@@ -212,6 +212,14 @@ that they are easy to find when upgrading.
 - **`sv_top` is allocated on a warm start of an in/outflow run.** Neither the
   `lper2inout` nor the `linoutflow` warm-start branch allocated it, so a run
   with `BCtops = 2` read an unallocated array and crashed (#450).
+- **A warm start of a y-profile inflow run (`BCym = 2`) reproduces the
+  continuous run.** The in/outflow warm start rebuilt every inlet profile from
+  the west column, which for an inlet in y is an interior column, so the south
+  inlet imposed a wrong profile for the rest of the restarted run (#453). When
+  the only profile inlet is in y the profiles are now rebuilt from the south
+  row on the ranks that hold it and broadcast, and `vbulk` is their depth
+  integral as on a cold start. The warm-start outflow test gains a y-profile
+  inflow cold-versus-warm case on one and on two ranks in y.
 
 ### Added
 
