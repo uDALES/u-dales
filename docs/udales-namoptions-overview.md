@@ -155,7 +155,8 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | bcqfz | 0 | `REAL` | Moisture flux on facets with surface normal in +z direction. | [m/s] |
 | thl_top | -1. | `REAL` >= 0 | Temperature at the top boundary. | [K] |
 | qt_top | -1. | `REAL` >= 0| Humidity at the top boundary. | [kg/kg] |
-| wttop | 0. | `REAL` | Temperature flux at the top boundary. | [Km/s] |
+| wttop | 0. | `REAL` | Temperature flux at the top boundary (used when `BCtopT = 1`). When non-zero with `lperiodicEBcorr = .true.` and `BCtopT = 1`, replaces the top-cell volume heat sink in `periodicEBcorr`. | [Km/s] |
+| wqtop | 0. | `REAL` | Moisture flux at the top boundary (used when `BCtopq = 1`). When non-zero with `lperiodicEBcorr = .true.` and `BCtopq = 1`, replaces the top-cell volume moisture sink in `periodicEBcorr`. | [kg/kg m/s] |
 | BCbotm | 2 | 1,2,3 | Boundary condition for momentum at domain bottom (if `lbottom = .true.`). | - |
 | BCbotT | 1 | 1,2 | Boundary condition for temperature at domain bottom (if `lbottom = .true.`). | - |
 | BCbotq | 1 | 1 | Boundary condition for humidity at domain bottom (if `lbottom = .true.`). | - |
@@ -205,8 +206,8 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | ---- | ------- | --------------- | ----------- | ---- |
 | nfcts | -1 | `INTEGER` | Number of facets specified in `facets.inp`. | - |
 | iwallmom | 2 | 1, 2, 3 (1 means zero flux) | Building wall momentum flux. | - |
-| iwalltemp | 1 | 1, 2 |  Building wall temperature flux. | - |
-| iwallmoist | 1 | 1, 2 |  Building wall moisture flux. | - |
+| iwalltemp | 1 | 1, 2 |  Building wall temperature flux: 1 prescribed (`factypeflux.inp`, else `bctf*`; zero on other facets), 2 wall function. Other values stop the run. | - |
+| iwallmoist | 1 | 1, 2 |  Building wall moisture flux: 1 prescribed (`factypeflux.inp`, else `bcqf*`; zero on other facets), 2 wall function (needs `ltempeq` and `iwalltemp = 2`). Other values stop the run. | - |
 | iwallscal | 1 | 1, 2 | Building wall scalar flux | - |
 | lbottom | .false. | .true., .false. | Switch for using wall function as bottom BC. *Used only if no ground facets.* | - |
 | nsolpts_u | 0 | `INTEGER` | Number of solid points on u-grid. | - |
@@ -230,7 +231,7 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | lEB | .false. | .true. or .false. | Switch for using the facet energy balance. | - |
 | lwriteEBfiles | .false. | .true., .false. | Switch for writing facet temperatures and energy budget to file. | - |
 | lconstW | .false. | .true. or .false. | Switch whether soil moisture is assumed as constant in time (.true.) or the evaporated water is from the soil (.false.). | - |
-| dtEB | 10. | `REAL` | Time interval between calculations of facet energy balance. | s |
+| dtEB | 10. | `REAL` | Time interval between calculations of facet energy balance. Facet longwave emission and sensible heat flux are explicit, so `dtEB` must stay below the thermal relaxation time $C_1 d_1/\left(2(4\varepsilon\sigma T^3 + h_c)\right)$ of the outer facet layer (about a minute for lightweight insulation, hours for masonry; $h_c$ = 20 W m⁻² K⁻¹ is assumed). `dtEB` is the largest interval: each step the model shortens the next interval to half the smallest relaxation time at the current surface temperatures, like the CFL limit on the flow time step, and prints a NOTE in the log when it does. The EB runs at the first flow step past that time, so the flow time step `dtmax` should also stay below about 0.7 times the relaxation time. A warm start recomputes the facet longwave from scratch, so it can differ from a continuous run by up to the radiation convergence criterion (0.1 W m⁻² + 0.1 %). | s |
 | bldT | 0. | `REAL` | Internal temperature of the buildings. | [K] |
 | flrT | 0. | `REAL` | Internal temperature of the ground. | [K] |
 | waterT | -1. | `REAL` | Anchor (deep-layer) temperature of water-body facets (walltype in (-30,-20]); negative means: use flrT. | [K] |
@@ -245,9 +246,9 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | lfacTlyrs | .false. | .true. or .false. | Initialise the temperature of every facet layer from `Tfacinit_layers.inp.<expnr>` (nfcts x nfaclyrs) instead of the surface value in `Tfacinit.inp.<expnr>` with a linear profile towards `bldT`/`flrT`. Applies to a cold start and to a warm start with `lreadfacT = .false.`; otherwise the facet state comes from the `initf` restart file and neither file is read. | - |
 | lvfsparse | .false. | .true. or .false. | Switch for view factors in sparse (text) format. | - |
 | nnz | 0 | `INTEGER` | Number of non-zero view factors (only used with sparse view factor format. | - |
-| lperiodicEBcorr | .false. | .true. or .false. | Switch for preventing over-heating and moisture saturation in periodic simualtions. | - |
+| lperiodicEBcorr | .false. | .true. or .false. | Switch for preventing over-heating and moisture saturation in periodic simulations. Removes `fraction` of the surface flux as a volume sink above `sinkbase` and `(1 - fraction)` either in the top cell (default) or through the lid when a non-zero `wttop`/`wqtop` is active (`BCtopT = 1` / `BCtopq = 1`). | - |
 | sinkbase | 0 | `INTEGER` > 0  | k index above which the periodicEBcorr sink is applied (should be above height of tallest building). | - |
-| fraction | 1 | `REAL` > 0  | Ratio of domain height to uncapped boundary layer height. | - |
+| fraction | 1 | `REAL` >= 0  | Ratio of domain height to uncapped boundary layer height (`0` removes the entire flux through the top boundary). | - |
 
 ## Namelist SCALARS
 
@@ -298,7 +299,7 @@ All output files are NetCDF; see [Output files](udales-output-files.md) for thei
 | ltdump | .false. | .true. or .false. | Write time-averaged 3-D statistics to `stats_t.<px>.<expnr>.nc`, including the horizontal wind speed at the requested receptor height(s) (`ws_local`) and at z = 10 m (`ws_10`). | - |
 | ltislicedump | .false. | .true. or .false. | Write the time-averaged statistics (same variables and schedule as `ltdump`) only on the yz-planes `islice(1:nislice)`, to `stats_tislice.<px>.<expnr>.nc`. Can be used with or without `ltdump`. | - |
 | ltjslicedump | .false. | .true. or .false. | As `ltislicedump` for the xz-planes `jslice(1:njslice)`, to `stats_tjslice.<py>.<expnr>.nc`. | - |
-| ltkslicedump | .false. | .true. or .false. | As `ltislicedump` for the xy-planes `kslice(1:nkslice)`, to `stats_tkslice.<px>.<expnr>.nc`; also writes `ws_local` and `ws_10` on the full xy-plane, including when `ltdump = .false.`. | - |
+| ltkslicedump | .false. | .true. or .false. | As `ltislicedump` for the xy-planes `kslice(1:nkslice)`, to `stats_tkslice.<px>.<expnr>.nc`; also writes `ws_local` and `ws_10` on the full xy-plane, including when `ltdump = .false.`. Without `ltdump`, `kslice` must contain the scalar levels bracketing every receptor height (the run stops at startup otherwise), since `tha`, `qt`, `ql` and `pabs` at receptor height are interpolated from these planes in postprocessing. | - |
 | lytdump | .false. | .true. or .false. | Write y- and time-averaged (x, z) statistics to `stats_yt.<px>.<expnr>.nc`. | - |
 | lxytdump | .false. | .true. or .false. | Write x-, y- and time-averaged profiles to `stats_xyt.<expnr>.nc`. | - |
 | lydump | .false. | .true. or .false. | Write y-averaged instantaneous (x, z) fields to `stats_y.<px>.<expnr>.nc` every `tsample`. | - |

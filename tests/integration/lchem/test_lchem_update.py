@@ -20,7 +20,11 @@ reduces to the implicit map of ``chem`` applied once per time step with
   within a few per cent of the initial values instead);
 * the molar sums NO + NO2 and O3 - NO are conserved by the reaction step;
 * the fields stay spatially uniform over the fluid cells;
-* with ``lchem = .false.`` the scalars are unchanged.
+* with ``lchem = .false.`` the scalars are unchanged;
+* the time-averaged photostationary-state defect ``PSS`` in ``stats_t`` is
+  finite and uniform over the fluid cells and carries the fill value in solid
+  cells (issue #447: the instantaneous field used to be allocated without
+  initialisation, so unwritten cells leaked arbitrary memory into the mean).
 
 Only fluid cells (``mask_c = 1`` in the dump) are compared; the solver does
 not evolve the scalar inside solid cells. Single rank; float32 output, so the
@@ -60,6 +64,8 @@ RUNTIME_MODULES = os.environ.get(
 RUNTIME = 2.0
 DT = 0.1
 TFIELDDUMP = 1.0
+TSTATSDUMP = 1.0
+FILL_VALUE = -999.0  # nc_fillvalue in src/out_write_nc.f90
 K1 = 0.5
 JNO2 = 0.8
 #: initial NO, NO2, O3 in the solver's mass units; molar masses as in modchem.f90
@@ -123,6 +129,9 @@ def _write_case(run_dir: Path, lchem: bool) -> None:
     text = _set(text, "tinstantdump", f"{TFIELDDUMP:g}")
     text = _set(text, "fieldvars", "'s1,s2,s3,mc'")
     text = _set(text, "lxytdump", ".false.")
+    text = _set(text, "ltdump", ".true." if lchem else ".false.")
+    text = _set(text, "tsample", f"{DT:g}")
+    text = _set(text, "tstatsdump", f"{TSTATSDUMP:g}")
     for key in ("nsv", "lchem"):
         if re.search(rf"(?m)^\s*{key}\s*=", text):
             raise RuntimeError(f"namoptions.{CASE_ID} already sets '{key}'; the test expects to add it")
@@ -173,6 +182,26 @@ def _last_record(run_dir: Path) -> tuple[float, np.ndarray, np.ndarray]:
     return time, np.array(means), np.array(spreads)
 
 
+def _pss_record(run_dir: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Last ``PSS`` record of ``stats_t`` (unmasked) and the fluid mask of the scalar cells."""
+    files = sorted(run_dir.glob(f"stats_t.*.{CASE_ID}.nc"))
+    if len(files) != 1:
+        raise RuntimeError(f"expected one stats_t file in {run_dir}, found {len(files)}")
+    with Dataset(files[0]) as nc:
+        nc.set_auto_mask(False)
+        if "PSS" not in nc.variables:
+            raise RuntimeError(f"{files[0].name} lacks PSS")
+        pss = np.asarray(nc.variables["PSS"][-1, ...], dtype=np.float64)
+    fluid = np.ones(pss.shape, dtype=bool)
+    for line in (run_dir / "solid_c.txt").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.lstrip().startswith("#"):
+            i, j, k = (int(tok) for tok in line.split()[:3])
+            fluid[k - 1, j - 1, i - 1] = False
+    if not fluid.any() or fluid.all():
+        raise RuntimeError("expected both fluid and solid cells in case 064")
+    return pss, fluid
+
+
 class ChemistryUpdateIsKept(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -189,10 +218,21 @@ class ChemistryUpdateIsKept(unittest.TestCase):
                 tail = "\n".join((done.stdout or "").strip().splitlines()[-40:])
                 raise RuntimeError(f"run in {run_dir.name} exited {done.returncode}\n{tail}\n{done.stderr[-2000:]}")
             cls.results[lchem] = _last_record(run_dir)
+            if lchem:
+                cls.pss, cls.fluid = _pss_record(run_dir)
 
     @classmethod
     def tearDownClass(cls) -> None:
         cls._tmp.cleanup()
+
+    def test_pss_defect_is_defined_everywhere(self) -> None:
+        pss, fluid = self.pss, self.fluid
+        self.assertTrue(np.isfinite(pss).all(), "PSS contains NaN or Inf")
+        np.testing.assert_array_equal(pss[~fluid], FILL_VALUE)
+        values = pss[fluid]
+        self.assertTrue((values != FILL_VALUE).all(), "fluid cells carry the fill value")
+        # uniform scalars give a uniform defect; float32 output
+        self.assertLess(values.std(), 1.0e-4 * max(1.0, abs(values.mean())))
 
     def test_fields_stay_uniform(self) -> None:
         for lchem, (_time, means, spreads) in self.results.items():

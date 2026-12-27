@@ -961,7 +961,10 @@ PROGRAM synInflowGen
 
 
     SUBROUTINE calc_psi(NLY2,NLZ2,by,bz,psi)
+        USE, INTRINSIC :: ISO_C_BINDING, ONLY : C_INTPTR_T
         IMPLICIT NONE
+
+        INCLUDE 'fftw3.f'
 
         INTEGER, DIMENSION(0:nz), INTENT(IN) :: NLY2, NLZ2
         REAL(KIND=dp), DIMENSION(0:MAXVAL(NLY2),0:nz), INTENT(IN) :: by
@@ -969,36 +972,87 @@ PROGRAM synInflowGen
         REAL(KIND=dp), DIMENSION(0:ny,0:nz), INTENT(OUT) :: psi
 
         REAL(KIND=dp), DIMENSION(:,:), ALLOCATABLE :: randn
-        
-        INTEGER :: nry, nrz
-        INTEGER :: iy, iz, j, k
-        
-        nry  = ny + MAX( MAXVAL(NLY2), MAXVAL(NLZ2) )*2
-        nrz  = nz + MAX( MAXVAL(NLY2), MAXVAL(NLZ2) )*2
+        REAL(KIND=dp), DIMENSION(:), ALLOCATABLE :: data_buf, kernel_buf
+        COMPLEX(KIND=dp), DIMENSION(:), ALLOCATABLE :: data_hat, kernel_hat
+
+        INTEGER(KIND=C_INTPTR_T) :: plan_r2c, plan_c2r
+        REAL(KIND=dp) :: fft_normalization, w_k
+        INTEGER :: max_filter_length, nry, nrz, required_length, nfft, nfft_half
+        INTEGER :: iy, iy_max, iz, j, k
+
+        ! Preserve the original random-array dimensions.
+        max_filter_length = MAX(MAXVAL(NLY2), MAXVAL(NLZ2))
+        nry = ny + 2 * max_filter_length
+        nrz = nz + 2 * max_filter_length
 
         ALLOCATE( randn(0:nry,0:nrz) )
-        
         CALL generate_normal_rand(nry,nrz,randn)
-        
-        psi = 0.0d0
 
-        !$OMP PARALLEL DO COLLAPSE(2) DEFAULT(SHARED) PRIVATE(iy,iz,j,k) SCHEDULE(DYNAMIC, 8)
-        DO iz = 0,nz
-            DO iy = 0,ny 
-                DO k = 0,NLZ2(iz)
-                    DO j = 0,NLY2(iz)
-                        psi(iy,iz) = psi(iy,iz) + by(j,iz)*bz(k,iz)*randn(iy+j,iz+k)
-                    END DO
+        ! Output is evaluated for iy = 0..ny with lags j = 0..NLY2(iz), so
+        ! nfft >= ny + MAXVAL(NLY2) + 1 guarantees zero circular wrap-around.
+        required_length = ny + MAXVAL(NLY2) + 1
+        nfft = 1
+        DO WHILE (nfft < required_length)
+            nfft = 2 * nfft
+        END DO
+        nfft_half = nfft / 2
+
+        ! Construct real-to-complex / complex-to-real FFTW plans once (serial)
+        ! with FFTW_UNALIGNED so thread-private buffers can execute safely in parallel.
+        ALLOCATE( data_buf(0:nfft-1), data_hat(0:nfft_half) )
+        CALL dfftw_plan_dft_r2c_1d(plan_r2c, nfft, data_buf, data_hat, &
+                                   IOR(FFTW_ESTIMATE, FFTW_UNALIGNED))
+        CALL dfftw_plan_dft_c2r_1d(plan_c2r, nfft, data_hat, data_buf, &
+                                   IOR(FFTW_ESTIMATE, FFTW_UNALIGNED))
+        DEALLOCATE( data_buf, data_hat )
+
+        fft_normalization = 1.0_dp / REAL(nfft, KIND=dp)
+
+        !$OMP PARALLEL DEFAULT(SHARED) &
+        !$OMP PRIVATE(iz, iy, iy_max, j, k, w_k, data_buf, kernel_buf, data_hat, kernel_hat)
+        ALLOCATE( data_buf(0:nfft-1), kernel_buf(0:nfft-1) )
+        ALLOCATE( data_hat(0:nfft_half), kernel_hat(0:nfft_half) )
+
+        !$OMP DO SCHEDULE(DYNAMIC)
+        DO iz = 0, nz
+            ! Vertical filtering first (k outer, iy inner for unit-stride access):
+            !   data_buf(iy) = SUM_{k=0}^{NLZ2(iz)} bz(k,iz) * randn(iy, iz+k)
+            iy_max = ny + NLY2(iz)
+            data_buf = 0.0_dp
+            DO k = 0, NLZ2(iz)
+                w_k = bz(k,iz)
+                DO iy = 0, iy_max
+                    data_buf(iy) = data_buf(iy) + w_k * randn(iy, iz+k)
                 END DO
             END DO
-        END DO
-        !$OMP END PARALLEL DO
 
-        DEALLOCATE(randn)
+            kernel_buf = 0.0_dp
+            DO j = 0, NLY2(iz)
+                kernel_buf(j) = by(j,iz)
+            END DO
+
+            CALL dfftw_execute_dft_r2c(plan_r2c, data_buf, data_hat)
+            CALL dfftw_execute_dft_r2c(plan_r2c, kernel_buf, kernel_hat)
+
+            ! CONJG(kernel_hat) yields spatial correlation rather than convolution:
+            !   SUM_{j=0}^{NLY2(iz)} by(j,iz) * data_buf(iy+j).
+            data_hat = data_hat * CONJG(kernel_hat)
+            CALL dfftw_execute_dft_c2r(plan_c2r, data_hat, data_buf)
+
+            DO iy = 0, ny
+                psi(iy,iz) = data_buf(iy) * fft_normalization
+            END DO
+        END DO
+        !$OMP END DO
+
+        DEALLOCATE( data_buf, kernel_buf, data_hat, kernel_hat )
+        !$OMP END PARALLEL
+
+        CALL dfftw_destroy_plan(plan_r2c)
+        CALL dfftw_destroy_plan(plan_c2r)
+        DEALLOCATE( randn )
 
     END SUBROUTINE calc_psi
-
-
 
     SUBROUTINE generate_normal_rand(nry,nrz,rndm)
         IMPLICIT NONE
@@ -1032,7 +1086,7 @@ PROGRAM synInflowGen
         
         !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(iz) SCHEDULE(DYNAMIC)
         DO iz = 0,nz
-            unew(iz) = ( SUM( udriver(1:ny-1,iz) ) + ( (udriver(0,iz) + udriver(nz,iz)) / 2.0d0 ) ) &
+            unew(iz) = ( SUM( udriver(1:ny-1,iz) ) + ( (udriver(0,iz) + udriver(ny,iz)) / 2.0d0 ) ) &
                         / REAL(ny,KIND=dp)
         END DO
         !$OMP END PARALLEL DO
@@ -1087,11 +1141,11 @@ PROGRAM synInflowGen
             w0(:,ktot+k) = w0(:,ktot+k-1)
         END DO
         DO j = 1,jh
-            u0(jb-j,:) = u0(:,jb-j+1)
+            u0(jb-j,:) = u0(jb-j+1,:)
             u0(jtot+j,:) = u0(jtot+j-1,:)
-            v0(jb-j,:) = v0(:,jb-j+1)
+            v0(jb-j,:) = v0(jb-j+1,:)
             v0(jtot+j,:) = v0(jtot+j-1,:)
-            w0(jb-j,:) = w0(:,jb-j+1)
+            w0(jb-j,:) = w0(jb-j+1,:)
             w0(jtot+j,:) = w0(jtot+j-1,:)
         END DO
 
@@ -1111,7 +1165,7 @@ PROGRAM synInflowGen
                 thl0(:,ktot+k) = thl0(:,ktot+k-1)
             END DO
             DO j = 1,jh
-                thl0(jb-j,:) = thl0(:,jb-j+1)
+                thl0(jb-j,:) = thl0(jb-j+1,:)
                 thl0(jtot+j,:) = thl0(jtot+j-1,:)
             END DO
         END IF
@@ -1132,7 +1186,7 @@ PROGRAM synInflowGen
                 qt0(:,ktot+k) = qt0(:,ktot+k-1)
             END DO
             DO j = 1,jh
-                qt0(jb-j,:) = qt0(:,jb-j+1)
+                qt0(jb-j,:) = qt0(jb-j+1,:)
                 qt0(jtot+j,:) = qt0(jtot+j-1,:)
             END DO
         END IF
@@ -1168,6 +1222,7 @@ PROGRAM synInflowGen
             DO j = js,je
                 WRITE(UNIT=file_unit,FMT='(f15.10,x)',ADVANCE='NO') vel(j,k)
             END DO
+            WRITE(UNIT=file_unit,FMT='(A)') ''
         END DO
         CLOSE(UNIT=file_unit)
 
@@ -1189,27 +1244,46 @@ PROGRAM synInflowGen
         CHARACTER(3) :: cdriverid
         LOGICAL :: lexist
         
+        INTEGER, PARAMETER :: progress_interval = 100
+        INTEGER, SAVE :: log_unit = -1
+        
         IF (MOD(jtot,nprocy)/=0) THEN
             WRITE(*,*) "ERROR !! jtot must be divisible by nprocy; give correct input parameters."
             STOP
         END IF
         y_driver_len = jtot/nprocy
         tdriverstart = 0.0d0 * dt_sig
+        timee = (nstepdriver-1)*dt_sig
 
-        IF (nstepdriver==1) THEN
+        ! Open log file and write header on the first step
+        IF (nstepdriver == 1) THEN
+            OPEN(NEWUNIT=log_unit, FILE='driver_generation.log', STATUS='REPLACE')
+            WRITE(log_unit,*) '=================================================================='
+            WRITE(log_unit,*) '*** Starting to write data for driver simulation ***'
+            WRITE(log_unit,'(A,F9.2,A,I8,A,F12.9)') ' Starting time: ', tdriverstart, &
+                                            ';    Total steps: ', nt+1, &
+                                            ';    dt: ', dt_sig
+            WRITE(log_unit,*) '=================================================================='
+            
+            ! Also write to terminal
             WRITE(6,*) '=================================================================='
             WRITE(6,*) '*** Starting to write data for driver simulation ***'
-            WRITE(6,*) 'Driver recording variables:'
             WRITE(6,'(A,F9.2,A,I8,A,F12.9)') ' Starting time: ', tdriverstart, &
-                                            ';    Total number of time steps to be stored: ', nt+1, &
-                                            ';    Inlet record intervals: ', dt_sig
+                                            ';    Total steps: ', nt+1, &
+                                            ';    dt: ', dt_sig
             WRITE(6,*) '=================================================================='
         END IF
         
-        WRITE(6,*) '============ Writing driver files ============'
-        WRITE(*,*) 'Driver timestep: ', nstepdriver
-
-        timee = (nstepdriver-1)*dt_sig
+        ! Write progress to log file (every step)
+        WRITE(log_unit,'(A,I8,A,I8,A,F10.2)') 'Step: ', nstepdriver, ' / ', nt+1, &
+                                               '  Time: ', timee-tdriverstart
+        
+        ! Write progress to terminal (every 100 steps or last step)
+        IF (MOD(nstepdriver, progress_interval) == 0 .OR. nstepdriver == nt+1) THEN
+            WRITE(6,'(A,I8,A,I8,A,I4,A)') 'Progress: ', nstepdriver, ' / ', nt+1, &
+                                          ' (', INT(100.0_dp * REAL(nstepdriver, KIND=dp) / REAL(nt+1, KIND=dp)), '%)'
+            FLUSH(log_unit)
+        END IF
         INQUIRE(IOLENGTH=filesizet)(timee-tdriverstart)
         
         name = 'tdriver_   .'
@@ -1230,8 +1304,6 @@ PROGRAM synInflowGen
         END IF
         WRITE(11,REC=nstepdriver) (timee-tdriverstart)
         CLOSE(UNIT=11)
-        WRITE(*,*) 'Driver time:' , timee-tdriverstart
-
 
         INQUIRE(IOLENGTH=filesizev)u0(jb-jh:y_driver_len+jh,:)
         
@@ -1325,6 +1397,14 @@ PROGRAM synInflowGen
             END IF
 
         END DO
+        
+        ! Close log file on last step
+        IF (nstepdriver == nt+1) THEN
+            WRITE(log_unit,*) '=================================================================='
+            WRITE(log_unit,*) 'Driver file generation completed successfully.'
+            WRITE(log_unit,*) '=================================================================='
+            CLOSE(log_unit)
+        END IF
 
     END SUBROUTINE write_driver
 

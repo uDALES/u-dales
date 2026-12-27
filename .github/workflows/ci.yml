@@ -169,7 +169,9 @@ jobs:
       env:
         PYVISTA_OFF_SCREEN: "true"
         MPLBACKEND: Agg
-      run: xvfb-run -a python -m unittest discover -s tools/python/tests -p "test_udbase_vis.py"
+      run: |
+        xvfb-run -a python -m unittest discover -s tools/python/tests -p "test_udbase_vis.py"
+        python -m unittest discover -s tools/python/tests -p "test_udblend.py" -v
 
   docs:
     if: >

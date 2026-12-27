@@ -33,7 +33,7 @@ Options
                          files facEB.<case>.nc and <statistics-source>.<case>.nc
                          are read following the uDALES naming rule. Only what
                          the indices need is merged:
-                         facet times t and emitted longwave LWout into
+                         facet times t and outgoing longwave LWout into
                          merged_facEB.<expnr>.nc, and tha, pabs, qt, ql at the
                          bracketing scalar levels plus ws_local and ws_10 into
                          merged_stats_tkslice.<expnr>.nc, both written into

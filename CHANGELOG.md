@@ -100,6 +100,11 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- **Facet pressure variance (`pres_flc` in `fac.<expnr>.nc`)** normalised the
+  squared mean by the nominal interval `dtfac` instead of the actual output
+  window, so windows longer than `dtfac` (a time step that does not divide
+  `dtfac`) gave negative variances. Both terms now use the window length. A
+  regression test covers the output.
 - Cell-centre velocities used by the statistics (`wc`) are computed
   correctly, and the statistics flag gating and window resets are consistent
   after every dump and across restarts.
@@ -141,6 +146,34 @@ that they are easy to find when upgrading.
   and so put an extra face at the domain top. They now come from
   `udgrid.horizontal_grid`, the same `(i-1)*dx`, `+dx/2` construction as
   `modglobal.f90`, as the z-grid already did since #388.
+- **Prescribed facet heat and moisture flux (`iwalltemp = 1`, `iwallmoist = 1`).**
+  `wallfunheat` only assigned the prescribed flux (`bctf*`, `bcqf*`) to facets
+  facing exactly `+x`, `-x`, `+y`, `-y` or `+z`; any other facet (sloped, or
+  facing down) was left with the flux of the previously processed section, or
+  an undefined value, which also entered the total heat and moisture flux and
+  the facet energy balance. Such facets now get the flux of their facet type
+  when the new optional `factypeflux.inp.<expnr>` lists it (`wallid`, heat flux
+  [K m/s], moisture flux [kg/kg m/s]; `factypes.inp` is unchanged and still read
+  as before), otherwise `bctf*`/`bcqf*` by direction as before, otherwise zero,
+  and a start-up line reports how many facets have no prescribed flux when a
+  prescribed flux (including `ltimedepsurf`) is nonzero. The heat and moisture
+  fluxes of a section now use separate variables, and the remaining unset paths
+  are defined: with `iwallmoist = 2` the moisture flux is zero where the heat
+  transfer coefficient times the tangential velocity is zero.
+  `iwalltemp` or `iwallmoist` other than 1 or 2, and `iwallmoist = 2` without
+  `ltempeq = .true.` and `iwalltemp = 2`, now stop at start-up. Python
+  pre-processing writes the new file with `IBMSection.write_factypeflux`.
+  Who is affected: (1) runs with non-grid-aligned or downward-facing facets and
+  a nonzero `bctf*`/`bcqf*` change (those facets previously got an arbitrary
+  flux); (2) runs with `iwalltemp = 2`, `lmoist` and the default `iwallmoist = 1`
+  change on green facets that are sloped or face down: they previously received
+  the section's wall-function heat flux as a moisture flux, now zero (or the
+  `bcqf*`/`factypeflux.inp` value); (3) `iwalltemp = 1` with `iwallmoist = 2`
+  no longer lets the moisture flux leak into the heat flux of unmatched facets,
+  and now stops at start-up because `iwallmoist = 2` needs `iwalltemp = 2`;
+  (4) Debug builds that trap uninitialised reals aborted on these facets.
+  Runs with `iwalltemp = 1`, `iwallmoist = 1` (or no moisture) and all
+  prescribed fluxes zero are unchanged. See #409.
 - The SGS statistics no longer read uninitialised data at the top level
   `ke+kh`, and all SGS output arrays are zeroed before use.
 - The 3-D `sv1sgs`–`sv4sgs` output in `tdump` is now masked with `IIw`, so solid
@@ -153,6 +186,40 @@ that they are easy to find when upgrading.
   across the whole domain, the vertical SGS transport term paired the `w`-based
   fluxes with the mean `v`, a shear-production term was double-counted, and a
   four-point average varied the wrong index.
+- **A warm start with convective outflow reproduces the continuous run.** The
+  boundary call before the time loop also applied the convective outlet
+  update, a time integration with the Runge-Kutta coefficient `dt/(4 - rk3step)`,
+  with `rk3step = 0`: a spurious quarter step on the restarted ghost cells (up
+  to 5e-4 of a plume peak, decaying over the convective time scale of one
+  cell). The update now runs only inside the time loop (#436). The warm-start
+  outflow test compares the restarted and the continuous run at matching
+  times with a round-off tolerance.
+- **A warm start of an in/outflow run with a profile inlet reproduces the
+  continuous run.** With `luvolflowr` the convective outlet velocity is the
+  start-up bulk velocity `ubulk`. The cold start integrates the inlet profile,
+  but the warm start took the domain-averaged `u0` at the restart and left
+  `vbulk` to the fallback from the mean field, so the outlet ran at a
+  different speed after the restart and the differences grew from the inlet
+  towards the outlet (#451). The warm start now rebuilds the inlet profile on
+  the inlet rank from one interior row over the interior levels (the ghost
+  level `ke+1` no longer leaks into `thlprof`), broadcasts it to all ranks,
+  and for a profile inlet (`BCxm = 2`) integrates it as the cold start does.
+  Driver restarts take the bulk velocity from the horizontal mean field; the
+  slab sum used before divided the global sum by the local column count, so
+  with more than one rank in x the outlet velocity was scaled by `nprocx`.
+  The warm-start outflow test now also compares a profile-inflow warm start
+  with the continuous run on one and on two ranks in x.
+- **`sv_top` is allocated on a warm start of an in/outflow run.** Neither the
+  `lper2inout` nor the `linoutflow` warm-start branch allocated it, so a run
+  with `BCtops = 2` read an unallocated array and crashed (#450).
+- **A warm start of a y-profile inflow run (`BCym = 2`) reproduces the
+  continuous run.** The in/outflow warm start rebuilt every inlet profile from
+  the west column, which for an inlet in y is an interior column, so the south
+  inlet imposed a wrong profile for the rest of the restarted run (#453). When
+  the only profile inlet is in y the profiles are now rebuilt from the south
+  row on the ranks that hold it and broadcast, and `vbulk` is their depth
+  integral as on a cold start. The warm-start outflow test gains a y-profile
+  inflow cold-versus-warm case on one and on two ranks in y.
 
 ### Added
 

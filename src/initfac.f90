@@ -50,12 +50,17 @@
       !integer, allocatable :: facain(:) !facet area as sum of indeces
       integer, allocatable :: facets(:) !facet orientation, walltype, block and building Nr
       real, allocatable    :: facnorm(:,:)
+      ! prescribed fluxes per facet from the optional factypeflux.inp.<expnr> (iwalltemp = 1, iwallmoist = 1); see #409
+      real, allocatable    :: facfluxh(:) !prescribed heat flux [Km/s]
+      real, allocatable    :: facfluxq(:) !prescribed moisture flux [kg/kg m/s]
+      logical, allocatable :: facfluxset(:) !facet type has a prescribed flux in factypeflux.inp
       real, allocatable    :: factypes(:, :) !the defined wall and rooftypes with properties
       !radiation
       real, allocatable    :: vf(:, :) !viewfactors between facets
       real, allocatable    :: svf(:) !sky-viewfactor of facets
       real, allocatable    :: netsw(:) !net shortwave radiation on facets
-      real, allocatable    :: facLWin(:) !incoming longwave on facets [W/m2]
+      real, allocatable    :: facLWin(:) !incident longwave L_down on facets (sky + other facets, incl. reflections) [W/m2]
+      real, allocatable    :: facLWout(:) !outgoing longwave L_up = eps*sigma*T^4 + (1-eps)*L_down (radiosity) [W/m2]
       real, allocatable    :: vfsparse(:)
       ! facet indices of the sparse view-factor entries: integer, matching the
       ! `%d %d %.6f` layout written by the pre-processing.
@@ -104,6 +109,11 @@
         integer :: ncid, varid
         integer :: n = 0, m = 0, i = 0, j = 0, io = 0
         integer :: iret
+        logical, allocatable :: tfluxset(:)
+        real, allocatable :: tfluxh(:), tfluxq(:)
+        character(256) :: fluxline
+        real :: fluxh, fluxq
+        integer :: fluxid
 
         if (.not.(nfcts > 0)) return
 
@@ -112,6 +122,9 @@
         ! used by LES solver - needed on every rank
         allocate (facets(nfcts)); facets = 0
         allocate (facnorm(nfcts,3)); facnorm = 0.
+        allocate (facfluxh(nfcts)); facfluxh = 0.
+        allocate (facfluxq(nfcts)); facfluxq = 0.
+        allocate (facfluxset(nfcts)); facfluxset = .false.
         allocate (facz0(1:nfcts)); facz0 = 0.
         allocate (facz0h(1:nfcts)); facz0h = 0.
         allocate (faca(1:nfcts)); faca = 0.
@@ -120,7 +133,7 @@
 
         ! only used by SEB
         if (myid==0) then
-          !allocate (facalb(1:nfcts)); facalb = 0.
+          allocate (facalb(1:nfcts)); facalb = 0.
           allocate (facem(1:nfcts)); facem = 0.
           allocate (facd(1:nfcts, nfaclyrs)); facd = 0.
           allocate (faccp(1:nfcts, nfaclyrs)); faccp = 0.
@@ -154,6 +167,7 @@
              allocate (svf(1:nfcts)); svf = 0.
              allocate (netsw(1:nfcts)); netsw = 0.
              allocate (facLWin(1:nfcts)); facLWin = 0.
+             allocate (facLWout(1:nfcts)); facLWout = 0.
              if (lvfsparse) then
                 allocate(ivfsparse(1:nnz)); ivfsparse = 0
                 allocate(jvfsparse(1:nnz)); jvfsparse = 0
@@ -206,6 +220,42 @@
               typeloc(int(factypes(n, 1))) = n
               end do
 
+              ! optional prescribed flux per facet type (iwalltemp = 1 / iwallmoist = 1): factypeflux.inp.<expnr>,
+              ! rows 'walltype  heat flux [Km/s]  moisture flux [kg/kg m/s]'; lines starting with # are comments.
+              ! Types not listed (or no file) use bctf*/bcqf* by facet direction.
+              allocate (tfluxset(nfactypes)); tfluxset = .false.
+              allocate (tfluxh(nfactypes)); tfluxh = 0.
+              allocate (tfluxq(nfactypes)); tfluxq = 0.
+              if (iwalltemp == 1 .or. iwallmoist == 1) then
+                open (ifinput, file='factypeflux.inp.'//cexpnr, status='old', iostat=io)
+                if (io == 0) then
+                  do
+                    read (ifinput, '(a)', iostat=io) fluxline
+                    if (io /= 0) exit
+                    if (len_trim(fluxline) == 0) cycle
+                    fluxline = adjustl(fluxline)
+                    if (fluxline(1:1) == '#') cycle
+                    read (fluxline, *, iostat=io) fluxid, fluxh, fluxq
+                    if (io /= 0) then
+                      write (*, *) 'ERROR: cannot read line of factypeflux.inp.'//cexpnr//': ', trim(fluxline)
+                      stop 1
+                    end if
+                    if (fluxid < lbound(typeloc,1) .or. fluxid > ubound(typeloc,1)) then
+                      write (*, *) 'ERROR: factypeflux.inp.'//cexpnr//' lists a wall type not in factypes.inp: ', fluxid
+                      stop 1
+                    end if
+                    if (typeloc(fluxid) == 0) then
+                      write (*, *) 'ERROR: factypeflux.inp.'//cexpnr//' lists a wall type not in factypes.inp: ', fluxid
+                      stop 1
+                    end if
+                    tfluxset(typeloc(fluxid)) = .true.
+                    tfluxh(typeloc(fluxid)) = fluxh
+                    tfluxq(typeloc(fluxid)) = fluxq
+                  end do
+                  close (ifinput)
+                end if
+              end if
+
               open (ifinput, file='facets.inp.'//cexpnr)
               read (ifinput, '(a80)') chmess
               do n = 1, nfcts
@@ -217,9 +267,14 @@
                 i = typeloc(facets(n))
                 faclGR(n) = (abs(factypes(i, 2) - 1.00) < 1.0D-5) !logic for green surface, conversion from real to logical
                 facwater(n) = (facets(n) <= -20) .and. (facets(n) > -30) !water bodies: reserved walltype band
+                if (tfluxset(i)) then
+                  facfluxset(n) = .true.
+                  facfluxh(n) = tfluxh(i)
+                  facfluxq(n) = tfluxq(i)
+                end if
                 facz0(n) = factypes(i, 3)  !surface momentum roughness
                 facz0h(n) = factypes(i, 4) !surface heat & moisture roughness
-                !facalb(n) = factypes(i, 5) !surface shortwave albedo
+                facalb(n) = factypes(i, 5) !surface shortwave albedo
                 facem(n) = factypes(i, 6)  !surface longwave emissivity
 
                 if (facets(n) < -100) then !it's a bounding wall, or more generally a facet for which we don't want to model SEB
@@ -245,6 +300,11 @@
                 !   fackappa(n, j) = factypes(i, 6 + 3 * nfaclyrs + j) !heat diffusivity of layer 1
                 ! end do
               end do
+
+              if (count(tfluxset) > 0) then
+                write (*, '(A,I0,A,I0,A,I0,A)') 'Read factypeflux.inp.'//cexpnr//': prescribed flux for ', count(tfluxset), &
+                  ' facet types (', count(facfluxset), ' of ', nfcts, ' facets); used with iwalltemp = 1 / iwallmoist = 1'
+              end if
 
               if (lEB .or. lwritefac) then
                 ! read facet areas
@@ -384,6 +444,9 @@
             call MPI_BCAST(facnorm, nfcts*3, MY_REAL, 0, comm3d, mpierr)
             call MPI_BCAST(faclGR(1:nfcts), nfcts, mpi_logical, 0, comm3d, mpierr)
             call MPI_BCAST(facwater(1:nfcts), nfcts, mpi_logical, 0, comm3d, mpierr)
+            call MPI_BCAST(facfluxset, nfcts, mpi_logical, 0, comm3d, mpierr)
+            call MPI_BCAST(facfluxh, nfcts, MY_REAL, 0, comm3d, mpierr)
+            call MPI_BCAST(facfluxq, nfcts, MY_REAL, 0, comm3d, mpierr)
 
             !call MPI_BCAST(facalb(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
             !call MPI_BCAST(facem(1:nfcts), nfcts, MY_REAL, 0, comm3d, mpierr)
