@@ -35,7 +35,8 @@ module modcuda
                              cn, cm, ch1, ch2, ce1, ce2, dampmin, prandtli, c_vreman
    use modsurfdata,    only: thvs
    use initfac,        only: facT, fachf, facef, fachfi, facefi, facqsat, fachurel, facf, &
-                             facnorm, facz0, facz0h, faclGR, facwater
+                             facnorm, facz0, facz0h, faclGR, facwater, &
+                            facfluxh, facfluxq, facfluxset
    use modinletdata,   only: u0driver, umdriver, v0driver, vmdriver, w0driver, wmdriver, &
                              thl0driver, thlmdriver, qt0driver, qtmdriver, &
                              sv0driver, svmdriver
@@ -121,6 +122,9 @@ module modcuda
    ! Fixed facet properties, mirrored once by initFacetsDevice.
    real, device, allocatable :: facnorm_d(:,:), facz0_d(:), facz0h_d(:)
    logical, device, allocatable :: faclGR_d(:), facwater_d(:)
+   ! prescribed fluxes per facet from factypeflux.inp (iwalltemp = 1 / iwallmoist = 1, #409)
+   real, device, allocatable :: facfluxh_d(:), facfluxq_d(:)
+   logical, device, allocatable :: facfluxset_d(:)
    real, device, allocatable :: facT1_d(:)                  ! outdoor surface temperature
    ! Green-roof properties. The energy balance rewrites all of these whenever it
    ! solves, so they are refreshed alongside facT rather than mirrored once.
@@ -749,6 +753,9 @@ module modcuda
          if (lheatsec) then
             allocate(faclGR_d(1:nfcts)); faclGR_d = faclGR
             allocate(facwater_d(1:nfcts)); facwater_d = facwater
+            allocate(facfluxh_d(1:nfcts)); facfluxh_d = facfluxh
+            allocate(facfluxq_d(1:nfcts)); facfluxq_d = facfluxq
+            allocate(facfluxset_d(1:nfcts)); facfluxset_d = facfluxset
             if (allocated(facqsat)) then
                allocate(facqsat_d(1:nfcts))
                allocate(fachurel_d(1:nfcts))
@@ -937,6 +944,18 @@ module modcuda
             if (any(lback .neqv. facwater(1:nfcts))) then
                write(*,'(A,I0,3A)') 'Stale facet mirror on rank ', myid, &
                     ': facwater_d differs from facwater at ', trim(where), '.'
+               error stop 1
+            end if
+            deallocate(lback)
+         end if
+         if (allocated(facfluxh_d)) call check1(where, 'facfluxh', facfluxh(1:nfcts), facfluxh_d)
+         if (allocated(facfluxq_d)) call check1(where, 'facfluxq', facfluxq(1:nfcts), facfluxq_d)
+         if (allocated(facfluxset_d)) then
+            allocate(lback(1:nfcts))
+            lback = facfluxset_d
+            if (any(lback .neqv. facfluxset(1:nfcts))) then
+               write(*,'(A,I0,3A)') 'Stale facet mirror on rank ', myid, &
+                    ': facfluxset_d differs from facfluxset at ', trim(where), '.'
                error stop 1
             end if
             deallocate(lback)

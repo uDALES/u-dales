@@ -328,6 +328,15 @@ groups:
         command:
           - "bash"
           - "{tests_dir}/integration/execute_output_dir/run_test.sh"
+      - label: "supported: synthetic inflow generator build and integration"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/synthetic_inflow/test_synthetic_inflow.py"
       - label: "supported: regression"
         class: supported
         kind: regression
@@ -351,8 +360,16 @@ groups:
         command:
           - "bash"
           - "{tests_dir}/integration/zgrid_metrics/run_test.sh"
-
-
+      - label: "supported: prescribed facet flux integration"
+        class: supported
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "bash"
+          - "{tests_dir}/integration/facet_flux/run_test.sh"
       - label: "supported: stretched grid integration"
         class: supported
         kind: integration
@@ -383,6 +400,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/geostrophic_forcing/test_geostrophic_forcing.py"
+      - label: "supported: warm-start convective outflow velocity"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/warmstart_outflow/test_warmstart_outflow.py"
       - label: "supported: fielddump output-time diagnostics"
         class: supported
         kind: integration
@@ -403,6 +430,46 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported: facet radiation and surface energy balance closure"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/facet_radiation_balance/test_facet_radiation_balance.py"
+      - label: "supported: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported: kslice must bracket the receptor heights without ltdump"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/kslice_receptor_levels/test_kslice_receptor_levels.py"
+      - label: "supported: facet pressure variance is non-negative"
+        class: supported
+        kind: regression
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/facet_pressure_variance/test_facet_pressure_variance.py"
 
   supported-macos:
     includes:
@@ -596,6 +663,46 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/lchem/test_lchem_update.py"
+      - label: "supported-macos: facet radiation and surface energy balance closure"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/facet_radiation_balance/test_facet_radiation_balance.py"
+      - label: "supported-macos: periodicEBcorr with prescribed lid fluxes (wttop / wqtop)"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/periodic_eb_corr/test_periodic_eb_corr.py"
+      - label: "supported-macos: kslice must bracket the receptor heights without ltdump"
+        class: supported
+        kind: integration
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/kslice_receptor_levels/test_kslice_receptor_levels.py"
+      - label: "supported-macos: facet pressure variance is non-negative"
+        class: supported
+        kind: regression
+        component: solver
+        platform: any
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/facet_pressure_variance/test_facet_pressure_variance.py"
       - label: "supported-macos: execute scripts protect existing output directories"
         class: supported
         kind: integration
@@ -605,6 +712,15 @@ groups:
         command:
           - "bash"
           - "{tests_dir}/integration/execute_output_dir/run_test.sh"
+      - label: "supported-macos: synthetic inflow generator build and integration"
+        class: supported
+        kind: integration
+        component: tools
+        platform: any
+        cost: fast
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/synthetic_inflow/test_synthetic_inflow.py"
       # The hosted macOS runner has three CPUs and uDALES never oversubscribes:
       # the ibm sparse input test needs its fixed 2x2 decomposition and runs on
       # Linux and HPC only; the other MPI tests run here on at most two ranks.
@@ -629,6 +745,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/geostrophic_forcing/test_geostrophic_forcing.py"
+      - label: "supported: warm-start convective outflow velocity"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/cpu/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/warmstart_outflow/test_warmstart_outflow.py"
       - label: "supported: stretched grid integration"
         class: supported
         kind: integration
@@ -780,6 +906,20 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/gpu/run_restart_roundtrip.py"
           - "--require-debug-selftest"
+      - label: "gpu: restart round trip and warm-start parity (Debug), outflow variant"
+        class: experimental
+        kind: integration
+        component: gpu
+        platform: gpu
+        cost: medium
+        env_UDALES_CPU_BUILD: "{repo_root}/build/cpu/debug/u-dales"
+        env_UDALES_GPU_BUILD: "{repo_root}/build/gpu/debug/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/gpu/run_restart_roundtrip.py"
+          - "--require-debug-selftest"
+          - "--variant"
+          - "outflow"
       - label: "gpu: Poisson solver self-test on the Debug GPU build (single rank)"
         class: experimental
         kind: integration
@@ -843,6 +983,19 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/gpu/run_restart_roundtrip.py"
+      - label: "gpu: restart round trip and warm-start parity (Release), outflow variant"
+        class: heavy
+        kind: regression
+        component: gpu
+        platform: gpu
+        cost: medium
+        env_UDALES_CPU_BUILD: "{repo_root}/build/cpu/release/u-dales"
+        env_UDALES_GPU_BUILD: "{repo_root}/build/gpu/release/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/gpu/run_restart_roundtrip.py"
+          - "--variant"
+          - "outflow"
       - label: "gpu: Poisson solver self-test on the Release GPU build (single rank)"
         class: heavy
         kind: integration

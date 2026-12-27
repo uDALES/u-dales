@@ -67,18 +67,35 @@ from run_gpu_tests import (  # noqa: E402
     DEFAULT_MATRIX,
 )
 
-CASE: Dict[str, Any] = {
-    "name": "restart-roundtrip",
-    "case_id": 103,
-    "base_case": "tests/regression/david_tests/cases/103",
-    "namelist": "tests/integration/gpu/namelists/namoptions.103.restart-roundtrip",
-    "overrides": [
-        "tests/integration/gpu/fixtures/prof.inp.103",
-        "tests/integration/gpu/fixtures/scalar.inp.103",
-    ],
-    "nprocs": 1,
-    "timeout_seconds": 300,
+VARIANTS: Dict[str, Dict[str, Any]] = {
+  "default": {
+      "name": "restart-roundtrip",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.restart-roundtrip",
+      "overrides": [
+          "tests/integration/gpu/fixtures/prof.inp.103",
+          "tests/integration/gpu/fixtures/scalar.inp.103",
+      ],
+      "nprocs": 1,
+      "timeout_seconds": 300,
+  },
+  # Profile inlet, convective outlet and a prescribed volume flow rate: the
+  # warm start of a run with an outlet (uDALES #435, #449), on both builds.
+  "outflow": {
+      "name": "restart-roundtrip-outflow",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.restart-roundtrip-outflow",
+      "overrides": [
+          "tests/integration/gpu/fixtures/prof.inp.103",
+          "tests/integration/gpu/fixtures/scalar.inp.103",
+      ],
+      "nprocs": 1,
+      "timeout_seconds": 300,
+  },
 }
+CASE: Dict[str, Any] = VARIANTS["default"]
 PARITY_OUTPUTS_COLD = ["ins_field", "stats_t", "stats_xyt", "initd", "inits"]
 PARITY_OUTPUTS_WARM = ["ins_field", "stats_t", "stats_xyt"]
 EXACT = {"default": {"atol": 0.0, "rtol": 0.0}}
@@ -287,11 +304,16 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--keep-work-dir", action="store_true")
     parser.add_argument("--require-debug-selftest", action="store_true")
     parser.add_argument("--summary", type=Path, default=None)
+    parser.add_argument("--variant", choices=sorted(VARIANTS), default="default",
+                        help="which namelist to drive: default (periodic) or outflow (profile inlet, "
+                             "convective outlet, prescribed volume flow rate)")
     return parser.parse_args()
 
 
 def main() -> int:
+    global CASE
     args = _parse_args()
+    CASE = VARIANTS[args.variant]
     cpu_executable = args.cpu_executable.resolve()
     gpu_executable = args.gpu_executable.resolve()
     _check_executables(cpu_executable, gpu_executable)

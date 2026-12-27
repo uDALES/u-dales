@@ -34,6 +34,7 @@ class AirTemperatureOutputTest(unittest.TestCase):
         receptor_height: float = 1.1,
         receptor_heights: list[float] | None = None,
         ltdump: bool = True,
+        kslice: list[int] | None = None,
         expected_error: str | None = None,
     ) -> None:
         if not EXECUTABLE.is_file():
@@ -78,6 +79,10 @@ class AirTemperatureOutputTest(unittest.TestCase):
             kslice=[12],
             nprobe=1,
         )
+        if kslice is not None:
+            # without ltdump the solver requires the scalar levels bracketing the
+            # receptor height among the kslice planes
+            output.update(nkslice=len(kslice), kslice=kslice)
         if receptor_heights is not None:
             output["nreceptor_heights"] = len(receptor_heights)
             output["receptor_heights"] = receptor_heights
@@ -356,7 +361,8 @@ class AirTemperatureOutputTest(unittest.TestCase):
     def test_pedestrian_wind_speed_in_kslice_only(self) -> None:
         with tempfile.TemporaryDirectory(prefix="udales_kslice_wind_") as tmp:
             case_dir = Path(tmp)
-            self._run_case(case_dir, "u0,v0,w0", "u0,v0,w0", "u0,v0,w0", ltdump=False)
+            # receptor_height 1.1 m on the 1 m grid of case 994 lies between k = 1 and 2
+            self._run_case(case_dir, "u0,v0,w0", "u0,v0,w0", "u0,v0,w0", ltdump=False, kslice=[1, 2, 12])
             self.assertFalse(list(case_dir.glob(f"stats_t.*.{CASE}.nc")))
             files = sorted(case_dir.glob(f"stats_tkslice.*.{CASE}.nc"))
             self.assertTrue(files)

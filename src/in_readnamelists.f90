@@ -570,6 +570,7 @@ contains
       call MPI_BCAST(thl_top, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(thls, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wqsurf, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(wqtop, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wsvsurfdum, size(wsvsurfdum), MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wsvtopdum, size(wsvtopdum), MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wtsurf, 1, MY_REAL, 0, comm3d, mpierr)

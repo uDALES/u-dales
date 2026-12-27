@@ -57,6 +57,7 @@ Key Fortran files under `src/`:
 - `udbase.py`: main analysis/postprocessing interface
 - `udprep/`: preprocessing modules for grid, radiation, vegetation, scalars, IBM, SEB, and initialization
 - `udgeom/`: geometry generation, manipulation, and viewing
+- `udblend/`: reusable uDALES-to-Blender export, look presets (`styles.py`), and headless Cycles GPU scene builder
 - `tests/`: Python unit tests
 - `examples/`: notebooks and tutorial scripts
 - `namelists.json`: tooling-facing namelist metadata
@@ -251,6 +252,9 @@ performance work:
   compiler-flag audit, MPI viability probes per node class, benchmark timing
   (frozen cases in `simulations/`) and scaling; per-machine profiles in its
   `references/machines.md`
+- `.github/skills/udales-viz/`: scientific visualisation & Blender/Cycles
+  pipeline (`udblend`) — calibrated uDALES house style, physics-honesty rules,
+  simulation output checklists, and HX1 GPU render-farm recipes
 
 Routing rule:
 
@@ -259,6 +263,8 @@ Routing rule:
   execution/build commands to `udales-exec`.
 - For "how fast is this machine" / benchmarking / compiler-flag or scaling
   questions, use `udales-perf`.
+- For Blender visualisations, showcase films, publication renders, or
+  `udblend` look-dev / render-farm work, use `udales-viz`.
 
 Self-update rule:
 

@@ -908,6 +908,10 @@ module stats
                                  wind_heights(h), ' m: outside the scalar-level range.'
         end if
       end do
+      ! Without ltdump the planes kslice(1:nkslice) are the only record of the
+      ! scalar fields, so they must include the levels bracketing every receptor
+      ! height (scalars at receptor height are interpolated afterwards).
+      if (ltkslicedump .and. .not. ltdump) call stats_check_kslice_receptor_levels
       call stats_find_vertical_bracket(utci_wind_height, ws_10_klo, ws_10_khi, &
                                        ws_10_weight, ws_10_available)
 
@@ -927,6 +931,42 @@ module stats
       call ncinfo(pedestrianWindVars(2,:), 'ws_10', &
                   'Time-mean horizontal wind speed at z=10 m above model ground', 'm/s', 'tt0t')
     end subroutine stats_allocate_tavg_pedestrian_wind
+
+    !> With ltkslicedump but without ltdump, stats_tkslice is the only output of
+    !> the scalar fields. Temperature, humidity and pressure at a receptor height
+    !> are not interpolated by the solver but reconstructed afterwards from the
+    !> two scalar levels bracketing that height (one level when the height
+    !> coincides with a scalar level), so both must be among kslice(1:nkslice).
+    !> Receptor heights outside the scalar-level range are skipped here; they
+    !> already produce a warning and fill values. Stops before time stepping.
+    subroutine stats_check_kslice_receptor_levels
+      implicit none
+      integer :: h
+      logical :: lerror
+
+      lerror = .false.
+      do h = 1, size(wind_heights)
+        if (.not. ws_local_available(h)) cycle
+        if (any(kslice(1:nkslice) == ws_local_klo(h)) .and. &
+            any(kslice(1:nkslice) == ws_local_khi(h))) cycle
+        lerror = .true.
+        if (myid == 0) then
+          if (ws_local_klo(h) == ws_local_khi(h)) then
+            write(0,'(a,f10.3,a,i0,a)') 'ERROR: receptor height ', wind_heights(h), &
+              ' m needs scalar level k = ', ws_local_klo(h), ' in kslice'
+          else
+            write(0,'(a,f10.3,a,i0,a,i0,a)') 'ERROR: receptor height ', wind_heights(h), &
+              ' m needs scalar levels k = ', ws_local_klo(h), ' and ', ws_local_khi(h), ' in kslice'
+          end if
+        end if
+      end do
+      if (lerror) then
+        if (myid == 0) write(0,'(a)') 'ERROR: ltkslicedump without ltdump: kslice must contain the scalar ' // &
+          'levels bracketing every receptor height, otherwise tha, qt, ql and pabs at receptor ' // &
+          'height cannot be interpolated from stats_tkslice. Add the levels above or enable ltdump.'
+        stop 1
+      end if
+    end subroutine stats_check_kslice_receptor_levels
 
     subroutine stats_find_vertical_bracket(height, klo, khi, weight, available)
       implicit none
@@ -1086,9 +1126,10 @@ module stats
 
     subroutine stats_init_tavg_PSS
       implicit none
-      allocate(PSS(ib:ie,jb:je,kb:ke+kh))
+      allocate(PSS(ib:ie,jb:je,kb:ke+kh));  PSS  = 0.;
       allocate(PSSt(ib:ie,jb:je,kb:ke+kh)); PSSt = 0.;
-      call ncinfo( tVars(ctrt+1,:) , 'PSS'      , 'PSS defect'                , 'gm/s'      , 'tttt' )
+      call ncinfo( tVars(ctrt+1,:) , 'PSS'      , &
+        'PSS defect (0 where NO2 vanishes; fill value in solid cells)', 'gm/s'      , 'tttt' )
       ctrt = ctrt+1
     end subroutine stats_init_tavg_PSS
 
@@ -1977,9 +2018,14 @@ module stats
       end do
     end subroutine stats_compute_tavg_scalar
 
+    !> Photostationary-state defect. Defined only in fluid cells with non-zero
+    !> NO2; every other cell contributes 0 to the time average (the field is
+    !> cleared before each sample so no value from an earlier sample or from
+    !> uninitialised memory can enter). Solid cells are masked on output.
     subroutine stats_compute_tavg_PSS
       implicit none
       integer :: i, j, k
+      PSS = 0.
       do k=kb,ke
         do j=jb,je
           do i=ib,ie
@@ -2436,6 +2482,7 @@ module stats
       case ('qtpqtp');   fld = qtqtt(:,:,kb:ke) - qtt(:,:,kb:ke)*qtt(:,:,kb:ke)
       case ('qtsgs');    fld = qtsgst(:,:,kb:ke)
       case ('PSS');      fld = PSSt(:,:,kb:ke)
+                         where (IIc(ib:ie,jb:je,kb:ke)==0) fld = nc_fillvalue
       case default
         do n = 1, nsv
           if (name == trim(svtname(n))) then
@@ -3187,10 +3234,6 @@ module stats
       ! Counters of a sample inside a window, so that both the carried and the
       ! new term of the running mean are exercised.
       tsamplep = 0.25 ; tstatsdumpp = 0.75 ; tstatsdumppi = 1./tstatsdumpp
-      ! The host PSS state is allocated without a value; the device one starts
-      ! at zero. Compare like with like.
-      if (allocated(PSS)) PSS = 0.
-
       ! Host: the full host sample, including the interpolations the device
       ! path makes unnecessary in production.
       if (lstatsdump) then
@@ -3274,10 +3317,7 @@ module stats
         if (lrh)     call stats_reset_tavg_relative_humidity
       end if
       if ((ltavg3d .or. lytdump) .and. nsv > 0) call stats_reset_tavg_scalar
-      if (ltavg3d .and. lchem .and. nsv > 2) then
-        call stats_reset_tavg_PSS
-        PSS = 0.
-      end if
+      if (ltavg3d .and. lchem .and. nsv > 2) call stats_reset_tavg_PSS
       call stats_device_exit
       call stats_device_setup
 

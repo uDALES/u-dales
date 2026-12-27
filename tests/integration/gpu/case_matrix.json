@@ -45,10 +45,12 @@
       "gravity-damping-2",
       "gravity-damping-3",
       "boundary-x-profile",
+      "boundary-x-profile-volflow",
       "boundary-y-profile",
       "top-flux-noslip",
       "chemistry",
       "ibm-scalar-wall",
+      "ibm-prescribed-flux",
       "ibm-reconstruction",
       "vegetation",
       "vegetation-sveg",
@@ -95,10 +97,12 @@
       "gravity-damping-2",
       "gravity-damping-3",
       "boundary-x-profile",
+      "boundary-x-profile-volflow",
       "boundary-y-profile",
       "top-flux-noslip",
       "chemistry",
       "ibm-scalar-wall",
+      "ibm-prescribed-flux",
       "ibm-reconstruction",
       "vegetation",
       "vegetation-sveg",
@@ -628,6 +632,32 @@
       "timeout_seconds": 180
     },
     {
+      "name": "boundary-x-profile-volflow",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.boundary-x-profile-volflow",
+      "overrides": [
+        "tests/integration/gpu/fixtures/prof.inp.103"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
+      ],
+      "coverage": [
+        "X-profile-inflow",
+        "X-convective-outflow",
+        "volume-flow-rate-outlet-velocity",
+        "pressure-top-boundary"
+      ],
+      "namelist_assertions": {
+        "BCxm": 2,
+        "luvolflowr": true
+      },
+      "timeout_seconds": 180
+    },
+    {
       "name": "boundary-y-profile",
       "case_id": 103,
       "base_case": "tests/regression/david_tests/cases/103",
@@ -737,6 +767,34 @@
         "nsv": 1,
         "lscasrcl": true,
         "nscasrcl": 1
+      },
+      "timeout_seconds": 600
+    },
+    {
+      "name": "ibm-prescribed-flux",
+      "case_id": 101,
+      "base_case": "tests/cases/101",
+      "namelist": "tests/integration/gpu/namelists/namoptions.101.ibm-prescribed-flux",
+      "overrides": [
+        "tests/integration/gpu/fixtures/facet_flux/facets.inp.101",
+        "tests/integration/gpu/fixtures/facet_flux/factypeflux.inp.101"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
+      ],
+      "coverage": [
+        "immersed-boundary",
+        "prescribed-facet-heat-flux",
+        "facet-type-flux",
+        "direction-flux-fallback"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwalltemp": 1,
+        "ltempeq": true
       },
       "timeout_seconds": 600
     },
@@ -1901,7 +1959,8 @@
       "src/modboundary.f90:fluxtop_uv_device": [
         "debug-device-selftests",
         "dry-poisson-fft",
-        "boundary-x-profile"
+        "boundary-x-profile",
+        "boundary-x-profile-volflow"
       ],
       "src/modboundary.f90:valuetop_uv_device": [
         "debug-device-selftests",
@@ -1971,15 +2030,18 @@
       ],
       "src/modboundary.f90:xmo_convective_device": [
         "debug-device-selftests",
-        "boundary-x-profile"
+        "boundary-x-profile",
+        "boundary-x-profile-volflow"
       ],
       "src/modboundary.f90:xTo_convective_device": [
         "debug-device-selftests",
-        "boundary-x-profile"
+        "boundary-x-profile",
+        "boundary-x-profile-volflow"
       ],
       "src/modboundary.f90:xqo_convective_device": [
         "debug-device-selftests",
-        "boundary-x-profile"
+        "boundary-x-profile",
+        "boundary-x-profile-volflow"
       ],
       "src/modboundary.f90:xso_convective_device": [
         "debug-device-selftests",
@@ -2114,7 +2176,8 @@
       "src/modibm.f90:wallfunheat_device": [
         "debug-device-selftests",
         "ibm-scalar-wall",
-        "surface-energy-balance"
+        "surface-energy-balance",
+        "ibm-prescribed-flux"
       ],
       "src/modibm.f90:scatter_flux_device": [
         "ibm-scalar-wall",

@@ -96,6 +96,7 @@ module modglobal
    integer, parameter :: TEST_POISSON = 1019
    integer, parameter :: TEST_ZGRID_METRICS = 1020
    integer, parameter :: TEST_SGS_STATS = 1021
+   integer, parameter :: TEST_FACET_FLUX = 1022
    integer :: runmode = RUN_COLDSTART
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start

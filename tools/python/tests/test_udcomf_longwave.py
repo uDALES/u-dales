@@ -63,6 +63,7 @@ class TestLongwaveInputs(unittest.TestCase):
                  "LWout": (("time", "fct"), np.array([[310.0, 320.0], [330.0, 340.0]])),
                  "LWin": (("time", "fct"), np.array([[1.0, 2.0], [3.0, 4.0]]))},
                 coords={"time": np.arange(2), "fct": np.arange(2)},
+                attrs={"radiation_convention": "Kdown_Kup_Ldown_Lup"},
             ).to_netcdf(path / "facEB.001.nc")
             sim = UDBase(1, path, load_geometry=False, suppress_load_warnings=True)
             with mock.patch.object(sim, "load_fac_eb", wraps=sim.load_fac_eb) as loader:
@@ -71,6 +72,17 @@ class TestLongwaveInputs(unittest.TestCase):
             self.assertEqual(state.sky_irradiance, 350.0)
             np.testing.assert_array_equal(state.facet_exitance, [330.0, 340.0])
             loader.assert_any_call("LWout", time_index=1)
+
+    def test_rejects_pre_445_facet_output(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            xr.Dataset(
+                {"t": ("time", np.array([100.0])),
+                 "LWout": (("time", "fct"), np.array([[310.0, 320.0]]))},
+            ).to_netcdf(path / "facEB.001.nc")
+            sim = types.SimpleNamespace(path=path, expnr="001")
+            with self.assertRaisesRegex(ValueError, "#445.*Rerun"):
+                UDComfRadiation(sim).load_longwave_state(0)
 
     def test_rejects_uncovered_forcing_time_and_bad_emission(self):
         sim = _case()

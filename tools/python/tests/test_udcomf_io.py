@@ -14,9 +14,12 @@ from udcomf.sources import load_facets, load_statistics
 from udcomf.udcomf_io import merge_facet_outputs, merge_statistics_outputs
 
 
-def _write_segment(directory, case, times, *, facets=2, with_temperature=False):
+def _write_segment(directory, case, times, *, facets=2, with_temperature=False,
+                   pre_445=False):
     directory.mkdir(exist_ok=True)
     with Dataset(directory / f"facEB.{case}.nc", "w") as ds:
+        if not pre_445:
+            ds.radiation_convention = "Kdown_Kup_Ldown_Lup"
         ds.createDimension("time", None)
         ds.createDimension("fct", facets)
         ds.createVariable("fct", "i4", ("fct",))
@@ -105,6 +108,18 @@ class TestFacetOutputMerge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "schema"):
             merge_facet_outputs(self.destination, [first, second])
         self.assertFalse((self.destination / "merged_facEB.305.nc").exists())
+
+    def test_rejects_pre_445_source_and_stamps_merged_file(self):
+        first = self.root / "312"
+        second = self.root / "313"
+        _write_segment(first, 312, [0, 300])
+        _write_segment(second, 313, [600, 900], pre_445=True)
+        with self.assertRaisesRegex(ValueError, "#445.*Rerun case 313"):
+            merge_facet_outputs(self.destination, [first, second])
+        self.assertFalse((self.destination / "merged_facEB.305.nc").exists())
+        result = merge_facet_outputs(self.destination, [first])
+        with Dataset(result.path) as ds:
+            self.assertEqual(ds.radiation_convention, "Kdown_Kup_Ldown_Lup")
 
     def test_merged_file_cannot_be_a_source(self):
         first = self.root / "312"

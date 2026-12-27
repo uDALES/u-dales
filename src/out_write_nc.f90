@@ -30,6 +30,7 @@
 !
 module modstat_nc
     use netcdf
+    use mpi, only : MPI_COMM_WORLD
     use modmpi, only : myidy, myidx, myid1dy, nbrboty, nbrtopy, nprocy, comm1dy
     
     implicit none
@@ -134,7 +135,15 @@ contains
        iret = nf90_inquire(ncid, unlimitedDimId = RecordDimID)
        iret = nf90_inquire_dimension(ncid, RecordDimID, len=nrec)
        if (nrec>0) then
+        !the time variable is 'time' in most files and 't' in facT and facEB
         iret = nf90_inq_varid(ncid,'time',timeID)
+        if (iret /= nf90_noerr) iret = nf90_inq_varid(ncid,'t',timeID)
+        if (iret /= nf90_noerr) then
+          !open_nc may run on one rank only: abort them all rather than hang
+          write(0,*) 'ERROR: no time variable (time or t) in existing file ', trim(fname)
+          flush(0)
+          call MPI_ABORT(MPI_COMM_WORLD, 1, iret)
+        end if
         allocate (xtimes(nrec))
         iret = nf90_get_var(ncid, timeId, xtimes(1:nrec))
 

@@ -227,7 +227,8 @@ contains
 
    subroutine boundary
       use modglobal,      only : kb, ke, khc, dzf, zh, nsv, &
-                                 ltempeq, lmoist, luvolflowr, luoutflowr, &
+                                 ltempeq, lmoist, luvolflowr, lvvolflowr, luoutflowr, linoutflow, &
+                                 uflowrate, vflowrate, &
                                  BCxm, BCym, BCxT, BCyT, BCxq, BCyq, BCxs, BCys, BCtopm, BCtopT, BCtopq, BCtops, &
                                  BCtopm_freeslip, BCtopm_noslip, BCtopm_pressure, &
                                  BCtopT_flux, BCtopT_value, BCtopq_flux, BCtopq_value, BCtops_flux, BCtops_value, &
@@ -267,8 +268,16 @@ contains
         uouttot = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
         vouttot = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
      else
-        uouttot = ubulk
-        vouttot = vbulk
+        if (.not. linoutflow) then
+           uouttot = uflowrate
+        else
+           uouttot = ubulk
+        end if
+        if (lvvolflowr .and. .not. linoutflow) then
+           vouttot = vflowrate
+        else
+           vouttot = vbulk
+        end if
      end if
 
      ! Bottom BC - many ways of enforcing this but this is simplest
@@ -493,19 +502,27 @@ contains
      end if !jbrank
 
      !> Outlet
-     ! Currently only outflow boundary conditions are convective
-     if (ierank) then
-       if (BCxm .ne. BCxm_periodic) call xmo_convective
-       if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
-       if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
-       if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
-     end if
+     ! Currently only outflow boundary conditions are convective.
+     ! The convective condition advances the outlet ghost cells in time with the
+     ! Runge-Kutta coefficient dt/(4 - rk3step); it is a time integration, not a
+     ! diagnostic condition. The call before the time loop (rk3step = 0) would add
+     ! a spurious quarter step: harmless on a cold start, where the ghost cells
+     ! equal the interior, but on a warm start it moved the restarted ghost cells
+     ! away from the values of the run being continued.
+     if (rk3step > 0) then
+       if (ierank) then
+         if (BCxm .ne. BCxm_periodic) call xmo_convective
+         if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective
+         if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective
+         if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective
+       end if
 
-     if (jerank) then
-       if (BCym .ne. BCym_periodic) call ymo_convective
-       if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
-       if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
-       if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       if (jerank) then
+         if (BCym .ne. BCym_periodic) call ymo_convective
+         if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective
+         if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective
+         if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective
+       end if
      end if
 
    end subroutine boundary
@@ -527,7 +544,8 @@ contains
    !! over ktot levels - there is nothing here for a kernel to do.
    subroutine boundary_device
       use modglobal,      only : kb, ke, dzf, zh, nsv, &
-                                 ltempeq, lmoist, luvolflowr, luoutflowr, &
+                                 ltempeq, lmoist, luvolflowr, lvvolflowr, luoutflowr, linoutflow, &
+                                 uflowrate, vflowrate, &
                                  BCxm, BCym, BCxT, BCyT, BCxq, BCyq, BCxs, BCys, BCtopm, BCtopT, BCtopq, BCtops, &
                                  BCtopm_freeslip, BCtopm_noslip, BCtopm_pressure, &
                                  BCtopT_flux, BCtopT_value, BCtopq_flux, BCtopq_value, BCtops_flux, BCtops_value, &
@@ -562,8 +580,16 @@ contains
         uouttot = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
         vouttot = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb+1))
      else
-        uouttot = ubulk
-        vouttot = vbulk
+        if (.not. linoutflow) then
+           uouttot = uflowrate
+        else
+           uouttot = ubulk
+        end if
+        if (lvvolflowr .and. .not. linoutflow) then
+           vouttot = vflowrate
+        else
+           vouttot = vbulk
+        end if
      end if
 
      ! Bottom BC
@@ -759,19 +785,25 @@ contains
      end if !jbrank
 
      !> Outlet
-     ! Currently only outflow boundary conditions are convective
-     if (ierank) then
-       if (BCxm .ne. BCxm_periodic) call xmo_convective_device
-       if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective_device
-       if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective_device
-       if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective_device
-     end if
+     ! Currently only outflow boundary conditions are convective. As on the
+     ! host: the convective condition is a time integration with the
+     ! Runge-Kutta coefficient dt/(4 - rk3step), so the call before the time
+     ! loop (rk3step = 0) is skipped - it would move warm-started ghost cells
+     ! away from the run being continued.
+     if (rk3step > 0) then
+       if (ierank) then
+         if (BCxm .ne. BCxm_periodic) call xmo_convective_device
+         if ((BCxT .ne. BCxT_periodic) .and. ltempeq) call xTo_convective_device
+         if ((BCxq .ne. BCxq_periodic) .and. lmoist ) call xqo_convective_device
+         if ((BCxs .ne. BCxs_periodic) .and. nsv > 0) call xso_convective_device
+       end if
 
-     if (jerank) then
-       if (BCym .ne. BCym_periodic) call ymo_convective_device
-       if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective_device
-       if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective_device
-       if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective_device
+       if (jerank) then
+         if (BCym .ne. BCym_periodic) call ymo_convective_device
+         if ((BCyT .ne. BCyT_periodic) .and. ltempeq) call yTo_convective_device
+         if ((BCyq .ne. BCyq_periodic) .and. lmoist ) call yqo_convective_device
+         if ((BCys .ne. BCys_periodic) .and. nsv > 0) call yso_convective_device
+       end if
      end if
 
    end subroutine boundary_device

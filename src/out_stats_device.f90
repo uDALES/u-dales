@@ -466,9 +466,9 @@ contains
     !$acc end parallel loop
   end subroutine sample_scalar
 
-  !> Photostationary-state defect: stats_compute_tavg_PSS. The state PSS is
-  !! updated in the fluid where NO is non-negligible and kept elsewhere, then
-  !! averaged over the whole column range like every other accumulator.
+  !> Photostationary-state defect: stats_compute_tavg_PSS. As on the host the
+  !! field is cleared before each sample, so only fluid cells with non-zero NO2
+  !! carry a value and every other cell contributes 0 to the time average.
   subroutine sample_pss(a, b, c)
     implicit none
     real, intent(in) :: a, b, c
@@ -482,6 +482,8 @@ contains
         do i = ib, ie
           if ((ABS(svm_d(i,j,k,2)) .gt. 1.e-40) .and. (IIc_d(i,j,k)==1)) then
             PSS_d(i,j,k) = ( ( (k1_l*(svm_d(i,j,k,1)/30.)*(svm_d(i,j,k,3)/48.))/(jno2_l*(svm_d(i,j,k,2)/46.)) ) - 1 ) * 100
+          else
+            PSS_d(i,j,k) = 0.
           end if
         end do
       end do

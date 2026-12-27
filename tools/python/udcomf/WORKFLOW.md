@@ -96,7 +96,7 @@ itself if its own records belong to the chain. From every directory the files
 uDALES naming rule; the statistics file is the one named by
 `--statistics-source` (default `stats_t`) and must exist in every segment, no
 other file is tried. Only what the indices need is merged:
-the facet timestamps `t` and emitted longwave `LWout` into
+the facet timestamps `t` and outgoing (emitted + reflected) longwave `LWout` into
 `merged_facEB.<expnr>.nc`, and the comfort subset of the statistics (`tha`,
 `pabs`, `qt`, `ql` at the scalar levels bracketing the requested receptor
 heights, `ws_local`, `ws_10`) into `merged_stats_tkslice.<expnr>.nc`. The

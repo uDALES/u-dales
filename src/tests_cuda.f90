@@ -32,6 +32,7 @@ module tests_cuda
                         integrateFacFluxDevice, updateFacIntegralsHost, &
                         facT1_d, facqsat_d, fachurel_d, facf_d, updateFacetPropsDevice, &
                         facnorm_d, facz0_d, facz0h_d, faclGR_d, &
+                        facfluxh_d, facfluxq_d, facfluxset_d, &
                         dxdydzfi_d, dxdydzhi_d, dvcell_d, dxhi_d, dzhi_d, dzh_d, dzf_d, dzfi_d, &
                         col_d, col_stage, IIu_d, IIv_d, IIw_d, IIc_d, updateDevice, &
                         e12p_d, resetTendenciesDevice, &
@@ -58,7 +59,7 @@ module tests_cuda
                          lheatpump, lfan_hp, nhppoints, ltempeq, fielddump_wants, stats_wants, &
                          lmoist, lnudge, lnudgevel, tnudge, nnudge, &
                          iwallmom, nfcts, xhat, yhat, zhat, &
-                         totheatflux, totqflux, lEB, rk3step, iwallmoist, &
+                         totheatflux, totqflux, lEB, rk3step, iwallmoist, iwalltemp, &
                          lperiodicEBcorr, sinkbase, fraction, xlen, ylen, &
                          linoutflow, luoutflowr, lvoutflowr, luvolflowr, lvvolflowr, &
                          uflowrate, vflowrate, rk3coef, rk3coefi, dt, &
@@ -85,7 +86,8 @@ module tests_cuda
    use modheatpump, only : heatpump, nhppoints_local, idhppts_local_d, &
                            thl_dot_hp, w_hp_exhaust
    use initfac,     only : fachf, facef, fachfi, facefi, facT, facqsat, fachurel, facf, faclGR, facnorm, facz0, facz0h, &
-                           lfacetprops_dirty
+                           lfacetprops_dirty, facfluxh, facfluxq, facfluxset
+   use modibmdata,  only : bctfxm, bctfxp, bctfym, bctfyp, bctfz, bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz
    use modibm,      only : mask_u, mask_v, mask_w, mask_c, &
                            mask_u_d, mask_v_d, mask_w_d, mask_c_d, &
                            bndpts_u_d, bndpts_v_d, bndpts_w_d, bndpts_c_d, &
@@ -2151,6 +2153,12 @@ contains
       call cmp0('wallfunheat totheatflux', dev_totheat, host_totheat)
       call cmp0('wallfunheat totqflux',    dev_totq,    host_totq)
 
+      ! Second pass: prescribed fluxes (iwalltemp = iwallmoist = 1, #409). Odd
+      ! facets take the per-type flux from factypeflux.inp, the others the
+      ! direction fluxes bctf*/bcqf*; a facet matching neither contributes
+      ! zero, and the heat flux must not leak into the moisture tendency.
+      call prescribed_flux_pass
+
       u0 = u0_s; v0 = v0_s; w0 = w0_s; thl0 = thl0_s; pres0 = pres0_s; thlp = thlp_s
       u0_d = u0; v0_d = v0; w0_d = w0
       thl0_d = thl0; pres0_d = pres0; thlp_d = thlp
@@ -2183,6 +2191,79 @@ contains
       deallocate(h_htc, h_cth, h_pres, h_pres2)
 
    contains
+
+      subroutine prescribed_flux_pass
+         implicit none
+         integer :: saved_iwalltemp, saved_iwallmoist2, n
+         real :: saved_bctf(5), saved_bcqf(5)
+         logical, allocatable :: set_s(:)
+         real, allocatable :: fh_s(:), fq_s(:)
+         real :: host_heat, host_q, dev_heat, dev_q
+         real, allocatable :: back2(:,:,:)
+
+         if (.not. allocated(facfluxset)) return
+         if (.not. allocated(facfluxset_d)) call fail_cuda_selftest('facfluxset_d is not allocated')
+
+         saved_iwalltemp = iwalltemp
+         saved_iwallmoist2 = iwallmoist
+         saved_bctf = (/bctfxm, bctfxp, bctfym, bctfyp, bctfz/)
+         saved_bcqf = (/bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz/)
+         allocate(set_s, source=facfluxset)
+         allocate(fh_s, source=facfluxh)
+         allocate(fq_s, source=facfluxq)
+
+         iwalltemp = 1
+         if (lmoist) iwallmoist = 1
+         bctfxm = 0.011; bctfxp = 0.012; bctfym = 0.013; bctfyp = 0.014; bctfz = 0.015
+         bcqfxm = 0.0021; bcqfxp = 0.0022; bcqfym = 0.0023; bcqfyp = 0.0024; bcqfz = 0.0025
+         do n = 1, nfcts
+            facfluxset(n) = mod(n, 2) == 1
+         end do
+         facfluxh = 0.03
+         facfluxq = 0.004
+         facfluxset_d = facfluxset
+         facfluxh_d   = facfluxh
+         facfluxq_d   = facfluxq
+
+         thlp = 0.
+         if (lmoist) qtp = 0.
+         thlp_d = thlp
+         if (lmoist) qtp_d = qtp
+         totheatflux = 0.
+         totqflux    = 0.
+         call wallfunheat
+         host_heat = totheatflux
+         host_q    = totqflux
+         if (host_heat == 0.) call fail_cuda_selftest('prescribed flux pass: host produced no heat flux')
+
+         totheatflux = 0.
+         totqflux    = 0.
+         call wallfunheat_dir_device
+         call checkCUDA(cudaDeviceSynchronize(), 'wallfunheat prescribed-flux synchronization')
+         dev_heat = totheatflux
+         dev_q    = totqflux
+
+         allocate(back2(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
+         back2 = thlp_d
+         call cmp3('wallfunheat prescribed thlp', back2, thlp)
+         if (lmoist) then
+            back2 = qtp_d
+            call cmp3('wallfunheat prescribed qtp', back2, qtp)
+         end if
+         deallocate(back2)
+         call cmp0('wallfunheat prescribed totheatflux', dev_heat, host_heat)
+         call cmp0('wallfunheat prescribed totqflux',    dev_q,    host_q)
+
+         iwalltemp  = saved_iwalltemp
+         iwallmoist = saved_iwallmoist2
+         bctfxm = saved_bctf(1); bctfxp = saved_bctf(2); bctfym = saved_bctf(3); bctfyp = saved_bctf(4); bctfz = saved_bctf(5)
+         bcqfxm = saved_bcqf(1); bcqfxp = saved_bcqf(2); bcqfym = saved_bcqf(3); bcqfyp = saved_bcqf(4); bcqfz = saved_bcqf(5)
+         facfluxset = set_s; facfluxh = fh_s; facfluxq = fq_s
+         facfluxset_d = facfluxset
+         facfluxh_d   = facfluxh
+         facfluxq_d   = facfluxq
+         deallocate(set_s, fh_s, fq_s)
+      end subroutine prescribed_flux_pass
 
       subroutine seed_wh(a, offset)
          implicit none
@@ -2562,6 +2643,8 @@ contains
       logical :: saved_lperiodicEBcorr, uniform
       integer :: saved_sinkbase, i, j, k
       real    :: saved_fraction, saved_totheatflux, saved_totqflux
+      real    :: saved_wttop, saved_wqtop
+      integer :: saved_BCtopT, saved_BCtopq
       real    :: unit_flux, mean_flux, tol, colsum, want
       real, allocatable :: thlp_h(:,:,:), qtp_h(:,:,:)
 
@@ -2585,6 +2668,18 @@ contains
       saved_fraction        = fraction
       saved_totheatflux     = totheatflux
       saved_totqflux        = totqflux
+      saved_wttop           = wttop
+      saved_wqtop           = wqtop
+      saved_BCtopT          = BCtopT
+      saved_BCtopq          = BCtopq
+
+      ! No lid flux for the checks below: then the (1-fraction) share is
+      ! removed as a volume term in the top cell and the column integral of
+      ! the correction is the domain-mean flux. The lid-flux case, where that
+      ! share leaves through the top boundary condition instead (uDALES #426),
+      ! has its own pass further down.
+      wttop = 0.
+      wqtop = 0.
 
       allocate(thlp_h(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh))
       if (lmoist) allocate(qtp_h(ib-ih:ie+ih, jb-jh:je+jh, kb:ke+kh))
@@ -2680,6 +2775,32 @@ contains
       if (maxval(abs(thlp_h - initial_p)) > tol) &
          call fail_cuda_selftest('periodicEBcorr zero flux')
 
+      ! With a lid flux active (BCtopT = flux and wttop /= 0) the (1-fraction)
+      ! share leaves through the top boundary condition (uDALES #426): the
+      ! top-level term vanishes and the column integral is fraction times the
+      ! mean flux. Heat and moisture both get a lid flux so they still agree.
+      if (uniform) then
+         BCtopT = BCtopT_flux ; wttop = -1.e-3
+         if (lmoist) then
+            BCtopq = BCtopq_flux ; wqtop = 1.e-4
+         end if
+         call run_correction(1.)
+         colsum = 0.
+         do k = kb, ke
+            colsum = colsum + (thlp_h(ib,jb,k) - initial_p) * dzf(k)
+         end do
+         if (abs(colsum - fraction * mean_flux) > tol) &
+            call fail_cuda_selftest('periodicEBcorr lid-flux column closure')
+         if (abs((thlp_h(ib,jb,ke) - thlp_h(ib,jb,ke-1)) * dzf(ke)) > tol) &
+            call fail_cuda_selftest('periodicEBcorr lid-flux top-level term')
+         if (lmoist) then
+            if (maxval(abs(thlp_h - qtp_h)) > tol) &
+               call fail_cuda_selftest('periodicEBcorr lid-flux heat and moisture differ')
+         end if
+         wttop = 0. ; wqtop = 0.
+         BCtopT = saved_BCtopT ; BCtopq = saved_BCtopq
+      end if
+
       ! Switched off, the routine must not touch the device fields at all.
       lperiodicEBcorr = .false.
       call run_correction(1.)
@@ -2698,6 +2819,10 @@ contains
       fraction        = saved_fraction
       totheatflux     = saved_totheatflux
       totqflux        = saved_totqflux
+      wttop           = saved_wttop
+      wqtop           = saved_wqtop
+      BCtopT          = saved_BCtopT
+      BCtopq          = saved_BCtopq
 
       ! Restore the device state the rest of the run expects.
       thlp_d = thlp
@@ -4509,7 +4634,19 @@ contains
 
       ! 2. Fixed-velocity top and fixed-value scalar tops.
       BCtopm = BCtopm_noslip
-      BCtopT = BCtopT_value ; BCtopq = BCtopq_value ; BCtops = BCtops_value
+      BCtopT = BCtopT_value ; BCtopq = BCtopq_value
+      ! The value top for scalars reads sv_top, which modstartup allocates on
+      ! a cold start and on a periodic warm start only: a warm start of an
+      ! in/outflow run rebuilds the inlet profiles from the restart file and
+      ! leaves it unallocated (uDALES #450). Keep the flux top for
+      ! the scalars then rather than read an unallocated array.
+      if (allocated(sv_top)) then
+         BCtops = BCtops_value
+      else
+         BCtops = BCtops_flux
+         if (myid == 0) write(*,*) 'boundary self-test: sv_top is not allocated on this start-up path; ', &
+                                   'the scalar value top is not checked'
+      end if
       call run_case('noslip-value-tops')
 
       ! 3. Pressure top, which leaves w to modpois, with the x profile inlet

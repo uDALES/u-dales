@@ -1,0 +1,4 @@
+# walltype  heat flux [Km/s]  moisture flux [kg/kg m/s]
+# Type 1 (the second half of the facets in the facets.inp.101 override) takes
+# this per-type prescribed flux; type -1 falls back to bctf*/bcqf* by direction.
+1  0.03  0.004

@@ -27,7 +27,8 @@ module modibm
    use modcuda, only : facT1_d, fachf_d, facef_d, fac_tau_d, &
                        fac_htc_d, fac_cth_d, fac_pres_d, fac_pres2_d, fac_stage, &
                        facqsat_d, fachurel_d, facf_d, fachfi_d, facefi_d, &
-                       facnorm_d, facz0_d, facz0h_d, faclGR_d, facwater_d
+                       facnorm_d, facz0_d, facz0h_d, faclGR_d, facwater_d, &
+                       facfluxh_d, facfluxq_d, facfluxset_d
 #endif
    use modibmdata
    !use wf_uno
@@ -425,7 +426,7 @@ module modibm
        call ncinfo(ncstatfac( 4,:),'pres', 'pressure', 'm^2/s^2','ft')
        call ncinfo(ncstatfac( 5,:),'htc', 'heat transfer coefficient', '','ft')
        call ncinfo(ncstatfac( 6,:),'cth', 'heat transfer coefficient (Ivo)', '','ft')
-       call ncinfo(ncstatfac( 7,:),'pres_flc', 'pressure fluctuation', '','ft')
+       call ncinfo(ncstatfac( 7,:),'pres_flc', 'pressure variance', '','ft')
 
        if (myid==0) then
          call open_nc(facname, ncidfac, nrecfac, nfcts=nfcts)
@@ -437,6 +438,7 @@ module modibm
        end if
      end if
 
+     call report_unprescribed_facets
 
    end subroutine initibm
 
@@ -1018,7 +1020,7 @@ module modibm
 
      integer :: sec, fac, i, j, k, iwt, iwq
      logical :: norec, ltemp, lmoi, leb_l
-     real    :: area, dist, Tair, qtair, utan, cth, htc, flux
+     real    :: area, dist, Tair, qtair, utan, cth, htc, hflux, qflux
      real    :: ux, uy, uz, nx, ny, nz, sx, sy, sz, tx, ty, tz, smagi
      real    :: p0
      real    :: cveg, hurel, qwall, resa, resc, ress
@@ -1051,7 +1053,7 @@ module modibm
      !$acc end parallel loop
 
      !$acc parallel loop default(present) reduction(+:totheat,totq) &
-     !$acc   private(fac, i, j, k, area, dist, Tair, qtair, utan, cth, htc, flux, &
+     !$acc   private(fac, i, j, k, area, dist, Tair, qtair, utan, cth, htc, hflux, qflux, &
      !$acc           ux, uy, uz, nx, ny, nz, sx, sy, sz, tx, ty, tz, smagi, &
      !$acc           p0, cveg, hurel, qwall, resa, resc, ress, &
      !$acc           dT, Ribl0, Ribl1, logdz, logzh, coef, cmfac, chfac, &
@@ -1125,22 +1127,30 @@ module modibm
 
        utan = ux*tx + uy*ty + uz*tz
 
-       flux = 0.
+       ! Heat and moisture have separate flux variables, as on the host (#409):
+       ! a facet that matches no prescribed direction contributes zero, and a
+       ! heat flux can never leak into the moisture tendency.
+       hflux = 0.
+       qflux = 0.
        htc  = 0.
        cth  = 0.
 
        if (ltemp) then
          if (iwt == 1) then
-           if      (abs(nx-1.) < eps1 .and. abs(ny) < eps1 .and. abs(nz) < eps1) then
-             flux = bctfxp
+           ! prescribed hflux: per facet type if given, else by direction for
+           ! grid-aligned facets, else 0
+           if (facfluxset_d(fac)) then
+             hflux = facfluxh_d(fac)
+           else if (abs(nx-1.) < eps1 .and. abs(ny) < eps1 .and. abs(nz) < eps1) then
+             hflux = bctfxp
            else if (abs(nx+1.) < eps1 .and. abs(ny) < eps1 .and. abs(nz) < eps1) then
-             flux = bctfxm
+             hflux = bctfxm
            else if (abs(ny-1.) < eps1 .and. abs(nx) < eps1 .and. abs(nz) < eps1) then
-             flux = bctfyp
+             hflux = bctfyp
            else if (abs(ny+1.) < eps1 .and. abs(nx) < eps1 .and. abs(nz) < eps1) then
-             flux = bctfym
+             hflux = bctfym
            else if (abs(nz-1.) < eps1 .and. abs(nx) < eps1 .and. abs(ny) < eps1) then
-             flux = bctfz
+             hflux = bctfz
            end if
          else if (iwt == 2) then
            ! heat_transfer_coef_flux, inlined. It returns three values, which is
@@ -1174,9 +1184,9 @@ module modibm
            Mst = prandtlturb*logdz*sqrt(Fm)/Fh
            dTrough = dT*1./(prandtlturb*logzh/Mst + 1.)
            cth = coef*Fh/prandtlturb
-           flux = abs(utan)*cth*dTrough
+           hflux = abs(utan)*cth*dTrough
            if (abs(abs(utan)*dT) > 0.) then
-             htc = flux / (abs(utan)*dT)
+             htc = hflux / (abs(utan)*dT)
            else
              htc = 0.
            end if
@@ -1187,54 +1197,56 @@ module modibm
            f_htc(fac) = f_htc(fac) + htc * area
          end if
 
-         hflux_sec(sec) = flux * area * dxdydzfi_d(k)   ! scalar cell volume dx*dy*dzf(k), as the host
+         hflux_sec(sec) = hflux * area * dxdydzfi_d(k)   ! scalar cell volume dx*dy*dzf(k), as the host
 
-         totheat = totheat + flux*area
+         totheat = totheat + hflux*area
 
          if (leb_l) then
            !$acc atomic update
-           f_hf(fac) = f_hf(fac) + flux * area
+           f_hf(fac) = f_hf(fac) + hflux * area
          end if
        end if
 
        if (lmoi) then
          if (faclGR_d(fac) .or. facwater_d(fac)) then
            if (iwq == 1) then
-             if      (abs(nx-1.) < eps1 .and. abs(ny) < eps1 .and. abs(nz) < eps1) then
-               flux = bcqfxp
+             if (facfluxset_d(fac)) then
+               qflux = facfluxq_d(fac)
+             else if (abs(nx-1.) < eps1 .and. abs(ny) < eps1 .and. abs(nz) < eps1) then
+               qflux = bcqfxp
              else if (abs(nx+1.) < eps1 .and. abs(ny) < eps1 .and. abs(nz) < eps1) then
-               flux = bcqfxm
+               qflux = bcqfxm
              else if (abs(ny-1.) < eps1 .and. abs(nx) < eps1 .and. abs(nz) < eps1) then
-               flux = bcqfyp
+               qflux = bcqfyp
              else if (abs(ny+1.) < eps1 .and. abs(nx) < eps1 .and. abs(nz) < eps1) then
-               flux = bcqfym
+               qflux = bcqfym
              else if (abs(nz-1.) < eps1 .and. abs(nx) < eps1 .and. abs(ny) < eps1) then
-               flux = bcqfz
+               qflux = bcqfz
              end if
            else if (iwq == 2) then
              if (abs(htc*abs(utan)) > 0.) then
                qwall = facqsat_d(fac)
                resa  = 1./(htc*abs(utan))
                if (facwater_d(fac)) then
-                 flux  = min(0., (qtair - qwall) / resa)
+                 qflux  = min(0., (qtair - qwall) / resa)
                else
                  hurel = fachurel_d(fac)
                  resc  = facf_d(fac,4)
                  ress  = facf_d(fac,5)
                  cveg  = 0.8
-                 flux  = min(0., cveg * (qtair - qwall)         / (resa + resc) + &
+                 qflux  = min(0., cveg * (qtair - qwall)         / (resa + resc) + &
                              (1 - cveg)* (qtair - qwall * hurel) / (resa + ress))
                end if
              end if
            end if
 
-           totq = totq + flux*area
+           totq = totq + qflux*area
 
-           qflux_sec(sec) = flux * area * dxdydzfi_d(k)
+           qflux_sec(sec) = qflux * area * dxdydzfi_d(k)
 
            if (leb_l) then
              !$acc atomic update
-             f_ef(fac) = f_ef(fac) + flux * area
+             f_ef(fac) = f_ef(fac) + qflux * area
            end if
          end if
        end if
@@ -1631,6 +1643,46 @@ module modibm
 
    end subroutine diffc_corr_device
 #endif
+
+
+   subroutine report_unprescribed_facets
+     ! Prescribed facet fluxes (iwalltemp = 1, iwallmoist = 1) come from the facet type (factypeflux.inp) or, for the
+     ! five grid-aligned directions, from bctf*/bcqf*. Any other facet gets zero flux in wallfunheat (#409);
+     ! report how many when the corresponding prescribed fluxes are nonzero.
+     use modglobal, only : xhat, yhat, zhat, nfcts, ltempeq, lmoist, iwalltemp, iwallmoist
+     use modtimedep, only : ltimedepsurf
+     use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz, bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz
+     use initfac,   only : facnorm, facfluxh, facfluxq, facfluxset, faclGR, facwater
+     use modmpi,    only : myid
+     integer :: n, nh, nq
+     logical :: lh, lq
+
+     if (nfcts <= 0) return ! facet arrays are not allocated
+     lh = ltempeq .and. iwalltemp == 1 .and. &
+          (ltimedepsurf .or. any((/bctfxm, bctfxp, bctfym, bctfyp, bctfz/) /= 0.) .or. any(facfluxh /= 0.))
+     lq = lmoist .and. iwallmoist == 1 .and. & ! ltimedepsurf varies bctf* only, not bcqf*
+          (any((/bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz/) /= 0.) .or. any(facfluxq /= 0.))
+     if (.not. (lh .or. lq)) return
+
+     nh = 0
+     nq = 0
+     do n = 1, nfcts
+       if (facfluxset(n)) cycle
+       if (is_equal(facnorm(n,:), xhat) .or. is_equal(facnorm(n,:), -xhat) .or. &
+           is_equal(facnorm(n,:), yhat) .or. is_equal(facnorm(n,:), -yhat) .or. &
+           is_equal(facnorm(n,:), zhat)) cycle
+       nh = nh + 1
+       if (faclGR(n) .or. facwater(n)) nq = nq + 1 ! green and water facets receive the prescribed moisture flux
+     end do
+
+     if (myid == 0) then
+       if (lh .and. nh > 0) write(*,'(A,I0,A,I0,A)') 'Prescribed heat flux (iwalltemp = 1): ', nh, ' of ', nfcts, &
+                  ' facets have no prescribed flux (no factypeflux.inp entry, not grid-aligned or facing down): zero flux'
+       if (lq .and. nq > 0) write(*,'(A,I0,A,I0,A)') 'Prescribed moisture flux (iwallmoist = 1): ', nq, ' of ', nfcts, &
+                  ' facets have no prescribed flux (no factypeflux.inp entry, not grid-aligned or facing down): zero flux'
+     end if
+
+   end subroutine report_unprescribed_facets
 
 
    subroutine initibmnorm(fname, solid_info)
@@ -3349,13 +3401,17 @@ module modibm
                varsfac(:,4) = fac_pres_av(1:nfcts)/tfac
                varsfac(:,5) = fac_htc_av(1:nfcts)/tfac
                varsfac(:,6) = fac_cth_av(1:nfcts)/tfac
-               varsfac(:,7) = fac_pres2_av(1:nfcts)/tfac - (fac_pres_av(1:nfcts)/dtfac * fac_pres_av(1:nfcts)/tfac)
+               varsfac(:,7) = fac_pres2_av(1:nfcts)/tfac - (fac_pres_av(1:nfcts)/tfac)**2
                call writestat_nc(ncidfac,1,tncstatfac,(/timee/),nrecfac,.true.)
                call writestat_1D_nc(ncidfac,nstatfac,ncstatfac,varsfac,nrecfac,nfcts)
                deallocate(varsfac)
 
                tfac = timee
-               tnextfac = NINT((timee + dtfac))*1.0
+               if (dtfac > 0.) then
+                  do while (tnextfac <= timee)
+                     tnextfac = tnextfac + dtfac
+                  end do
+               end if
 
                fac_tau_x_av = 0.
                fac_tau_y_av = 0.
@@ -3531,12 +3587,12 @@ module modibm
      use modglobal, only : dxdydzfi, &
                            xhat, yhat, zhat, vec0, ltempeq, lmoist, iwalltemp, iwallmoist, lEB, lwritefac, nfcts, rk3step, totheatflux, totqflux
      use modfields, only : u0, v0, w0, thl0, thlp, qt0, qtp, pres0
-     use initfac,   only : facT, facnorm, fachf, facef, facqsat, fachurel, facf, faclGR, facwater, faca
+     use initfac,   only : facT, facnorm, facfluxh, facfluxq, facfluxset, fachf, facef, facqsat, fachurel, facf, faclGR, facwater, faca
      use modmpi,    only : comm3d, mpi_sum, mpierr, my_real
      use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz
 
      integer i, j, k, sec, fac
-     real :: dist, flux, area, Tair, utan, cth, htc, logdz, cveg, hurel, qtair, qwall, resa, resc, ress
+     real :: dist, hflux, qflux, area, Tair, utan, cth, htc, logdz, cveg, hurel, qtair, qwall, resa, resc, ress
      real, dimension(3) :: uvec, norm, span, strm
      real, dimension(1:nfcts) :: fac_htc_loc, fac_cth_loc, fac_pres_loc, fac_pres2_loc
      logical :: valid
@@ -3562,6 +3618,8 @@ module modibm
 
        if (bound_info_c%lskipsec_loc(sec)) cycle
 
+       htc = 0.
+       cth = 0.
        ! Fixed geometry; see build_wallfun_cache. Tested before the
        ! interpolation rather than after it, which is free of side effects.
        logdz = bound_info_c%wfc_loc(sec,WFC_LOGDZ)
@@ -3593,23 +3651,21 @@ module modibm
        !utan = max(0.01, utan) ! uDALES 1
 
        ! Sensible heat
+       hflux = 0. ! heat and moisture have separate flux variables: neither can leak into the other (#409)
        if (ltempeq) then
-         if (iwalltemp == 1) then ! probably remove this eventually, only relevant to grid-aligned facets
-           !if     (all(abs(norm - xhat) < eps1)) then
-           if     (is_equal(norm, xhat)) then
-             flux = bctfxp
-           !elseif (all(abs(norm + xhat) < eps1)) then
+         if (iwalltemp == 1) then ! prescribed flux: per facet type if given, else by direction for grid-aligned facets, else 0
+           if (facfluxset(fac)) then
+             hflux = facfluxh(fac)
+           elseif (is_equal(norm, xhat)) then
+             hflux = bctfxp
            elseif (is_equal(norm, -xhat)) then
-             flux = bctfxm
-           !elseif (all(abs(norm - yhat) < eps1)) then
+             hflux = bctfxm
            elseif (is_equal(norm, yhat)) then
-             flux = bctfyp
-           !elseif (all(abs(norm + yhat) < eps1)) then
+             hflux = bctfyp
            elseif (is_equal(norm, -yhat)) then
-             flux = bctfym
-           !elseif (all(abs(norm - zhat) < eps1)) then
+             hflux = bctfym
            elseif (is_equal(norm, zhat)) then
-             flux = bctfz
+             hflux = bctfz
            end if
 
          elseif (iwalltemp == 2) then
@@ -3618,64 +3674,67 @@ module modibm
                                         bound_info_c%wfc_loc(sec,WFC_COEF), &
                                         bound_info_c%wfc_loc(sec,WFC_CM), &
                                         bound_info_c%wfc_loc(sec,WFC_CH), &
-                                        cth, flux, htc)
+                                        cth, hflux, htc)
            fac_cth_loc(fac) = fac_cth_loc(fac) + cth * area ! output heat transfer coefficients on facets
            fac_htc_loc(fac) = fac_htc_loc(fac) + htc * area ! output heat transfer coefficients on facets
          end if
 
-         ! flux [Km/s]
-         ! fluid volumetric sensible heat source/sink = flux * area / volume [K/s]
-         ! facet sensible heat flux = volumetric heat capacity of air * flux * sectionarea / facetarea [W/m^2]
+         ! hflux [Km/s]
+         ! fluid volumetric sensible heat source/sink = hflux * area / volume [K/s]
+         ! facet sensible heat flux = volumetric heat capacity of air * hflux * sectionarea / facetarea [W/m^2]
          ! volume of the scalar cell centred on zf(k) is dx*dy*dzf(k) (dzh(k) is the centre-to-centre distance)
-         thlp(i,j,k) = thlp(i,j,k) - flux * area * dxdydzfi(k)
+         thlp(i,j,k) = thlp(i,j,k) - hflux * area * dxdydzfi(k)
 
-         totheatflux = totheatflux + flux*area ! [Km^3s^-1] This sums the flux over all facets (unconditional, mirrors totqflux; decouples periodicEBcorr from lEB)
+         totheatflux = totheatflux + hflux*area ! [Km^3s^-1] This sums the flux over all facets (unconditional, mirrors totqflux; decouples periodicEBcorr from lEB)
 
          if (lEB) then
-           fachf(fac) = fachf(fac) + flux * area ! [Km^2/s] (will be divided by facetarea(fac) in modEB)
+           fachf(fac) = fachf(fac) + hflux * area ! [Km^2/s] (will be divided by facetarea(fac) in modEB)
          end if !fachf=[Km/s]
        end if
 
        ! Latent heat
+       qflux = 0.
        if (lmoist .and. (faclGR(fac) .or. facwater(fac))) then
-         if (iwallmoist == 1) then ! probably remove this eventually, only relevant to grid-aligned facets
-           if     (is_equal(norm, xhat)) then
-             flux = bcqfxp
+         if (iwallmoist == 1) then ! prescribed flux: per facet type if given, else by direction for grid-aligned facets, else 0
+           if (facfluxset(fac)) then
+             qflux = facfluxq(fac)
+           elseif (is_equal(norm, xhat)) then
+             qflux = bcqfxp
            elseif (is_equal(norm, -xhat)) then
-             flux = bcqfxm
+             qflux = bcqfxm
            elseif (is_equal(norm, yhat)) then
-             flux = bcqfyp
+             qflux = bcqfyp
            elseif (is_equal(norm, -yhat)) then
-             flux = bcqfym
+             qflux = bcqfym
            elseif (is_equal(norm, zhat)) then
-             flux = bcqfz
+             qflux = bcqfz
            end if
 
-         elseif (iwallmoist == 2) then
+         elseif (iwallmoist == 2) then ! htc is set above (checkinitvalues requires iwalltemp = 2); zero flux where htc*utan is zero
             if (abs(htc*abs(utan)) > 0.) then
                qwall = facqsat(fac) ! saturation humidity
                resa = 1./(htc*abs(utan)) ! aerodynamic resistance
                if (facwater(fac)) then
                   ! open water: saturated surface, aerodynamic resistance only
-                  flux = moist_flux(0., resa, qtair, qwall, 1., 0., 0.)
+                  qflux = moist_flux(0., resa, qtair, qwall, 1., 0., 0.)
                else
                   hurel = fachurel(fac) ! relative humidity
                   resc = facf(fac,4) ! canopy resistance
                   ress = facf(fac,5) ! soil resistance
                   cveg = 0.8 ! vegetation fraction
-                  flux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
+                  qflux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
                end if
             end if
          end if
 
-         ! flux [kg/kg m/s]
-         ! fluid volumetric latent heat source/sink = flux * area / volume [kg/kg / s]
-         ! facet latent heat flux = volumetric heat capacity of air * flux * sectionarea / facetarea [W/m^2]
-         totqflux = totqflux + flux*area ! [Km^3s^-1] This sums the flux over all facets
-         qtp(i,j,k) = qtp(i,j,k) - flux * area * dxdydzfi(k)
+         ! qflux [kg/kg m/s]
+         ! fluid volumetric latent heat source/sink = qflux * area / volume [kg/kg / s]
+         ! facet latent heat flux = volumetric heat capacity of air * qflux * sectionarea / facetarea [W/m^2]
+         totqflux = totqflux + qflux*area ! [Km^3s^-1] This sums the flux over all facets
+         qtp(i,j,k) = qtp(i,j,k) - qflux * area * dxdydzfi(k)
 
          if (lEB) then
-           facef(fac) = facef(fac) + flux * area ! [Km^2/s] (will be divided by facetarea(fac) in modEB)
+           facef(fac) = facef(fac) + qflux * area ! [Km^2/s] (will be divided by facetarea(fac) in modEB)
          end if
        end if
 

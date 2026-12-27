@@ -70,8 +70,9 @@ make it water:
 
 Radiatively the facet is opaque, like every other facet: shortwave is
 absorbed at the skin with the type's albedo (facet-to-facet reflections come
-from preprocessing as usual) and longwave is emitted as
-$\varepsilon\sigma T_s^4$. No radiation penetrates the water and no in-water
+from preprocessing as usual), longwave is emitted as
+$\varepsilon\sigma T_s^4$ and $(1-\varepsilon)L_\downarrow$ is reflected into the
+facet exchange, as for every facet. No radiation penetrates the water and no in-water
 absorption or reflection is modelled; with the column anchored, absorbed
 radiation is exported through the deep node rather than overheating a thin
 skin, which is the physically relevant consequence of penetration.
@@ -121,8 +122,6 @@ indicates a parsing problem, not good behaviour.
   with optional through-flow relaxation) would be the natural extension.
 - No shortwave penetration, in-water radiative transfer, skin (cool-film)
   effect, wave-dependent roughness, spray, or ice.
-- Reflected longwave is neglected, consistently with all uDALES facets
-  ((1−ε)·L↓, of order 20 W m⁻²).
 - Dew/condensation onto the water surface is clipped (evaporation only).
 - Water facets do not participate in soil-moisture bookkeeping (`lconstW`,
   green-roof water budgets).

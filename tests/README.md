@@ -210,6 +210,10 @@ between multiple components rather than one isolated API.
   facet temperatures across builds
 - `stretched_grid/`: preprocessing and a short solver run of the energy-balance
   case `064` on an exponentially stretched vertical grid
+- `facet_flux/`: prescribed facet heat/moisture flux (#409) for `runmode = 1022`
+  on case `100`: direction fluxes with sloped and downward-facing facets,
+  per-facet-type fluxes (`factypeflux.inp`), the mixed `iwalltemp = 2` mode, the
+  start-up lines and the start-up aborts; `1x1`, `2x1`, `1x2` and `2x2`
 - `sgs_statistics/`: SGS statistics validation for `runmode = 1021` on the
   stretched-grid case `300` across `1x1`, `2x1`, `1x2` and `2x2`
 - `lchem/`: the NO/NO2/O3 chemistry step of `lchem` must be carried into the

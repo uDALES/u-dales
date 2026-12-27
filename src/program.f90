@@ -43,7 +43,7 @@ program uDALES
                                 TEST_PERIODIC_EBCORR,TEST_MASSCORR,TEST_IBMNORM,TEST_EB, &
                                 TEST_VEGETATION,TEST_CHECKSIM,TEST_DRIVER_PLANES, &
                                 TEST_THERMODYNAMICS,TEST_TSTEP,TEST_TIMEDEP,TEST_POISSON, &
-                                TEST_ZGRID_METRICS,TEST_SGS_STATS
+                                TEST_ZGRID_METRICS,TEST_SGS_STATS,TEST_FACET_FLUX
   use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
@@ -90,7 +90,8 @@ program uDALES
                                 tests_periodic_ebcorr,tests_masscorr,tests_ibmnorm,tests_eb, &
                                 tests_vegetation,tests_checksim,tests_driver_planes, &
                                 tests_thermodynamics,tests_tstep,tests_timedep,tests_poisson, &
-                                init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics
+                                init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics, &
+                                tests_facet_flux
   implicit none
 
   real    :: stime
@@ -407,6 +408,8 @@ contains
         test_failed = .not. tests_zgrid_metrics()
       case (TEST_SGS_STATS)
         test_failed = .not. tests_sgs_statistics()
+      case (TEST_FACET_FLUX)
+        test_failed = .not. tests_facet_flux()
       case (TEST_2DCOMP_INIT_EXIT)
         call tests_2decomp_init_exit
       case (TEST_IO)

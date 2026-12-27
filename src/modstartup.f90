@@ -183,7 +183,7 @@ module modstartup
                               BCxm_driver, BCxT_driver, BCxq_driver, BCxs_driver, &
                               BCym_periodic, BCym_profile, BCyT_periodic, BCyT_profile, &
                               BCyq_periodic, BCyq_profile, &
-                              linoutflow,ltempeq,iwalltemp,iwallmom,&
+                              linoutflow,ltempeq,iwalltemp,iwallmoist,libm,iwallmom,&
                               ipoiss,POISS_FFT2D,&
                               luoutflowr,lvoutflowr,&
                               lhdriver,lqdriver,lsdriver,ltrees,lEB,itree_mode,&
@@ -272,6 +272,23 @@ module modstartup
             end if
             stop 1
          end if
+      end if
+
+      ! Supported wall treatments for heat and moisture (#409): 1 = prescribed flux, 2 = wall function
+      if (iwalltemp /= 1 .and. iwalltemp /= 2) then
+        if (myid == 0) write(0,*) 'ERROR: iwalltemp must be 1 or 2, got ', iwalltemp
+        call MPI_FINALIZE(mpierr)
+        stop 1
+      end if
+      if (iwallmoist /= 1 .and. iwallmoist /= 2) then
+        if (myid == 0) write(0,*) 'ERROR: iwallmoist must be 1 or 2, got ', iwallmoist
+        call MPI_FINALIZE(mpierr)
+        stop 1
+      end if
+      if (libm .and. lmoist .and. iwallmoist == 2 .and. .not. (ltempeq .and. iwalltemp == 2)) then
+        if (myid == 0) write(0,*) 'ERROR: iwallmoist = 2 needs the heat transfer coefficient: set ltempeq = .true. and iwalltemp = 2'
+        call MPI_FINALIZE(mpierr)
+        stop 1
       end if
 
       ! Call neutral wall function when air temperature not evolved or if constant heat flux.
@@ -1538,6 +1555,24 @@ module modstartup
             call avexy_ibm(u0av(kb:ke+kh),u0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIu(ib:ie,jb:je,kb:ke+kh),IIus(kb:ke+kh),.false.)
             ! call slabsum(v0av  ,kb,ke+kh,v0(:,:,kb:ke+kh)  ,ib-ih,ie+ih,jb-jh,je+jh,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)
             call avexy_ibm(v0av(kb:ke+kh),v0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIv(ib:ie,jb:je,kb:ke+kh),IIvs(kb:ke+kh),.false.)
+
+            ! Compute bulk velocities on warm start (matching cold-start vertical
+            ! integration) so convective outflow velocities (uouttot/vouttot) do
+            ! not remain at their module default of 0. Here 0. acts as the
+            ! "not yet set by an inlet/linoutflow branch above" sentinel (and a
+            ! warm-started case whose bulk velocity is genuinely zero stays 0.).
+            if (ubulk == 0.) then
+               do k = kb, ke
+                  uaverage(k) = u0av(k)*dzf(k)
+               end do
+               ubulk = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb))
+            end if
+            if (vbulk == 0.) then
+               do k = kb, ke
+                  vaverage(k) = v0av(k)*dzf(k)
+               end do
+               vbulk = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb))
+            end if
             ! call slabsum(thl0av,kb,ke+kh,thl0(:,:,kb:ke+kh),ib-ih,ie+ih,jb-jh,je+jh,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)
             call avexy_ibm(thl0av(kb:ke+kh),thl0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
             ! call slabsum(qt0av,kb,ke+kh,qt0(:,:,kb:ke+kh),ib-ih,ie+ih,jb-jh,je+jh,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)

@@ -58,6 +58,13 @@ The current coverage is:
   checks on the non-root partition of two-rank X and Y decompositions
 - IBM wall functions, including the paths that update `iomomflux`, `iotflux`,
   and `obcTfluxA`
+- prescribed facet heat fluxes with IBM (`ibm-prescribed-flux`): the
+  per-facet-type flux from `factypeflux.inp` on half the facets of case 101
+  and the direction fluxes `bctf*` on the other half, through a `facets.inp`
+  override that gives those facets a second wall type with the same roughness
+- a convective outlet with a prescribed volume flow rate
+  (`boundary-x-profile-volflow`), where the outlet velocity is `uflowrate`
+  rather than the bulk velocity (uDALES #435)
 - the extended scalar halos involved in the former `sca1` mismatch
 - vegetation forcing and tree output
 - surface energy balance, sparse view factors, and periodic EB correction
@@ -133,10 +140,21 @@ warm-start path that left the scalars' outer halo unfilled for the first step.
 
 ```bash
 python tests/integration/gpu/run_restart_roundtrip.py --require-debug-selftest
+python tests/integration/gpu/run_restart_roundtrip.py --require-debug-selftest --variant outflow
 ```
 
 It takes the same executable, work-root and summary options as
-`run_gpu_tests.py`, and reads only the tolerances from the matrix.
+`run_gpu_tests.py`, and reads only the tolerances from the matrix. The
+`outflow` variant drives `namoptions.103.restart-roundtrip-outflow` instead: a
+profile inlet, a convective outlet in x and a prescribed volume flow rate. It
+covers the warm-start path uDALES #435 and #449 fixed - the outlet velocity
+taken from `uflowrate` and the pre-loop boundary call that must not advance the
+restarted outlet ghost cells - which the host and the device implement
+separately. Its cold-versus-warm round trip is bit-exact like the default's
+and is known to fail until uDALES #451 is fixed on master: the warm-start
+in/outflow branch recomputes the bulk velocity the convective outlet uses from
+the field instead of the inlet profile. The CPU/GPU parity checks of the
+variant pass; the round trip is kept strict so the fix is noticed.
 
 ## Comparison contract
 
