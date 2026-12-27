@@ -430,7 +430,7 @@ module modstartup
          ltempeq, prandtlmoli, &
          startfile, lprofforc, lcoriol,&
          idriver,dtdriver,driverstore,tdriverstart,tdriverstart_cold,tdriverdump,lchunkread,ibrank,lrandomize,BCxs,&
-         tEB,tnextEB,dtEB,BCxs_custom,tfac,tnextfac,dtfac,BCxm,BCxm_profile
+         tEB,tnextEB,dtEB,BCxs_custom,tfac,tnextfac,dtfac,BCxm,BCxm_profile,BCym,BCym_profile,jbrank
       use modsubgriddata, only:ekm, ekh, loneeqn
       use modsurfdata, only:thls, sv_top
       ! use modsurface,        only : surface,dthldz
@@ -1463,22 +1463,40 @@ module modstartup
                sv_top(:) = svprof(ke, 1:nsv)
 
             else if (linoutflow) then ! restart of inoutflow simulation: reproduce inlet boundary condition from restartfile
-               ! The inlet column is held only by the ranks with ibrank (rank 0 is one
-               ! of them). Rebuild the profiles there from one interior row over the
-               ! interior levels kb..ke (the inlet writes the same profile on every row;
-               ! the ghost level ke+1 is not part of it) and broadcast them, so that
-               ! every rank holds the same profiles and the same bulk velocities.
-               if (ibrank) then
-                  do k = kb, ke
-                     uprof(k) = u0(ib, jb, k)
-                     vprof(k) = (v0(ib - 1, jb, k) + v0(ib, jb, k))/2
-                     thlprof(k) = (thl0(ib - 1, jb, k) + thl0(ib, jb, k))/2
-                     qtprof(k) = (qt0(ib - 1, jb, k) + qt0(ib, jb, k))/2
-                     e12prof(k) = (e120(ib - 1, jb, k) + e120(ib, jb, k))/2
-                     do n = 1, nsv
-                        svprof(k, n) = (sv0(ib - 1, jb, k, n) + sv0(ib, jb, k, n))/2
+               ! The inlet is held only by the ranks at that side of the domain (rank 0
+               ! is at both the west and the south side). Rebuild the profiles there
+               ! from one interior column or row over the interior levels kb..ke (the
+               ! inlet writes the same profile along the whole boundary; the ghost level
+               ! ke+1 is not part of it) and broadcast them, so that every rank holds
+               ! the same profiles and the same bulk velocities.
+               if (BCym == BCym_profile .and. BCxm /= BCxm_profile) then
+                  ! profile inlet in y only: the south row (jbrank) is the inlet
+                  if (jbrank) then
+                     do k = kb, ke
+                        vprof(k) = v0(ib, jb, k)
+                        uprof(k) = (u0(ib, jb - 1, k) + u0(ib, jb, k))/2
+                        thlprof(k) = (thl0(ib, jb - 1, k) + thl0(ib, jb, k))/2
+                        qtprof(k) = (qt0(ib, jb - 1, k) + qt0(ib, jb, k))/2
+                        e12prof(k) = (e120(ib, jb - 1, k) + e120(ib, jb, k))/2
+                        do n = 1, nsv
+                           svprof(k, n) = (sv0(ib, jb - 1, k, n) + sv0(ib, jb, k, n))/2
+                        enddo
                      enddo
-                  enddo
+                  end if
+               else
+                  ! inlet in x (profile, driver or inlet generator): the west column (ibrank)
+                  if (ibrank) then
+                     do k = kb, ke
+                        uprof(k) = u0(ib, jb, k)
+                        vprof(k) = (v0(ib - 1, jb, k) + v0(ib, jb, k))/2
+                        thlprof(k) = (thl0(ib - 1, jb, k) + thl0(ib, jb, k))/2
+                        qtprof(k) = (qt0(ib - 1, jb, k) + qt0(ib, jb, k))/2
+                        e12prof(k) = (e120(ib - 1, jb, k) + e120(ib, jb, k))/2
+                        do n = 1, nsv
+                           svprof(k, n) = (sv0(ib - 1, jb, k, n) + sv0(ib, jb, k, n))/2
+                        enddo
+                     enddo
+                  end if
                end if
                call MPI_BCAST(thlprof, kmax, MY_REAL, 0, comm3d, mpierr)
                call MPI_BCAST(uprof, kmax, MY_REAL, 0, comm3d, mpierr)
@@ -1491,7 +1509,7 @@ module modstartup
                sv_top(:) = svprof(ke, 1:nsv)
 
                ! outlet bulk velocity
-               if (BCxm == BCxm_profile) then
+               if (BCxm == BCxm_profile .or. BCym == BCym_profile) then
                   ! The inlet is a fixed profile, so its depth integral is the inflow
                   ! rate; taking it as on a cold start keeps the convective outlet
                   ! velocity the same before and after the restart.
