@@ -62,6 +62,10 @@ The current coverage is:
   per-facet-type flux from `factypeflux.inp` on half the facets of case 101
   and the direction fluxes `bctf*` on the other half, through a `facets.inp`
   override that gives those facets a second wall type with the same roughness
+- a dry IBM run with facet output and a scalar (`ibm-dry-fac-scalar`):
+  `ltempeq = .false.` with `lwritefac = .true.` and `nsv = 1`, which on the
+  GPU reached the wall-heat kernel with no temperature array allocated
+  (uDALES #428), plus the sub-second `dtfac` facet-output cadence
 - a convective outlet with a prescribed volume flow rate
   (`boundary-x-profile-volflow`), where the outlet velocity is `uflowrate`
   rather than the bulk velocity (uDALES #435)

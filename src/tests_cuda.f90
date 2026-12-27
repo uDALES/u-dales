@@ -2106,7 +2106,12 @@ contains
       end if
 
       u0_d = u0; v0_d = v0; w0_d = w0
-      thl0_d = thl0; pres0_d = pres0; thlp_d = thlp
+      pres0_d = pres0
+      ! thl0_d and thlp_d exist only when the temperature equation is on; the
+      ! host arrays are always allocated, so the host side needs no guard.
+      if (ltempeq) then
+         thl0_d = thl0; thlp_d = thlp
+      end if
       if (lmoist) then
          qt0_d = qt0; qtp_d = qtp
       end if
@@ -2133,8 +2138,10 @@ contains
       if (maxval(abs(h_pres)) == 0.) call fail_cuda_selftest('ibm wallfunheat saw no sections')
 
       allocate(back(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
-      back = thlp_d
-      call cmp3('wallfunheat thlp', back, thlp)
+      if (ltempeq) then
+         back = thlp_d
+         call cmp3('wallfunheat thlp', back, thlp)
+      end if
       if (lmoist) then
          ! A moisture branch that produced nothing would agree with any port of
          ! itself, so refuse to pass on that.
@@ -2161,7 +2168,10 @@ contains
 
       u0 = u0_s; v0 = v0_s; w0 = w0_s; thl0 = thl0_s; pres0 = pres0_s; thlp = thlp_s
       u0_d = u0; v0_d = v0; w0_d = w0
-      thl0_d = thl0; pres0_d = pres0; thlp_d = thlp
+      pres0_d = pres0
+      if (ltempeq) then
+         thl0_d = thl0; thlp_d = thlp
+      end if
       if (lmoist) then
          qt0 = qt0_s; qtp = qtp_s
          qt0_d = qt0; qtp_d = qtp
@@ -2202,6 +2212,10 @@ contains
          real, allocatable :: back2(:,:,:)
 
          if (.not. allocated(facfluxset)) return
+         ! The pass is about the prescribed heat flux, which needs the
+         ! temperature equation; a dry run (ltempeq = .false.) has no heat
+         ! flux to compare and no thl0_d/thlp_d to compare it on.
+         if (.not. ltempeq) return
          if (.not. allocated(facfluxset_d)) call fail_cuda_selftest('facfluxset_d is not allocated')
 
          saved_iwalltemp = iwalltemp
