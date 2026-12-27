@@ -430,7 +430,7 @@ module modstartup
          ltempeq, prandtlmoli, &
          startfile, lprofforc, lcoriol,&
          idriver,dtdriver,driverstore,tdriverstart,tdriverstart_cold,tdriverdump,lchunkread,ibrank,lrandomize,BCxs,&
-         tEB,tnextEB,dtEB,BCxs_custom,tfac,tnextfac,dtfac
+         tEB,tnextEB,dtEB,BCxs_custom,tfac,tnextfac,dtfac,BCxm,BCxm_profile
       use modsubgriddata, only:ekm, ekh, loneeqn
       use modsurfdata, only:thls, sv_top
       ! use modsurface,        only : surface,dthldz
@@ -1459,28 +1459,55 @@ module modstartup
                call MPI_BCAST(qtprof, kmax, MY_REAL, 0, comm3d, mpierr)
                call MPI_BCAST(svprof, (ke + kh - (kb - kh))*nsv, MY_REAL, 0, comm3d, mpierr)
 
+               if (.not. allocated(sv_top)) allocate (sv_top(1:nsv))
+               sv_top(:) = svprof(ke, 1:nsv)
+
             else if (linoutflow) then ! restart of inoutflow simulation: reproduce inlet boundary condition from restartfile
-               do j = jb - 1, je + 1
-                  do k = kb, ke + 1
-                     uprof(k) = u0(ib, j, k)
-                     vprof(k) = (v0(ib - 1, j, k) + v0(ib, j, k))/2
-                     thlprof(k) = (thl0(ib - 1, j, k) + thl0(ib, j, k))/2
-                     qtprof(k) = (qt0(ib - 1, j, k) + qt0(ib, j, k))/2
-                     e12prof(k) = (e120(ib - 1, j, k) + e120(ib, j, k))/2
+               ! The inlet column is held only by the ranks with ibrank (rank 0 is one
+               ! of them). Rebuild the profiles there from one interior row over the
+               ! interior levels kb..ke (the inlet writes the same profile on every row;
+               ! the ghost level ke+1 is not part of it) and broadcast them, so that
+               ! every rank holds the same profiles and the same bulk velocities.
+               if (ibrank) then
+                  do k = kb, ke
+                     uprof(k) = u0(ib, jb, k)
+                     vprof(k) = (v0(ib - 1, jb, k) + v0(ib, jb, k))/2
+                     thlprof(k) = (thl0(ib - 1, jb, k) + thl0(ib, jb, k))/2
+                     qtprof(k) = (qt0(ib - 1, jb, k) + qt0(ib, jb, k))/2
+                     e12prof(k) = (e120(ib - 1, jb, k) + e120(ib, jb, k))/2
                      do n = 1, nsv
-                        svprof(k, n) = (sv0(ib - 1, j, k, n) + sv0(ib, j, k, n))/2
+                        svprof(k, n) = (sv0(ib - 1, jb, k, n) + sv0(ib, jb, k, n))/2
                      enddo
                   enddo
-               enddo
+               end if
+               call MPI_BCAST(thlprof, kmax, MY_REAL, 0, comm3d, mpierr)
+               call MPI_BCAST(uprof, kmax, MY_REAL, 0, comm3d, mpierr)
+               call MPI_BCAST(vprof, kmax, MY_REAL, 0, comm3d, mpierr)
+               call MPI_BCAST(e12prof, kmax, MY_REAL, 0, comm3d, mpierr)
+               call MPI_BCAST(qtprof, kmax, MY_REAL, 0, comm3d, mpierr)
+               call MPI_BCAST(svprof, (ke + kh - (kb - kh))*nsv, MY_REAL, 0, comm3d, mpierr)
+
+               if (.not. allocated(sv_top)) allocate (sv_top(1:nsv))
+               sv_top(:) = svprof(ke, 1:nsv)
+
                ! outlet bulk velocity
-               call slabsum(uaverage, kb, ke, u0, ib - 1, ie + 1, jb - 1, je + 1, kb - 1, ke + 1, ib, ie, jb, je, kb, ke)
-               uaverage = uaverage/((ie - ib + 1)*(jge - jgb + 1)) ! this gives the i-j-averaged velocity (only correct for equidistant grid?)
-               ! determine bulk velocity
-               do k = kb, ke
-                  uaverage(k) = uaverage(k)*dzf(k)
-               end do
-               ubulk = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb)) ! volume-averaged u-velocity
-               write (6, *) 'Modstartup: ubulk=', ubulk
+               if (BCxm == BCxm_profile) then
+                  ! The inlet is a fixed profile, so its depth integral is the inflow
+                  ! rate; taking it as on a cold start keeps the convective outlet
+                  ! velocity the same before and after the restart.
+                  do k = kb, ke
+                     uaverage(k) = uprof(k)*dzf(k)
+                     vaverage(k) = vprof(k)*dzf(k)
+                  end do
+                  ubulk = sum(uaverage(kb:ke))/(zh(ke + 1) - zh(kb)) ! volume-averaged u-velocity
+                  vbulk = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb)) ! volume-averaged v-velocity
+               end if
+               ! Driver or inlet generator: the inlet is turbulent and the rebuilt
+               ! column is one instantaneous sample, so ubulk and vbulk are left at
+               ! their sentinel 0. and taken below from the horizontal mean field
+               ! (u0av, v0av: global and fluid cells only). The slabsum used here
+               ! before divided the global sum by the local column count and so
+               ! scaled ubulk by nprocx.
             else ! else per2per... read svprof regardless...
 
               if (nsv>0) then !tg3315 set these variables here for now and repeat for warmstart
@@ -1545,6 +1572,7 @@ module modstartup
                end do
                vbulk = sum(vaverage(kb:ke))/(zh(ke + 1) - zh(kb))
             end if
+            if (linoutflow) write (6, *) 'Modstartup: ubulk=', ubulk, ' vbulk=', vbulk
             ! call slabsum(thl0av,kb,ke+kh,thl0(:,:,kb:ke+kh),ib-ih,ie+ih,jb-jh,je+jh,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)
             call avexy_ibm(thl0av(kb:ke+kh),thl0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
             ! call slabsum(qt0av,kb,ke+kh,qt0(:,:,kb:ke+kh),ib-ih,ie+ih,jb-jh,je+jh,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)
