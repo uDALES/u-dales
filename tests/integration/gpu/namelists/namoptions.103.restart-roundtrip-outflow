@@ -17,9 +17,9 @@ iexpnr = 103
 ! the unset ubulk) and the pre-loop boundary call, which must not advance the
 ! restarted outlet ghost cells by a spurious quarter step. The host and the
 ! device have their own copies of both, so warm CPU, warm GPU and the cold
-! runs must all agree at t = 2. The cold-versus-warm comparison is known to
-! fail until uDALES #451 is fixed on master (warm-start ubulk taken from the
-! field rather than the inlet profile); it is deliberately not relaxed.
+! runs must all agree at t = 2. The cold-versus-warm comparison exposed uDALES
+! #451 (warm-start ubulk taken from the field rather than the inlet profile),
+! fixed on master by #452; it is bit-exact and must stay so.
 lwarmstart = .false.
 startfile = ''
 runtime = 2.0

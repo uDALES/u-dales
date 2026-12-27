@@ -194,6 +194,32 @@ that they are easy to find when upgrading.
   cell). The update now runs only inside the time loop (#436). The warm-start
   outflow test compares the restarted and the continuous run at matching
   times with a round-off tolerance.
+- **A warm start of an in/outflow run with a profile inlet reproduces the
+  continuous run.** With `luvolflowr` the convective outlet velocity is the
+  start-up bulk velocity `ubulk`. The cold start integrates the inlet profile,
+  but the warm start took the domain-averaged `u0` at the restart and left
+  `vbulk` to the fallback from the mean field, so the outlet ran at a
+  different speed after the restart and the differences grew from the inlet
+  towards the outlet (#451). The warm start now rebuilds the inlet profile on
+  the inlet rank from one interior row over the interior levels (the ghost
+  level `ke+1` no longer leaks into `thlprof`), broadcasts it to all ranks,
+  and for a profile inlet (`BCxm = 2`) integrates it as the cold start does.
+  Driver restarts take the bulk velocity from the horizontal mean field; the
+  slab sum used before divided the global sum by the local column count, so
+  with more than one rank in x the outlet velocity was scaled by `nprocx`.
+  The warm-start outflow test now also compares a profile-inflow warm start
+  with the continuous run on one and on two ranks in x.
+- **`sv_top` is allocated on a warm start of an in/outflow run.** Neither the
+  `lper2inout` nor the `linoutflow` warm-start branch allocated it, so a run
+  with `BCtops = 2` read an unallocated array and crashed (#450).
+- **A warm start of a y-profile inflow run (`BCym = 2`) reproduces the
+  continuous run.** The in/outflow warm start rebuilt every inlet profile from
+  the west column, which for an inlet in y is an interior column, so the south
+  inlet imposed a wrong profile for the rest of the restarted run (#453). When
+  the only profile inlet is in y the profiles are now rebuilt from the south
+  row on the ranks that hold it and broadcast, and `vbulk` is their depth
+  integral as on a cold start. The warm-start outflow test gains a y-profile
+  inflow cold-versus-warm case on one and on two ranks in y.
 
 ### Added
 

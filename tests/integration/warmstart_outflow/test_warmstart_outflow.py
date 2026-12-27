@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Warm-start convective outflow velocity regression tests.
 
-Verifies three bugs/paths in convective scalar outflow (BCxs = 2 / BCys = 2) with
+Verifies five bugs/paths in convective scalar outflow (BCxs = 2 / BCys = 2) with
 luvolflowr = .true., using the bounded kappa advection scheme (iadv_sv = 7) and a
 continuous scalar point source 4 m upstream of the open outlet so a strong scalar
 gradient crosses the outlet cell and its ghost cell:
@@ -32,6 +32,23 @@ gradient crosses the outlet cell and its ghost cell:
    at the north ghost cell sv0(je + 1). Here modboundary sets vouttot = vbulk, directly
    testing the modstartup warm-start ubulk/vbulk vertical integration (without which
    vbulk remained 0 on warm start and froze sv0(je + 1)).
+4. Warm-started profile-inflow runs with luvolflowr = .true. (BCxm = 2, u_inflow =
+   4.0 m/s, unused uflowrate = 1.0 m/s, BCtops = 2) against the continuous cold run,
+   on one rank and on two ranks in x, over the whole scalar field at every common
+   restart time. Here uouttot = ubulk is frozen at its start-up value: the cold
+   start integrates the inlet profile, while the warm start used to take the
+   domain-averaged u0 at the restart (and left vbulk to the v0av fallback), so the
+   outlet ran at a different speed after the restart. The warm start now rebuilds
+   the inlet profile on the inlet rank, broadcasts it and integrates it as the
+   cold start does, so the two runs agree to round-off. BCtops = 2 reads sv_top,
+   which the in/outflow warm-start branch did not allocate (segmentation fault).
+5. Warm-started y-profile-inflow runs (BCxm = 1, BCym = 2, v_inflow = 2.0 m/s,
+   luvolflowr = .true. so that vouttot = vbulk is frozen at start-up) against the
+   continuous cold run, on one rank and on two ranks in y, over the whole scalar
+   field at every common restart time. The in/outflow warm start used to rebuild
+   every inlet profile from the west column, which for a y inlet is an interior
+   column, so the south inlet imposed a wrong profile after the restart. The
+   profiles are now rebuilt from the south row when the only profile inlet is in y.
 
 Environment:
   UDALES_BUILD            path to the u-dales executable
@@ -84,12 +101,13 @@ def _shell_prefix() -> str:
     )
 
 
-def _run(run_dir: Path) -> subprocess.CompletedProcess:
-    mpi_env.preflight(1)
+def _run(run_dir: Path, nranks: int = 1) -> subprocess.CompletedProcess:
+    """Run the case on nranks MPI ranks (nprocx * nprocy of the namelist)."""
+    mpi_env.preflight(nranks)
     mpiexec, extra_args = mpi_env.mpi_exec_and_args()
     command = (
         f"{_shell_prefix()}cd '{run_dir}' && "
-        f"'{mpiexec}' {extra_args} -n 1 '{UDALES_BUILD}' namoptions.{CASE_ID}"
+        f"'{mpiexec}' {extra_args} -n {nranks} '{UDALES_BUILD}' namoptions.{CASE_ID}"
     )
     return subprocess.run(
         ["bash", "-c", command], cwd=REPO_ROOT, check=False, capture_output=True, text=True
@@ -159,6 +177,9 @@ def _write_namoptions(
     bcxs: int = 2,
     bcys: int = 1,
     startfile: str = "",
+    nprocx: int = 1,
+    nprocy: int = 1,
+    bctops: int = 1,
 ) -> None:
     warm_lines = ""
     scal_extra = "lscasrc      = .true.\nnscasrc      = 1\n"
@@ -168,7 +189,7 @@ def _write_namoptions(
             f"startfile    = '{startfile}'\n"
         )
         scal_extra += "lreadscal    = .true.\n"
-    bctopm = 3 if bcxm == 2 else 1
+    bctopm = 3 if (bcxm == 2 or bcym == 2) else 1
     luvol_str = ".true." if luvolflowr else ".false."
     lvvol_str = ".true." if lvvolflowr else ".false."
     text = f"""&RUN
@@ -179,8 +200,8 @@ dtmax        = {dtmax:g}
 ladaptive    = .false.
 libm         = .false.
 lles         = .true.
-nprocx       = 1
-nprocy       = 1
+nprocx       = {nprocx}
+nprocy       = {nprocy}
 {warm_lines}/
 
 &OUTPUT
@@ -219,7 +240,7 @@ BCym         = {bcym}
 BCxs         = {bcxs}
 BCys         = {bcys}
 BCtopm       = {bctopm}
-BCtops       = 1
+BCtops       = {bctops}
 /
 
 &SCALARS
@@ -244,22 +265,58 @@ dpdx         = 0.
 
 
 def _read_scalar_with_halo(
-    inits_path: Path, itot: int = 16, jtot: int = 16, ktot: int = 32
+    inits_path: Path, imax: int = 16, jmax: int = 16, ktot: int = 32
 ) -> Tuple[float, np.ndarray]:
-    """Read (timee, sv0[kb:ke, jb-1:je+1, ib-1:ie+1]) of shape (ktot, jtot+2, itot+2) from inits*."""
+    """Read (timee, sv0[kb:ke, jb-1:je+1, ib-1:ie+1]) of shape (ktot, jmax+2, imax+2) from one inits* file."""
     recs = _records(inits_path)
-    # modsave writes sv0 in record 0 (shape (ktot+1, jtot+2, itot+2) for ih=jh=kh=1), then timee in record 1
-    sv0 = np.frombuffer(recs[0], dtype="<f8").reshape((ktot + 1, jtot + 2, itot + 2))
+    # modsave writes sv0 in record 0 (shape (ktot+1, jmax+2, imax+2) for ih=jh=kh=1), then timee in record 1
+    sv0 = np.frombuffer(recs[0], dtype="<f8").reshape((ktot + 1, jmax + 2, imax + 2))
     (timee,) = struct.unpack("<d", recs[1][:8])
     return timee, sv0[:-1, :, :]
 
 
-def _read_all_scalars(run_dir: Path) -> Dict[float, np.ndarray]:
-    """Map timee (rounded to 1e-9 s) -> sv0 field for every inits file of a run."""
-    fields: Dict[float, np.ndarray] = {}
+def _read_all_scalars(
+    run_dir: Path, nprocx: int = 1, nprocy: int = 1, itot: int = 16, jtot: int = 16
+) -> Dict[float, np.ndarray]:
+    """Map timee (rounded to 1e-9 s) -> global sv0 field (ktot, jtot+2, itot+2) for every restart of a run.
+
+    Restart files are written per rank as inits<ntrun>_<x>_<y>.<expnr>. The interior cells of
+    the ranks are concatenated along x and y and the outer ghost cells of the first/last rank
+    in each direction are kept, so the result has the same shape as a single-rank field.
+    """
+    by_step: Dict[str, Dict[Tuple[int, int], Path]] = {}
     for path in sorted(run_dir.glob(f"inits*.{CASE_ID}")):
-        timee, sv0 = _read_scalar_with_halo(path)
-        fields[round(timee, 9)] = sv0
+        stem = path.name.split(".")[0]  # inits<ntrun>_<x>_<y>
+        _, xr, yr = stem.split("_")
+        by_step.setdefault(stem[:13], {})[(int(xr), int(yr))] = path
+    fields: Dict[float, np.ndarray] = {}
+    imax, jmax = itot // nprocx, jtot // nprocy
+    for step, paths in by_step.items():
+        if len(paths) != nprocx * nprocy:
+            raise AssertionError(f"restart {step}: expected {nprocx * nprocy} rank files, found {sorted(paths)}")
+        times: list = []
+        rows = []
+        for yr in range(nprocy):
+            parts = []
+            for xr in range(nprocx):
+                timee, sv0 = _read_scalar_with_halo(paths[(xr, yr)], imax=imax, jmax=jmax)
+                times.append(timee)
+                parts.append(sv0)
+            if nprocx == 1:
+                rows.append(parts[0])
+            else:
+                rows.append(np.concatenate(
+                    [parts[0][:, :, :1]] + [p[:, :, 1:-1] for p in parts] + [parts[-1][:, :, -1:]], axis=2
+                ))
+        if max(times) - min(times) > 1e-12:
+            raise AssertionError(f"restart {step}: ranks disagree on timee {times}")
+        if nprocy == 1:
+            field = rows[0]
+        else:
+            field = np.concatenate(
+                [rows[0][:, :1, :]] + [r[:, 1:-1, :] for r in rows] + [rows[-1][:, -1:, :]], axis=1
+            )
+        fields[round(times[0], 9)] = field
     return fields
 
 
@@ -307,7 +364,11 @@ class WarmstartOutflow(unittest.TestCase):
         t_split: float = 0.5,
         t_end: float = 3.0,
         warm: bool = True,
+        nprocx: int = 1,
+        nprocy: int = 1,
+        bctops: int = 1,
     ) -> Dict[float, np.ndarray]:
+        nranks = nprocx * nprocy
         with tempfile.TemporaryDirectory(prefix=f"udales_outflow_bcxm{bcxm}_bcys{bcys}_") as td:
             run_dir = Path(td)
             shutil.copytree(CASE_DIR, run_dir, dirs_exist_ok=True)
@@ -332,10 +393,13 @@ class WarmstartOutflow(unittest.TestCase):
                     bcxs=bcxs,
                     bcys=bcys,
                     lwarmstart=False,
+                    nprocx=nprocx,
+                    nprocy=nprocy,
+                    bctops=bctops,
                 )
-                res = _run(run_dir)
+                res = _run(run_dir, nranks)
                 self.assertEqual(res.returncode, 0, msg=f"cold run failed:\n{res.stdout}\n{res.stderr}")
-                fields = _read_all_scalars(run_dir)
+                fields = _read_all_scalars(run_dir, nprocx, nprocy)
                 self.assertGreater(len(fields), 1, msg=f"expected inits files at every step, found {sorted(fields)}")
                 return fields
 
@@ -354,11 +418,14 @@ class WarmstartOutflow(unittest.TestCase):
                 bcxs=bcxs,
                 bcys=bcys,
                 lwarmstart=False,
+                nprocx=nprocx,
+                nprocy=nprocy,
+                bctops=bctops,
             )
-            res1 = _run(run_dir)
+            res1 = _run(run_dir, nranks)
             self.assertEqual(res1.returncode, 0, msg=f"cold stage failed:\n{res1.stdout}\n{res1.stderr}")
             initd = sorted(run_dir.glob(f"initd*.{CASE_ID}"))
-            self.assertEqual(len(initd), 1, msg=f"expected 1 initd file, found {initd}")
+            self.assertEqual(len(initd), nranks, msg=f"expected {nranks} initd file(s), found {initd}")
 
             # Stage 2: warm start from t_split to t_end
             _write_namoptions(
@@ -376,10 +443,13 @@ class WarmstartOutflow(unittest.TestCase):
                 bcys=bcys,
                 lwarmstart=True,
                 startfile=initd[0].name,
+                nprocx=nprocx,
+                nprocy=nprocy,
+                bctops=bctops,
             )
-            res2 = _run(run_dir)
+            res2 = _run(run_dir, nranks)
             self.assertEqual(res2.returncode, 0, msg=f"warm stage failed:\n{res2.stdout}\n{res2.stderr}")
-            fields = _read_all_scalars(run_dir)
+            fields = _read_all_scalars(run_dir, nprocx, nprocy)
             self.assertGreater(len(fields), 2, msg=f"expected inits files at every step, found {sorted(fields)}")
             return fields
 
@@ -471,6 +541,72 @@ class WarmstartOutflow(unittest.TestCase):
         # the initial profile, the warm start the field at the restart, and v is not forced.
         self.assertLess(ghost_rel_err, VBULK_RTOL, msg=f"warm north ghost diverged from cold (rel_err={ghost_rel_err:.3e})")
         self.assertLess(north_rel_err, VBULK_RTOL, msg=f"warm north cell diverged from cold (rel_err={north_rel_err:.3e})")
+
+    def test_profile_inflow_warmstart_matches_cold(self) -> None:
+        """Warm-started BCxm=2 + luvolflowr (uouttot = ubulk) must reproduce the continuous cold run, on 1 and 2 x-ranks."""
+        for nprocx in (1, 2):
+            with self.subTest(nprocx=nprocx):
+                common = dict(
+                    bcxm=2,
+                    u_init=4.0,
+                    luvolflowr=True,
+                    uflowrate=1.0,
+                    t_split=0.5,
+                    t_end=2.0,
+                    nprocx=nprocx,
+                    bctops=2,  # reads sv_top, which the in/outflow warm start did not allocate
+                )
+                cold = self._run_cold_or_warm(**common, warm=False)
+                warm = self._run_cold_or_warm(**common, warm=True)
+                t, sv_cold, _ = _at_last_common_time(cold, warm)
+                self.assertGreater(t, 1.5, msg=f"last common restart time {t} too early")
+                peak = float(sv_cold.max())
+                self.assertGreater(peak, 0.5, msg=f"plume too weak (peak={peak:.4f})")
+                field_rel_err, t_field = _max_rel_err_over_common_times(warm, cold, lambda f: f, peak)
+                ghost_rel_err, t_ghost = _max_rel_err_over_common_times(warm, cold, lambda f: f[:, 1:-1, -1], peak)
+                print(
+                    f"[BCxm=2 cold-vs-warm nprocx={nprocx}] t_last={t:.3f}  field_rel_err={field_rel_err:.3e} (t={t_field:.3f})  "
+                    f"east_ghost_rel_err={ghost_rel_err:.3e} (t={t_ghost:.3f})",
+                    flush=True,
+                )
+                # Unfixed: ubulk from the domain-averaged u0 at the restart instead of the inlet
+                # profile gives ~1e-4 at the east ghost cell from the first restarted step.
+                self.assertLess(field_rel_err, RESTART_RTOL, msg=f"warm start diverged from cold (rel_err={field_rel_err:.3e})")
+
+    def test_y_profile_inflow_warmstart_matches_cold(self) -> None:
+        """Warm-started BCym=2 (y profile inlet) + luvolflowr (vouttot = vbulk) must reproduce the continuous cold run, on 1 and 2 y-ranks."""
+        for nprocy in (1, 2):
+            with self.subTest(nprocy=nprocy):
+                common = dict(
+                    bcxm=1,
+                    bcym=2,
+                    bcxs=1,
+                    bcys=2,
+                    u_init=0.0,
+                    v_init=2.0,
+                    luvolflowr=True,
+                    lvvolflowr=False,
+                    uflowrate=0.0,
+                    source_xyz=(8.0, 12.0, 16.0),
+                    t_split=0.5,
+                    t_end=2.0,
+                    nprocy=nprocy,
+                )
+                cold = self._run_cold_or_warm(**common, warm=False)
+                warm = self._run_cold_or_warm(**common, warm=True)
+                t, sv_cold, _ = _at_last_common_time(cold, warm)
+                self.assertGreater(t, 1.5, msg=f"last common restart time {t} too early")
+                peak = float(sv_cold.max())
+                self.assertGreater(peak, 0.5, msg=f"plume too weak (peak={peak:.4f})")
+                field_rel_err, t_field = _max_rel_err_over_common_times(warm, cold, lambda f: f, peak)
+                south_rel_err, t_south = _max_rel_err_over_common_times(warm, cold, lambda f: f[:, 0, 1:-1], peak)
+                print(
+                    f"[BCym=2 cold-vs-warm nprocy={nprocy}] t_last={t:.3f}  field_rel_err={field_rel_err:.3e} (t={t_field:.3f})  "
+                    f"south_ghost_rel_err={south_rel_err:.3e} (t={t_south:.3f})",
+                    flush=True,
+                )
+                # Unfixed: the inlet profiles were rebuilt from the west column, not the south row.
+                self.assertLess(field_rel_err, RESTART_RTOL, msg=f"warm start diverged from cold (rel_err={field_rel_err:.3e})")
 
 
 if __name__ == "__main__":

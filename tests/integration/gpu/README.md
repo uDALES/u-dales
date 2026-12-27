@@ -150,11 +150,10 @@ profile inlet, a convective outlet in x and a prescribed volume flow rate. It
 covers the warm-start path uDALES #435 and #449 fixed - the outlet velocity
 taken from `uflowrate` and the pre-loop boundary call that must not advance the
 restarted outlet ghost cells - which the host and the device implement
-separately. Its cold-versus-warm round trip is bit-exact like the default's
-and is known to fail until uDALES #451 is fixed on master: the warm-start
-in/outflow branch recomputes the bulk velocity the convective outlet uses from
-the field instead of the inlet profile. The CPU/GPU parity checks of the
-variant pass; the round trip is kept strict so the fix is noticed.
+separately. Its cold-versus-warm round trip is bit-exact like the default's;
+it exposed uDALES #451 (the warm start took the bulk velocity the convective
+outlet uses from the field instead of the inlet profile), fixed on master by
+#452.
 
 ## Comparison contract
 
