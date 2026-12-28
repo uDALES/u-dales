@@ -110,17 +110,28 @@ folded into `updateHostAfterPoiss`.
 5. **The surface energy balance closes.** Row one of the system says
 
    ```
-   faclam(n,1)*facTdash(n,1) = boltz*facem(n)*Told^3*Tnew - (SW + LWin + H + E)
+   faclam(n,1)*facTdash(n,1) = boltz*facem(n)*Told^4 - (SW + LWin + H + E)
    ```
 
-   which the test checks against `faclam`, the returned `facTdash`, and the
-   four flux terms it set itself. That is the physics rather than a second copy
-   of the algebra: it never builds A, B, C, D or E.
+   with the emitted longwave explicit from the temperature at the start of the
+   step (uDALES #445: the same emission `calclw` sends to the other facets and
+   the sky, so the exchange conserves energy). The test checks this against
+   `faclam`, the returned `facTdash`, and the four flux terms it set itself,
+   writing the emission out rather than reading `facLWout` back. That is the
+   physics rather than a second copy of the algebra: it never builds A, B, C,
+   D or E.
 6. **The innermost layer is held.** The last row of the system exists to pin
    it, so `facT(n,nfaclyrs+1)` must not move.
 7. **`calclw` agrees with itself.** The sparse and dense view-factor paths are
-   two separate loops that must produce the same incoming longwave. The test
-   builds the dense matrix from the sparse triplets and runs both.
+   two separate loops that must produce the same incoming longwave. Since
+   uDALES #445 `calclw` solves the exchange with reflections by Jacobi
+   iteration to within `rad_atol + rad_rtol*L_down` of the exact solution, so
+   the test builds the dense matrix from the sparse triplets and runs both
+   twice: with the case's own emissivities, which must agree to twice that
+   criterion, and with every facet black (no reflections, one exact pass),
+   which must agree to round-off. `calclw` also sizes its iteration from the
+   view factors it sees on its first call, so the test makes that call before
+   `quiesce` blanks them.
 
 ## Negative controls
 
@@ -132,7 +143,7 @@ cannot fail says nothing about the check beside it.
   phase 1 pass for free.
 - A 1% flux imbalance must move a facet that the balanced case left still.
 - The surface closure is re-evaluated with the **new** surface temperature in
-  the linearisation instead of the old one, and again with the sensible heat
+  the emission instead of the old one, and again with the sensible heat
   term dropped. Both must break it. The first one also proves the surface moved
   far enough for `Told` and `Tnew` to be told apart at all — without enough
   heating that control quietly passes for the wrong reason.

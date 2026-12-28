@@ -2902,11 +2902,16 @@ contains
   !!   - The surface energy balance closes: the conducted flux out of the
   !!     surface equals what went in, minus what was radiated. This uses only
   !!     faclam, facTdash and the forcing the test itself set, so it is the
-  !!     physics rather than a second copy of the algebra.
+  !!     physics rather than a second copy of the algebra. The emitted
+  !!     longwave is explicit from the start-of-step temperature (uDALES
+  !!     #445), and the test writes that term out itself instead of reading
+  !!     facLWout back.
   !!   - The innermost layer is held fixed, which is what the last row of the
   !!     system is for.
   !!   - calclw agrees with itself: the sparse and dense view-factor paths are
-  !!     two separate loops that must produce the same incoming longwave.
+  !!     two separate loops that must produce the same incoming longwave - to
+  !!     round-off when nothing reflects, and within the radiosity iteration's
+  !!     own convergence criterion when it does.
   !!
   !! Every check has a negative control that deliberately breaks it, and the
   !! controls are themselves asserted to fire - a control that cannot fail
@@ -2918,7 +2923,7 @@ contains
     use modEB,     only : EB, initEB, intqH, calclw
     use initfac,   only : readfacetfiles
     use initfac,   only : facT, facTdash, faclam, faccp, facd, facem, faca, &
-                          facets, faclGR, netsw, facLWin, svf, vf, vfsparse, &
+                          facets, faclGR, netsw, facLWin, facLWout, svf, vf, vfsparse, &
                           ivfsparse, jvfsparse, fachf, facef, fachfi, facefi, &
                           fachfsum, facefsum, facwsoil, lfacetprops_dirty
     use modmpi,    only : nprocs
@@ -2937,12 +2942,13 @@ contains
     logical :: all_passed, control_fired, layered
     integer :: n, j, stage, nlive
     real    :: rank_sum, want, got, tol, resid, scale, worst
-    real    :: moved, lhs, rhs, dsum, dshare, ab_n, bb1
+    real    :: moved, lhs, rhs, dsum, dshare, bb1, lwtol
 
     ! Saved state. EB is destructive: it rewrites the temperatures, resets the
     ! integrated fluxes and advances the energy balance clock.
     real,    allocatable :: facT_s(:,:), facTdash_s(:,:), netsw_s(:), svf_s(:)
     real,    allocatable :: facLWin_s(:), fachfi_s(:), facefi_s(:), facwsoil_s(:)
+    real,    allocatable :: facLWout_s(:), facem_s(:)
     real,    allocatable :: fachf_s(:), facef_s(:), vfsparse_s(:)
     real,    allocatable :: faclam_s(:,:), faccp_s(:,:), facd_s(:,:)
     logical, allocatable :: faclGR_s(:)
@@ -2975,6 +2981,11 @@ contains
     ! none of the properties below depend on the output.
     lwriteEBfiles = .false.
     call readfacetfiles
+    ! initEB sets the first EB interval from timee, tEB and tnextEB (uDALES
+    ! #445), which modstartup would have set by now in a real run. Here the
+    ! clock is the test's own, see quiesce and fire, so give it a defined
+    ! start: a Debug build traps on the uninitialised timee otherwise.
+    timee = 0.
     call initEB
 
     if (nfcts < 1 .or. .not. allocated(facT)) then
@@ -3004,12 +3015,22 @@ contains
       allocate(netsw_s,    source=netsw)
       allocate(svf_s,      source=svf)
       allocate(facLWin_s,  source=facLWin)
+      allocate(facLWout_s, source=facLWout)
+      allocate(facem_s,    source=facem)
       allocate(facwsoil_s, source=facwsoil)
       allocate(faclam_s,   source=faclam)
       allocate(faccp_s,    source=faccp)
       allocate(facd_s,     source=facd)
       if (allocated(vfsparse)) allocate(vfsparse_s, source=vfsparse)
     end if
+
+    ! calclw sizes its radiosity iteration on its first call: the contraction
+    ! factor of the reflections is computed once, from the emissivities and
+    ! view factors it finds then, and kept (uDALES #445). That first call has
+    ! to see the case's own view factors, not the blanked ones quiesce leaves
+    ! behind, or every later call would stop after a single pass and check 6
+    ! would compare two unconverged iterates.
+    if (myid == 0 .and. lvfsparse .and. nnz > 0 .and. allocated(vfsparse)) call calclw
 
     ! Give the wall a real profile before anything else runs.
     !
@@ -3402,9 +3423,10 @@ contains
         if (.not. live(n)) cycle
 
         told(1:nfaclyrs+1) = facT_old(n,1:nfaclyrs+1)
-        ab_n = boltz*facem(n)*told(1)**3/faclam(n,1)
-        bb1  = -(netsw(n) + facLWin(n) + H0 + E0)/faclam(n,1)
-        tdold(1) = bb1 + ab_n*told(1)
+        ! row one at the old state, emission explicit from told(1): see
+        ! surface_residual
+        bb1  = -(netsw(n) + facLWin(n) - boltz*facem(n)*told(1)**4 + H0 + E0)/faclam(n,1)
+        tdold(1) = bb1
         do j = 1, nfaclyrs
           if (facd(n,j) <= 0.) then
             tdold(j+1) = -tdold(j)
@@ -3447,6 +3469,14 @@ contains
     ! ------------------------------------------------------------------
     ! 6. calclw: the sparse and dense paths are the same calculation
     ! ------------------------------------------------------------------
+    ! Since uDALES #445 calclw solves the radiosity exchange, reflections
+    ! included, by Jacobi iteration to within rad_atol + rad_rtol*L_down of
+    ! the exact solution, so two converged answers agree to twice that and no
+    ! better. The storage format only enters the view-factor product F*J,
+    ! which is exact in both paths. So this is checked twice: with the case's
+    ! own emissivities to the iteration's criterion, and with every facet
+    ! black (emissivity 1: nothing reflects, the iteration lands on the exact
+    ! answer in one pass) to round-off.
     if (myid == 0 .and. lvfsparse .and. nnz > 0 .and. allocated(vfsparse)) then
       allocate(lw_sparse(1:nfcts), lw_dense(1:nfcts))
       ! quiesce blanked the radiative environment; put the case's own view
@@ -3456,22 +3486,46 @@ contains
       do n = 1, nfcts
         facT(n,1) = 280. + real(mod(n, 11))
       end do
-
-      call calclw
-      lw_sparse = facLWin(1:nfcts)
-
       allocate(vf(1:nfcts,1:nfcts)); vf = 0.
       do n = 1, nnz
         vf(ivfsparse(n), jvfsparse(n)) = vf(ivfsparse(n), jvfsparse(n)) + vfsparse(n)
       end do
+
+      ! (a) the case's own emissivities, to the convergence criterion. The
+      ! 0.1 W/m2 and 1e-3 are modEB's rad_atol and rad_rtol, the values
+      ! master's facet radiation balance test pins as well.
+      lvfsparse = .true.
+      call calclw
+      lw_sparse = facLWin(1:nfcts)
+      lvfsparse = .false.
+      call calclw
+      lw_dense = facLWin(1:nfcts)
+      lwtol = 2. * (0.1 + 1.e-3 * minval(abs(lw_sparse)))
+      if (maxval(abs(lw_dense - lw_sparse)) > lwtol) then
+        write(*,'(A,ES23.15,A,ES10.3,A)') &
+          'FAIL: sparse and dense calclw disagree by ', maxval(abs(lw_dense - lw_sparse)), &
+          ' W/m2, more than twice the radiosity convergence criterion of ', lwtol/2., ' W/m2'
+        all_passed = .false.
+      end if
+      if (maxval(abs(lw_sparse)) <= 0.) then
+        call fail('control: the incoming longwave is identically zero', 0)
+      end if
+
+      ! (b) black facets: nothing reflects, the radiosity is the emission, and
+      ! both paths reduce to the one product F*(sigma*T^4) + svf*L_sky.
+      facem(1:nfcts) = 1.
+      lvfsparse = .true.
+      call calclw
+      lw_sparse = facLWin(1:nfcts)
       lvfsparse = .false.
       call calclw
       lw_dense = facLWin(1:nfcts)
 
       tol = 1.e-11 * max(1., maxval(abs(lw_sparse)))
       if (maxval(abs(lw_dense - lw_sparse)) > tol) then
-        if (myid == 0) write(*,'(A,ES23.15)') &
-          'FAIL: sparse and dense calclw disagree by ', maxval(abs(lw_dense - lw_sparse))
+        write(*,'(A,ES23.15)') &
+          'FAIL: sparse and dense calclw disagree without reflections by ', &
+          maxval(abs(lw_dense - lw_sparse))
         all_passed = .false.
       end if
 
@@ -3485,6 +3539,7 @@ contains
         call fail('control: removing a view factor changed no incoming longwave', 0)
       end if
 
+      facem(1:nfcts) = facem_s(1:nfcts)
       lvfsparse = .true.
       deallocate(vf)
       deallocate(lw_sparse, lw_dense)
@@ -3512,6 +3567,8 @@ contains
       netsw    = netsw_s
       svf      = svf_s
       facLWin  = facLWin_s
+      facLWout = facLWout_s
+      facem    = facem_s
       facwsoil = facwsoil_s
       faclam   = faclam_s
       faccp    = faccp_s
@@ -3534,7 +3591,7 @@ contains
     deallocate(facT_s, fachf_s, facef_s, faclGR_s, facT_old, told, tdold)
     deallocate(fachfi_s, facefi_s)
     if (myid == 0) then
-      deallocate(facTdash_s, netsw_s, svf_s, facLWin_s)
+      deallocate(facTdash_s, netsw_s, svf_s, facLWin_s, facLWout_s, facem_s)
       deallocate(facwsoil_s, faclam_s, faccp_s, facd_s)
       if (allocated(vfsparse_s)) deallocate(vfsparse_s)
     end if
@@ -3613,25 +3670,27 @@ contains
 
     !> Residual of the surface energy balance for facet n.
     !!
-    !! Row one of the system is lam1*dT/dz = LWout - (SW + LWin + H + E), with
-    !! the outgoing longwave linearised as boltz*em*Told^3*Tnew. Everything on
-    !! the right is either set by this test or read back from the facet, so
-    !! this is the physics and not a second copy of the matrix algebra.
+    !! Row one of the system is lam1*dT/dz = LWout - (SW + LWin + H + E). Since
+    !! uDALES #445 the outgoing longwave is explicit, boltz*em*Told^4 from the
+    !! temperature at the start of the step: the same emission calclw sends to
+    !! the other facets and the sky, so the exchange conserves energy. The test
+    !! writes that term out itself rather than reading facLWout back, so this
+    !! is the physics and not a second copy of the matrix algebra, and it also
+    !! pins that EB took the emission from the start-of-step temperature.
     !!
-    !! variant 2 uses the new surface temperature in the linearisation instead
-    !! of the old one; drop_h subtracts a sensible heat flux that should be
-    !! there. Both are negative controls.
+    !! variant 2 uses the new surface temperature in the emission instead of
+    !! the old one; drop_h subtracts a sensible heat flux that should be there.
+    !! Both are negative controls.
     real function surface_residual(idx, variant, drop_h)
       integer, intent(in) :: idx, variant
       real,    intent(in) :: drop_h
-      real :: lwout, influx, tcube
+      real :: lwout, influx
 
       if (variant == 2) then
-        tcube = facT(idx,1)**3
+        lwout = boltz * facem(idx) * facT(idx,1)**4
       else
-        tcube = facT_old(idx,1)**3
+        lwout = boltz * facem(idx) * facT_old(idx,1)**4
       end if
-      lwout  = boltz * facem(idx) * tcube * facT(idx,1)
       influx = netsw(idx) + facLWin(idx) + (H0 - drop_h) + E0   ! fachfsum, facefsum
       surface_residual = faclam(idx,1) * facTdash(idx,1) - lwout + influx
     end function surface_residual
