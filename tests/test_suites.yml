@@ -278,6 +278,17 @@ groups:
           - "{python}"
           - "{tests_dir}/integration/facet_pressure_variance/test_facet_pressure_variance.py"
 
+      - label: "supported: moist thermodynamics, MO surface and radiation"
+        class: supported
+        kind: integration
+        component: solver
+        platform: hpc
+        cost: medium
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/thermo/test_thermo.py"
+
   supported-macos:
     includes:
       - python-library

@@ -33,7 +33,7 @@ module instant
                          tinstantstart, tinstantdump, dt, timee, btime, runtime, &
                          xf, yf, zf, xh, yh, zh
   use modfields,  only : um, vm, wm, thlm, qtm, svm, ql0, exnf, presf, pres0, &
-                         tau_x, tau_y, tau_z, thl_flux
+                         tau_x, tau_y, tau_z, thl_flux, dthvdz
   use modpois,    only : p, pup, pvp, pwp
   use modibm,     only : mask_u, mask_v, mask_w, mask_c
   use modthermodynamics, only : air_temperature, relative_humidity
@@ -44,7 +44,7 @@ module instant
   use netcdf
   implicit none
   private
-  public :: instant_init, instant_main, instant_exit
+  public :: instant_init, instant_main, instant_exit, instant_write_initial_field
   save
 
   real    :: tnextinstantdump
@@ -208,6 +208,15 @@ module instant
       call instant_field_exit
     end subroutine instant_exit
 
+    !> Write the initial fields, before the first time step, as the first record of the
+    !> instantaneous field output (runmode RUN_INIT_DUMP, a test hook: the run stops after it).
+    subroutine instant_write_initial_field
+      implicit none
+      if (.not. (linstantdump .and. lfielddump)) return
+      call instant_prepare
+      call instant_field_main
+    end subroutine instant_write_initial_field
+
     subroutine instant_field_init
       implicit none
       integer :: ilow, ihigh, jlow, jhigh, klow, khigh
@@ -275,6 +284,9 @@ module instant
           case('qt')
             call ncinfo(fldVars(n,:), 'qt', 'Total water specific humidity', 'kg/kg', 'tttt')
             pfields(n)%point => qtm(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh)
+          case('dt')
+            if (myid == 0) write(0, *) 'ERROR: fieldvars code dt (dthvdz) is not available with halos'
+            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
           case('s1')
             call ncinfo(fldVars(n,:), 's1', 'scalar concentration field 1', 'g/m^3', 'tttt')
             pfields(n)%point => svm(ib-ih:ie+ih, jb-jh:je+jh, kb-kh:ke+kh, 1)
@@ -329,6 +341,9 @@ module instant
           case('qt')
             call ncinfo(fldVars(n,:), 'qt', 'Total water specific humidity', 'kg/kg', 'tttt')
             pfields(n)%point => qtm(ib:ie, jb:je, kb:ke)
+          case('dt')
+            call ncinfo(fldVars(n,:), 'dthvdz', 'Vertical gradient of the virtual potential temperature', 'K/m', 'tttt')
+            pfields(n)%point => dthvdz(ib:ie, jb:je, kb:ke)
           case('s1')
             call ncinfo(fldVars(n,:), 's1', 'scalar concentration field 1', 'g/m^3', 'tttt')
             pfields(n)%point => svm(ib:ie, jb:je, kb:ke, 1)
@@ -410,7 +425,7 @@ module instant
             call register_derived(n, DERIV_DWDZ)
           case default
             print *, "Invalid field variables name. Check namoptions setting for 'fieldvars'. &
-                      &The variables can be only from the list: u0,v0,w0,p0,pa,th,ta,rh,qt,ql,s1,s2,s3,s4,s5,tx,ty,tz,hf,mu,mv,mw,mc, &
+                      &The variables can be only from the list: u0,v0,w0,p0,pa,th,ta,rh,qt,ql,dt,s1,s2,s3,s4,s5,tx,ty,tz,hf,mu,mv,mw,mc, &
                       &pd,pu,pv,pw,rs,du,dv,dw,di,ux,vy,wz. &
                       &There should not be any space in the string."
             STOP 1

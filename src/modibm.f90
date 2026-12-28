@@ -31,7 +31,7 @@ module modibm
              nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
              nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
              nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c, &
-             mask_u, mask_v, mask_w, mask_c, wallfunheat
+             mask_u, mask_v, mask_w, mask_c, wallfunheat, mo_facet_means, mo_cells_update
 
     abstract interface
       function interp_velocity(i,j,k)
@@ -44,6 +44,14 @@ module modibm
       real function interp_temperature(i,j,k)
         integer, intent(in) :: i, j, k
       end function interp_temperature
+    end interface
+
+    abstract interface
+      real function interp_scalar(var,i,j,k)
+        use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+        real, intent(in) :: var(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)
+        integer, intent(in) :: i, j, k
+      end function interp_scalar
     end interface
 
    logical :: lbottom = .false.
@@ -102,9 +110,38 @@ module modibm
      integer, allocatable :: recids_c_loc(:,:)
      logical, allocatable :: lcomprec_loc(:)
      logical, allocatable :: lskipsec_loc(:)
+     ! iwallmom = 4: local Monin-Obukhov state per section on this rank. mo_obl = 0 marks a
+     ! section not visited yet (L is never 0); mo_tskin/mo_qskin are the diagnosed surface values.
+     ! With iwalltemp = 2 (mo_section_tskin) also the transfer coefficient Cs, csu = Cs max(|U|, 0.1)
+     ! (= 1/ra) and the upward-positive fluxes w'thl', w'qt' of the last update.
+     real   , allocatable :: mo_obl(:), mo_tskin(:), mo_qskin(:), mo_ustar(:)
+     real   , allocatable :: mo_cs(:), mo_csu(:), mo_wthl(:), mo_wqt(:)
    end TYPE bound_info_type
 
    type(bound_info_type) :: bound_info_u, bound_info_v, bound_info_w, bound_info_c
+
+   !> iwallmom = 4: facet n uses Monin-Obukhov if facnorm(n,3) >= cos(mo_maxslope)
+   logical, allocatable :: lfacmo(:)
+   !> iwallmom = 4: the c-grid sections of horizontal Monin-Obukhov facets on this rank
+   !> (indices into bound_info_c) and the first-level cell (modibmdata:mocell_*) of each
+   integer :: nmosecs_c = 0
+   integer, allocatable :: mosec_c(:), mosec_cell(:)
+   !> a facet is horizontal if facnorm(n,3) >= 1 - mo_horizontal_tol (round-off of the normal)
+   real, parameter :: mo_horizontal_tol = 1.e-6
+   !> iwallmom = 4: lmocsec(sec) marks the c-grid sections in mosec_c, whose Monin-Obukhov state
+   !> mo_cells_update computes before subgrid; with iwalltemp = 2 wallfunheat applies their fluxes
+   logical, allocatable :: lmocsec(:)
+   !> iwallmom = 4: area sums over the Monin-Obukhov c-grid sections of the last wallfunheat call,
+   !> (w'thl' A, w'qt' A, A) with upward-positive fluxes; bldump wtheta, wq (mo_facet_means)
+   real :: mo_flux_loc(3) = 0.
+   !> vegetation fraction of the iwallmoist = 2 resistance law (moist_flux)
+   real, parameter :: cveg_gr = 0.8
+   !> iwallmom = 4: format version of the initm restart files (mo_write_restart)
+   integer, parameter :: imorestartversion = 1
+   !> iwallmom = 4 with loneeqn: the e120, e12m ghost planes kb - 1 read from the initm files
+   !> (mo_read_restart), applied by modstartup:readinitfiles once the warm start has set the fields
+   logical :: lmoe12ghost = .false.
+   real, allocatable :: mo_e12ghost(:,:,:)
 
    integer :: nstatfac=7, ncidfac, nrecfac=0
    character(80), allocatable :: ncstatfac(:,:)
@@ -131,7 +168,7 @@ module modibm
    subroutine initibm
      use modglobal, only : libm, xhat, yhat, zhat, vec0, &
                            ib, ie, ih, jb, je, jh, kb, ke, kh, nsv, &
-                           iwallmom, lmoist, ltempeq, cexpnr, nfcts, lwritefac
+                           iwallmom, lmoist, ltempeq, cexpnr, nfcts, lwritefac, iwallmom_mo
      use decomp_2d, only : exchange_halo_z
      use modmpi,    only : myid
      use modstat_nc,only: open_nc, define_nc, ncinfo, writestat_dims_nc
@@ -176,6 +213,7 @@ module modibm
        call initibmwallfun('fluid_boundary_u.txt', 'facet_sections_u.txt', xhat, bound_info_u)
        call initibmwallfun('fluid_boundary_v.txt', 'facet_sections_v.txt', yhat, bound_info_v)
        call initibmwallfun('fluid_boundary_w.txt', 'facet_sections_w.txt', zhat, bound_info_w)
+       if (iwallmom == iwallmom_mo) call initibm_mo
      end if
 
      if (ltempeq .or. lmoist .or. nsv>0 .or. lwritefac) then
@@ -191,6 +229,7 @@ module modibm
        call solid(solid_info_c, mask_c, rhs, 0., ih, jh, kh)
        call exchange_halo_z(mask_c)!, opt_zlevel=(/ih,jh,0/))
      end if
+     if (iwallmom == iwallmom_mo) call initibm_mocells   ! needs the c-grid sections
 
      deallocate(rhs)
 
@@ -251,6 +290,276 @@ module modibm
    end subroutine initibm
 
 
+   !> iwallmom = 4: select the Monin-Obukhov facets by the slope of their normal, check
+   !> their roughness lengths and allocate the per-section MO state.
+   subroutine initibm_mo
+     use modglobal, only : nfcts, mo_maxslope, pi, iwalltemp
+     use initfac,   only : facnorm, facz0, facz0h
+     use modmpi,    only : myid, mpierr
+     use modsave,   only : write_mo_restart
+     integer :: n, nmo
+     character(len=40) :: wf
+
+     allocate(lfacmo(nfcts))
+     do n = 1, nfcts
+       lfacmo(n) = (facnorm(n,3) >= cos(mo_maxslope * pi / 180.))
+       if (lfacmo(n) .and. ((facz0(n) <= 0.) .or. (facz0h(n) <= 0.))) then
+         if (myid == 0) write(0, *) 'ERROR: iwallmom = 4: Monin-Obukhov facet ', n, &
+                                    ' needs z0 > 0 and z0h > 0 (factypes columns 3 and 4)'
+         call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
+       end if
+     end do
+     nmo = count(lfacmo)
+     ! the other facets: wfuno with its stability correction if the facet temperature is known
+     wf = 'the neutral wall function'
+     if (iwalltemp == 2) wf = 'the stability-corrected wall function'
+     if (myid == 0) write(*, '(a,i0,a,f5.1,a,i0,a,a)') ' iwallmom = 4: ', nmo, &
+       ' facets use Monin-Obukhov (slope <= ', mo_maxslope, ' deg), ', nfcts - nmo, &
+       ' use ', trim(wf)
+     call alloc_mo_state(bound_info_u)
+     call alloc_mo_state(bound_info_v)
+     call alloc_mo_state(bound_info_w)
+     write_mo_restart => mo_write_restart     ! modsave:writerestartfiles writes the initm files
+   end subroutine initibm_mo
+
+   !> iwallmom = 4: list the fluid cells that own a c-grid section of a horizontal
+   !> Monin-Obukhov facet (normal +z), on this rank (at a roof edge this can be a cell beside
+   !> the roof). In these cells the one-equation SGS TKE sources and dthvdz use the Monin-Obukhov
+   !> surface-layer gradients, as DALES does at its first level (mo_cells_update).
+   !> Sections with log(dist/max(z0,z0h)) <= 1 are left out, as in wallfunmom. Sloped Monin-Obukhov facets and all other walls get no such treatment.
+   subroutine initibm_mocells
+     use modglobal, only : ib, ie, jb, je, kb, ke, nfcts
+     use initfac,   only : facnorm, facz0, facz0h
+     use decomp_2d, only : zstart
+     use modmpi,    only : myid, comm3d, mpierr, mpi_sum
+     integer, allocatable :: cellid(:,:,:)
+     integer :: sec, fac, i, j, k, nloc(1), nglob(1), nrej
+
+     allocate(cellid(ib:ie,jb:je,kb:ke)); cellid = 0
+     allocate(mosec_c(bound_info_c%nfctsecsrank), mosec_cell(bound_info_c%nfctsecsrank))
+     allocate(lmocsec(bound_info_c%nfctsecsrank)); lmocsec = .false.
+     nmosecs_c = 0
+     nmocells = 0
+     do sec = 1, bound_info_c%nfctsecsrank
+       fac = bound_info_c%secfacids_loc(sec)
+       if (.not. lfacmo(fac)) cycle
+       if (facnorm(fac,3) < 1. - mo_horizontal_tol) cycle
+       if (bound_info_c%lskipsec_loc(sec)) cycle
+       if (log(bound_info_c%bnddst_loc(sec)/max(facz0(fac), facz0h(fac))) <= 1.) cycle
+       i = bound_info_c%secbndpts_loc(sec,1) - zstart(1) + 1
+       j = bound_info_c%secbndpts_loc(sec,2) - zstart(2) + 1
+       k = bound_info_c%secbndpts_loc(sec,3) - zstart(3) + 1
+       if (cellid(i,j,k) == 0) then
+         nmocells = nmocells + 1
+         cellid(i,j,k) = nmocells
+       end if
+       nmosecs_c = nmosecs_c + 1
+       mosec_c(nmosecs_c) = sec
+       lmocsec(sec) = .true.
+       mosec_cell(nmosecs_c) = cellid(i,j,k)
+     end do
+
+     allocate(mocell_ijk(nmocells,3), mocell_dudz(nmocells), mocell_dvdz(nmocells), &
+              mocell_dthldz(nmocells), mocell_dqtdz(nmocells), mocell_wsum(nmocells))
+     mocell_dudz = 0.; mocell_dvdz = 0.; mocell_dthldz = 0.; mocell_dqtdz = 0.
+     ! total section area of each cell, constant: the divisor of the area-weighted means
+     mocell_wsum = 0.
+     do sec = 1, nmosecs_c
+       mocell_wsum(mosec_cell(sec)) = mocell_wsum(mosec_cell(sec)) + bound_info_c%secareas_loc(mosec_c(sec))
+     end do
+     do k = kb, ke
+       do j = jb, je
+         do i = ib, ie
+           if (cellid(i,j,k) > 0) mocell_ijk(cellid(i,j,k),:) = (/ i, j, k /)
+         end do
+       end do
+     end do
+     deallocate(cellid)
+     call alloc_mo_state(bound_info_c)
+
+     nloc(1) = nmocells
+     call MPI_ALLREDUCE(nloc, nglob, 1, MPI_INTEGER, MPI_SUM, comm3d, mpierr)
+     lmocells = (nglob(1) > 0)
+     ! facets that are almost, but not within mo_horizontal_tol, horizontal get no first-level treatment
+     nrej = 0
+     do fac = 1, nfcts
+       if (lfacmo(fac) .and. (facnorm(fac,3) >= 1. - 1.e-3) .and. (facnorm(fac,3) < 1. - mo_horizontal_tol)) nrej = nrej + 1
+     end do
+     if ((myid == 0) .and. (nrej > 0)) write(0, '(a,i0,a,es8.1,a)') &
+       ' WARNING: iwallmom = 4: ', nrej, ' Monin-Obukhov facets are within 1e-3 of horizontal but not within ', &
+       mo_horizontal_tol, '; they get no first-level SGS treatment'
+     if (myid == 0) write(*, '(a,i0,a)') ' iwallmom = 4: ', nglob(1), &
+       ' cells above horizontal Monin-Obukhov facets use the surface-layer SGS treatment'
+   end subroutine initibm_mocells
+
+   subroutine alloc_mo_state(bound_info)
+     type(bound_info_type), intent(inout) :: bound_info
+     integer :: n
+     n = bound_info%nfctsecsrank
+     allocate(bound_info%mo_obl(n), bound_info%mo_tskin(n), bound_info%mo_qskin(n), bound_info%mo_ustar(n))
+     allocate(bound_info%mo_cs(n), bound_info%mo_csu(n), bound_info%mo_wthl(n), bound_info%mo_wqt(n))
+     bound_info%mo_obl = 0.
+     bound_info%mo_tskin = 0.
+     bound_info%mo_qskin = 0.
+     bound_info%mo_ustar = 0.
+     bound_info%mo_cs = 0.
+     bound_info%mo_csu = 0.
+     bound_info%mo_wthl = 0.
+     bound_info%mo_wqt = 0.
+   end subroutine alloc_mo_state
+
+   !> Area means over the Monin-Obukhov facet sections of the u, v and w grids (bldump):
+   !> friction velocity, Obukhov length as 1/mean(1/L), and the diagnosed surface thl and qt.
+   !> Zero when no section has been visited. Also the area means of the heat and moisture
+   !> fluxes applied on the Monin-Obukhov c-grid sections by the last wallfunheat call
+   !> (upward-positive kinematic fluxes, the DALES tmser wtheta and wq). Collective: call on all ranks.
+   subroutine mo_facet_means(ustar, obl, tskin, qskin, wtheta, wq)
+     use modmpi, only : comm3d, mpierr, my_real, mpi_sum
+     real, intent(out) :: ustar, obl, tskin, qskin, wtheta, wq
+     real :: loc(8), glob(8)
+
+     loc = 0.
+     call add_sections(bound_info_u)
+     call add_sections(bound_info_v)
+     call add_sections(bound_info_w)
+     loc(6:8) = mo_flux_loc
+     call MPI_ALLREDUCE(loc, glob, 8, MY_REAL, MPI_SUM, comm3d, mpierr)
+     if (glob(8) > 0.) then
+       wtheta = glob(6) / glob(8)
+       wq     = glob(7) / glob(8)
+     else
+       wtheta = 0.; wq = 0.
+     end if
+     if (glob(5) > 0.) then
+       ustar = glob(1) / glob(5)
+       if (glob(2) /= 0.) then
+         obl = glob(5) / glob(2)
+       else
+         obl = 1.e6               ! mean stability exactly neutral: |L| cap of calc_obl_iter
+       end if
+       tskin = glob(3) / glob(5)
+       qskin = glob(4) / glob(5)
+     else
+       ustar = 0.; obl = 0.; tskin = 0.; qskin = 0.
+     end if
+
+   contains
+
+     subroutine add_sections(bound_info)
+       type(bound_info_type), intent(in) :: bound_info
+       integer :: sec
+       real :: a
+       if (.not. allocated(bound_info%mo_obl)) return
+       do sec = 1, bound_info%nfctsecsrank
+         if (bound_info%mo_obl(sec) == 0.) cycle
+         a = bound_info%secareas_loc(sec)
+         loc(1) = loc(1) + a * bound_info%mo_ustar(sec)
+         loc(2) = loc(2) + a / bound_info%mo_obl(sec)
+         loc(3) = loc(3) + a * bound_info%mo_tskin(sec)
+         loc(4) = loc(4) + a * bound_info%mo_qskin(sec)
+         loc(5) = loc(5) + a
+       end do
+     end subroutine add_sections
+   end subroutine mo_facet_means
+
+   !> iwallmom = 4: write the Monin-Obukhov state of this rank to the restart file name (the initm
+   !> file of modsave:writerestartfiles, one per rank like initd: the sections are rank-local).
+   !> Per section of the u, v, w and c grids: L (calc_obl_iter iterates from the previous L), tskin
+   !> and qskin (the surface values of the next Richardson number; with iwalltemp = 2 qskin is the
+   !> one diagnosed from the previous moisture flux), and u*, Cs, csu, w'thl', w'qt' of the last
+   !> update, which bldump reads for a section that no update reached since (zero wind). Then the
+   !> surface-layer gradients of the cells above horizontal Monin-Obukhov facets: calthv reads
+   !> mocell_dthldz and mocell_dqtdz of the last substep, whose air state the end-of-step fields no
+   !> longer hold, so they are stored rather than re-diagnosed (DALES writes dthldz, dqtdz too).
+   !> With the one-equation closure also the e120, e12m ghost planes kb - 1 (with their halos):
+   !> modibm:bottom sets them from the previous substep after subgrid has read them, so they are
+   !> state that the end-of-step fields cannot reproduce. Header: version, the numbers of u, v, w, c
+   !> sections and of first-level cells on the rank, and 1 if the e12 planes follow (else 0).
+   subroutine mo_write_restart(name)
+     use modglobal, only : ifoutput, timee, ib, ie, ih, jb, je, jh, kb
+     use modfields, only : e120, e12m
+     use modsubgriddata, only : loneeqn
+     character(*), intent(in) :: name
+     integer :: le12
+
+     le12 = 0
+     if (loneeqn) le12 = 1
+     open(ifoutput, file=name, form='unformatted', status='replace')
+     write(ifoutput) imorestartversion, bound_info_u%nfctsecsrank, bound_info_v%nfctsecsrank, &
+                     bound_info_w%nfctsecsrank, bound_info_c%nfctsecsrank, nmocells, le12
+     call write_sections(bound_info_u)
+     call write_sections(bound_info_v)
+     call write_sections(bound_info_w)
+     call write_sections(bound_info_c)
+     write(ifoutput) mocell_dudz, mocell_dvdz, mocell_dthldz, mocell_dqtdz
+     if (loneeqn) then
+       write(ifoutput) e120(ib-ih:ie+ih, jb-jh:je+jh, kb-1), e12m(ib-ih:ie+ih, jb-jh:je+jh, kb-1)
+     end if
+     write(ifoutput) timee
+     close(ifoutput)
+
+   contains
+
+     subroutine write_sections(bound_info)
+       type(bound_info_type), intent(in) :: bound_info
+       write(ifoutput) bound_info%mo_obl, bound_info%mo_tskin, bound_info%mo_qskin, bound_info%mo_ustar, &
+                       bound_info%mo_cs, bound_info%mo_csu, bound_info%mo_wthl, bound_info%mo_wqt
+     end subroutine write_sections
+   end subroutine mo_write_restart
+
+   !> iwallmom = 4: read the Monin-Obukhov state of this rank from the initm restart file name
+   !> (mo_write_restart). A file of another format version, or for another set of sections or cells
+   !> (other geometry or decomposition), a truncated file, or one written at another time than the
+   !> initd file aborts the run. Each rank reads its own file and aborts itself, as for initd.
+   !> The e12 ghost planes are kept (lmoe12ghost) when the file holds them and this run uses the
+   !> one-equation closure; a file without them (written with another closure) leaves the planes as
+   !> the warm start sets them.
+   subroutine mo_read_restart(name)
+     use modglobal, only : ifinput, timee, ib, ie, ih, jb, je, jh
+     use modmpi,    only : mpierr
+     use modsubgriddata, only : loneeqn
+     character(*), intent(in) :: name
+     integer :: hdr(7), ios
+     real :: timeefile
+
+     open(ifinput, file=name, form='unformatted', status='old', iostat=ios)
+     if (ios == 0) read(ifinput, iostat=ios) hdr
+     if (ios /= 0) call fail('cannot be read')
+     if (hdr(1) /= imorestartversion) call fail('has another format version')
+     if (any(hdr(2:6) /= (/ bound_info_u%nfctsecsrank, bound_info_v%nfctsecsrank, bound_info_w%nfctsecsrank, &
+                            bound_info_c%nfctsecsrank, nmocells /))) &
+       call fail('holds other facet sections (geometry or decomposition differ)')
+     call read_sections(bound_info_u)
+     call read_sections(bound_info_v)
+     call read_sections(bound_info_w)
+     call read_sections(bound_info_c)
+     if (ios == 0) read(ifinput, iostat=ios) mocell_dudz, mocell_dvdz, mocell_dthldz, mocell_dqtdz
+     if ((ios == 0) .and. (hdr(7) == 1)) then
+       allocate(mo_e12ghost(ib-ih:ie+ih, jb-jh:je+jh, 2))
+       read(ifinput, iostat=ios) mo_e12ghost(:,:,1), mo_e12ghost(:,:,2)
+       lmoe12ghost = loneeqn
+     end if
+     if (ios == 0) read(ifinput, iostat=ios) timeefile
+     if (ios /= 0) call fail('is truncated or corrupt')
+     close(ifinput)
+     if (timeefile /= timee) call fail('was written at another time than the initd file')
+
+   contains
+
+     subroutine read_sections(bound_info)
+       type(bound_info_type), intent(inout) :: bound_info
+       if (ios /= 0) return
+       read(ifinput, iostat=ios) bound_info%mo_obl, bound_info%mo_tskin, bound_info%mo_qskin, bound_info%mo_ustar, &
+                                 bound_info%mo_cs, bound_info%mo_csu, bound_info%mo_wthl, bound_info%mo_wqt
+     end subroutine read_sections
+
+     subroutine fail(why)
+       character(*), intent(in) :: why
+       write(0, '(a)') 'ERROR: iwallmom = 4: Monin-Obukhov restart file '//trim(name)//' '//why
+       flush(0)
+       call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
+     end subroutine fail
+   end subroutine mo_read_restart
    subroutine report_unprescribed_facets
      ! Prescribed facet fluxes (iwalltemp = 1, iwallmoist = 1) come from the facet type (factypeflux.inp) or, for the
      ! five grid-aligned directions, from bctf*/bcqf*. Any other facet gets zero flux in wallfunheat (#409);
@@ -290,6 +599,31 @@ module modibm
 
    end subroutine report_unprescribed_facets
 
+   !> iwallmom = 4, iwalltemp = 1: the prescribed kinematic heat flux of Monin-Obukhov facet fac, positive
+   !> into the surface, the flux its surface layer assumes whatever the facet slope: the value of its facet
+   !> type (factypeflux.inp, facfluxset) if given, else bctfz.
+   real function mo_presc_hflux(fac)
+     use initfac,    only : facfluxh, facfluxset
+     use modibmdata, only : bctfz
+     integer, intent(in) :: fac
+     mo_presc_hflux = bctfz
+     if (facfluxset(fac)) mo_presc_hflux = facfluxh(fac)
+   end function mo_presc_hflux
+
+   !> iwallmom = 4, iwallmoist = 1: the prescribed kinematic moisture flux of Monin-Obukhov facet fac,
+   !> positive into the surface: the value of its facet type (factypeflux.inp, facfluxset) if given, else
+   !> bcqfz, on green (lGR) and water facets with lmoist; zero on the other facets (as in wallfunheat).
+   real function mo_presc_qflux(fac)
+     use modglobal,  only : lmoist
+     use initfac,    only : facfluxq, facfluxset, faclGR, facwater
+     use modibmdata, only : bcqfz
+     integer, intent(in) :: fac
+     mo_presc_qflux = 0.
+     if (.not. (lmoist .and. (faclGR(fac) .or. facwater(fac)))) return
+     mo_presc_qflux = bcqfz
+     if (facfluxset(fac)) mo_presc_qflux = facfluxq(fac)
+   end function mo_presc_qflux
+
 
    subroutine initibmnorm(fname, solid_info)
      use readsparsefiles, only : read_sparse_ijk
@@ -316,7 +650,7 @@ module modibm
      use modglobal, only : ifinput, ib, itot, ih, jb, jtot, jh, kb, ke, ktot, kh, &
                            xf, yf, zf, xh, yh, zh, dx, dy, xhat, yhat, zhat, eps1
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
-     use initfac,   only : facnorm, facz0
+     use initfac,   only : facnorm, facz0, facz0h
      use decomp_2d, only : zstart, zend
      use readsparsefiles, only : read_sparse_ijk
 
@@ -1361,12 +1695,159 @@ module modibm
    end subroutine ibmwallfun
 
 
+   !> iwallmom = 4 with iwalltemp = 2: Monin-Obukhov update of one facet section with the facet
+   !> temperature facT(fac,1) as the surface temperature, the DALES dev 075ac4e isurf = 2 sequence
+   !> (modsurface:mo_presc_tskin_update), and its fluxes as DALES calc_surface_flux (upward positive):
+   !>   w'thl' = Cs U (Tfacet - Tair),   U = max(|U|, 0.1), 1/ra = Cs U
+   !>   w'qt'  = -bcqfz (iwallmoist = 1) or -moist_flux(resa = 1/(Cs U)) (iwallmoist = 2), on facets
+   !>            with lGR = 1 when lmoist; 0 otherwise.
+   !> qskin of the Richardson number: on moisture-exchanging facets the value diagnosed from the
+   !> previous moisture flux, qskin = qt + w'qt'/(Cs U) (bounded as DALES calc_surface_scalars; DALES
+   !> isurf 2 likewise uses the qskin of its previous qtsurf call), on the others the air qt (no flux).
+   !> Tair, qtair, horv and dist are the air state at the section reference point and its distance.
+   !> First visit (mo_obl = 0): the DALES cold start, L = -0.1 and qskin = qtair, then one update;
+   !> lextra adds the regular update of this call (as wallfunmom does for iwalltemp = 1).
+   subroutine mo_section_tskin(bound_info, sec, fac, Tair, qtair, horv, dist, lextra)
+     use modglobal,  only : lmoist, iwallmoist, ustin
+     use initfac,    only : facT, facz0, facz0h, faclGR, facwater, facqsat, fachurel, facf
+     use modsurface, only : mo_presc_tskin_update, dqskin_max
+     type(bound_info_type), intent(inout) :: bound_info
+     integer, intent(in) :: sec, fac
+     real,    intent(in) :: Tair, qtair, horv, dist
+     logical, intent(in) :: lextra
+     logical :: lqfac
+
+     lqfac = lmoist .and. (faclGR(fac) .or. facwater(fac))
+     if (bound_info%mo_obl(sec) == 0.) then
+       bound_info%mo_obl(sec)   = -0.1
+       bound_info%mo_qskin(sec) = qtair
+       call section_update
+       if (lextra) call section_update
+     else
+       call section_update
+     end if
+
+   contains
+
+     subroutine section_update
+       real :: tskin, qskin, ustar, cs, csu, wthl_up, wqt_up
+       tskin = facT(fac,1)
+       qskin = qtair
+       if (lqfac) qskin = bound_info%mo_qskin(sec)
+       call mo_presc_tskin_update(Tair, qtair, horv, dist, facz0(fac), facz0h(fac), tskin, qskin, ustin, &
+                                  bound_info%mo_obl(sec), ustar, cs, csu)
+       wthl_up = csu * (tskin - Tair)
+       wqt_up  = 0.
+       if (lqfac) then
+         if (iwallmoist == 2) then
+           if (facwater(fac)) then
+             ! open water: saturated surface, aerodynamic resistance only (as in wallfunheat)
+             wqt_up = -moist_flux(0., 1./csu, qtair, facqsat(fac), 1., 0., 0.)
+           else
+             wqt_up = -moist_flux(cveg_gr, 1./csu, qtair, facqsat(fac), fachurel(fac), facf(fac,4), facf(fac,5))
+           end if
+         else
+           wqt_up = -mo_presc_qflux(fac)
+         end if
+         qskin = min(max(wqt_up / csu, -dqskin_max), dqskin_max) + qtair
+       end if
+       bound_info%mo_tskin(sec) = tskin
+       bound_info%mo_qskin(sec) = qskin
+       bound_info%mo_ustar(sec) = ustar
+       bound_info%mo_cs(sec)    = cs
+       bound_info%mo_csu(sec)   = csu
+       bound_info%mo_wthl(sec)  = wthl_up
+       bound_info%mo_wqt(sec)   = wqt_up
+     end subroutine section_update
+   end subroutine mo_section_tskin
+
+
+   !> iwallmom = 4: Monin-Obukhov state of the cells above horizontal Monin-Obukhov facets
+   !> (initibm_mocells) and their surface-layer gradients, the DALES dev 075ac4e first level:
+   !> per c-grid section the per-column surface of lmostlocal (mo_local_update) on the cell-centre
+   !> thl, qt and horizontal wind, with the section distance as z1, then calc_surface_gradients
+   !>   du/dz = u* phim(z1/L) / (kappa z1) * uc/|U|,  dthl/dz = -w'thl' / u* phih(z1/L) / (kappa z1)
+   !> (uc the cell-centre component, |U| floored at 0.1 m/s, fluxes upward-positive), area-averaged
+   !> over the sections of a cell. Used by modsubgrid:sources (one-equation TKE sources) and
+   !> modthermodynamics:calthv (dthvdz). Called before subgrid, as DALES calls its surface before
+   !> subgrid, and once at a cold start before the start-up thermodynamics (DALES readinitfiles).
+   !> lstart: the start-up call. A section's first visit is the DALES cold start (tskin = thl,
+   !> qskin = qt, L = -0.1, one surface call); outside the start-up call (warm start) it is followed
+   !> by the regular call, as in wallfunmom.
+   !> iwalltemp = 1: prescribed facet fluxes (mo_local_update, DALES isurf 3/4). iwalltemp = 2: the
+   !> facet temperature (mo_section_tskin, DALES isurf 2); wallfunheat then applies the fluxes of
+   !> this state on these sections (lmocsec), so the heat flux and the gradients come from one update.
+   subroutine mo_cells_update(lstart)
+     use modglobal,  only : lmoist, ustin, fkar, iwalltemp
+     use modfields,  only : u0, v0, thl0, qt0
+     use initfac,    only : facz0, facz0h, faclGR
+     use modsurface, only : mo_local_update, phim, phih, min_horv
+     logical, intent(in) :: lstart
+     integer :: m, sec, fac, c, i, j, k
+     real :: upcu, vpcv, horv, horvf, dist, wthl_up, wqt_up, ustar, a, scaling
+
+     if (nmocells == 0) return
+     mocell_dudz = 0.; mocell_dvdz = 0.; mocell_dthldz = 0.; mocell_dqtdz = 0.
+     do m = 1, nmosecs_c
+       sec = mosec_c(m)
+       c   = mosec_cell(m)
+       fac = bound_info_c%secfacids_loc(sec)
+       i = mocell_ijk(c,1); j = mocell_ijk(c,2); k = mocell_ijk(c,3)
+       dist = bound_info_c%bnddst_loc(sec)
+       upcu = 0.5 * (u0(i,j,k) + u0(i+1,j,k))
+       vpcv = 0.5 * (v0(i,j,k) + v0(i,j+1,k))
+       horv = sqrt(upcu**2 + vpcv**2)
+       if (iwalltemp == 2) then
+         ! facet temperature: DALES isurf 2; fluxes from the Monin-Obukhov state
+         call mo_section_tskin(bound_info_c, sec, fac, thl0(i,j,k), qt0(i,j,k), horv, dist, .not. lstart)
+         ustar   = bound_info_c%mo_ustar(sec)
+         wthl_up = bound_info_c%mo_wthl(sec)
+         wqt_up  = bound_info_c%mo_wqt(sec)
+       else
+         ! prescribed facet fluxes, positive into the surface (as in wallfunmom)
+         wthl_up = -mo_presc_hflux(fac)
+         wqt_up  = -mo_presc_qflux(fac)
+         if (bound_info_c%mo_obl(sec) == 0.) then
+           bound_info_c%mo_tskin(sec) = thl0(i,j,k)
+           bound_info_c%mo_qskin(sec) = qt0(i,j,k)
+           bound_info_c%mo_obl(sec)   = -0.1
+           call cell_surface
+           if (.not. lstart) call cell_surface   ! warm start: the regular call of this substep
+         else
+           call cell_surface
+         end if
+       end if
+       horvf = max(horv, min_horv)
+       scaling = 1. / (fkar * dist)
+       a = bound_info_c%secareas_loc(sec)
+       mocell_dudz(c)   = mocell_dudz(c)   + a * ustar * phim(dist / bound_info_c%mo_obl(sec)) * scaling * upcu / horvf
+       mocell_dvdz(c)   = mocell_dvdz(c)   + a * ustar * phim(dist / bound_info_c%mo_obl(sec)) * scaling * vpcv / horvf
+       mocell_dthldz(c) = mocell_dthldz(c) - a * wthl_up / ustar * phih(dist / bound_info_c%mo_obl(sec)) * scaling
+       mocell_dqtdz(c)  = mocell_dqtdz(c)  - a * wqt_up  / ustar * phih(dist / bound_info_c%mo_obl(sec)) * scaling
+     end do
+     mocell_dudz   = mocell_dudz   / mocell_wsum
+     mocell_dvdz   = mocell_dvdz   / mocell_wsum
+     mocell_dthldz = mocell_dthldz / mocell_wsum
+     mocell_dqtdz  = mocell_dqtdz  / mocell_wsum
+
+   contains
+
+     subroutine cell_surface
+       call mo_local_update(thl0(i,j,k), qt0(i,j,k), horv, dist, facz0(fac), facz0h(fac), wthl_up, wqt_up, &
+                            ustin, bound_info_c%mo_obl(sec), bound_info_c%mo_tskin(sec), &
+                            bound_info_c%mo_qskin(sec), ustar)
+       bound_info_c%mo_ustar(sec) = ustar
+     end subroutine cell_surface
+   end subroutine mo_cells_update
+
+
    subroutine wallfunmom(dir, rhs, bound_info)
      use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, xf, yf, zf, xh, yh, zh, &
                            dx, dy, dzf, dzh, iwallmom, xhat, yhat, zhat, vec0, nfcts, lwritefac, rk3step, &
-                           lfielddump
-     use modfields, only : u0, v0, w0, thl0, tau_x, tau_y, tau_z
-     use initfac,   only : facT, facz0, facz0h, facnorm, faca
+                           lfielddump, iwallmom_mo, lmoist, ustin, iwalltemp
+     use modfields, only : u0, v0, w0, thl0, qt0, tau_x, tau_y, tau_z
+     use initfac,   only : facT, facz0, facz0h, facnorm, faca, faclGR
+     use modsurface, only : mo_local_update
      use decomp_2d, only : zstart
      use modmpi,    only : comm3d, mpi_sum, mpierr, my_real
 
@@ -1375,34 +1856,44 @@ module modibm
      type(bound_info_type) :: bound_info
 
      integer i, j, k, sec, fac
-     real dist, stress, stress_dir, area, vol, momvol, Tair, &
-          utan, ctm, a, a_is, a_xn, a_yn, a_zn, stress_ix, stress_iy, stress_iz, xrec, yrec, zrec
+     real dist, stress, stress_dir, area, vol, momvol, Tair, qtair, &
+          utan, ctm, a, a_is, a_xn, a_yn, a_zn, stress_ix, stress_iy, stress_iz, xrec, yrec, zrec, &
+          wthl_up, wqt_up, ustar
      real, dimension(3) :: uvec, norm, strm, span, stressvec
-     logical :: valid, lwgrid
+     logical :: valid, lwgrid, lmosec, lstab
+     real    :: z0guard
      real, dimension(:,:,:), pointer :: tau
      real, dimension(1:nfcts) :: fac_tau_loc, fac_tau
      !real, dimension(:), allocatable :: fac_tau, fac_pres
 
      procedure(interp_velocity), pointer :: interp_velocity_ptr => null()
      procedure(interp_temperature), pointer :: interp_temperature_ptr => null()
+     procedure(interp_scalar), pointer :: interp_scalar_ptr => null()
 
      select case(alignment(dir))
      case(1)
        interp_velocity_ptr => interp_velocity_u
        interp_temperature_ptr => interp_temperature_u
+       interp_scalar_ptr => interp_scalar_u
        tau => tau_x
      case(2)
        interp_velocity_ptr => interp_velocity_v
        interp_temperature_ptr => interp_temperature_v
+       interp_scalar_ptr => interp_scalar_v
        tau => tau_y
      case(3)
        interp_velocity_ptr => interp_velocity_w
        interp_temperature_ptr => interp_temperature_w
+       interp_scalar_ptr => interp_scalar_w
        tau => tau_z
      end select
 
      ! w lives on zh(k), so its control volume is dzh(k) thick; u and v live on zf(k) (dzf(k)).
      lwgrid = (alignment(dir) == 3)
+     ! the stability-corrected wall function (wfuno): iwallmom = 2, and the facets of iwallmom = 4
+     ! steeper than mo_maxslope when the facet temperature is known (iwalltemp = 2); with
+     ! iwalltemp = 1 those stay neutral, as master turns iwallmom = 2 into 3 there (modstartup)
+     lstab = (iwallmom == 2) .or. ((iwallmom == iwallmom_mo) .and. (iwalltemp == 2))
 
      fac_tau_loc = 0.
 
@@ -1415,6 +1906,8 @@ module modibm
 
        if (bound_info%lskipsec_loc(sec)) cycle
        !if (facz0(fac) < eps1) cycle
+       lmosec = .false.
+       if (iwallmom == iwallmom_mo) lmosec = lfacmo(fac)
 
        ! i = bound_info%bndpts(n,1) - zstart(1) + 1
        ! j = bound_info%bndpts(n,2) - zstart(2) + 1
@@ -1430,9 +1923,8 @@ module modibm
 
        if (bound_info%lcomprec_loc(sec) .or. lnorec) then
          uvec = interp_velocity_ptr(i, j, k)
-         if (iwallmom == 2) then
-           Tair = interp_temperature_ptr(i, j, k)
-         end if
+         if (lstab .or. lmosec) Tair  = interp_temperature_ptr(i, j, k)
+         if (lmosec)            qtair = interp_scalar_ptr(qt0, i, j, k)
          dist = bound_info%bnddst_loc(sec)
        else
          xrec = bound_info%recpts_loc(sec,1)
@@ -1441,13 +1933,17 @@ module modibm
          uvec(1) = trilinear_interp_var(u0, bound_info%recids_u_loc(sec,:), xh, yf, zf, xrec, yrec, zrec)
          uvec(2) = trilinear_interp_var(v0, bound_info%recids_v_loc(sec,:), xf, yh, zf, xrec, yrec, zrec)
          uvec(3) = trilinear_interp_var(w0, bound_info%recids_w_loc(sec,:), xf, yf, zh, xrec, yrec, zrec)
-         if (iwallmom == 2) Tair  = trilinear_interp_var(thl0, bound_info%recids_c_loc(sec,:), xf, yf, zf, xrec, yrec, zrec)
+         if (lstab .or. lmosec) Tair  = trilinear_interp_var(thl0, bound_info%recids_c_loc(sec,:), xf, yf, zf, xrec, yrec, zrec)
+         if (lmosec) qtair = trilinear_interp_var(qt0, bound_info%recids_c_loc(sec,:), xf, yf, zf, xrec, yrec, zrec)
          dist = bound_info%bnddst_loc(sec) + norm2((/xrec - xf(bound_info%secbndpts_loc(sec,1)), &
                                                      yrec - yf(bound_info%secbndpts_loc(sec,2)), &
                                                      zrec - zf(bound_info%secbndpts_loc(sec,3))/))
        end if
 
-       if (log(dist/facz0(fac)) <= 1.) then
+       ! Monin-Obukhov sections also divide by log(dist/z0h), so z0h enters the same guard
+       z0guard = facz0(fac)
+       if (lmosec) z0guard = max(facz0(fac), facz0h(fac))
+       if (log(dist/z0guard) <= 1.) then
           cycle ! ideally would set a value for dist that gives a resonable (large) flux
           !dist = facz0(fac)+facz0h(fac)
        end if
@@ -1460,15 +1956,41 @@ module modibm
        utan = dot_product(uvec, strm)
        !utan = max(0.01, utan) ! uDALES 1
 
-       ! calcualate momentum transfer coefficient
-       ! make into interface somehow? because iwallmom doesn't change in the loop
-       if (iwallmom == 2) then ! stability included
-         ctm = mom_transfer_coef_stability(utan, dist, facz0(fac), facz0h(fac), Tair, facT(fac,1))
-       else if (iwallmom == 3) then ! neutral
-         ctm = mom_transfer_coef_neutral(dist, facz0(fac))
-       end if
+       if (lmosec .and. (iwalltemp == 2)) then
+         ! iwallmom = 4, iwalltemp = 2: local Monin-Obukhov from the facet temperature (DALES isurf 2;
+         ! lmostlocal), stress u*^2. The fluxes of this state are not applied here (wallfunheat does
+         ! that on the c-grid sections); first visit: the cold start and one extra update, as below.
+         call mo_section_tskin(bound_info, sec, fac, Tair, qtair, utan, dist, .true.)
+         stress = bound_info%mo_ustar(sec)**2
+       elseif (lmosec) then
+         ! iwallmom = 4: local Monin-Obukhov (DALES isurf 4, or 3 with ustin; lmostlocal), stress u*^2,
+         ! from the prescribed facet fluxes (positive into the surface, so negated to upward-positive)
+         wthl_up = -mo_presc_hflux(fac)
+         wqt_up  = -mo_presc_qflux(fac)
+         if (bound_info%mo_obl(sec) == 0.) then
+           ! first visit: the DALES cold start (modstartup readinitfiles, isurf 3/4): surface values
+           ! from the first level, L = -0.1, and one surface call before the first time step
+           bound_info%mo_tskin(sec) = Tair
+           bound_info%mo_qskin(sec) = qtair
+           bound_info%mo_obl(sec)   = -0.1
+           call mo_local_update(Tair, qtair, utan, dist, facz0(fac), facz0h(fac), wthl_up, wqt_up, ustin, &
+                                bound_info%mo_obl(sec), bound_info%mo_tskin(sec), bound_info%mo_qskin(sec), ustar)
+         end if
+         call mo_local_update(Tair, qtair, utan, dist, facz0(fac), facz0h(fac), wthl_up, wqt_up, ustin, &
+                              bound_info%mo_obl(sec), bound_info%mo_tskin(sec), bound_info%mo_qskin(sec), ustar)
+         bound_info%mo_ustar(sec) = ustar
+         stress = ustar**2
+       else
+         ! calcualate momentum transfer coefficient
+         ! make into interface somehow? because iwallmom doesn't change in the loop
+         if (lstab) then ! stability included: iwallmom = 2, and the steep facets of iwallmom = 4 with iwalltemp = 2
+           ctm = mom_transfer_coef_stability(utan, dist, facz0(fac), facz0h(fac), Tair, facT(fac,1))
+         else ! neutral: iwallmom = 3, and the steep facets of iwallmom = 4 with iwalltemp = 1
+           ctm = mom_transfer_coef_neutral(dist, facz0(fac))
+         end if
 
-       stress = ctm * utan**2
+         stress = ctm * utan**2
+       end if
 
        if (bound_info%lcomprec_loc(sec)) then
          a = dot_product(dir, strm)
@@ -1527,23 +2049,26 @@ module modibm
    subroutine wallfunheat
      use modglobal, only : ib, ie, jb, je, xf, yf, zf, xh, yh, zh, dx, dy, dzf, &
                            xhat, yhat, zhat, vec0, ltempeq, lmoist, iwalltemp, iwallmoist, lEB, lwritefac, nfcts, rk3step, totheatflux, totqflux, &
-                           lfielddump
+                           lfielddump, iwallmom, iwallmom_mo
      use modfields, only : u0, v0, w0, thl0, thlp, qt0, qtp, pres0, thl_flux
      use initfac,   only : facT, facz0, facz0h, facnorm, facfluxh, facfluxq, facfluxset, fachf, facef, facqsat, fachurel, facf, faclGR, facwater, faca
      use modmpi,    only : comm3d, mpi_sum, mpierr, my_real
      use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz
+     use modsurface, only : min_horv
      use decomp_2d, only : zstart
 
      integer i, j, k, sec, fac
      real :: dist, hflux, qflux, area, Tair, utan, cth, htc, cveg, hurel, qtair, qwall, resa, resc, ress, xrec, yrec, zrec
      real, dimension(3) :: uvec, norm, span, strm
      real, dimension(1:nfcts) :: fac_htc_loc, fac_cth_loc, fac_pres_loc, fac_pres2_loc
-     logical :: valid
+     logical :: valid, lmofac
+     real    :: z0guard
 
      fac_htc_loc = 0.
      fac_cth_loc = 0.
      fac_pres_loc = 0.
      fac_pres2_loc = 0.
+     mo_flux_loc = 0.
 
      do sec = 1,bound_info_c%nfctsecsrank
        ! sec = bound_info_c%fctsecsrank(m) ! index of section
@@ -1569,6 +2094,11 @@ module modibm
 
        if (bound_info_c%lskipsec_loc(sec)) cycle
        !if (facz0(fac) < eps1) cycle
+       ! iwallmom = 4: with iwalltemp = 1 a Monin-Obukhov facet takes its facet-type flux or bctfz (and bcqfz)
+       ! whatever its slope, the fluxes its surface layer assumes; the other facets keep the per-direction values.
+       ! With iwalltemp = 2 it takes the fluxes of its Monin-Obukhov state (mo_section_tskin).
+       lmofac = .false.
+       if (iwallmom == iwallmom_mo) lmofac = lfacmo(fac)
 
        if (bound_info_c%lcomprec_loc(sec) .or. lnorec) then ! section aligned with grid - use this cell's velocity
          uvec = interp_velocity_c(i, j, k)
@@ -1596,7 +2126,9 @@ module modibm
 
        htc = 0.
        cth = 0.
-       if (log(dist/facz0(fac)) <= 1.) then
+       z0guard = facz0(fac)
+       if (lmofac) z0guard = max(facz0(fac), facz0h(fac))   ! as in wallfunmom
+       if (log(dist/z0guard) <= 1.) then
           cycle
           !dist = facz0(fac)+facz0h(fac)
        end if
@@ -1612,7 +2144,9 @@ module modibm
        hflux = 0. ! heat and moisture have separate flux variables: neither can leak into the other (#409)
        if (ltempeq) then
          if (iwalltemp == 1) then ! prescribed flux: per facet type if given, else by direction for grid-aligned facets, else 0
-           if (facfluxset(fac)) then
+           if (lmofac) then
+             hflux = mo_presc_hflux(fac)   ! the flux its surface layer assumes, whatever the slope
+           elseif (facfluxset(fac)) then
              hflux = facfluxh(fac)
            elseif (is_equal(norm, xhat)) then
              hflux = bctfxp
@@ -1627,9 +2161,25 @@ module modibm
            end if
 
          elseif (iwalltemp == 2) then
-           call heat_transfer_coef_flux(utan, dist, facz0(fac), facz0h(fac), Tair, facT(fac, 1), cth, hflux, htc)
+           if (lmofac) then
+             ! Monin-Obukhov (DALES isurf 2): flux = Cs U (Tair - Tfacet), positive into the surface.
+             ! The sections of horizontal facets (lmocsec) were updated by mo_cells_update in this
+             ! substep (same u0, thl0); the others are updated here.
+             if (.not. lmocsec(sec)) call mo_section_tskin(bound_info_c, sec, fac, Tair, qtair, utan, dist, .true.)
+             hflux = -bound_info_c%mo_wthl(sec)
+             ! cth: the Monin-Obukhov Cs; htc = flux / (|utan| dT) as for wfuno, = Cs max(|U|, 0.1)/|utan|,
+             ! with |utan| floored as U (so htc = Cs below the wind floor)
+             cth = bound_info_c%mo_cs(sec)
+             htc = bound_info_c%mo_csu(sec) / max(abs(utan), min_horv)
+           else
+             call heat_transfer_coef_flux(utan, dist, facz0(fac), facz0h(fac), Tair, facT(fac, 1), cth, hflux, htc)
+           end if
            fac_cth_loc(fac) = fac_cth_loc(fac) + cth * area ! output heat transfer coefficients on facets
            fac_htc_loc(fac) = fac_htc_loc(fac) + htc * area ! output heat transfer coefficients on facets
+         end if
+         if (lmofac) then
+           mo_flux_loc(1) = mo_flux_loc(1) - hflux * area   ! bldump wtheta (upward positive)
+           mo_flux_loc(3) = mo_flux_loc(3) + area
          end if
 
          ! hflux [Km/s]
@@ -1649,8 +2199,13 @@ module modibm
        ! Latent heat
        qflux = 0.
        if (lmoist .and. (faclGR(fac) .or. facwater(fac))) then
-         if (iwallmoist == 1) then ! prescribed flux: per facet type if given, else by direction for grid-aligned facets, else 0
-           if (facfluxset(fac)) then
+         if (lmofac .and. (iwalltemp == 2)) then
+           ! Monin-Obukhov state: the prescribed flux (iwallmoist = 1) or moist_flux with resa = 1/(Cs U) (iwallmoist = 2)
+           qflux = -bound_info_c%mo_wqt(sec)
+         elseif (iwallmoist == 1) then ! prescribed flux: per facet type if given, else by direction for grid-aligned facets, else 0
+           if (lmofac) then
+             qflux = mo_presc_qflux(fac)   ! the flux its surface layer assumes, whatever the slope
+           elseif (facfluxset(fac)) then
              qflux = facfluxq(fac)
            elseif (is_equal(norm, xhat)) then
              qflux = bcqfxp
@@ -1675,7 +2230,7 @@ module modibm
                   hurel = fachurel(fac) ! relative humidity
                   resc = facf(fac,4) ! canopy resistance
                   ress = facf(fac,5) ! soil resistance
-                  cveg = 0.8 ! vegetation fraction
+                  cveg = cveg_gr ! vegetation fraction
                   qflux = moist_flux(cveg, resa, qtair, qwall, hurel, resc, ress)
                end if
             end if
@@ -1685,6 +2240,7 @@ module modibm
          ! fluid volumetric latent heat source/sink = qflux * area / volume [kg/kg / s]
          ! facet latent heat flux = volumetric heat capacity of air * qflux * sectionarea / facetarea [W/m^2]
          totqflux = totqflux + qflux*area ! [Km^3s^-1] This sums the flux over all facets
+         if (lmofac) mo_flux_loc(2) = mo_flux_loc(2) - qflux * area   ! bldump wq (upward positive)
          qtp(i,j,k) = qtp(i,j,k) - qflux * area / (dx*dy*dzf(k))
 
          if (lEB) then
@@ -1903,11 +2459,7 @@ module modibm
      use modfields, only :  thl0
      integer, intent(in) :: i, j, k
 
-     !interp_temperature_u = 0.5 * (thl0(i,j,k) + thl0(i-1,j,k))
-     interp_temperature_u = 0.5 * (thl0(i  ,j,k)*mask_c(i  ,j,k)*(2.-mask_c(i-1,j,k)) &
-                                +  thl0(i-1,j,k)*mask_c(i-1,j,k)*(2.-mask_c(i  ,j,k)))
-
-     return
+     interp_temperature_u = interp_scalar_u(thl0, i, j, k)
    end function interp_temperature_u
 
 
@@ -1916,18 +2468,51 @@ module modibm
      use modfields, only :  thl0
      integer, intent(in) :: i, j, k
 
-     !interp_temperature_v = 0.5 * (thl0(i,j,k) + thl0(i,j-1,k))
-     interp_temperature_v = 0.5 * (thl0(i,j  ,k)*mask_c(i,j  ,k)*(2.-mask_c(i,j-1,k)) &
-                                 + thl0(i,j-1,k)*mask_c(i,j-1,k)*(2.-mask_c(i,j  ,k)))
-
-     return
+     interp_temperature_v = interp_scalar_v(thl0, i, j, k)
    end function interp_temperature_v
 
 
    real function interp_temperature_w(i, j, k)
      ! interpolates the temperature at w-grid location i,j,k
-     use modglobal, only :  dzf
      use modfields, only :  thl0
+     integer, intent(in) :: i, j, k
+
+     interp_temperature_w = interp_scalar_w(thl0, i, j, k)
+   end function interp_temperature_w
+
+
+   real function interp_scalar_u(var, i, j, k)
+     ! interpolates a cell-centred scalar at u-grid location i,j,k
+     use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+     real, intent(in) :: var(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)
+     integer, intent(in) :: i, j, k
+
+     !interp_scalar_u = 0.5 * (var(i,j,k) + var(i-1,j,k))
+     interp_scalar_u = 0.5 * (var(i  ,j,k)*mask_c(i  ,j,k)*(2.-mask_c(i-1,j,k)) &
+                           +  var(i-1,j,k)*mask_c(i-1,j,k)*(2.-mask_c(i  ,j,k)))
+
+     return
+   end function interp_scalar_u
+
+
+   real function interp_scalar_v(var, i, j, k)
+     ! interpolates a cell-centred scalar at v-grid location i,j,k
+     use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh
+     real, intent(in) :: var(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)
+     integer, intent(in) :: i, j, k
+
+     !interp_scalar_v = 0.5 * (var(i,j,k) + var(i,j-1,k))
+     interp_scalar_v = 0.5 * (var(i,j  ,k)*mask_c(i,j  ,k)*(2.-mask_c(i,j-1,k)) &
+                            + var(i,j-1,k)*mask_c(i,j-1,k)*(2.-mask_c(i,j  ,k)))
+
+     return
+   end function interp_scalar_v
+
+
+   real function interp_scalar_w(var, i, j, k)
+     ! interpolates a cell-centred scalar at w-grid location i,j,k
+     use modglobal, only : ib, ie, ih, jb, je, jh, kb, ke, kh, dzf
+     real, intent(in) :: var(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)
      integer, intent(in) :: i, j, k
      real :: wk, wkm
 
@@ -1937,13 +2522,13 @@ module modibm
      wk  = dzf(k-1)*mask_c(i,j,k  )
      wkm = dzf(k  )*mask_c(i,j,k-1)
      if (wk + wkm > 0.) then
-       interp_temperature_w = (thl0(i,j,k)*wk + thl0(i,j,k-1)*wkm) / (wk + wkm)
+       interp_scalar_w = (var(i,j,k)*wk + var(i,j,k-1)*wkm) / (wk + wkm)
      else
-       interp_temperature_w = 0.
+       interp_scalar_w = 0.
      end if
 
      return
-   end function interp_temperature_w
+   end function interp_scalar_w
 
 
    subroutine local_coords(uvec, norm, span, strm, valid)
@@ -2158,6 +2743,7 @@ module modibm
       end if
 
 
+      ! wtsurf, wqsurf (like wttop, wqtop, bctf*): prescribed fluxes, positive in -z (downward)
       if (ltempeq) then
          if (BCbotT.eq.1) then !neumann/fixed flux bc for temperature
             do j = jb, je
@@ -2187,7 +2773,7 @@ module modibm
                                   0.5*(dzf(kb - 1)*ekh(i, j, kb) + dzf(kb)*ekh(i, j, kb - 1)) &
                                   *(qt0(i, j, kb) - qt0(i, j, kb - 1)) &
                                   *dzh2i(kb) &
-                                  + wqsurf &
+                                  - wqsurf &
                                   )*dzfi(kb)
                end do
             end do

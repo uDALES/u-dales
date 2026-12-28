@@ -58,6 +58,7 @@ module modstartup
 
    logical :: lEBclockrestored = .false. ! readrestartfiles restored tEB/tnextEB from the initf file;
                                          ! readinitfiles must then not re-anchor them at btime
+   logical :: lmorestored = .false.      ! readrestartfiles restored the iwallmom = 4 state (initm files)
 
    contains
 
@@ -171,9 +172,9 @@ module modstartup
       !                                                                 |
       !-----------------------------------------------------------------|
 
-      use modsurfdata, only : ps
+      use modsurfdata, only : ps, thls, qts, thvs
       use modglobal,   only : itot,ktot,jtot,ylen,xlen,dtmax,runtime, &
-                              startfile,lwarmstart,lstratstart,lmoist, nsv, &
+                              startfile,lwarmstart,lstratstart,lmoist, lbuoyancy, nsv, rv, rd, &
                               BCxm, BCxT, BCxq, BCxs, BCym, BCyT, BCyq, BCtopm, BCbotm, &
                               BCbotm_wfneutral, BCtopm_pressure, &
                               BCxm_periodic, BCxT_periodic, BCxq_periodic, &
@@ -181,12 +182,12 @@ module modstartup
                               BCxm_driver, BCxT_driver, BCxq_driver, BCxs_driver, &
                               BCym_periodic, BCym_profile, BCyT_periodic, BCyT_profile, &
                               BCyq_periodic, BCyq_profile, &
-                              linoutflow,ltempeq,iwalltemp,iwallmoist,libm,iwallmom,&
+                              linoutflow,ltempeq,iwalltemp,iwallmoist,libm,iwallmom,iwallmom_mo,mo_maxslope,ustin,&
                               ipoiss,POISS_FFT2D,&
                               luoutflowr,lvoutflowr,&
                               lhdriver,lqdriver,lsdriver,ltrees,lEB,itree_mode,&
                               TREE_MODE_DRAG_ONLY,TREE_MODE_SVEG,TREE_MODE_LEGACY_SEB
-      use modmpi,      only : myid, comm3d, mpierr, nprocx, nprocy
+      use modmpi,      only : myid, comm3d, mpierr, nprocx, nprocy, abort_all_ranks
       use modglobal,   only : idriver
       implicit none
 
@@ -234,6 +235,54 @@ module modstartup
       if (ps < 0) then
          write(0, *) 'ERROR: psout of range/not set'
          stop 1
+      end if
+
+      ! #375: thls/qts default to the sentinel -1; a negative thvs flips the sign
+      ! of SGS buoyancy production and of the hydrostatic base state.
+      if ((ltempeq .or. lbuoyancy) .and. (thls < 0.)) then
+         if (myid == 0) then
+            write(0, *) 'ERROR: thls not set (sentinel -1) but ltempeq or lbuoyancy is on.'
+            write(0, *) '       Set thls in &BC to the surface liquid water potential temperature [K].'
+         end if
+         call abort_all_ranks(1)
+      end if
+      if (qts < 0.) then
+         if (lmoist) then
+            if (myid == 0) write(0, *) 'ERROR: qts not set (sentinel -1) but lmoist is on. Set qts in &BC [kg/kg].'
+            call abort_all_ranks(1)
+         else
+            qts = 0.   ! dry run: surface humidity is irrelevant but enters thvs
+            thvs = thls*(1.+(rv/rd - 1.)*qts)
+         end if
+      end if
+      if ((iwallmom < 1) .or. (iwallmom > 4)) then
+         if (myid == 0) write(0, *) 'ERROR: iwallmom must be 1, 2, 3 or 4, got ', iwallmom
+         call abort_all_ranks(1)
+      end if
+      ! iwallmom = 4: Monin-Obukhov on the near-horizontal facets, from the prescribed facet
+      ! fluxes (iwalltemp = 1: bctfz, and bcqfz on facets whose type has lGR = 1) or from the
+      ! facet temperature (iwalltemp = 2; moisture: bcqfz, or the resistance law with iwallmoist = 2)
+      if (iwallmom == iwallmom_mo) then
+         if ((.not. libm) .or. (.not. ltempeq) .or. ((iwalltemp /= 1) .and. (iwalltemp /= 2))) then
+            if (myid == 0) write(0, '(a)') 'ERROR: iwallmom = 4 (Monin-Obukhov facets) requires libm, ltempeq and iwalltemp = 1 or 2'
+            call abort_all_ranks(1)
+         end if
+         if (lmoist .and. (iwallmoist /= 1) .and. (iwallmoist /= 2)) then
+            if (myid == 0) write(0, '(a,i0)') 'ERROR: iwallmom = 4 with lmoist requires iwallmoist = 1 or 2, got ', iwallmoist
+            call abort_all_ranks(1)
+         end if
+         if (lmoist .and. (iwallmoist == 2) .and. (iwalltemp /= 2)) then
+            if (myid == 0) write(0, '(a)') 'ERROR: iwallmom = 4 with lmoist and iwallmoist = 2 (resistance law) requires iwalltemp = 2'
+            call abort_all_ranks(1)
+         end if
+         if ((mo_maxslope < 0.) .or. (mo_maxslope >= 90.)) then
+            if (myid == 0) write(0, *) 'ERROR: mo_maxslope must be in [0, 90) degrees, got ', mo_maxslope
+            call abort_all_ranks(1)
+         end if
+         if (ustin < 0.) then
+            if (myid == 0) write(0, *) 'ERROR: ustin must be >= 0 (0 = u* from Monin-Obukhov similarity), got ', ustin
+            call abort_all_ranks(1)
+         end if
       end if
       if (xlen < 0) then
          write(0, *) 'ERROR: xlen out of range/not set'
@@ -289,6 +338,8 @@ module modstartup
       end if
 
       ! Call neutral wall function when air temperature not evolved or if constant heat flux.
+      ! Only iwallmom = 2: under iwallmom = 4 the facets steeper than mo_maxslope choose the
+      ! stability-corrected or the neutral wall function from iwalltemp themselves (modibm:wallfunmom).
       if (((ltempeq .eqv. .false.) .or. (iwalltemp==1)) .and. (iwallmom==2)) then
         if (myid==0) write(*,*) "Changing to neutral wall function"
          iwallmom = 3
@@ -416,7 +467,7 @@ module modstartup
    end subroutine checkinitvalues
 
    subroutine readinitfiles
-      use readnamelists, only: irandom, krand, randu !, randthl
+      use readnamelists, only: irandom, krand, randu, randthl, randqt
       use modfields, only:u0, v0, w0, um, vm, wm, thlm, thl0, thl0h, qtm, qt0, qt0h, uinit, vinit, &
          ql0, ql0h, thv0h, sv0, svm, e12m, e120, &
          dqtdxls, dqtdyls, dqtdtls, dpdx, dpdxl, dpdyl, &
@@ -430,13 +481,16 @@ module modstartup
          ltempeq, prandtlmoli, &
          startfile, lprofforc, lcoriol,&
          idriver,dtdriver,driverstore,tdriverstart,tdriverstart_cold,tdriverdump,lchunkread,ibrank,lrandomize,BCxs,&
-         tEB,tnextEB,dtEB,BCxs_custom,tfac,tnextfac,dtfac,BCxm,BCxm_profile,BCym,BCym_profile,jbrank
+         tEB,tnextEB,dtEB,BCxs_custom,tfac,tnextfac,dtfac,BCxm,BCxm_profile,BCym,BCym_profile,jbrank,iwallmom,iwallmom_mo
       use modsubgriddata, only:ekm, ekh, loneeqn
       use modsurfdata, only:thls, sv_top
       ! use modsurface,        only : surface,dthldz
       use modboundary, only:boundary, tqaver, halos
       use modmpi, only:slabsum, myid, comm3d, mpierr, my_real, avexy_ibm
       use modthermodynamics, only:thermodynamics, calc_halflev
+      use modibm,            only:mo_cells_update, lmoe12ghost, mo_e12ghost
+      use modibmdata,        only:lmocells
+      use modraddata,        only:iradiation, irad_none
       use modinletdata, only:Uinl, Urec, Wrec, u0inletbc, v0inletbc, w0inletbc, ubulk, vbulk, irecy, Utav, Ttav, &
          uminletbc, vminletbc, wminletbc, u0inletbcold, v0inletbcold, w0inletbcold, &
          storeu0inletbc, storev0inletbc, storew0inletbc, nstepread, nfile, Tinl, &
@@ -559,6 +613,13 @@ module modstartup
          call avexy_ibm(thvf(kb:ke+kh),thv0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
          ! call slabsum(thvf,kb,ke,thv0,ib-ih,ie+ih,jb-jh,je+jh,kb-kh,ke+kh,ib,ie,jb,je,kb,ke)
          ! thvf = thvf/rslabs
+
+         ! iradiation /= 0: the longwave scheme needs rhof and exnf before the first update; the
+         ! restart files do not hold them, so diagnose them (and the other thermodynamic fields)
+         ! from the restored and overwritten fields, as the warm start does. With iwallmom = 4 the
+         ! Monin-Obukhov state is not read (initm): it starts as on a cold start at the first visit
+         ! of each section, the thermodynamic profiles having been replaced.
+         if (iradiation /= irad_none) call thermodynamics(lrestart=.true.)
 
       else !if not lstratstart
 
@@ -689,15 +750,30 @@ module modstartup
             if (lrandomize) then
               !! add random fluctuations
               krand = min(krand, ke)
+              ! Field tags: 1 = u, 2 = v, 3 = w, 4 = thl, 5 = qt. The m and 0 fields of
+              ! thl and qt get the same deviate (they are equal at start-up).
+              ! DALES dev 075ac4e src/modstartup.f90:randomize_new perturbs qt and thl, m and 0
+              ! (the DALES momentum noise is disabled there); uDALES perturbs u, v, w too.
               do k = kb, krand
-                call randomize_field(um, k, randu, irandom, ih, jh)
+                call randomize_field(um, k, randu, irandom, 1, ih, jh)
+                call randomize_field(vm, k, randu, irandom, 2, ih, jh)
+                call randomize_field(wm, k, randu, irandom, 3, ih, jh)
               end do
-              do k = kb, krand
-                call randomize_field(vm, k, randu, irandom, ih, jh)
-              end do
-              do k = kb, krand
-                call randomize_field(wm, k, randu, irandom, ih, jh)
-              end do
+              if (randthl > 0.) then
+                do k = kb, krand
+                  call randomize_field(thlm, k, randthl, irandom, 4, ih, jh)
+                  call randomize_field(thl0, k, randthl, irandom, 4, ih, jh)
+                end do
+                ! the kappa advection scheme works on the copy thl0c: keep it equal to thl0
+                thl0c(ib:ie, jb:je, kb:krand) = thl0(ib:ie, jb:je, kb:krand)
+              end if
+              if (randqt > 0.) then
+                ! as in DALES the amplitude is capped at qt, so that qt stays >= 0
+                do k = kb, krand
+                  call randomize_field(qtm, k, randqt, irandom, 5, ih, jh, cap_by_field=.true.)
+                  call randomize_field(qt0, k, randqt, irandom, 5, ih, jh, cap_by_field=.true.)
+                end do
+              end if
             end if
 
             !       do k=kb+1,ke-1
@@ -999,18 +1075,6 @@ module modstartup
 
             end if
 
-            !---------------------------------------------------------------
-            !  1.2 randomize fields
-            !---------------------------------------------------------------
-            !     if (iinletgen /= 2 .and. iinletgen /= 1) then
-            !       write(6,*) 'randomizing temperature!'
-            !       krand  = min(krand,ke)
-            !        do k = kb,ke !edited tg3315 krand --> ke
-            !          call randomize_field(thlm,k,randthl,irandom,ih,jh)
-            !          call randomize_field(thl0,k,randthl,irandom,ih,jh)
-            !        end do
-            !       end if
-
             if (nsv>0) then !tg3315 set these variables here for now and repeat for warmstart
 
               svprof = 0.
@@ -1079,6 +1143,14 @@ module modstartup
          ! call boundary ! tg3315 17.10.17 having this in startup was causing issues for running with lmoist ! turned of when pot. temp = temp.
          ! SO: can't do this yet because uses u0 and it does not include halo cells
          call thermodynamics ! turned off when pot. temp = temp.
+         ! iwallmom = 4: DALES readinitfiles calls its surface and then thermodynamics again, so the
+         ! first subgrid call sees the surface-layer dthvdz above horizontal Monin-Obukhov facets.
+         ! mo_cells_update reads u0, v0 at i+1, j+1, so the halos are filled first.
+         if (lmocells) then             ! collective (halos): the global flag
+            call halos
+            call mo_cells_update(.true.)
+            call thermodynamics
+         end if
          !
          !    call boundary
          !    call thermodynamics ! turned off when pot. temp = temp.
@@ -1266,6 +1338,32 @@ module modstartup
             call avexy_ibm(thvf(kb:ke+kh),thv0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
             ! call slabsum(thvf,kb,ke,thv0,ib-ih,ie+ih,jb-jh,je+jh,kb-kh,ke+kh,ib,ie,jb,je,kb,ke)
             ! thvf = thvf/rslabs
+
+            ! iwallmom = 4 and iradiation /= 0 (#415): re-diagnose the thermodynamic fields that the
+            ! restart files do not hold (presf/presh, exnf/exnh, rhof, the half levels, thv0h, dthvdz,
+            ! thvh, thvf) from the restored fields, so that the first substep sees what the
+            ! uninterrupted run saw: the surface-layer dthvdz above horizontal Monin-Obukhov facets
+            ! (from the restored mocell gradients) and the rhof, exnf of the longwave scheme, which
+            ! would otherwise be zero. Without the initm files the Monin-Obukhov state starts as at a
+            ! cold start, with the start-up mo_cells_update (halos were exchanged above).
+            ! Other configurations are left as they were (issue #421): their first substep runs
+            ! without these fields (a moist warm start computes its first ql0 at zero pressure).
+            ! The ghost level kb - 1 below the first level is not in the restart files either. A cold
+            ! start sets it once (thl0 to the first level of prof.inp, qt0 left at 0) and nothing
+            ! updates it, but it enters at round-off (the diffusive flux through the floor that the
+            ! facet or bottom boundary condition replaces), so the cold-start values are restored
+            ! instead of the copy of the first level made above.
+            if ((iwallmom == iwallmom_mo) .or. (iradiation /= irad_none)) then
+               thl0(:, :, kb - 1) = thlprof(kb)
+               qt0(:, :, kb - 1)  = 0.
+               ! one-equation closure: the e12 ghost planes from the initm files (modibm:mo_read_restart)
+               if (lmoe12ghost) then
+                  e120(:, :, kb - 1) = mo_e12ghost(:, :, 1)
+                  e12m(:, :, kb - 1) = mo_e12ghost(:, :, 2)
+               end if
+               if ((iwallmom == iwallmom_mo) .and. (.not. lmorestored) .and. lmocells) call mo_cells_update(.true.)
+               call thermodynamics(lrestart=.true.)
+            end if
 
             ! Set average inlet profile to initial inlet profile in case of inletgenerator mode
             uaverage = 0.
@@ -1735,8 +1833,9 @@ module modstartup
          ifinput, nsv, dt, cexpnr, lreadmean, lreadminl, &
          totinletav, lreadscal, ltempeq, dzf, numol, prandtlmoli, &
          lreadfacT, nfcts, nfaclyrs, lEB, iwallmom, iwalltemp, iwallmoist, ifacrestartversion, &
-         tEB, tnextEB, lwarmstart
+         tEB, tnextEB, lwarmstart, iwallmom_mo
       use modmpi, only:cmyid, cmyidx, cmyidy, myid, comm3d, mpierr, my_real, mpi_logical, abort_all_ranks
+      use modibm, only:mo_read_restart
       use modsubgriddata, only:ekm
       use modinlet, only:zinterpolate1d, zinterpolatet1d, zinterpolatew1d, zinterpolate2d, &
          Uinl, Urec, Wrec, Utav, Tinl, Trec, &
@@ -1754,7 +1853,8 @@ module modstartup
       character(len(startfile)) :: name
       character(50) :: name2, name4
       character(50) :: namefac
-      logical :: lfacrestart = .false., lscalrestart = .false.
+      logical :: lfacrestart = .false., lscalrestart = .false., lmorank, lmoall, lmoany
+      character(len(startfile)) :: namemo
       integer :: ifacversion, nfctsfile, nfaclyrsfile, iostatfac
       real :: timeefac, tEBfac, tnextEBfac
       real dummy
@@ -1901,6 +2001,34 @@ module modstartup
          end if
       end if
 
+      ! iwallmom = 4: the Monin-Obukhov state of the facet sections, one initm file per rank
+      ! (modibm:mo_write_restart). A restart without these files (written by a run with another
+      ! iwallmom) starts that state as a cold start does, with a warning: the run still continues
+      ! and the cold-started state converges within a few substeps. An incomplete set aborts.
+      if ((lwarmstart) .and. (iwallmom == iwallmom_mo)) then
+         namemo = startfile
+         namemo(5:5) = 'm'
+         namemo(15:17) = cmyidx
+         namemo(19:21) = cmyidy
+         inquire (file=trim(namemo), exist=lmorank)
+         call MPI_ALLREDUCE(lmorank, lmoall, 1, MPI_LOGICAL, MPI_LAND, comm3d, mpierr)
+         call MPI_ALLREDUCE(lmorank, lmoany, 1, MPI_LOGICAL, MPI_LOR, comm3d, mpierr)
+         if (lmoall) then
+            call mo_read_restart(trim(namemo))
+            lmorestored = .true.
+            if (myid == 0) write (*, '(a)') ' iwallmom = 4: restored the Monin-Obukhov state from '//trim(namemo)// &
+               ' and the other ranks'' initm files'
+         else if (lmoany) then
+            if (.not. lmorank) write (0, '(a)') 'ERROR: iwallmom = 4: Monin-Obukhov restart file '//trim(namemo)// &
+               ' not found, but other ranks have theirs: copy the complete initm set written with the initd files'
+            call abort_all_ranks(1)
+         else if (myid == 0) then
+            write (0, '(a)') 'WARNING: iwallmom = 4: no Monin-Obukhov restart files ('//trim(namemo)//'): the'// &
+               ' per-section state (L, tskin, qskin) starts as on a cold start, so this run does not continue the'// &
+               ' previous one exactly'
+         end if
+      end if
+
       ! read mean variables if asked for by lreadmean
       name2 = 'means   .'
       name2(6:8) = cmyid
@@ -2043,35 +2171,140 @@ module modstartup
 
    end subroutine exitmodules
 
-   subroutine randomize_field(field, klev, ampl, ir, ihl, jhl)
+   !> Add a uniform random perturbation, amplitude ampl, to level klev of field.
+   !!
+   !! The deviate is a pure function of (ir, tag, iglob, jglob, klev), a counter-based
+   !! hash, so the result does not depend on the MPI decomposition, and different tags
+   !! (fields) get independent noise. It replaces a one-step LCG on a linear index, whose
+   !! output was a sawtooth plane wave (58 % of the variance at one wavenumber, #395).
+   !!
+   !! Hash: the splitmix64 finaliser (Steele, Lea & Flood 2014, OOPSLA; Vigna,
+   !! https://prng.di.unimi.it/splitmix64.c) applied after each key is added to the state,
+   !! with the golden-ratio increment 0x9E3779B97F4A7C15. Fortran has no unsigned integers,
+   !! and signed overflow is undefined (gfortran -O3 exploits it: every tag gave the same
+   !! deviate), so each 64-bit value is held as two 32-bit limbs (hi, lo) in integer(int64)
+   !! and the add, multiply and shift are done limb-wise without overflow. The result is
+   !! bit-identical to the unsigned splitmix64. The top 53 bits give a uniform real in [0,1).
+   !!
+   !! The level mean of the noise is removed, so that the slab-mean profiles, and the bulk
+   !! velocity that the outflow and volume-flow forcings take from the field, are unchanged
+   !! by the perturbation: the mean of N uniform deviates is of order ampl/sqrt(3 N), which
+   !! for randu = 0.01 on a 16 x 16 slab is 3e-4 m/s, a net momentum source. The mean is
+   !! taken from the exact integer sum of the 53-bit deviates over the whole slab (two 27-bit
+   !! limbs, MPI_SUM over the ranks), so that it, and so the field, stays independent of the
+   !! decomposition.
+   !!
+   !! cap_by_field = .true. caps the amplitude pointwise at the value of field itself, taken
+   !! before the perturbation is added (used for qt >= 0). The cap is not a second dummy
+   !! argument, which would alias the inout field. Where the cap binds the mean removal
+   !! is approximate, and the field is clipped at zero afterwards.
+   subroutine randomize_field(field, klev, ampl, ir, tag, ihl, jhl, cap_by_field)
 
       use decomp_2d, only: zstart
       use modglobal, only: ib, ie, jb, je, kb, ke, kh, itot, jtot
-      integer(KIND=selected_int_kind(6)):: imm, ia, ic, ir
-      integer ihl, jhl
-      integer i, j, klev
-      integer iglob, jglob
-      integer(KIND=selected_int_kind(12)) :: linear_id, state
-      real ran, ampl
-      real field(ib - ihl:ie + ihl, jb - jhl:je + jhl, kb - kh:ke + kh)
-      parameter(imm=134456, ia=8121, ic=28411)
+      use modmpi, only: comm3d, mpierr
+      use iso_fortran_env, only: int64
+      integer, intent(in) :: klev, ir, tag, ihl, jhl
+      real, intent(in) :: ampl
+      real, intent(inout) :: field(ib - ihl:ie + ihl, jb - jhl:je + jhl, kb - kh:ke + kh)
+      logical, intent(in), optional :: cap_by_field
+      integer :: i, j, iglob, jglob
+      integer(int64) :: h(2), n53, nsuml(2), nsum(2)
+      integer(int64), parameter :: m32 = 4294967295_int64, m16 = 65535_int64, m26 = 67108863_int64
+      real(8) :: ran, ranmean
+      real :: a, pmean
+      logical :: lcap
+
+      lcap = .false.
+      if (present(cap_by_field)) lcap = cap_by_field
+
+      nsuml = 0_int64
       do j = jb, je
          jglob = j + zstart(2) - 1
          do i = ib, ie
             iglob = i + zstart(1) - 1
-            ! Use the global cell index so the perturbation field is
-            ! identical regardless of the MPI decomposition.
-            linear_id = int(iglob, kind(linear_id)) &
-                        + int(itot, kind(linear_id)) * int(jglob - 1, kind(linear_id)) &
-                        + int(itot, kind(linear_id)) * int(jtot, kind(linear_id)) * int(klev - 1, kind(linear_id))
-            state = mod(int(ir, kind(state)) + linear_id, int(imm, kind(state)))
-            state = mod(state * int(ia, kind(state)) + int(ic, kind(state)), int(imm, kind(state)))
-            ran = real(state)/real(imm)
-            field(i, j, klev) = field(i, j, klev) + (ran - 0.5)*2.0*ampl
+            h = limbs(int(ir, int64))
+            h = mix64(add64(h, limbs(int(tag, int64))))
+            h = mix64(add64(h, limbs(int(iglob, int64))))
+            h = mix64(add64(h, limbs(int(jglob, int64))))
+            h = mix64(add64(h, limbs(int(klev, int64))))
+            ! top 53 bits, h >> 11: an integer in [0, 2^53), exact in double; [0,1) after scaling
+            n53 = h(1)*2097152_int64 + shiftr(h(2), 11)
+            nsuml(1) = nsuml(1) + shiftr(n53, 26)
+            nsuml(2) = nsuml(2) + iand(n53, m26)
+            ran = real(n53, 8)*(0.5_8**53)
+            a = ampl
+            if (lcap) a = min(ampl, field(i, j, klev))
+            field(i, j, klev) = field(i, j, klev) + real((ran - 0.5_8)*2.0_8*a)
          end do
       end do
 
-      return
+      ! slab mean of the deviate from its exact integer sum (order-independent), and of the noise
+      call MPI_ALLREDUCE(nsuml, nsum, 2, MPI_INTEGER8, MPI_SUM, comm3d, mpierr)
+      ranmean = (real(nsum(1), 8)*67108864.0_8 + real(nsum(2), 8))/(real(itot, 8)*real(jtot, 8))*(0.5_8**53)
+      pmean = real((ranmean - 0.5_8)*2.0_8*ampl)
+      field(ib:ie, jb:je, klev) = field(ib:ie, jb:je, klev) - pmean
+      if (lcap) field(ib:ie, jb:je, klev) = max(field(ib:ie, jb:je, klev), 0.)
+
+   contains
+
+      !> splitmix64 step: add the golden-ratio increment, then the finaliser.
+      pure function mix64(x) result(z)
+         integer(int64), intent(in) :: x(2)
+         integer(int64) :: z(2)
+         ! 0x9E3779B97F4A7C15, 0xBF58476D1CE4E5B9, 0x94D049BB133111EB as (hi, lo) limbs
+         integer(int64), parameter :: g(2) = [2654435769_int64, 2135587861_int64]
+         integer(int64), parameter :: m1(2) = [3210233709_int64, 484763065_int64]
+         integer(int64), parameter :: m2(2) = [2496678331_int64, 321982955_int64]
+         z = add64(x, g)
+         z = mul64(xorshr(z, 30), m1)
+         z = mul64(xorshr(z, 27), m2)
+         z = xorshr(z, 31)
+      end function mix64
+
+      !> the 64 bits of v (two's complement) as (hi, lo) limbs in [0, 2^32)
+      pure function limbs(v) result(r)
+         integer(int64), intent(in) :: v
+         integer(int64) :: r(2)
+         r = [iand(shiftr(v, 32), m32), iand(v, m32)]
+      end function limbs
+
+      !> a + b mod 2^64
+      pure function add64(a, b) result(r)
+         integer(int64), intent(in) :: a(2), b(2)
+         integer(int64) :: r(2), lo
+         lo = a(2) + b(2)                                   ! < 2^33
+         r = [iand(a(1) + b(1) + shiftr(lo, 32), m32), iand(lo, m32)]
+      end function add64
+
+      !> x*y mod 2^32 for x, y in [0, 2^32): y split in 16-bit halves, products < 2^48
+      pure function mulmod32(x, y) result(r)
+         integer(int64), intent(in) :: x, y
+         integer(int64) :: r
+         r = iand(iand(x*shiftr(y, 16), m16)*65536_int64 + x*iand(y, m16), m32)
+      end function mulmod32
+
+      !> a*b mod 2^64: full lo*lo product from 16-bit pieces, cross terms mod 2^32
+      pure function mul64(a, b) result(r)
+         integer(int64), intent(in) :: a(2), b(2)
+         integer(int64) :: r(2), t0, t1, lo, hi
+         t0 = iand(a(2), m16)*b(2)                          ! < 2^48
+         t1 = shiftr(a(2), 16)*b(2)                         ! < 2^48
+         lo = iand(t0, m32) + iand(t1, m16)*65536_int64     ! < 2^33
+         hi = shiftr(t0, 32) + shiftr(t1, 16) + shiftr(lo, 32) &
+              + mulmod32(a(1), b(2)) + mulmod32(a(2), b(1))
+         r = [iand(hi, m32), iand(lo, m32)]
+      end function mul64
+
+      !> a xor (a >> s), logical shift, 0 < s < 32
+      pure function xorshr(a, s) result(r)
+         integer(int64), intent(in) :: a(2)
+         integer, intent(in) :: s
+         integer(int64) :: r(2)
+         r = [ieor(a(1), shiftr(a(1), s)), &
+              ieor(a(2), ior(shiftr(a(2), s), iand(shiftl(a(1), 32 - s), m32)))]
+      end function xorshr
+
    end subroutine randomize_field
 
 end module modstartup

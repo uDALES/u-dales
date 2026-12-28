@@ -852,9 +852,9 @@
         },
         "iwallmom": {
           "type": "integer",
-          "enum": [1,2,3],
+          "enum": [1,2,3,4],
           "default": 1,
-          "description": "Wall treatment for momentum: 1=no wall function, 2=werner-wengle wall function, 3=uno method"
+          "description": "Wall treatment for momentum: 1=no wall function, 2=werner-wengle wall function, 3=uno method, 4=Monin-Obukhov surface layer on facets within mo_maxslope of horizontal"
         },
         "iwalltemp": {
           "type": "integer",
@@ -951,8 +951,21 @@
         },
         "fkar": {
           "type": "number",
-          "default": 0.41,
-          "description": "Von Karman constant"
+          "default": 0.4,
+          "description": "Von Karman constant of the wall functions and the Monin-Obukhov surface layer (0.40, as in DALES)"
+        },
+        "mo_maxslope": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 90,
+          "default": 30.0,
+          "description": "iwallmom = 4: facets whose slope from horizontal is at most this angle use the Monin-Obukhov surface layer [deg]"
+        },
+        "ustin": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "iwallmom = 4: prescribed friction velocity on the Monin-Obukhov facets; 0 = u* from Monin-Obukhov similarity [m/s]"
         },
         "lwritefac": {
           "type": "boolean",
@@ -1314,6 +1327,29 @@
           "type": "boolean",
           "default": false,
           "description": "Switch for writing TKE budget files"
+        },
+        "lbldump": {
+          "type": "boolean",
+          "default": false,
+          "description": "Write bldump_t.<expnr>.nc and bldump_z.<expnr>.nc: cloud, boundary-layer and radiation diagnostics, sampled every tstatsdump"
+        },
+        "zi_qt_thres": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "bldump: qt threshold whose highest downward crossing is the boundary-layer height zi_qt; 0 = off [kg/kg]"
+        },
+        "zi_sv_index": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "bldump: scalar whose highest downward crossing of zi_sv_thres is the boundary-layer height zi_sv; 0 = off"
+        },
+        "zi_sv_thres": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "bldump: threshold of scalar zi_sv_index for zi_sv; required (> 0) when zi_sv_index > 0 [scalar unit]"
         }
       }
     },
@@ -1496,6 +1532,98 @@
         "cs": {
           "type": "number",
           "default": -1.0
+        }
+      }
+    },
+    "NAMRADIATION": {
+      "type": "object",
+      "description": "Parametrised longwave radiation (Stevens et al. 2005; DALES radpar); requires ltempeq",
+      "properties": {
+        "iradiation": {
+          "type": "integer",
+          "enum": [0,2],
+          "default": 0,
+          "description": "Radiation scheme: 0 none, 2 parametrised longwave (radpar)"
+        },
+        "timerad": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Update interval of the radiative tendency; 0 updates every time step [s]"
+        },
+        "rad_longw": {
+          "type": "boolean",
+          "default": true,
+          "description": "Longwave radiation on"
+        },
+        "rad_shortw": {
+          "type": "boolean",
+          "default": false,
+          "description": "Shortwave radiation is not supported; true aborts"
+        },
+        "rad_absorber": {
+          "type": "string",
+          "enum": ["ql", "sv"],
+          "default": "ql",
+          "description": "Absorber of the longwave scheme: cloud liquid water ql (requires lmoist) or scalar rad_absorber_sv"
+        },
+        "rad_absorber_sv": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0,
+          "description": "Index of the absorbing scalar (1 to nsv); required with rad_absorber = 'sv'"
+        },
+        "rka": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Extinction coefficient kappa; required (> 0) when iradiation = 2 [m2/kg]"
+        },
+        "dlwtop": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Downward longwave flux at the top, F0; at least one of dlwtop and dlwbot must be > 0 [W/m2]"
+        },
+        "dlwbot": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Upward longwave flux at the bottom, F1; 0 switches it off [W/m2]"
+        },
+        "rad_ls": {
+          "type": "boolean",
+          "default": false,
+          "description": "DALES compatibility only: ignored with a warning"
+        }
+      }
+    },
+    "NAMCASES": {
+      "type": "object",
+      "description": "Case hooks: case-specific physics kept out of the core modules (src/cases)",
+      "properties": {
+        "case_hooks": {
+          "type": "string",
+          "default": "",
+          "description": "Comma-separated hook names to switch on; valid names: dycoms_rf01"
+        }
+      }
+    },
+    "NAMCASE_DYCOMS": {
+      "type": "object",
+      "description": "Parameters of the dycoms_rf01 hook (free-troposphere term of the DYCOMS-II RF01 radiation)",
+      "properties": {
+        "dycoms_D": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "Large-scale divergence (RF01: 3.75e-6); required (> 0) [1/s]"
+        },
+        "dycoms_qt_thres": {
+          "type": "number",
+          "minimum": 0,
+          "default": 0.0,
+          "description": "qt value defining the local inversion height (RF01: 8e-3); required (> 0) [kg/kg]"
         }
       }
     },

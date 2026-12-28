@@ -139,6 +139,8 @@ BCyq         = 2
 BCxs         = 1
 BCys         = 1
 BCtopm       = 3
+thls         = 300.
+qts          = 0.
 /
 
 &SCALARS
