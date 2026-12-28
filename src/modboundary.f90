@@ -1064,8 +1064,8 @@ contains
      if (loneeqn) then
        do i = ib - 1, ie + 1
          do k = kb, ke + 1
-           e120(i, jb - 1, k) = 2*e12prof(k) - e120(i, jb - 1, k)
-           e12m(i, jb - 1, k) = 2*e12prof(k) - e12m(i, jb - 1, k)
+           e120(i, jb - 1, k) = 2*e12prof(k) - e120(i, jb, k) ! (e12(jb)+e12(jb-1))/2=e12prof
+           e12m(i, jb - 1, k) = 2*e12prof(k) - e12m(i, jb, k) ! (e12(jb)+e12(jb-1))/2=e12prof
          end do
        end do
      end if
@@ -1090,12 +1090,12 @@ contains
 
 
    subroutine yqi_profile
-     use modglobal, only : ie, jb, kb, ke
+     use modglobal, only : ib, ie, jb, kb, ke
      use modfields, only : qt0, qtm, qtprof
 
      integer i, k
 
-     do i = jb - 1, ie + 1
+     do i = ib - 1, ie + 1
        do k = kb, ke + 1
          qt0(i, jb - 1, k) = 2*qtprof(k) - qt0(i, jb, k)
          qtm(i, jb - 1, k) = 2*qtprof(k) - qtm(i, jb, k)

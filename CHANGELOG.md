@@ -220,6 +220,14 @@ that they are easy to find when upgrading.
   row on the ranks that hold it and broadcast, and `vbulk` is their depth
   integral as on a cold start. The warm-start outflow test gains a y-profile
   inflow cold-versus-warm case on one and on two ranks in y.
+- **The south profile inlet (`BCym = 2`) sets its ghost cells consistently
+  for every variable.** The moisture ghost row looped over `jb - 1 .. ie + 1`
+  instead of `ib - 1 .. ie + 1`, and the one-equation SGS TKE ghost was mirrored
+  about its own previous value instead of the first interior cell, so with
+  `loneeqn = .true.` the inlet TKE alternated about the profile rather than
+  enforcing it (#455). Both now follow the x-inlet convention
+  `(phi(jb-1) + phi(jb))/2 = profile`. A new regression test checks the inlet
+  ghost rows of `e120` and `qt0` in the restart file against the profiles.
 
 ### Added
 
