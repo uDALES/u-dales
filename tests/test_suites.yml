@@ -207,6 +207,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/warmstart_outflow/test_warmstart_outflow.py"
+      - label: "supported: y-profile inlet ghost cells follow the profiles"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/y_profile_inlet/test_y_profile_inlet.py"
       - label: "supported: fielddump output-time diagnostics"
         class: supported
         kind: integration
@@ -374,6 +384,16 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/warmstart_outflow/test_warmstart_outflow.py"
+      - label: "supported: y-profile inlet ghost cells follow the profiles"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/y_profile_inlet/test_y_profile_inlet.py"
       - label: "supported: stretched grid integration"
         class: supported
         kind: integration
