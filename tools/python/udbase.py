@@ -16,8 +16,9 @@ import numpy as np
 import xarray as xr
 import pandas as pd
 import json
+import operator
 from pathlib import Path
-from typing import Optional, Union, Dict, Any, List
+from typing import Optional, Union, Dict, Any, List, Callable
 import importlib.util
 import warnings
 
@@ -181,6 +182,10 @@ class UDBase:
         # Visualization facade. `UDBase` owns the simulation state; `self.vis`
         # provides plotting methods on top of that state.
         self.vis = UDVis(self, backend=backend)
+
+        # Comfort postprocessing uses this same loaded case state.
+        from udcomf import UDComf
+        self.comf = UDComf(self)
 
     @property
     def backend(self) -> str:
@@ -834,7 +839,7 @@ class UDBase:
         >>> u = sim.load_field('u')  # Returns numpy array
         >>> print(u.shape)
         """
-        filename = self.path / f"fielddump.{self.expnr}.nc"
+        filename = self.path / f"ins_field.{self.expnr}.nc"
         return self._load_ncdata(filename, var)
     
     def load_stat_xyt(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
@@ -856,10 +861,13 @@ class UDBase:
         >>> sim.load_stat_xyt()  # Display available variables
         >>> u_avg = sim.load_stat_xyt('u')  # Returns numpy array
         """
-        filename = self.path / f"xytdump.{self.expnr}.nc"
+        filename = self.path / f"stats_xyt.{self.expnr}.nc"
         return self._load_ncdata(filename, var)
     
-    def load_stat_t(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+    def load_stat_t(
+        self, var: Optional[str] = None, *, time_index: Optional[int] = None,
+        vertical_indices: Optional[List[int]] = None,
+    ) -> Union[xr.Dataset, np.ndarray]:
         """
         Load time-averaged 3D statistics.
         
@@ -878,14 +886,138 @@ class UDBase:
         >>> sim.load_stat_t()  # Display available variables
         >>> u_tavg = sim.load_stat_t('u')  # Returns numpy array
         """
-        filename = self.path / f"tdump.{self.expnr}.nc"
+        filename = self.path / f"stats_t.{self.expnr}.nc"
+        return self._load_ncdata(filename, var, time_index=time_index,
+                                 vertical_indices=vertical_indices)
+
+    def load_stat_tslice(
+        self, plane: str, var: Optional[str] = None, *, time_index: Optional[int] = None,
+        vertical_indices: Optional[List[int]] = None,
+    ) -> Union[xr.Dataset, np.ndarray]:
+        """
+        Load time-averaged statistics on the selected planes.
+
+        Reads ``stats_tislice``, ``stats_tjslice`` or ``stats_tkslice``: the
+        ``stats_t`` quantities averaged over ``tstatsdump`` on the planes given
+        by ``islice``, ``jslice`` or ``kslice`` in the namelist. The slice
+        dimension holds the plane positions.
+
+        Parameters
+        ----------
+        plane : str
+            Slice plane: 'i', 'j', or 'k' for yz-, xz- or xy-planes.
+        var : str, optional
+            Variable name to load. If None, displays available variables and returns full dataset.
+        time_index : int, optional
+            Select a single averaging record before loading ``var``.
+        vertical_indices : list of int, optional
+            Select zero-based ``zt`` levels before loading ``var``.
+
+        Returns
+        -------
+        xarray.Dataset or numpy.ndarray
+            Full dataset if var is None (for browsing), otherwise numpy array of the requested variable.
+
+        Examples
+        --------
+        >>> sim.load_stat_tslice('k')  # Display available variables
+        >>> u = sim.load_stat_tslice('k', 'u', time_index=0)  # first averaging record
+        """
+        if plane not in ['i', 'j', 'k']:
+            raise ValueError("plane must be 'i', 'j', or 'k'")
+
+        filename = self.path / f"stats_t{plane}slice.{self.expnr}.nc"
+        return self._load_ncdata(filename, var, time_index=time_index,
+                                 vertical_indices=vertical_indices)
+
+    def load_stat_tkslice(
+        self, var: Optional[str] = None, *, time_index: Optional[int] = None,
+        vertical_indices: Optional[List[int]] = None,
+    ) -> Union[xr.Dataset, np.ndarray]:
+        """Load time-averaged horizontal slices; same as ``load_stat_tslice('k', ...)``."""
+        return self.load_stat_tslice('k', var, time_index=time_index,
+                                     vertical_indices=vertical_indices)
+
+    def load_stat_yt(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+        """
+        Load y- and time-averaged statistics.
+
+        Reads ``stats_yt``: the (x, z) fields averaged along y and over
+        ``tstatsdump``.
+
+        Parameters
+        ----------
+        var : str, optional
+            Variable name to load. If None, displays available variables and returns full dataset.
+
+        Returns
+        -------
+        xarray.Dataset or numpy.ndarray
+            Full dataset if var is None (for browsing), otherwise numpy array of the requested variable.
+
+        Examples
+        --------
+        >>> sim.load_stat_yt()  # Display available variables
+        >>> u = sim.load_stat_yt('u')  # Returns numpy array
+        """
+        filename = self.path / f"stats_yt.{self.expnr}.nc"
         return self._load_ncdata(filename, var)
-    
+
+    def load_stat_y(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+        """
+        Load instantaneous y-averaged statistics.
+
+        Reads ``stats_y``: the (x, z) fields averaged along y, written every
+        ``tsample`` without time averaging.
+
+        Parameters
+        ----------
+        var : str, optional
+            Variable name to load. If None, displays available variables and returns full dataset.
+
+        Returns
+        -------
+        xarray.Dataset or numpy.ndarray
+            Full dataset if var is None (for browsing), otherwise numpy array of the requested variable.
+
+        Examples
+        --------
+        >>> sim.load_stat_y()  # Display available variables
+        >>> u = sim.load_stat_y('u')  # Returns numpy array
+        """
+        filename = self.path / f"stats_y.{self.expnr}.nc"
+        return self._load_ncdata(filename, var)
+
+    def load_stat_xy(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+        """
+        Load instantaneous slab-averaged (xy-plane) statistics.
+
+        Reads ``stats_xy``: the vertical profiles averaged over x and y,
+        written every ``tsample`` without time averaging.
+
+        Parameters
+        ----------
+        var : str, optional
+            Variable name to load. If None, displays available variables and returns full dataset.
+
+        Returns
+        -------
+        xarray.Dataset or numpy.ndarray
+            Full dataset if var is None (for browsing), otherwise numpy array of the requested variable.
+
+        Examples
+        --------
+        >>> sim.load_stat_xy()  # Display available variables
+        >>> u = sim.load_stat_xy('u')  # Returns numpy array
+        """
+        filename = self.path / f"stats_xy.{self.expnr}.nc"
+        return self._load_ncdata(filename, var)
+
     def load_stat_tree(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
         """
         Load time-averaged statistics of tree source terms.
         
-        Retrieves tree drag, heat, and moisture source terms from the treedump file.
+        Retrieves tree drag, heat, and moisture source terms from the stats_tree file.
         
         Parameters
         ----------
@@ -900,9 +1032,9 @@ class UDBase:
         Examples
         --------
         >>> sim.load_stat_tree()  # Display available variables
-        >>> tree_drag = sim.load_stat_tree('tree_drag_u')  # Returns numpy array
+        >>> tree_drag = sim.load_stat_tree('tr_u')  # Returns numpy array
         """
-        filename = self.path / f"treedump.{self.expnr}.nc"
+        filename = self.path / f"stats_tree.{self.expnr}.nc"
         return self._load_ncdata(filename, var)
     
     def load_slice(self, plane: str, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
@@ -929,14 +1061,51 @@ class UDBase:
         if plane not in ['i', 'j', 'k']:
             raise ValueError("plane must be 'i', 'j', or 'k'")
         
-        filename = self.path / f"{plane}slicedump.{self.expnr}.nc"
+        filename = self.path / f"ins_{plane}slice.{self.expnr}.nc"
         return self._load_ncdata(filename, var)
     
-    def _load_ncdata(self, filename: Path, var: Optional[str]) -> Union[xr.Dataset, np.ndarray]:
-        """Load NetCDF data (thin wrapper over :func:`udnetcdf.load_ncdata`)."""
-        return udnetcdf.load_ncdata(filename, var)
+    def load_probe(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+        """
+        Load instantaneous time series at the probe points.
 
-    def _load_nc_vars(self, filename: Path, names: List[str]) -> Dict[str, np.ndarray]:
+        Reads ``ins_probe``: the ``probevars`` quantities at the ``nprobe``
+        points of ``probe.inp.<expnr>``, written every ``tinstantdump``.
+        Arrays are returned as ``(point, time)``; the point coordinates are the
+        variables ``xt``, ``yt`` and ``zt`` with shape ``(point,)``.
+
+        Parameters
+        ----------
+        var : str, optional
+            Variable name to load. If None, displays available variables and returns full dataset.
+
+        Returns
+        -------
+        xarray.Dataset or numpy.ndarray
+            Full dataset if var is None (for browsing), otherwise numpy array of the requested variable.
+
+        Examples
+        --------
+        >>> sim.load_probe()  # Display available variables
+        >>> u = sim.load_probe('u')  # (point, time)
+        >>> z = sim.load_probe('zt')  # probe heights
+        """
+        filename = self.path / f"ins_probe.{self.expnr}.nc"
+        return self._load_ncdata(filename, var)
+
+    def _load_ncdata(
+        self, filename: Path, var: Optional[str], *, time_index: Optional[int] = None,
+        vertical_indices: Optional[List[int]] = None,
+    ) -> Union[xr.Dataset, np.ndarray]:
+        """Load NetCDF data (thin wrapper over :func:`udnetcdf.load_ncdata`)."""
+        return udnetcdf.load_ncdata(filename, var, time_index=time_index,
+                                    vertical_indices=vertical_indices)
+
+    def _load_nc_vars(
+        self,
+        filename: Path,
+        names: List[str],
+        check_attrs: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ) -> Dict[str, np.ndarray]:
         """Load several variables from one NetCDF file in a single open.
 
         Each variable is returned as a numpy array reversed to the MATLAB
@@ -944,13 +1113,16 @@ class UDBase:
         :func:`udnetcdf.load_ncdata` returns per variable — but the file is
         opened only once instead of once per variable. Used by
         :meth:`load_seb`, which otherwise re-opened ``facEB``/``facT`` for every
-        term.
+        term. ``check_attrs``, if given, is called with the file's global
+        attributes before any variable is read, so it can reject the file.
         """
         if not filename.exists():
             raise FileNotFoundError(f"File not found: {filename}")
 
         out: Dict[str, np.ndarray] = {}
         with xr.open_dataset(filename) as ds:
+            if check_attrs is not None:
+                check_attrs(dict(ds.attrs))
             for name in names:
                 if name not in ds.data_vars:
                     raise KeyError(f"Variable '{name}' not found in {filename.name}")
@@ -984,7 +1156,9 @@ class UDBase:
         filename = self.path / f"fac.{self.expnr}.nc"
         return self._load_ncdata(filename, var)
     
-    def load_fac_eb(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+    def load_fac_eb(
+        self, var: Optional[str] = None, *, time_index: Optional[int] = None
+    ) -> Union[xr.Dataset, np.ndarray]:
         """
         Load facet surface energy balance data.
         
@@ -992,6 +1166,8 @@ class UDBase:
         ----------
         var : str, optional
             Variable name to load. If None, displays available variables and returns full dataset.
+        time_index : int, optional
+            Read only one time record of ``var``. Keeps large facet series out of memory.
         
         Returns
         -------
@@ -1005,7 +1181,7 @@ class UDBase:
         >>> K = sim.load_fac_eb('netsw')  # Net shortwave - Returns numpy array
         """
         filename = self.path / f"facEB.{self.expnr}.nc"
-        return self._load_ncdata(filename, var)
+        return self._load_ncdata(filename, var, time_index=time_index)
     
     def load_fac_temperature(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
         """
@@ -1030,6 +1206,76 @@ class UDBase:
         filename = self.path / f"facT.{self.expnr}.nc"
         return self._load_ncdata(filename, var)
     
+    def load_sdir(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+        """Load the facet direct-shortwave archive (Sdir and tSP)."""
+        return self._load_ncdata(self.path / "Sdir.nc", var)
+
+    def load_shortwave_forcing(self, var: Optional[str] = None) -> Union[xr.Dataset, np.ndarray]:
+        """Load atmospheric DNI and diffuse sky irradiance saved by preprocessing."""
+        return self._load_ncdata(self.path / f"shortwave_forcing.{self.expnr}.nc", var)
+
+    def load_timedepsw(
+        self, *, facet_indices: Optional[np.ndarray] = None, time_index: Optional[int] = None
+    ) -> Dict[str, np.ndarray]:
+        """Read facet net shortwave forcing, optionally selecting facets and time.
+
+        The Paris file can exceed 1 GB. Selecting a timestamp keeps the returned
+        array small, but the text file still has to be scanned sequentially.
+        """
+        path = self.path / f"timedepsw.inp.{self.expnr}"
+        selected = None
+        if facet_indices is not None:
+            selected = np.atleast_1d(np.asarray(facet_indices))
+            if not np.issubdtype(selected.dtype, np.integer):
+                raise TypeError("facet_indices must contain integers")
+            if np.any(selected < 0) or len(np.unique(selected)) != len(selected):
+                raise ValueError("facet_indices must be unique, nonnegative zero-based indices")
+            if hasattr(self, "nfcts") and np.any(selected >= int(self.nfcts)):
+                raise IndexError("facet_indices exceed nfcts")
+
+        with path.open("r", encoding="ascii") as handle:
+            handle.readline()  # header
+            times = np.fromstring(handle.readline(), sep=" ")
+            if times.size == 0 or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+                raise DataFormatError(f"Invalid time row in {path}")
+            if time_index is not None:
+                time_index = operator.index(time_index)
+            if time_index is not None and not 0 <= time_index < len(times):
+                raise IndexError(f"timedepsw time index {time_index} outside 0..{len(times) - 1}")
+
+            rows = [] if selected is None else [None] * len(selected)
+            positions = None if selected is None else {int(row): pos for pos, row in enumerate(selected)}
+            count = 0
+            for count, line in enumerate(handle, start=1):
+                row = count - 1
+                if positions is not None and row not in positions:
+                    continue
+                values = np.fromstring(line, sep=" ")
+                if len(values) != len(times) or not np.isfinite(values).all():
+                    raise DataFormatError(f"Invalid facet row {row} in {path}")
+                value = values if time_index is None else values[time_index]
+                if positions is None:
+                    rows.append(value)
+                else:
+                    rows[positions[row]] = value
+
+        if hasattr(self, "nfcts") and count != int(self.nfcts):
+            raise DataFormatError(f"timedepsw has {count} facets; expected {self.nfcts}")
+        if selected is not None and any(value is None for value in rows):
+            raise IndexError("facet_indices exceed the number of timedepsw rows")
+        values = np.asarray(rows, dtype=float)
+        if time_index is None and not len(rows):
+            values = values.reshape(0, len(times))
+        return {"time": times if time_index is None else times[time_index], "netsw": values}
+
+    def load_timedeplw(self) -> Dict[str, np.ndarray]:
+        """Load the two-column sky-longwave forcing series (seconds, W m-2)."""
+        path = self.path / f"timedeplw.inp.{self.expnr}"
+        data = np.loadtxt(path, skiprows=2, ndmin=2)
+        if data.shape[1] != 2 or not np.isfinite(data).all() or np.any(np.diff(data[:, 0]) <= 0):
+            raise DataFormatError(f"Invalid time/LWsky columns in {path}")
+        return {"time": data[:, 0], "LWsky": data[:, 1]}
+
     def load_seb(self) -> Dict[str, np.ndarray]:
         """
         Load all surface energy balance terms.
@@ -1037,11 +1283,22 @@ class UDBase:
         Returns
         -------
         dict
-            Dictionary containing all SEB terms:
-            - Kstar: Net shortwave radiation
-            - Lstar: Net longwave radiation
-            - Lin: Incoming longwave
-            - Lout: Outgoing longwave
+            Dictionary containing all SEB terms (W/m^2, facet-major
+            ``(n_facets, n_time)``), in the K_down/K_up/L_down/L_up convention:
+            - Kstar: Net shortwave radiation, Kin - Kout
+            - Kin: Incoming shortwave K_down (direct, sky diffuse and reflected
+              by other facets)
+            - Kout: Outgoing shortwave K_up, i.e. reflected shortwave
+            - Krefl: Reflected shortwave, albedo * Kin (same as Kout)
+            - Lstar: Net longwave radiation, Lin - Lout
+            - Lin: Incoming longwave L_down (sky and other facets, including
+              their reflections)
+            - Lout: Outgoing longwave L_up, Lemit + Lrefl
+            - Lemit: Emitted longwave, emissivity * sigma * T^4, computed as
+              Lout - Lrefl; it equals that to within the radiation convergence
+              criterion (0.1 W/m^2 + 0.1 %), so it can be slightly negative on
+              facets with emissivity 0
+            - Lrefl: Reflected longwave, (1 - emissivity) * Lin
             - H: Sensible heat flux
             - E: Latent heat flux
             - G: Ground heat flux
@@ -1053,18 +1310,39 @@ class UDBase:
         >>> seb = sim.load_seb()
         >>> print(seb['Kstar'].shape)
         >>> seb_avg = sim.area_average_seb(seb)
+
+        Notes
+        -----
+        Each record holds the terms applied over the energy-balance interval
+        ending at its time: H and E are interval means, the longwave terms
+        are evaluated from the facet temperatures at the start of the interval
+        (the previous Tsurf record). Facets of type < -100 have no energy
+        balance (G = 0). Files without the global attribute
+        ``radiation_convention = Kdown_Kup_Ldown_Lup`` were written, wholly or
+        partly, before uDALES issue #445, whose longwave omits facet-to-facet
+        reflections; they are rejected with a ValueError and the case must be
+        rerun.
         """
         # Read every energy-balance term in a single open of facEB (previously
         # this file was opened once per term); likewise facT in a single open.
-        try:
-            eb = self._load_nc_vars(
-                self.path / f"facEB.{self.expnr}.nc",
-                ['t', 'netsw', 'LWin', 'LWout', 'hf', 'ef'],
-            )
-        except FileNotFoundError:
+        eb_path = self.path / f"facEB.{self.expnr}.nc"
+        if not eb_path.exists():
             raise FileNotFoundError(
                 f"Surface energy balance file facEB.{self.expnr}.nc not found in {self.path}"
             )
+
+        def require_current_convention(attrs: Dict[str, Any]) -> None:
+            if attrs.get('radiation_convention') != 'Kdown_Kup_Ldown_Lup':
+                raise ValueError(
+                    f"facEB.{self.expnr}.nc predates the K_down/K_up/L_down/L_up output "
+                    "(no radiation_convention attribute): some or all of its records "
+                    "were written before uDALES #445, which omitted longwave reflections "
+                    "between facets, so its energy balance is wrong. Rerun the case."
+                )
+
+        eb = self._load_nc_vars(
+            eb_path, ['t', 'netsw', 'Kin', 'Kout', 'LWin', 'LWout', 'hf', 'ef'],
+            check_attrs=require_current_convention)
         t = eb['t']
         K = eb['netsw']
         Lin = eb['LWin']
@@ -1080,6 +1358,11 @@ class UDBase:
 
         # Calculate derived quantities
         L = Lin - Lout
+        em = self.assign_prop_to_fac('em')[:, np.newaxis]
+        Kin = np.asarray(eb['Kin'], dtype=float)
+        Kout = np.asarray(eb['Kout'], dtype=float)
+        Lrefl = (1.0 - em) * Lin
+        Lemit = Lout - Lrefl
         # Data now comes as (fct, lyr, time) from _load_ncdata, transposed to match MATLAB
         # lam is (n_facets, n_layers), dTdz is (n_facets, n_layers, n_time)
         G = -lam[:, 0, np.newaxis] * dTdz[:, 0, :]  # Ground heat flux: (n_facets, n_time)
@@ -1089,9 +1372,14 @@ class UDBase:
         # _load_ncdata transposes from NetCDF (time, fct) to (fct, time)
         return {
             'Kstar': K,
+            'Kin': Kin,
+            'Kout': Kout,
+            'Krefl': Kout,
             'Lstar': L,
             'Lin': Lin,
             'Lout': Lout,
+            'Lemit': Lemit,
+            'Lrefl': Lrefl,
             'H': -H,  # Sign convention
             'E': -E,  # Sign convention
             'G': G,

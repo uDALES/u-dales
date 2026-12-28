@@ -204,7 +204,7 @@ def stage_warm_start(cold_dir: Path, warm_dir: Path, ntrun: int, runtime: float,
     startfile and runtime; outputs and the other restart files are left out."""
     warm_dir.mkdir(parents=True)
     for p in cold_dir.iterdir():
-        if p.is_file() and not p.name.startswith(("init", "bldump", "fielddump", "prof_restart")) \
+        if p.is_file() and not p.name.startswith(("init", "bldump", "ins_", "prof_restart")) \
                 and not p.name.endswith(".nc"):
             shutil.copy(p, warm_dir)
     for p in restart_set(cold_dir, ntrun):

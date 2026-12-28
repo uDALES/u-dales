@@ -7,6 +7,8 @@ present behaviour (a regression net), not on what the API "ought" to do.
 
 Covered methods:
   load_field, load_stat_xyt, load_stat_t, load_stat_tree, load_slice,
+  load_stat_y, load_stat_xy, load_stat_yt, load_stat_tslice, load_stat_tkslice,
+  load_probe,
   load_fac_momentum, load_fac_eb, load_fac_temperature, load_seb,
   area_average_fac, area_average_seb, convert_facvar_to_field,
   convert_facflx_to_field, calculate_frontal_properties.
@@ -57,8 +59,8 @@ def _factypes_row(nfaclyrs=3, wallid=1, lam=0.4):
     return " ".join(fields)
 
 
-def _write_nc(path, data_vars, coords):
-    ds = xr.Dataset(data_vars, coords=coords)
+def _write_nc(path, data_vars, coords, attrs=None):
+    ds = xr.Dataset(data_vars, coords=coords, attrs=attrs or {})
     ds.to_netcdf(path)
     ds.close()
 
@@ -96,7 +98,7 @@ class TestNetCDFLoaders(_CaseBase):
         # NetCDF (time, zt, yt, xm) = (2, 2, 3, 4) -> reversed (xm, yt, zt, time).
         data = np.arange(2 * 2 * 3 * 4, dtype=float).reshape(2, 2, 3, 4)
         _write_nc(
-            self.workdir / "fielddump.001.nc",
+            self.workdir / "ins_field.001.nc",
             {"u": (("time", "zt", "yt", "xm"), data)},
             {"time": [0, 1], "zt": [0, 1], "yt": [0, 1, 2], "xm": [0, 1, 2, 3]},
         )
@@ -109,7 +111,7 @@ class TestNetCDFLoaders(_CaseBase):
     def test_load_field_browse_returns_dataset(self):
         data = np.zeros((2, 2, 3, 4))
         _write_nc(
-            self.workdir / "fielddump.001.nc",
+            self.workdir / "ins_field.001.nc",
             {"u": (("time", "zt", "yt", "xm"), data)},
             {"time": [0, 1], "zt": [0, 1], "yt": [0, 1, 2], "xm": [0, 1, 2, 3]},
         )
@@ -127,18 +129,18 @@ class TestNetCDFLoaders(_CaseBase):
         # (time, zt) = (3, 2) -> (2, 3)
         data = np.arange(6.0).reshape(3, 2)
         _write_nc(
-            self.workdir / "xytdump.001.nc",
-            {"uxyt": (("time", "zt"), data)},
+            self.workdir / "stats_xyt.001.nc",
+            {"u": (("time", "zt"), data)},
             {"time": [0, 1, 2], "zt": [0, 1]},
         )
-        arr = self._sim().load_stat_xyt("uxyt")
+        arr = self._sim().load_stat_xyt("u")
         self.assertEqual(arr.shape, (2, 3))
         np.testing.assert_allclose(arr, data.T)
 
     def test_load_stat_t_returns_transposed_array(self):
         data = np.arange(2 * 2 * 3 * 4, dtype=float).reshape(2, 2, 3, 4)
         _write_nc(
-            self.workdir / "tdump.001.nc",
+            self.workdir / "stats_t.001.nc",
             {"u": (("time", "zt", "yt", "xt"), data)},
             {"time": [0, 1], "zt": [0, 1], "yt": [0, 1, 2], "xt": [0, 1, 2, 3]},
         )
@@ -148,23 +150,111 @@ class TestNetCDFLoaders(_CaseBase):
     def test_load_stat_tree_returns_transposed_array(self):
         data = np.arange(6.0).reshape(3, 2)
         _write_nc(
-            self.workdir / "treedump.001.nc",
-            {"tree_drag_u": (("time", "zt"), data)},
+            self.workdir / "stats_tree.001.nc",
+            {"tr_u": (("time", "zt"), data)},
             {"time": [0, 1, 2], "zt": [0, 1]},
         )
-        arr = self._sim().load_stat_tree("tree_drag_u")
+        arr = self._sim().load_stat_tree("tr_u")
         self.assertEqual(arr.shape, (2, 3))
 
     def test_load_slice_k_returns_transposed_array(self):
         # horizontal slice: (time, yt, xm) = (2, 3, 4) -> (4, 3, 2)
         data = np.arange(2 * 3 * 4, dtype=float).reshape(2, 3, 4)
         _write_nc(
-            self.workdir / "kslicedump.001.nc",
+            self.workdir / "ins_kslice.001.nc",
             {"u": (("time", "yt", "xm"), data)},
             {"time": [0, 1], "yt": [0, 1, 2], "xm": [0, 1, 2, 3]},
         )
         arr = self._sim().load_slice("k", "u")
         self.assertEqual(arr.shape, (4, 3, 2))
+
+    def test_load_stat_yt_returns_transposed_array(self):
+        # (time, zt, xt) = (2, 2, 4) -> (4, 2, 2)
+        data = np.arange(2 * 2 * 4, dtype=float).reshape(2, 2, 4)
+        _write_nc(
+            self.workdir / "stats_yt.001.nc",
+            {"u": (("time", "zt", "xt"), data)},
+            {"time": [0, 1], "zt": [0, 1], "xt": [0, 1, 2, 3]},
+        )
+        arr = self._sim().load_stat_yt("u")
+        self.assertEqual(arr.shape, (4, 2, 2))
+        self.assertEqual(arr[3, 1, 0], data[0, 1, 3])
+
+    def test_load_stat_y_returns_transposed_array(self):
+        data = np.arange(2 * 2 * 4, dtype=float).reshape(2, 2, 4)
+        _write_nc(
+            self.workdir / "stats_y.001.nc",
+            {"u": (("time", "zt", "xt"), data)},
+            {"time": [0, 1], "zt": [0, 1], "xt": [0, 1, 2, 3]},
+        )
+        arr = self._sim().load_stat_y("u")
+        self.assertEqual(arr.shape, (4, 2, 2))
+
+    def test_load_stat_xy_returns_transposed_array(self):
+        data = np.arange(6.0).reshape(3, 2)
+        _write_nc(
+            self.workdir / "stats_xy.001.nc",
+            {"u": (("time", "zt"), data)},
+            {"time": [0, 1, 2], "zt": [0, 1]},
+        )
+        arr = self._sim().load_stat_xy("u")
+        np.testing.assert_allclose(arr, data.T)
+
+    def _write_tslice(self, plane):
+        # i: (time, zt, yt, islice); j: (time, zt, jslice, xt); k: (time, kslice, yt, xt)
+        dims = {
+            "i": (("time", "zt", "yt", "islice"), {"time": [0, 1], "zt": [0, 1], "yt": [0, 1, 2], "islice": [0]}),
+            "j": (("time", "zt", "jslice", "xt"), {"time": [0, 1], "zt": [0, 1], "jslice": [0, 1, 2], "xt": [0, 1, 2, 3]}),
+            "k": (("time", "kslice", "yt", "xt"), {"time": [0, 1], "kslice": [0, 1], "yt": [0, 1, 2], "xt": [0, 1, 2, 3]}),
+        }[plane]
+        shape = tuple(len(dims[1][d]) for d in dims[0])
+        data = np.arange(np.prod(shape), dtype=float).reshape(shape)
+        _write_nc(self.workdir / f"stats_t{plane}slice.001.nc", {"u": (dims[0], data)}, dims[1])
+        return data
+
+    def test_load_stat_tslice_each_plane_returns_transposed_array(self):
+        for plane in "ijk":
+            data = self._write_tslice(plane)
+            arr = self._sim().load_stat_tslice(plane, "u")
+            self.assertEqual(arr.shape, data.shape[::-1], plane)
+
+    def test_load_stat_tslice_time_index_selects_record(self):
+        data = self._write_tslice("k")
+        arr = self._sim().load_stat_tslice("k", "u", time_index=1)
+        self.assertEqual(arr.shape, (4, 3, 2))
+        np.testing.assert_allclose(arr, data[1].T)
+
+    def test_load_stat_tslice_invalid_plane_raises(self):
+        with self.assertRaises(ValueError):
+            self._sim().load_stat_tslice("z", "u")
+
+    def test_load_stat_tkslice_is_alias_for_k_plane(self):
+        data = self._write_tslice("k")
+        arr = self._sim().load_stat_tkslice("u", time_index=0)
+        np.testing.assert_allclose(arr, data[0].T)
+
+    def test_load_probe_returns_point_time_and_coordinates(self):
+        # (time, point) = (3, 2) -> (2, 3); xt/yt/zt are (point,)
+        data = np.arange(6.0).reshape(3, 2)
+        _write_nc(
+            self.workdir / "ins_probe.001.nc",
+            {
+                "u": (("time", "point"), data),
+                "xt": (("point",), np.array([5.0, 15.0])),
+                "yt": (("point",), np.array([5.0, 5.0])),
+                "zt": (("point",), np.array([2.0, 10.0])),
+            },
+            {"time": [0.0, 1.0, 2.0]},
+        )
+        sim = self._sim()
+        u = sim.load_probe("u")
+        self.assertEqual(u.shape, (2, 3))
+        np.testing.assert_allclose(u, data.T)
+        np.testing.assert_allclose(sim.load_probe("zt"), [2.0, 10.0])
+
+    def test_load_probe_missing_file_raises(self):
+        with self.assertRaises(FileNotFoundError):
+            self._sim().load_probe("u")
 
     def test_load_slice_invalid_plane_raises(self):
         with self.assertRaises(ValueError):
@@ -192,6 +282,14 @@ class TestNetCDFLoaders(_CaseBase):
         arr = self._sim().load_fac_eb("hf")
         self.assertEqual(arr.shape, (3, 2))
 
+        one_record = self._sim().load_fac_eb("hf", time_index=1)
+        self.assertEqual(one_record.shape, (3,))
+        np.testing.assert_allclose(one_record, data[1])
+        with self.assertRaises(IndexError):
+            self._sim().load_fac_eb("hf", time_index=2)
+        with self.assertRaises(ValueError):
+            self._sim().load_fac_eb(time_index=0)
+
     def test_load_fac_temperature_returns_transposed_array(self):
         # (time, lyr, fct) = (2, 3, 4) -> (fct, lyr, time) = (4, 3, 2)
         data = np.arange(2 * 3 * 4, dtype=float).reshape(2, 3, 4)
@@ -204,26 +302,83 @@ class TestNetCDFLoaders(_CaseBase):
         self.assertEqual(arr.shape, (4, 3, 2))
 
 
+class TestRadiationInputLoaders(_CaseBase):
+    def test_shortwave_forcing_uses_existing_netcdf_reader(self):
+        _write_nc(
+            self.workdir / "shortwave_forcing.001.nc",
+            {"dni": (("time",), [0., 650.]),
+             "dsky": (("time",), [12., 90.])},
+            {"time": [0., 300.]},
+        )
+        sim = self._sim()
+        np.testing.assert_array_equal(sim.load_shortwave_forcing("dni"), [0., 650.])
+        with sim.load_shortwave_forcing() as archive:
+            self.assertIn("dsky", archive)
+
+    def test_sdir_uses_existing_netcdf_reader(self):
+        _write_nc(
+            self.workdir / "Sdir.nc",
+            {"Sdir": (("rows", "columns"), [[1., 2.], [3., 4.]]),
+             "tSP": (("columns",), [0., 300.])},
+            {"rows": [0, 1], "columns": [0, 1]},
+        )
+        sim = self._sim()
+        np.testing.assert_array_equal(sim.load_sdir("Sdir"), [[1., 3.], [2., 4.]])
+        np.testing.assert_array_equal(sim.load_sdir("tSP"), [0., 300.])
+
+    def test_time_dependent_shortwave_selection_and_longwave(self):
+        (self.workdir / "timedepsw.inp.001").write_text(
+            "# time then facet net SW\n0 300 600\n1 2 3\n4 5 6\n", encoding="ascii"
+        )
+        (self.workdir / "timedeplw.inp.001").write_text(
+            "Longwave forcing\ntime LWsky\n0 350\n300 360\n", encoding="ascii"
+        )
+        sim = self._sim()
+        sim.nfcts = 2
+        selected = sim.load_timedepsw(facet_indices=[1], time_index=2)
+        self.assertEqual(selected["time"], 600.)
+        np.testing.assert_array_equal(selected["netsw"], [6.])
+        with self.assertRaises(TypeError):
+            sim.load_timedepsw(facet_indices=[0.5])
+        whole = sim.load_timedepsw()
+        self.assertEqual(whole["netsw"].shape, (2, 3))
+        lw = sim.load_timedeplw()
+        np.testing.assert_array_equal(lw["time"], [0., 300.])
+        np.testing.assert_array_equal(lw["LWsky"], [350., 360.])
+
+
 class TestLoadSeb(_CaseBase):
     """load_seb assembles facEB + facT + material conductivity into the SEB dict."""
 
-    def _write_seb_inputs(self, n_facets=2, n_time=2, lam=0.4):
+    def _write_seb_inputs(self, n_facets=2, n_time=2, lam=0.4, legacy=False,
+                          mixed=False):
         fct = list(range(n_facets))
         time = list(range(n_time))
         lyr = [0, 1, 2]
         ones_ft = np.ones((n_time, n_facets))
-        _write_nc(
-            self.workdir / "facEB.001.nc",
-            {
-                "t": (("time",), np.asarray(time, dtype=float)),
-                "netsw": (("time", "fct"), 5.0 * ones_ft),
-                "LWin": (("time", "fct"), 4.0 * ones_ft),
-                "LWout": (("time", "fct"), 1.0 * ones_ft),
-                "hf": (("time", "fct"), 2.0 * ones_ft),
-                "ef": (("time", "fct"), 3.0 * ones_ft),
-            },
-            {"time": time, "fct": fct},
-        )
+        eb_vars = {
+            "t": (("time",), np.asarray(time, dtype=float)),
+            "netsw": (("time", "fct"), 5.0 * ones_ft),
+            "LWin": (("time", "fct"), 4.0 * ones_ft),
+            "LWout": (("time", "fct"), 1.0 * ones_ft),
+            "hf": (("time", "fct"), 2.0 * ones_ft),
+            "ef": (("time", "fct"), 3.0 * ones_ft),
+        }
+        attrs = {}
+        if not legacy:
+            # albedo 0.2 in _factypes_row: Kin = netsw / 0.8, Kout = Kin - netsw
+            kin = 6.25 * ones_ft
+            kout = 1.25 * ones_ft
+            if mixed:
+                # a warm start appended to a pre-#445 file: the file stays
+                # unstamped and its first records have no Kin/Kout
+                kin[:1] = np.nan
+                kout[:1] = np.nan
+            else:
+                attrs["radiation_convention"] = "Kdown_Kup_Ldown_Lup"
+            eb_vars["Kin"] = (("time", "fct"), kin)
+            eb_vars["Kout"] = (("time", "fct"), kout)
+        _write_nc(self.workdir / "facEB.001.nc", eb_vars, {"time": time, "fct": fct}, attrs)
         T = 300.0 * np.ones((n_time, len(lyr), n_facets))
         dTdz = np.ones((n_time, len(lyr), n_facets))  # layer-0 gradient == 1
         _write_nc(
@@ -237,11 +392,11 @@ class TestLoadSeb(_CaseBase):
         self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4)
         seb = self._sim().load_seb()
 
-        self.assertEqual(
-            set(seb), {"Kstar", "Lstar", "Lin", "Lout", "H", "E", "G", "Tsurf", "t"}
-        )
+        keys = {"Kstar", "Kin", "Kout", "Krefl", "Lstar", "Lin", "Lout", "Lemit", "Lrefl",
+                "H", "E", "G", "Tsurf"}
+        self.assertEqual(set(seb), keys | {"t"})
         # facet-major (n_facets, n_time) = (2, 2); t is 1-D (n_time,)
-        for key in ("Kstar", "Lstar", "Lin", "Lout", "H", "E", "G", "Tsurf"):
+        for key in keys:
             self.assertEqual(seb[key].shape, (2, 2), msg=key)
         self.assertEqual(seb["t"].shape, (2,))
 
@@ -253,6 +408,28 @@ class TestLoadSeb(_CaseBase):
         # block of the factypes row, i.e. 1.0 here, so G = -1.0 * 1 = -1.0.
         np.testing.assert_allclose(seb["G"], -1.0)
         np.testing.assert_allclose(seb["Tsurf"], 300.0)
+
+    def test_load_seb_radiation_components(self):
+        # emissivity 0.9, albedo 0.2 in _factypes_row
+        self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4)
+        seb = self._sim().load_seb()
+        np.testing.assert_allclose(seb["Kin"], 6.25)
+        np.testing.assert_allclose(seb["Kout"], 1.25)
+        np.testing.assert_allclose(seb["Kin"] - seb["Kout"], seb["Kstar"])
+        np.testing.assert_allclose(seb["Krefl"], 0.2 * seb["Kin"])
+        np.testing.assert_allclose(seb["Lrefl"], 0.1 * 4.0)
+        np.testing.assert_allclose(seb["Lemit"], 1.0 - 0.1 * 4.0)
+        np.testing.assert_allclose(seb["Lemit"] + seb["Lrefl"], seb["Lout"])
+
+    def test_load_seb_rejects_pre_445_file(self):
+        self._write_seb_inputs(n_facets=2, n_time=2, lam=0.4, legacy=True)
+        with self.assertRaisesRegex(ValueError, "#445.*Rerun"):
+            self._sim().load_seb()
+
+    def test_load_seb_rejects_file_appended_to_pre_445_file(self):
+        self._write_seb_inputs(n_facets=2, n_time=3, lam=0.4, mixed=True)
+        with self.assertRaisesRegex(ValueError, "#445.*Rerun"):
+            self._sim().load_seb()
 
     def test_load_seb_missing_file_raises(self):
         # No facEB file present.

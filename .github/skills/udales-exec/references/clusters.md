@@ -177,3 +177,24 @@ Run / gather:
   it only affects billing).
 - Validate job files without queueing: put a stub `sbatch` first on `PATH` that
   calls `/usr/local/bin/sbatch --test-only "$@"`.
+
+
+## ICL — HX1 (`v1_a100` GPU nodes, added 2026-12-20)
+
+Host patterns:
+- `login*.hx1.hpc.ic.ac.uk`, compute nodes `hx1-*-gpu-*`
+- PBS Pro (`qsub` / `qstat`); HX1 has no `$EPHEMERAL` filesystem — place large simulation, export, and render data under `~/tmp/<name>`
+- Hard per-user GPU ceiling: **12 concurrent GPUs** (shared across simulations, tests, and Blender renders)
+
+GPU solver scaling & memory datapoint (verified 2026-12-20 on `case/957`):
+- Grid: `1024 × 512 × 192` (**100.7M cells**, `dx = dy = 0.25 m`, `dz = 0.25 m` uniform to `36 m` then stretched to `128 m`, `ipoiss = 3`, `147,016` STL building facets, `stl_ground = .false.`, `83,947` vegetation cells, `nsv = 1`, `lEB = .false.`).
+- Fits cleanly on **1 × A100 80 GB** (`select=1:ncpus=8:mpiprocs=1:mem=128gb:ngpus=1:gpu_type=A100`):
+  - Peak GPU VRAM: **`33.0 GiB`**
+  - Peak host RAM: **`88.7 GiB`**
+  - Wallclock speed: **`0.593 s/step`** (`divmax ≈ 1.07e-14`), **`4.85` A100 GPU-hours** for `270.6 s` simulated (`240 s` spin-up + `30.6 s` 8 Hz recording).
+- Always run a short `~2 s` GPU benchmark first when scaling to a new grid to verify VRAM and host RAM before submitting long spin-ups.
+
+Preprocessing (`udprep`) & post-processing gotchas:
+- At ~100M cells (`1024 × 512 × 192`), `udprep` IBM preprocessing takes **`~64 min`** on 8 OpenMP threads (`64 GB` RAM) — submit it as a PBS compute job rather than running on a login node.
+- Module conflict: `Python/3.13.1-GCCcore-14.2.0` and `FFmpeg/7.1.2-GCCcore-14.3.0` cannot be loaded together (`GCCcore` clash); load them in separate steps/subshells.
+- For headless Blender 4.5 LTS GPU rendering on HX1, see `.github/skills/udales-viz/references/hx1-blender-farm.md`.

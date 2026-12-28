@@ -59,6 +59,12 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
   `iwalltemp = 2` (green floor evaporating, `iwallmoist = 2`), on 1 and 2 ranks, with the Vreman SGS model and
   `lbuoycorr`, and with the one-equation closure (`iwalltemp = 1` on 1 rank, `iwalltemp = 2` on 2 ranks; its TKE ghost
   planes are in the `initm` files). Without the `initm` files the run warns and differs; an incomplete set aborts.
+- `TestMO.test_facet_type_flux_overrides_directional_flux`: with `iwalltemp = iwallmoist = 1` a Monin-Obukhov
+  facet whose type has a row in `factypeflux.inp` (#409) takes that flux instead of `bctfz`/`bcqfz`, in the applied
+  flux (bldump `wtheta`, `wq`) and in its surface layer (the flux definition of L closes with the facet-type fluxes).
+- `TestMOFacetTemperature.test_water_facet_saturated_surface`: `iwallmoist = 2` on a Monin-Obukhov water facet
+  (walltype in (-30, -20], #446): saturated surface at `waterT`, aerodynamic resistance only,
+  `w'qt' = (qsat(Twater) - qt) Cs U`, `qskin = qsat`, as `wallfunheat` applies on water facets under the wall functions.
 - `TestCalthv`, `TestCalthvGuard`: `dthvdz` at the surface level is zero; a uniform saturated
   column must not divide by zero.
 - `TestBldump`: cloudy-column diagnostics (`ql`, `lwp_bar`) and a dry
@@ -75,10 +81,16 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
 - `TestCaseHooks`: the `&NAMCASES` registry (unknown names abort, `case_hooks = ''` is a no-op), the
   aborts for required parameters that are not set (including `tstatsdump` with `lbldump`), a namelist read error aborting
   once on all ranks, and the warning for a case group whose hook is not listed
+- `TestRandomPerturbation`: the initial noise (`modstartup:randomize_field`, #395) through
+  `runmode = 1013` (initial `ins_field` record): bit-identical on 1 and 2 x 2 ranks, uniform
+  statistics (mean 0, variance 1/3 of the amplitude squared), white spectrum, independent
+  between fields, zero mean on every level (the slab-mean profiles of the perturbed start equal
+  those of `lrandomize = .false.`, to float32 output precision, on 1 and 2 x 2 ranks), thl and
+  qt noise off by default and on with `randthl`, `randqt` (qt stays non-negative).
 - `TestDecomposition`: radiation, the Monin-Obukhov facet floor and moist SGS in a randomised
   short run (`runtime` 2.5 s, `dtmax` 1 s, about 3 steps) on 1, 2 (x) and 4 (2 x 2) ranks. Reference: the serial run.
 - `TestSGSOneEqn`: the one-equation SGS model through the in-solver
-  `runmode = 1008` (`tests.f90:tests_sgs_oneeqn`), serial, on a synthetic
+  `runmode = 1009` (`tests.f90:tests_sgs_oneeqn`), serial, on a synthetic
   stratified state. Kh/Km = 1/Prandtl = 3 where `dthvdz <= 0` and
   `ch1 + ch2*zlt/delta` where `dthvdz > 0` (zlt with `grav/thvf`), interior
   dissipation without the old factor 2, no `e12p(kb)` source (work arrays
@@ -94,10 +106,10 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
   and `mo_presc_tskin_update` (`iwalltemp = 2`, DALES `isurf = 2`): L recovered from the Richardson number of a known L
   in one update (also with `qskin /= qt`), Cs and u* the drag coefficients of that L, the fluxes closing the flux
   definition of L, neutral, the |U| floor in `Cs U`, `ustin`.
-- `TestThermoLevels`: in-solver `runmode = 1010` (`tests.f90:tests_thermo_levels`):
+- `TestThermoLevels`: in-solver `runmode = 1011` (`tests.f90:tests_thermo_levels`):
   after `thermodynamics`, `ql0(k)` and `ql0h(k)` are the saturation adjustment of
   `thl0`/`qt0` and `thl0h`/`qt0h` at the same level, cell by cell (#403).
-- `TestLstend`: the large-scale subsidence through the in-solver `runmode = 1009`
+- `TestLstend`: the large-scale subsidence through the in-solver `runmode = 1010`
   (`tests.f90:tests_lstend`), serial. `thl`, `qt`, `sv`, `u` and `v` vary in x,
   `whls` changes sign with height and `lmomsubs` is on. Every cell is compared with
   the DALES dev 075ac4e `lstend` upwind formula, including both kb rules.

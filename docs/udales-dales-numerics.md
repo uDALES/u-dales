@@ -230,6 +230,7 @@ obstacles (DALES modibm.f90:183-193, 640-649), without a facet energy balance. T
 | generator | sequential LCG over the global domain, carried across levels and fields (DALES modstartup.f90:1623-1662) | counter-based splitmix64 hash of `(irandom, field, i, j, k)` (src/modstartup.f90:2665-2713) | different by design (other realisations) |
 | fields and levels | thl and qt on levels `1..krand` (default all), m and 0 fields drawn separately; u, v, w on `krandumin..krandumax` (default none) (DALES modstartup.f90:763-786) | u, v, w on `kb..krand` with `randu`; thl, qt with `randthl`, `randqt` (one draw for the m and 0 fields) (src/modstartup.f90:1302-1326) | aligned in the validation (no velocity noise, thl 0.1 K and qt 2.5e-5 on all levels) |
 | qt cap | amplitude capped at the local qt | the same | aligned |
+| level mean | not removed | removed on every level (exact integer sum, decomposition-independent), so the slab-mean profiles are unchanged | different by design (no net momentum or heat source from the noise) |
 | defaults | `randthl = 0.1`, `randqt = 1e-5`, `randu = 0.5`, `irandom = 0` (DALES modstartup.f90:44-47) | `randu = 0.01`, `randthl = randqt = 0`, `irandom = 43` (src/modstartup.f90:42-44) | different |
 
 ## Diagnostics

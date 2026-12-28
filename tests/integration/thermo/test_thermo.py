@@ -163,6 +163,31 @@ class TestMO(_SolverTest):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("iwallmoist", res.stdout + res.stderr)
 
+    def test_facet_type_flux_overrides_directional_flux(self):
+        """iwalltemp = iwallmoist = 1: a Monin-Obukhov facet whose type has a row in
+        factypeflux.inp takes that flux (as wallfunheat does on every facet, #409) instead of
+        bctfz/bcqfz, both in the applied flux (bldump wtheta, wq) and in its surface layer:
+        the flux definition of L closes with the facet-type fluxes."""
+        from udprep.flat_floor import FLOOR_TYPE
+        hf, qf = -0.08, -8.0e-5          # facet-type fluxes, positive into the surface
+        groups = {"RUN": {"runtime": "19.5"}, "BC": {"bctfz": "-0.05", "bcqfz": "-5.0e-5"},
+                  "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1."}}
+        d = tc.write_case(self.tmp / "mo_typeflux", u=7.0, v=-5.5, floor={"z0": self.Z0, "z0h": self.Z0},
+                          groups=groups)
+        (d / f"factypeflux.inp.{tc.EXPNR}").write_text("# walltype  heat flux [Km/s]  moisture flux [kg/kg m/s]\n"
+                                                        f"{FLOOR_TYPE} {hf} {qf}\n")
+        res = self.run_ok(d)
+        out = res.stdout + res.stderr
+        self.assertIn(f"Read factypeflux.inp.{tc.EXPNR}: prescribed flux for 1 facet types (1 of 1 facets)", out)
+        with Dataset(d / "bldump_t.310.nc") as t:
+            wtheta, wq, ustar, obl, thls, qts = (float(t[v][-1]) for v in ("wtheta", "wq", "ustar", "obl", "thls", "qts"))
+        np.testing.assert_allclose(wtheta, -hf, rtol=1e-6)        # upward-positive in bldump
+        np.testing.assert_allclose(wq, -qf, rtol=1e-6)
+        self.assertLess(obl, 0.0)
+        wthv = (1 + (tc.RV / tc.RD - 1) * qts) * (-hf) + (tc.RV / tc.RD - 1) * thls * (-qf)
+        thvs = thls * (1 + (tc.RV / tc.RD - 1) * qts)
+        self.assertAlmostEqual(obl, -ustar ** 3 * thvs / (tc.FKAR * tc.GRAV * wthv), delta=1e-2 * abs(obl))
+
     def test_slope_selects_mo_or_wall_function(self):
         """mo_maxslope = 30 deg: a facet tilted by 20 deg takes Monin-Obukhov, one tilted by
         60 deg the neutral wall function. The floor stays flat in the grid (only the normal,
@@ -196,12 +221,12 @@ class TestMO(_SolverTest):
         dthl/dz = -w'thl' phih(z1/L) / (u* kappa z1). The c-grid state is computed from the
         cell-centre wind, the bldump u*, L from the u/v sections: identical in a homogeneous
         column up to the drift within the last step."""
-        d, out = self._mo_case("mo_cells", extra={"OUTPUT": {"lfielddump": ".true.", "tfielddump": "19.5",
+        d, out = self._mo_case("mo_cells", extra={"OUTPUT": {"lfielddump": ".true.", "tinstantdump": "19.5",
                                                                "fieldvars": "'dt,th,qt'"}})
         self.assertIn("iwallmom = 4: 256 cells above horizontal Monin-Obukhov facets", out)
         r = self._last(d)
         ustar, obl = r["ustar"][-1], r["obl"][-1]
-        with Dataset(d / "fielddump.000.000.310.nc") as f:
+        with Dataset(d / "ins_field.000.310.nc") as f:
             dthvdz = np.asarray(f["dthvdz"][-1], dtype=float)[0]
             thl = float(np.asarray(f["thl"][-1])[0].mean())
             qt = float(np.asarray(f["qt"][-1])[0].mean())
@@ -223,12 +248,12 @@ class TestMO(_SolverTest):
                           floor={"z0": self.Z0, "z0h": self.Z0, "normals": normals,
                                  "facet_of": lambda i, j: 1 if i <= 8 else 2},
                           groups={"RUN": {"runtime": "1.5"}, "BC": {"bctfz": "-0.05", "bcqfz": "-5.0e-5"},
-                                  "OUTPUT": {"lfielddump": ".true.", "tfielddump": "1.5", "fieldvars": "'dt'"}})
+                                  "OUTPUT": {"lfielddump": ".true.", "tinstantdump": "1.5", "fieldvars": "'dt'"}})
         res = self.run_ok(d)
         out = res.stdout + res.stderr
         self.assertIn("iwallmom = 4: 2 facets use Monin-Obukhov", out)
         self.assertIn("iwallmom = 4: 128 cells above horizontal Monin-Obukhov facets", out)
-        with Dataset(d / "fielddump.000.000.310.nc") as f:
+        with Dataset(d / "ins_field.000.310.nc") as f:
             dthvdz = np.asarray(f["dthvdz"][-1], dtype=float)[0]      # (y, x) at kb
         self.assertTrue(np.all(dthvdz[:, :8] < -1e-4))
         self.assertTrue(np.all(np.abs(dthvdz[:, 8:]) <= 2e-10))      # float32(eps1) floor of calthv
@@ -319,6 +344,41 @@ class TestMOFacetTemperature(_SolverTest):
         np.testing.assert_allclose(m["qts"], m["qt1"] + wq * resa, rtol=self.RTOL)
         np.testing.assert_allclose(m["wtheta"], cs * m["U"] * (self.TFAC - m["thl1"]), rtol=self.RTOL)
 
+    def test_water_facet_saturated_surface(self):
+        """iwallmoist = 2 on a Monin-Obukhov water facet (walltype in (-30, -20], #446): the
+        surface is saturated at the water temperature and only the aerodynamic resistance acts,
+        w'qt' = -moist_flux(cveg = 0, resa = 1/(Cs U), hurel = 1) = (qsat(Twater) - qt) Cs U, the
+        law wallfunheat applies on water facets under the wall functions; qskin = qsat."""
+        from udprep.flat_floor import FLOOR_TYPE
+        water_type = -21
+        groups = {"RUN": {"runtime": "9.5"}, "BC": {"bctfz": "0.", "bcqfz": "0."},
+                  "WALLS": {"iwalltemp": "2", "iwallmoist": "2"},
+                  "ENERGYBALANCE": {"waterT": str(self.TFAC)},       # water columns start at waterT
+                  "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1."}}
+        d = tc.write_case(self.tmp / "mot_water", u=7.0, v=-5.5,
+                          floor={"z0": self.Z0, "z0h": self.Z0H, "tfacinit": self.TFAC, "lgr": False}, groups=groups)
+        for name, width in ((f"facets.inp.{tc.EXPNR}", 5), (f"factypes.inp.{tc.EXPNR}", 8)):
+            p = d / name
+            lines = []
+            for line in p.read_text().splitlines():
+                tok = line.split()
+                if tok and tok[0] == str(FLOOR_TYPE):
+                    line = f"{water_type:{width}d}" + line[len(f"{FLOOR_TYPE:{width}d}"):]
+                lines.append(line)
+            p.write_text("\n".join(lines) + "\n")
+        self.run_ok(d)
+        r = self._records(d)
+        m = self._mid(r)
+        L = tc.obl_iter(m["thl1"], m["qt1"], self.TFAC, m["qts"], self.Z1, self.Z0, self.Z0H, m["u1"], m["v1"], -0.1)
+        _, cs = tc.drag_coefficients(self.Z1, L, self.Z0, self.Z0H)
+        resa = 1.0 / (cs * m["U"])
+        qsat = tc.qsat_facet(self.TFAC)
+        wq = -tc.moist_flux(resa, m["qt1"], qsat, 1.0, resc=0.0, ress=0.0, cveg=0.0)
+        self.assertGreater(wq, 0.)                                      # evaporation
+        np.testing.assert_allclose(m["wq"], wq, rtol=self.RTOL)
+        np.testing.assert_allclose(m["qts"], qsat, rtol=self.RTOL)       # qskin = qt + wq resa = qsat
+        np.testing.assert_allclose(m["wtheta"], cs * m["U"] * (self.TFAC - m["thl1"]), rtol=self.RTOL)
+
     def test_steep_facet_uses_stability_corrected_wall_function(self):
         """A floor facet declared at 60 deg (steeper than mo_maxslope) under iwallmom = 4,
         iwalltemp = 2 runs the iwallmom = 2 wall function (wfuno with stability): the fields equal
@@ -328,10 +388,10 @@ class TestMOFacetTemperature(_SolverTest):
         for name, iwm in (("steep_mo", "4"), ("steep_wfuno", "2"), ("steep_neutral", "3")):
             d, out = self._case(name, runtime="2.5", floor={"normals": [(np.sin(t60), 0.0, np.cos(t60))]},
                                 extra={"WALLS": {"iwallmom": iwm},
-                                       "OUTPUT": {"lfielddump": ".true.", "tfielddump": "2.5", "fieldvars": "'u0,v0,w0,th'"}})
+                                       "OUTPUT": {"lfielddump": ".true.", "tinstantdump": "2.5", "fieldvars": "'u0,v0,w0,th'"}})
             if iwm == "4":
                 self.assertIn("0 facets use Monin-Obukhov (slope <=  30.0 deg), 1 use the stability-corrected wall function", out)
-            with Dataset(d / "fielddump.000.000.310.nc") as f:
+            with Dataset(d / "ins_field.000.310.nc") as f:
                 fields[name] = {v: np.asarray(f[v][-1], dtype=float) for v in ("u", "v", "w", "thl")}
         for v in ("u", "v", "w", "thl"):
             np.testing.assert_array_equal(fields["steep_mo"][v], fields["steep_wfuno"][v], err_msg=v)
@@ -420,12 +480,12 @@ class TestMOFacetTemperature(_SolverTest):
         step and the float32 records, so the TestMO bound 1e-3 applies. Unstable and stable facets."""
         for name, tfac in (("mot_cells_unstable", self.TFAC), ("mot_cells_stable", 287.0)):
             with self.subTest(case=name):
-                d, out = self._case(name, tfac=tfac, extra={"OUTPUT": {"lfielddump": ".true.", "tfielddump": "9.5",
+                d, out = self._case(name, tfac=tfac, extra={"OUTPUT": {"lfielddump": ".true.", "tinstantdump": "9.5",
                                                                         "fieldvars": "'dt,th,qt'"}})
                 self.assertIn("iwallmom = 4: 256 cells above horizontal Monin-Obukhov facets", out)
                 r = self._records(d)
                 ustar, obl, wtheta = r["ustar"][-1], r["obl"][-1], r["wtheta"][-1]
-                with Dataset(d / "fielddump.000.000.310.nc") as f:
+                with Dataset(d / "ins_field.000.310.nc") as f:
                     dthvdz = np.asarray(f["dthvdz"][-1], dtype=float)[0]
                     qt = float(np.asarray(f["qt"][-1])[0].mean())
                 zeta = self.Z1 / obl
@@ -471,7 +531,7 @@ class TestMOFacetTemperature(_SolverTest):
                 "RUN": {"runtime": "3.0", "nprocx": str(npx)}, "WALLS": {"iwalltemp": "2"},
                 "BC": {"bctfz": "0.", "bcqfz": "0."},
                 "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1.", "lfielddump": ".true.",
-                           "tfielddump": "3.0", "fieldvars": "'u0,th'"}})
+                           "tinstantdump": "3.0", "fieldvars": "'u0,th'"}})
             nf = len((dd / "facets.inp.310").read_text().splitlines()) - 1
             (dd / "Tfacinit.inp.310").write_text("# initial facet temperature [K]\n" + f"{self.TFAC:.6f}\n" * nf)
             res = self.run_ok(dd, nprocs=npx)
@@ -479,7 +539,7 @@ class TestMOFacetTemperature(_SolverTest):
             with Dataset(dd / "bldump_t.310.nc") as t:
                 out[npx] = {v: np.asarray(t[v][:], dtype=float) for v in ("ustar", "obl", "wtheta")}
             if npx == 1:
-                with Dataset(dd / "fielddump.000.000.310.nc") as f:
+                with Dataset(dd / "ins_field.000.310.nc") as f:
                     thl = np.asarray(f["thl"][-1], dtype=float)
         for v in ("ustar", "obl", "wtheta"):
             self.assertTrue(np.all(np.isfinite(out[1][v])))
@@ -516,7 +576,7 @@ class TestMOFacetTemperature(_SolverTest):
                 "WALLS": {"iwalltemp": "2", "lwritefac": ".true.", "dtfac": "1."},
                 "BC": {"bctfz": "0.", "bcqfz": "0."},
                 "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1.", "lfielddump": ".true.",
-                           "tfielddump": "3.0", "fieldvars": "'th'"}})
+                           "tinstantdump": "3.0", "fieldvars": "'th'"}})
             nf = len((d / "facets.inp.310").read_text().splitlines()) - 1
             (d / "Tfacinit.inp.310").write_text("# initial facet temperature [K]\n" + f"{tfac:.6f}\n" * nf)
             res = self.run_ok(d, nprocs=npx)
@@ -525,7 +585,7 @@ class TestMOFacetTemperature(_SolverTest):
                 out[npx] = {"wtheta": np.asarray(t["wtheta"][:], dtype=float), "ustar": np.asarray(t["ustar"][:], dtype=float),
                             "htc": np.asarray(f["htc"][:], dtype=float), "cth": np.asarray(f["cth"][:], dtype=float)}
             if npx == 1:
-                with Dataset(d / "fielddump.000.000.310.nc") as f:
+                with Dataset(d / "ins_field.000.310.nc") as f:
                     thl = np.asarray(f["thl"][-1], dtype=float)
                 area = np.sum(np.loadtxt(d / "facetarea.inp.310", skiprows=1))
         r = out[1]
@@ -688,9 +748,9 @@ class TestCalthv(_SolverTest):
     def test_surface_level_is_zero(self):
         d = tc.write_case(self.tmp / "calthv_wf", groups={
             "RUN": {"runtime": "0.5"},
-            "OUTPUT": {"lfielddump": ".true.", "tfielddump": "0.5", "fieldvars": "'dt'"}})
+            "OUTPUT": {"lfielddump": ".true.", "tinstantdump": "0.5", "fieldvars": "'dt'"}})
         self.run_ok(d)
-        with Dataset(d / "fielddump.000.000.310.nc") as f:
+        with Dataset(d / "ins_field.000.310.nc") as f:
             self.assertTrue(np.all(np.abs(np.asarray(f["dthvdz"][-1])[0]) <= 2e-10))  # float32(eps1)
 
 
@@ -1184,18 +1244,18 @@ class TestSGSHaloExchange(_SolverTest):
         d = tc.write_case(self.tmp / name, u=3.0, v=-2.0, groups={
             "RUN": {"runtime": "3.5", "lrandomize": ".true.", "randu": "0.5", "randthl": "0.3",
                     "nprocx": str(npx), "nprocy": str(npy)},
-            "OUTPUT": {"lfielddump": ".true.", "tfielddump": "3.5", "fieldvars": "'u0,v0,w0,th'"},
+            "OUTPUT": {"lfielddump": ".true.", "tinstantdump": "3.5", "fieldvars": "'u0,v0,w0,th'"},
             "NAMSUBGRID": {"loneeqn": ".true.", "lvreman": ".false.", "ldelta": ".false."}})
         self.run_ok(d, npx * npy)
         tiles = {}
-        for f in sorted(d.glob("fielddump.*.*.310.nc")):
-            ix, iy = int(f.name.split(".")[1]), int(f.name.split(".")[2])
+        # one ins_field file per x-processor column, each holding the full y extent
+        for f in sorted(d.glob("ins_field.*.310.nc")):
+            ix = int(f.name.split(".")[1])
             with Dataset(f) as nc:
                 names = {"u0": "u", "v0": "v", "w0": "w", "th": "thl"}
-                tiles[ix, iy] = {v: np.asarray(nc[names[v]][-1]) for v in self.VARS}   # (z, y, x)
-        nx, ny = 1 + max(k[0] for k in tiles), 1 + max(k[1] for k in tiles)
-        return {v: np.concatenate([np.concatenate([tiles[ix, iy][v] for ix in range(nx)], axis=2)
-                                   for iy in range(ny)], axis=1) for v in self.VARS}
+                tiles[ix] = {v: np.asarray(nc[names[v]][-1]) for v in self.VARS}   # (z, y, x)
+        nx = 1 + max(tiles)
+        return {v: np.concatenate([tiles[ix][v] for ix in range(nx)], axis=2) for v in self.VARS}
 
     def test_decomposition_independent(self):
         ref = self._fields("sgshalo_1x1", 1, 1)
@@ -1210,14 +1270,14 @@ class TestSGSHaloExchange(_SolverTest):
 
 
 class TestSGSOneEqn(_SolverTest):
-    """In-solver test (runmode 1008, tests.f90:tests_sgs_oneeqn) of the one-equation
+    """In-solver test (runmode 1009, tests.f90:tests_sgs_oneeqn) of the one-equation
     SGS model aligned with DALES dev 075ac4e: Kh/Km = 1/Prandtl = 3 in unstable cells and
     ch1 + ch2*zlt/delta in stable ones (zlt with grav/thvf), dissipation without the old
     factor 2, and no TKE source at kb (the wall functions set the near-wall state)."""
 
     def test_closure_and_sources(self):
         d = tc.write_case(self.tmp / "sgs1eq", groups={
-            "RUN": {"runmode": "1008"},
+            "RUN": {"runmode": "1009"},
             # Prandtl is left at its default, which must be exactly 1/3 (checked in tests.f90)
             "NAMSUBGRID": {"loneeqn": ".true.", "lvreman": ".false.", "ldelta": ".false."}})
         res = self.run_ok(d)
@@ -1227,13 +1287,13 @@ class TestSGSOneEqn(_SolverTest):
 
 
 class TestLstend(_SolverTest):
-    """In-solver test (runmode 1009, tests.f90:tests_lstend) of the local-field subsidence:
+    """In-solver test (runmode 1010, tests.f90:tests_lstend) of the local-field subsidence:
     every cell against the DALES dev 075ac4e lstend upwind formula, for thl, qt, sv, u and v
     (lmomsubs), with whls changing sign and fields varying in x."""
 
     def test_local_upwind_subsidence(self):
         d = tc.write_case(self.tmp / "lstend", groups={
-            "RUN": {"runmode": "1009"}, "SCALARS": {"nsv": "1"}}, sv=np.ones((64, 1)))
+            "RUN": {"runmode": "1010"}, "SCALARS": {"nsv": "1"}}, sv=np.ones((64, 1)))
         res = self.run_ok(d)
         out = res.stdout + res.stderr
         print("\n" + "\n".join(l for l in out.splitlines() if "lstend levels" in l or "FAIL" in l))
@@ -1241,12 +1301,12 @@ class TestLstend(_SolverTest):
 
 
 class TestThermoLevels(_SolverTest):
-    """In-solver test (runmode 1010, tests.f90:tests_thermo_levels): after thermodynamics,
+    """In-solver test (runmode 1011, tests.f90:tests_thermo_levels): after thermodynamics,
     ql0(k) is the saturation adjustment of thl0(k), qt0(k) and ql0h(k) that of thl0h(k),
     qt0h(k), cell by cell (#403)."""
 
     def test_full_and_half_level_ql(self):
-        d = tc.write_case(self.tmp / "thermolev", groups={"RUN": {"runmode": "1010"}})
+        d = tc.write_case(self.tmp / "thermolev", groups={"RUN": {"runmode": "1011"}})
         res = self.run_ok(d)
         out = res.stdout + res.stderr
         print("\n" + "\n".join(l for l in out.splitlines() if "worst" in l or "FAIL" in l))
@@ -1284,7 +1344,7 @@ class TestMOSlopedFacet(_SolverTest):
             "RUN": {"runtime": str(self.RUNTIME), "nprocx": str(nprocx)},
             "BC": {"bctfz": str(self.BCTFZ), "bcqfz": "0."},
             "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1.", "lfielddump": ".true.",
-                       "tfielddump": str(self.RUNTIME), "fieldvars": "'th'"}})
+                       "tinstantdump": str(self.RUNTIME), "fieldvars": "'th'"}})
         res = self.run_ok(d, nprocs=nprocx)
         return d, res.stdout + res.stderr
 
@@ -1314,7 +1374,7 @@ class TestMOSlopedFacet(_SolverTest):
             if l.strip() and not l.lstrip().startswith("#"):
                 i, j, k = (int(x) for x in l.split()[:3])
                 solid[i - 1, j - 1, k - 1] = True
-        with Dataset(d1 / "fielddump.000.000.310.nc") as f:
+        with Dataset(d1 / "ins_field.000.310.nc") as f:
             thl = np.asarray(f["thl"][-1], dtype=float)        # (k, j, i)
         gain = np.sum((thl.transpose(2, 1, 0) - 289.0)[~solid]) * dx * dy * dz
         area = np.sum(np.loadtxt(d1 / "facetarea.inp.310", skiprows=1))
@@ -1348,27 +1408,26 @@ class TestRandomPerturbation(_SolverTest):
     AMPL = {"randu": 0.5, "randthl": 0.3, "randqt": 1.0e-4}
     NAMES = ("u", "v", "w", "thl", "qt")
 
-    def _dump0(self, name, npx=1, npy=1, **amp):
+    def _dump0(self, name, npx=1, npy=1, lrandomize=True, **amp):
         rnd = dict(self.AMPL)
         rnd.update(amp)
-        groups = {"RUN": {"runmode": "1011", "runtime": "0.5", "lrandomize": ".true.", "nprocx": str(npx),
+        groups = {"RUN": {"runmode": "1013", "runtime": "0.5", "lrandomize": ".true." if lrandomize else ".false.", "nprocx": str(npx),
                           "nprocy": str(npy), "randu": str(rnd["randu"]),
                           "randthl": str(rnd["randthl"]), "randqt": str(rnd["randqt"])},
                   "DOMAIN": {"itot": "32", "jtot": "32", "xlen": "1120.", "ylen": "1120."},
-                  "OUTPUT": {"lfielddump": ".true.", "tfielddump": "10.",
+                  "OUTPUT": {"lfielddump": ".true.", "tinstantdump": "10.",
                              "fieldvars": "'u0,v0,w0,th,qt'"}}
         d = tc.write_case(self.tmp / name, groups=groups)
         self.run_ok(d, npx * npy)
-        # runmode 1011 writes the initial field as record 0 and stops
+        # runmode 1013 writes the initial field as record 0 and stops; one ins_field file per
+        # x-processor column, each holding the full y extent
         tiles = {}
-        for f in sorted(d.glob("fielddump.*.*.310.nc")):
-            ix, iy = int(f.name.split(".")[1]), int(f.name.split(".")[2])
+        for f in sorted(d.glob("ins_field.*.310.nc")):
+            ix = int(f.name.split(".")[1])
             with Dataset(f) as nc:
-                tiles[ix, iy] = {v: np.asarray(nc[v][0]) for v in self.NAMES}   # (z, y, x)
-        nx = 1 + max(k[0] for k in tiles)
-        ny = 1 + max(k[1] for k in tiles)
-        return {v: np.concatenate([np.concatenate([tiles[ix, iy][v] for ix in range(nx)], axis=2)
-                                   for iy in range(ny)], axis=1) for v in self.NAMES}
+                tiles[ix] = {v: np.asarray(nc[v][0]) for v in self.NAMES}   # (z, y, x)
+        nx = 1 + max(tiles)
+        return {v: np.concatenate([tiles[ix][v] for ix in range(nx)], axis=2) for v in self.NAMES}
 
     def test_decomposition_independent(self):
         ser = self._dump0("rnd_ser")
@@ -1400,6 +1459,23 @@ class TestRandomPerturbation(_SolverTest):
                 c = np.corrcoef(noise[v1][:n].ravel(), noise[v2][:n].ravel())[0, 1]
                 with self.subTest(pair=(v1, v2)):
                     self.assertLess(abs(c), 0.02)
+
+    def test_level_mean_preserved(self):
+        """The noise has zero mean on every level: the slab-mean profiles (and so the bulk
+        velocity that the outflow and volume-flow forcings take from the field) equal those of
+        the unperturbed start, on 1 and on 2 x 2 ranks. The field file is single precision, so
+        the comparison is to 1e-6 relative (a few float32 ulp); without the mean removal the
+        level mean of the noise is ampl / sqrt(3 N) = ampl / 55 here, i.e. 1.6e-3 (u, v),
+        1.8e-2 (w), 1.8e-5 (thl) and 2e-4 (qt) relative."""
+        ref = self._dump0("rnd_ref", lrandomize=False)
+        for npx, npy in ((1, 1), (2, 2)):
+            f = self._dump0(f"rnd_mean_{npx}x{npy}", npx, npy)
+            for v in self.NAMES:
+                with self.subTest(var=v, ranks=(npx, npy)):
+                    pm, pr = f[v].mean(axis=(1, 2)), ref[v].mean(axis=(1, 2))
+                    scale = max(float(np.abs(pr).max()), self.AMPL["randu"])
+                    self.assertLess(float(np.abs(pm - pr).max()) / scale, 1e-6)
+                    self.assertGreater(float(np.ptp(f[v], axis=(1, 2)).max()), 0.1 * self.AMPL["randqt"])
 
     def test_thl_qt_noise_off_by_default(self):
         f = self._dump0("rnd_off", randthl=0.0, randqt=0.0)

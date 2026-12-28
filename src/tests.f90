@@ -19,8 +19,9 @@ module tests
 
   implicit none
   save
-  public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators, tests_zgrid_metrics, tests_sgs_statistics, &
-            tests_sgs_oneeqn, tests_lstend, tests_thermo_levels, tests_mo_kernels
+  public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
+  public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_facet_flux
+  public :: tests_sgs_oneeqn, tests_lstend, tests_thermo_levels, tests_mo_kernels
 
 contains
 
@@ -47,7 +48,7 @@ contains
   !> Returns .true. if all tests pass, .false. otherwise
   logical function tests_read_sparse_ijk()
     use modglobal,    only : runmode
-    use readinput, only : read_sparse_ijk
+    use readsparsefiles, only : read_sparse_ijk
     use modibm,       only : initibm
     use modibm,       only : solid_info_u, solid_info_v, solid_info_w, solid_info_c
     use modibm,       only : bound_info_u, bound_info_v, bound_info_w, bound_info_c
@@ -485,7 +486,75 @@ contains
 
   end function tests_zgrid_metrics
 
-  !> Validate the SGS fluxes written by the statistics output (modstatsdump).
+  !> Prepare for the input round-trip test (TEST_ROUNDTRIP).  Unlike the other
+  !! test runmodes, this one is dispatched directly after initrunparams, so it
+  !! sets up its own decomposition and finalizes MPI itself in exit_tests.
+  subroutine init_tests
+    use mpi
+    use modmpi,     only : nprocx, nprocy
+    use modstartup, only : init2decomp
+    implicit none
+
+    integer :: ierr, myid
+
+    call MPI_COMM_RANK(MPI_COMM_WORLD, myid, ierr)
+
+    if (nprocx * nprocy > 32) then
+      if (myid == 0) then
+        write(*,*) 'ERROR: input round-trip test refuses to run with more than 32 MPI ranks.'
+        write(*,*) 'Requested nprocx*nprocy =', nprocx * nprocy
+      end if
+      call MPI_ABORT(MPI_COMM_WORLD, 1, ierr)
+    end if
+
+    call init2decomp
+
+  end subroutine init_tests
+
+  subroutine exit_tests
+    use mpi
+    implicit none
+
+    integer :: ierr
+
+    call decomp_2d_finalize
+    call MPI_FINALIZE(ierr)
+  end subroutine exit_tests
+
+  !> Input round-trip test: the last rank writes the interpreted namelist
+  !! state so it can be compared against the input namelists with f90nml.
+  subroutine tests_roundtrip
+    use mpi
+    use modmpi,         only : nprocx, nprocy
+    use readnamelists, only : writenamelists
+    implicit none
+
+    integer :: ierr, nprocs, myid, last_proc
+
+    call MPI_COMM_RANK(MPI_COMM_WORLD, myid, ierr)
+    call MPI_COMM_SIZE(MPI_COMM_WORLD, nprocs, ierr)
+    last_proc = nprocs - 1
+
+    if (myid == 0) then
+      write(*,*) '========================================='
+      write(*,*) 'INPUT ROUND-TRIP TEST'
+      write(*,*) '========================================='
+      write(*,*) 'Total processes:', nprocs
+      write(*,*) 'Requested nprocx*nprocy:', nprocx * nprocy
+      write(*,*) 'Last process ID:', last_proc
+      write(*,*) '========================================='
+    end if
+
+    call MPI_BARRIER(MPI_COMM_WORLD, ierr)
+
+    if (myid == last_proc) then
+      write(*,*) '  Last process (', myid, ') received ALL INPUT VALUES:'
+      call writenamelists
+    end if
+
+  end subroutine tests_roundtrip
+
+  !> Validate the SGS fluxes written by the statistics output (out_stats.f90).
   !! Uses the stretched-grid case 300 (libm = .false.) so that the vertical
   !! metric factors are genuinely non-uniform and dzf/dzh confusion is visible.
   !!
@@ -511,7 +580,7 @@ contains
     use modsubgrid,   only : initsubgrid, diffc, diffu, diffw, ekh, ekm
     use modboundary,  only : initboundary
     use modibm,       only : initibm, createmasks
-    use modstatsdump, only : compute_sgs_fluxes
+    use stats,        only : stats_sgs_fluxes
     use initfac,      only : readfacetfiles
     use decomp_2d,    only : zstart
 
@@ -526,7 +595,6 @@ contains
 
     real, allocatable :: usgs(:,:,:), vsgs(:,:,:), wsgs(:,:,:)
     real, allocatable :: thlsgs(:,:,:), qtsgs(:,:,:)
-    real, allocatable :: sv1sgs(:,:,:), sv2sgs(:,:,:), sv3sgs(:,:,:), sv4sgs(:,:,:)
     real, allocatable :: zc(:), zw(:), got(:,:,:), exp(:,:,:)
     logical :: all_passed
     real    :: trunc_tol, scale
@@ -537,7 +605,7 @@ contains
       write(*, '(A, I8)') 'runmode = ', runmode
       write(*, '(A)') 'tests_sgs_statistics: SGS STATISTICS TEST'
       write(*, '(A)') '------------------------------------------------'
-      write(*, '(A)') 'Using stretched-grid case 300 to validate modstatsdump SGS fluxes'
+      write(*, '(A)') 'Using stretched-grid case 300 to validate the out_stats SGS fluxes'
     end if
 
     call initfields
@@ -547,15 +615,12 @@ contains
     call initibm
     call createmasks
 
-    allocate(usgs  (ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
-    allocate(vsgs  (ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
-    allocate(wsgs  (ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
-    allocate(thlsgs(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
-    allocate(qtsgs (ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
-    allocate(sv1sgs(ib:ie,jb:je,kb:ke+kh))
-    allocate(sv2sgs(ib:ie,jb:je,kb:ke+kh))
-    allocate(sv3sgs(ib:ie,jb:je,kb:ke+kh))
-    allocate(sv4sgs(ib:ie,jb:je,kb:ke+kh))
+    ! the statistics hold the SGS fluxes on the interior cells only
+    allocate(usgs  (ib:ie,jb:je,kb:ke+kh))
+    allocate(vsgs  (ib:ie,jb:je,kb:ke+kh))
+    allocate(wsgs  (ib:ie,jb:je,kb:ke+kh))
+    allocate(thlsgs(ib:ie,jb:je,kb:ke+kh))
+    allocate(qtsgs (ib:ie,jb:je,kb:ke+kh))
     allocate(got(ib:ie,jb:je,kb:ke+kh), exp(ib:ie,jb:je,kb:ke+kh))
 
     ! Cell-centre heights, extended one level below the surface by mirroring
@@ -588,7 +653,7 @@ contains
       end do
     end do
 
-    call compute_sgs_fluxes(usgs,vsgs,wsgs,thlsgs,qtsgs,sv1sgs,sv2sgs,sv3sgs,sv4sgs)
+    call stats_sgs_fluxes(usgs,vsgs,wsgs,thlsgs,qtsgs)
 
     ! (a1) exact discrete identity: the second-order stencils are exact for a
     !      quadratic in z and a linear in x, so no truncation error enters here.
@@ -678,7 +743,7 @@ contains
     w0   = wm
     thl0 = thlm
 
-    call compute_sgs_fluxes(usgs,vsgs,wsgs,thlsgs,qtsgs,sv1sgs,sv2sgs,sv3sgs,sv4sgs)
+    call stats_sgs_fluxes(usgs,vsgs,wsgs,thlsgs,qtsgs)
 
     up   = 0.
     thlp = 0.
@@ -718,7 +783,7 @@ contains
     v0 = vm
     w0 = wm
 
-    call compute_sgs_fluxes(usgs,vsgs,wsgs,thlsgs,qtsgs,sv1sgs,sv2sgs,sv3sgs,sv4sgs)
+    call stats_sgs_fluxes(usgs,vsgs,wsgs,thlsgs,qtsgs)
 
     wp = 0.
     call diffw(wp)
@@ -731,7 +796,7 @@ contains
     scale = max(maxval(abs(exp)), 1.)
     if (.not. compare_real_3d('diffw vs div(wsgs)', got, exp, 1.e-10*scale)) all_passed = .false.
 
-    deallocate(usgs, vsgs, wsgs, thlsgs, qtsgs, sv1sgs, sv2sgs, sv3sgs, sv4sgs, got, exp, zc, zw)
+    deallocate(usgs, vsgs, wsgs, thlsgs, qtsgs, got, exp, zc, zw)
 
     if (all_passed .and. myid == 0) then
       write(*, '(A)') '------------------------------------------------'
@@ -1466,6 +1531,167 @@ contains
            'FAIL', trim(label), max_abs, 'idx', imax(1), 'got', got(imax(1)), 'exp', exp(imax(1))
     end if
   end function compare_real_1d
+
+  !> Prescribed facet heat and moisture fluxes on facets that are not grid-aligned (#409).
+  !! Uses case 100 (grid-aligned blocks, all facets of type 1, old-format factypes.inp). Facet normals are
+  !! overwritten (some roofs sloped or turned to -zhat), fluxes are set, and wallfunheat is called directly.
+  !! The variant is selected by the namelist and the inputs of the run directory:
+  !!  - direct: no factypeflux.inp, iwalltemp = iwallmoist = 1: grid-aligned facets get bctf*/bcqf*, the rest 0.
+  !!    With totals T_all (no sloped roof), T_none (all roofs sloped) and T_odd/T_even (odd/even roofs sloped),
+  !!    T_odd + T_even = T_all + T_none and T_none < T_all. With all fluxes zero the tendencies and totals are exactly 0.
+  !!  - pertype: factypeflux.inp gives type 1 a flux; the totals do not depend on the normals and equal those
+  !!    of uniform direction fluxes with the same value.
+  !!  - mixed: iwalltemp = 2, iwallmoist = 1, all bcqf* zero: the moisture flux is exactly 0 (no heat leak).
+  !! The totals are printed so that the driver script can compare decompositions.
+  logical function tests_facet_flux()
+    use modglobal,  only : ib, ie, ih, jb, je, jh, kb, ke, kh, runmode, nfcts, totheatflux, totqflux, iwalltemp, iwallmoist
+    use modfields,  only : initfields, u0, v0, w0, thl0, thlp, qtp
+    use modibm,     only : initibm, createmasks, wallfunheat
+    use modibmdata, only : bctfxm, bctfxp, bctfym, bctfyp, bctfz, bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz
+    use initfac,    only : readfacetfiles, facnorm, faclGR, facfluxset, facfluxh, facfluxq
+    use mpi
+
+    implicit none
+
+    real, parameter :: slope(3) = (/0.6, 0., 0.8/)
+    real, parameter :: down(3) = (/0., 0., -1./)
+    real, allocatable :: norm0(:,:)
+    logical, allocatable :: roof(:)
+    real :: th(5), qt(5), thref, qtref, tol, thz(2), qtz(2), tpz(2), qpz(2)
+    integer :: n, nroof, nfail
+    logical :: lmixed, lpert
+
+    if (myid == 0) then
+      write(*, '(A)') '================================================'
+      write(*, '(A, I8)') 'runmode = ', runmode
+      write(*, '(A)') 'tests_facet_flux: PRESCRIBED FACET FLUX TEST (#409)'
+      write(*, '(A)') '------------------------------------------------'
+    end if
+
+    call initfields
+    call readfacetfiles
+
+    lmixed = (iwalltemp == 2)
+    lpert = any(facfluxset)
+
+    u0 = 1.; v0 = 0.5; w0 = 0.2
+    thl0 = 290.
+    bctfxp = 2.; bctfz = 1.5
+    bcqfxp = 1.; bcqfz = 0.5
+    if (lmixed) then
+      bcqfxp = 0.; bcqfz = 0.
+    end if
+    faclGR = .true.
+
+    allocate(norm0(nfcts,3), roof(nfcts))
+    norm0 = facnorm
+    roof = (abs(norm0(:,3) - 1.) < 1.e-6)
+    nroof = count(roof)
+
+    nfail = 0
+    if (nroof < 2) then
+      nfail = nfail + 1
+      if (myid == 0) write(*,'(A,I0)') 'FAIL: need at least 2 roof facets, found ', nroof
+    end if
+    if (lpert) then
+      if (.not. all(facfluxset) .or. any(facfluxh /= 3.) .or. any(facfluxq /= 1.5)) nfail = nfail + 1
+    else
+      ! old-format factypes.inp and no factypeflux.inp: no per-type flux
+      if (any(facfluxset)) nfail = nfail + 1
+    end if
+
+    ! initibm reports the facets without prescribed flux (start-up line) given nonzero fluxes
+    call slope_roofs(1, slope)
+    call initibm
+    facnorm = norm0
+    call createmasks
+
+    ! 1: odd-numbered roofs sloped, 2: all roofs sloped, 3: none sloped, 4: even-numbered roofs sloped, 5: all roofs -zhat
+    do n = 1, 5
+      facnorm = norm0
+      if (n == 5) then
+        call slope_roofs(2, down)
+      else
+        call slope_roofs(n, slope)
+      end if
+      call total_flux(th(n), qt(n), tpz(1), qpz(1))
+    end do
+    facnorm = norm0
+
+    tol = 1.e-10 * max(abs(th(3)), abs(qt(3)), 1.e-30)
+    if (th(1) /= th(1) .or. qt(1) /= qt(1)) nfail = nfail + 1 ! NaN
+
+    if (lmixed) then
+      ! all bcqf* are zero: nothing prescribed, and the wall-function heat flux must not end up in moisture
+      if (any(qt /= 0.) .or. tpz(1) /= tpz(1)) nfail = nfail + 1
+    else if (lpert) then
+      ! the flux of the facet type does not depend on the normal; compare with uniform direction fluxes of the same value
+      facfluxset = .false.
+      bctfxm = 3.; bctfxp = 3.; bctfym = 3.; bctfyp = 3.; bctfz = 3.
+      bcqfxm = 1.5; bcqfxp = 1.5; bcqfym = 1.5; bcqfyp = 1.5; bcqfz = 1.5
+      call total_flux(thref, qtref, tpz(1), qpz(1))
+      facfluxset = .true.
+      if (thref <= 0. .or. qtref <= 0.) nfail = nfail + 1
+      do n = 1, 5
+        if (abs(th(n) - thref) > 1.e-10 * thref .or. abs(qt(n) - qtref) > 1.e-10 * qtref) nfail = nfail + 1
+      end do
+    else
+      if (abs(th(1) + th(4) - th(3) - th(2)) > tol .or. th(3) - th(2) <= 1.e-3 * th(3)) nfail = nfail + 1
+      if (abs(qt(1) + qt(4) - qt(3) - qt(2)) > tol .or. qt(3) - qt(2) <= 1.e-3 * qt(3)) nfail = nfail + 1
+      ! facing down is not prescribed either
+      if (th(5) /= th(2) .or. qt(5) /= qt(2)) nfail = nfail + 1
+      ! no prescribed flux at all: exactly zero tendencies and totals where the zero branch is reached
+      bctfxm = 0.; bctfxp = 0.; bctfym = 0.; bctfyp = 0.; bctfz = 0.
+      bcqfxm = 0.; bcqfxp = 0.; bcqfym = 0.; bcqfyp = 0.; bcqfz = 0.
+      facnorm = norm0
+      call slope_roofs(2, slope)
+      call total_flux(thz(1), qtz(1), tpz(1), qpz(1))
+      facnorm = norm0
+      call slope_roofs(2, down)
+      call total_flux(thz(2), qtz(2), tpz(2), qpz(2))
+      facnorm = norm0
+      if (any(thz /= 0.) .or. any(qtz /= 0.) .or. any(tpz /= 0.) .or. any(qpz /= 0.)) nfail = nfail + 1
+    end if
+
+    if (myid == 0) then
+      write(*,'(A,5(1X,ES24.16))') 'FACETFLUX heat  (odd, all, none, even, down):', th
+      write(*,'(A,5(1X,ES24.16))') 'FACETFLUX moist (odd, all, none, even, down):', qt
+      if (nfail == 0) then
+        write(*,'(A)') 'ALL TESTS PASSED: tests_facet_flux'
+      else
+        write(*,'(A,I0,A)') 'FAIL tests_facet_flux: ', nfail, ' check(s) failed'
+      end if
+    end if
+
+    tests_facet_flux = (nfail == 0)
+
+  contains
+
+    subroutine slope_roofs(mode, nrm)
+      integer, intent(in) :: mode
+      real, intent(in) :: nrm(3)
+      integer :: f, r
+      r = 0
+      do f = 1, nfcts
+        if (.not. roof(f)) cycle
+        r = r + 1
+        if (mode == 2 .or. (mode == 1 .and. mod(r,2) == 1) .or. (mode == 4 .and. mod(r,2) == 0)) facnorm(f,:) = nrm
+      end do
+    end subroutine slope_roofs
+
+    subroutine total_flux(th_tot, qt_tot, thlp_max, qtp_max)
+      real, intent(out) :: th_tot, qt_tot, thlp_max, qtp_max
+      real :: loc(4), glob(4)
+      thlp = 0.; qtp = 0.
+      totheatflux = 0.; totqflux = 0.
+      call wallfunheat
+      loc = (/totheatflux, totqflux, maxval(abs(thlp)), maxval(abs(qtp))/)
+      call MPI_ALLREDUCE(loc(1:2), glob(1:2), 2, my_real, MPI_SUM, comm3d, mpierr)
+      call MPI_ALLREDUCE(loc(3:4), glob(3:4), 2, my_real, MPI_MAX, comm3d, mpierr)
+      th_tot = glob(1); qt_tot = glob(2); thlp_max = glob(3); qtp_max = glob(4)
+    end subroutine total_flux
+
+  end function tests_facet_flux
 
   logical function compare_real_2d(label, got, exp, tol)
     implicit none
