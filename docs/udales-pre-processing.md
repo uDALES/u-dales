@@ -171,7 +171,9 @@ python -m udprep.convert_view_factors <case directory>/vf.nc.inp.###
 This writes `vfsparse.inp.###` next to it, with the threshold and format of the
 preprocessing, and prints the `nnz` to set in `&ENERGYBALANCE` together with
 `lvfsparse = .true.`. The deprecated MATLAB route writes dense view factors by default: set
-`lvfsparse = .true.` before running it, or convert its output.
+`lvfsparse = .true.` before running it, or convert its output. It can write an `nnz` that
+includes entries too small to be in `vfsparse.inp.###`; the solver then aborts and prints the
+number to set.
 
 ## Facet-size uniformisation
 
