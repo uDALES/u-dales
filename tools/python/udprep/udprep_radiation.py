@@ -427,17 +427,22 @@ class RadiationSection(Section):
             )
 
     def _ensure_sparse_view_factors(self) -> None:
-        """Write vfsparse.inp if the cached shortwave outputs exist without it.
+        """Make vfsparse.inp and nnz usable when cached shortwave outputs are kept.
 
         A case preprocessed with dense view factors has Sdir/netsw but no
-        vfsparse.inp, which the solver needs.
+        vfsparse.inp, which the solver needs: write it. If the file exists,
+        correct an nnz that is missing or does not match it (converted by hand,
+        or written before nnz was counted in the file).
         """
         if not self.lEB:
             return
         self._require_sparse_view_factors()
         sim = self._require_sim()
-        if not (Path(sim.path) / f"vfsparse.inp.{sim.expnr}").exists():
+        sparse_path = Path(sim.path) / f"vfsparse.inp.{sim.expnr}"
+        if not sparse_path.exists():
             self.calc_view_factors(maxD=self.maxD)
+        elif getattr(sim, "nnz", None) != count_sparse_entries(sparse_path):
+            self._save_nnz(sparse_path)
 
     def _save_nnz(self, sparse_path: Path) -> None:
         """Store the number of entries in the file the solver reads.

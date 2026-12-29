@@ -934,6 +934,7 @@ class TestRadiationSection(unittest.TestCase):
             section.lvfsparse = True
             section.maxD = 100.0
             section.calc_view_factors = mock.Mock()
+            section.save_param = mock.Mock()
 
             (case_dir / "Sdir.txt").write_text("1.0\n", encoding="ascii")
             (case_dir / "netsw.inp.321").write_text("1.0\n", encoding="ascii")
@@ -946,6 +947,14 @@ class TestRadiationSection(unittest.TestCase):
             (case_dir / "vfsparse.inp.321").write_text("1 2 0.5\n", encoding="ascii")
             section.run_short_wave()
             section.calc_view_factors.assert_called_once()
+            # nnz missing from the namelist, then matching, then stale
+            section.save_param.assert_called_once_with("nnz", 1)
+            sim.nnz = 1
+            section.run_short_wave()
+            section.save_param.assert_called_once()
+            sim.nnz = 7
+            section.run_short_wave()
+            self.assertEqual(section.save_param.call_args_list, [mock.call("nnz", 1)] * 2)
 
             section.lvfsparse = False
             with self.assertRaisesRegex(ValueError, "no longer supported"):

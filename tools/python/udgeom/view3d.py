@@ -891,7 +891,13 @@ def write_svf(path: str | Path, svf: np.ndarray) -> Path:
     return _atomic_output(path, _write)
 
 
-def write_vfsparse(path: str | Path, vf: sparse.spmatrix, threshold: float = 5e-7) -> Path:
+# View factors below this are not written to vfsparse.inp.
+VFSPARSE_THRESHOLD = 5e-7
+
+
+def write_vfsparse(
+    path: str | Path, vf: sparse.spmatrix, threshold: float = VFSPARSE_THRESHOLD
+) -> Path:
     """
     Write sparse view factors (vfsparse.inp.*).
 

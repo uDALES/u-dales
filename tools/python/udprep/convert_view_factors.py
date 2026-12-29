@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 from scipy import sparse
 
-from udgeom.view3d import count_sparse_entries, write_vfsparse
+from udgeom.view3d import VFSPARSE_THRESHOLD, count_sparse_entries, write_vfsparse
 
 DENSE_PREFIX = "vf.nc.inp."
 
@@ -70,7 +70,13 @@ def convert_view_factors(
     if not np.isfinite(vf).all():
         raise ValueError(f"'view factor' in {dense_path} has non-finite values")
 
-    write_vfsparse(sparse_path, sparse.coo_matrix(vf.astype(float)))
+    # select the entries first: a float64 copy of the dense matrix would add twice
+    # the memory of the float32 one, in the files this is meant for
+    rows, cols = np.nonzero(vf >= VFSPARSE_THRESHOLD)
+    entries = sparse.coo_matrix(
+        (vf[rows, cols].astype(float), (rows, cols)), shape=vf.shape
+    )
+    write_vfsparse(sparse_path, entries)
     return sparse_path, count_sparse_entries(sparse_path)
 
 
