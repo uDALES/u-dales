@@ -25,7 +25,8 @@ that they are easy to find when upgrading.
   explicit emission of [#446](https://github.com/uDALES/u-dales/pull/446) and its automatic shortening of `dtEB`, so `dtEB` is
   used as given. `LWout` in `facEB` is what the facet lost; the other facets received `4 eps sigma T_n^3 (T_n+1 - T_n)` less.
   Affected: every `lEB` run (small changes, see the pull request). The sensible heat flux is still explicit, so `dtEB` must
-  stay below about the relaxation time of lightweight outer layers; see `dtEB` in the namelist overview.
+  stay below about the relaxation time of lightweight outer layers: the solver prints a warning at start-up when it does
+  not. See `dtEB` in the namelist overview.
 
 - **The von Karman constant default `fkar` is 0.40 instead of 0.41.** It is now the value used by DALES
   (`fkar = 0.4`), PALM (`kappa = 0.4`) and WRF; the 2.3 % u* gap between uDALES and DALES in the RF01 comparison

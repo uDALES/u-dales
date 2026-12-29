@@ -34,7 +34,7 @@ are checked for:
   solve of the radiosity system from the facet temperatures at the start of each
   interval, within the convergence criterion of the facet radiation exchange
   (0.1 W/m2 + 0.1 %);
-* large dtEB: the interval is dtEB, not shortened, and the lightweight facets
+* large dtEB: the interval is dtEB, not shortened, the log has a warning, and the lightweight facets
   stay bounded and settle;
 * surface flux output consistency: netsw + LWin - LWout + hf + ef equals
   the conductive flux into the facet, -lambda dT/dz at the surface;
@@ -432,6 +432,13 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         # settles instead of oscillating with growing amplitude
         change = np.abs(np.diff(np.vstack([run["Tstart"][:1, self.seb], T]), axis=0)).max(axis=1)
         self.assertLess(change[-1], 0.5 * change[0], f"largest change per interval {change}")
+
+    def test_warns_when_interval_exceeds_relaxation_time(self):
+        for name, run in self.runs.items():
+            with self.subTest(run=name):
+                warned = "exceeds the thermal relaxation time of the outer layer on" in run["log"]
+                self.assertEqual(warned, name == "lightweight")
+        self.assertIn(f"on {self.seb.sum()} facets", self.runs["lightweight"]["log"])
 
     def _abort_log(self, name, *, namelist_changes, dense=False) -> str:
         case_dir = Path(self._tmp.name) / name

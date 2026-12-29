@@ -45,6 +45,7 @@ module modEB
   !shortwave (udprep net_shortwave_reflections): the error of the returned
   !irradiance is below rad_atol + rad_rtol*|irradiance| on every facet
   real, parameter :: rad_rtol = 1.e-3, rad_atol = 0.1 ![-], [W/m2]
+  real, parameter :: hcnom = 20. !nominal heat transfer coefficient for the dtEB warning [W/m2K]
 
   save
 
@@ -303,6 +304,7 @@ contains
     if (badem) call abort_all_ranks(1)
     if (myid == 0) then
       allocate(faclwlin(1:nfcts)); faclwlin = 0.
+      call checkdtEB
     end if
 
     allocate(AM(1:nfaclyrs+1,1:nfaclyrs+1))
@@ -410,6 +412,35 @@ contains
     end if
 
   end subroutine initEB
+
+  subroutine checkdtEB
+    !Warn (rank 0) if dtEB exceeds the thermal relaxation time of the outer layer,
+    !  tau = C1 d1/(2 (4 eps sigma T^3 + hcnom)).
+    !Emission is implicit, but the sensible heat flux from the LES is explicit, so
+    !facet temperatures can oscillate when dtEB is well above tau. dtEB is not changed.
+    use modglobal, only: nfcts, boltz, dtEB
+    use initfac, only: facem, faccp, facd, facT, facets
+    integer :: n, nabove, nmin
+    real :: tau, taumin
+
+    nabove = 0
+    nmin = 0
+    taumin = huge(taumin)
+    do n = 1, nfcts
+      if (facets(n) < -100) cycle
+      tau = faccp(n, 1)*facd(n, 1)/(2.*(4.*facem(n)*boltz*facT(n, 1)**3 + hcnom))
+      if (dtEB > tau) nabove = nabove + 1
+      if (tau < taumin) then
+        taumin = tau
+        nmin = n
+      end if
+    end do
+    if (nabove > 0) then
+      write(*, '(A,G0.4,A,I0,A,G0.4,A,I0,A,I0,A)') 'WARNING: dtEB = ', dtEB, ' s exceeds the thermal relaxation '// &
+        'time of the outer layer on ', nabove, ' facets (shortest: ', taumin, ' s, facet ', nmin, ', type ', facets(nmin), ')'
+      write(*, '(A)') '         The sensible heat flux is explicit: facet temperatures can oscillate. Consider a smaller dtEB.'
+    end if
+  end subroutine checkdtEB
 
   subroutine calclw
     !Longwave exchange between facets and the sky, including multiple reflections.
