@@ -84,7 +84,9 @@ wfc          = 314.0
 skyLW        = 395.0
 GRLAI        = 2.1
 rsmin        = 200.0
-nfaclyrs     = 5 
+nfaclyrs     = 5
+lvfsparse    = .true.
+nnz          = 132562
 /
 
 &OUTPUT

@@ -13,6 +13,20 @@ that they are easy to find when upgrading.
 
 ### Breaking changes
 
+- **Dense view factors are no longer supported** ([issue #457](https://github.com/uDALES/u-dales/issues/457)).
+  With `lEB = .true.` the solver aborts on `lvfsparse = .false.`, or when only `vf.nc.inp.<expnr>` is present, and the
+  Python preprocessing always writes `vfsparse.inp.<expnr>`. The default of `lvfsparse` is now `.true.`; the key stays until v3.0.
+  Convert an existing dense file with `python -m udprep.convert_view_factors vf.nc.inp.<expnr>` (in `tools/python`) and set the `nnz` it prints.
+- **`nnz` must match `vfsparse.inp`.** It was not initialised: a case that left it out read no view factors (or an arbitrary
+  number) without any message, so its facets exchanged no longwave with each other. `tests/cases/064` was such a case.
+  The solver now aborts when `nnz` differs from the number of entries in the file.
+- **The facet energy balance is implicit, with linearised emission** ([issue #457](https://github.com/uDALES/u-dales/issues/457)).
+  The facet's own emission is `eps sigma T_n^4 + 4 eps sigma T_n^3 (T_n+1 - T_n)` in a backward Euler step. It replaces the
+  explicit emission of [#446](https://github.com/uDALES/u-dales/pull/446) and its automatic shortening of `dtEB`, so `dtEB` is
+  used as given. `LWout` in `facEB` is what the facet lost; the other facets received `4 eps sigma T_n^3 (T_n+1 - T_n)` less.
+  Affected: every `lEB` run (small changes, see the pull request). The sensible heat flux is still explicit, so `dtEB` must
+  stay below about the relaxation time of lightweight outer layers; see `dtEB` in the namelist overview.
+
 - **The von Karman constant default `fkar` is 0.40 instead of 0.41.** It is now the value used by DALES
   (`fkar = 0.4`), PALM (`kappa = 0.4`) and WRF; the 2.3 % u* gap between uDALES and DALES in the RF01 comparison
   was entirely this constant. `fkar` remains a `&WALLS` input. The inlet generator (`modinlet`) keeps its own
