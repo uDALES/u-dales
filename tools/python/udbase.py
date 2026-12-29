@@ -1294,8 +1294,11 @@ class UDBase:
             - Lin: Incoming longwave L_down (sky and other facets, including
               their reflections)
             - Lout: Outgoing longwave L_up, Lemit + Lrefl
-            - Lemit: Emitted longwave, emissivity * sigma * T^4, computed as
-              Lout - Lrefl; it equals that to within the radiation convergence
+            - Lemit: Emitted longwave as the facet energy balance applies it,
+              computed as Lout - Lrefl: emissivity * sigma * T^4 linearised
+              about the temperature Tn at the start of the interval,
+              em*sigma*Tn^4 + 4*em*sigma*Tn^3*(Tsurf - Tn). The other facets
+              receive em*sigma*Tn^4. It equals this to within the convergence
               criterion (0.1 W/m^2 + 0.1 %), so it can be slightly negative on
               facets with emissivity 0
             - Lrefl: Reflected longwave, (1 - emissivity) * Lin
@@ -1314,9 +1317,9 @@ class UDBase:
         Notes
         -----
         Each record holds the terms applied over the energy-balance interval
-        ending at its time: H and E are interval means, the longwave terms
-        are evaluated from the facet temperatures at the start of the interval
-        (the previous Tsurf record). Facets of type < -100 have no energy
+        ending at its time: H and E are interval means, Lin is evaluated from
+        the facet temperatures at the start of the interval (the previous Tsurf
+        record), Lout with the emission linearised about them (see Lemit). Facets of type < -100 have no energy
         balance (G = 0). Files without the global attribute
         ``radiation_convention = Kdown_Kup_Ldown_Lup`` were written, wholly or
         partly, before uDALES issue #445, whose longwave omits facet-to-facet

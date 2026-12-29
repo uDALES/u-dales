@@ -27,6 +27,7 @@ from udgeom.view3d import (
     ViewFactorRepairLimits,
     ViewFactorRepairReport,
     compute_svf,
+    count_sparse_entries,
     read_view3d_output,
     repair_view_factors,
     resolve_view3d_exe,
@@ -34,7 +35,6 @@ from udgeom.view3d import (
     stl_to_view3d,
     validate_view_factors,
     write_svf,
-    write_vf,
     write_view_factor_repair_report,
     write_vfsparse,
 )
@@ -417,6 +417,38 @@ class RadiationSection(Section):
         )
         return vf, np.asarray(svf, dtype=float).reshape(-1)
 
+    def _require_sparse_view_factors(self) -> None:
+        """Dense view factors (vf.nc.inp) are no longer supported (#457)."""
+        if not self.lvfsparse:
+            raise ValueError(
+                "lvfsparse = .false. (dense view factors, vf.nc.inp) is no longer "
+                "supported: preprocessing writes sparse view factors (vfsparse.inp) "
+                "only. Set lvfsparse = .true. in &ENERGYBALANCE, or remove the key."
+            )
+
+    def _ensure_sparse_view_factors(self) -> None:
+        """Write vfsparse.inp if the cached shortwave outputs exist without it.
+
+        A case preprocessed with dense view factors has Sdir/netsw but no
+        vfsparse.inp, which the solver needs.
+        """
+        if not self.lEB:
+            return
+        self._require_sparse_view_factors()
+        sim = self._require_sim()
+        if not (Path(sim.path) / f"vfsparse.inp.{sim.expnr}").exists():
+            self.calc_view_factors(maxD=self.maxD)
+
+    def _save_nnz(self, sparse_path: Path) -> None:
+        """Store the number of entries in the file the solver reads.
+
+        Counted in the file: write_vfsparse drops entries below its threshold,
+        so the matrix can hold more.
+        """
+        nnz = count_sparse_entries(sparse_path)
+        self.save_param("nnz", nnz)
+        print(f"[view3d] sparse entries: {nnz}", flush=True)
+
     @staticmethod
     def _repair_warning(report: ViewFactorRepairReport, report_path: Path) -> str:
         return (
@@ -448,17 +480,18 @@ class RadiationSection(Section):
         svf : np.ndarray
             Sky view factor per facet.
         paths : dict
-            Paths for the generated files (vs3, vf, vf_nc, svf, vfsparse).
+            Paths for the generated files (vs3, vf, svf, vfsparse). The solver
+            input is always sparse (vfsparse.inp); ``vfsparse`` is None when
+            View3D writes it directly (view3d_out = 2, ``vf``).
         """
         sim = self._require_sim()
+        self._require_sparse_view_factors()
         if sim.geom is None or sim.geom.stl is None:
             raise RuntimeError("UDBase geometry not loaded; cannot run View3D")
 
         out_dir = Path(sim.path) # if getattr(sim, "path", None) is not None else Path.cwd()
         # out_dir.mkdir(parents=True, exist_ok=True)
 
-        if self.view3d_out == 2 and not self.lvfsparse:
-            raise ValueError("view3d_out=2 requires lvfsparse=true in the ENERGYBALANCE section")
         if maxD is None:
             maxD = self.maxD
         maxD = float(maxD)
@@ -475,16 +508,12 @@ class RadiationSection(Section):
         svf_path = out_dir / f"svf.inp.{sim.expnr}"
         repair_report_path = out_dir / f"view3d_repair.{sim.expnr}.json"
         vfsparse_path = None
-        vf_nc_path = None
-        if self.view3d_out in (0, 1) and self.lvfsparse:
+        if self.view3d_out in (0, 1):
             vfsparse_path = out_dir / f"vfsparse.inp.{sim.expnr}"
-        elif self.view3d_out in (0, 1):
-            vf_nc_path = out_dir / f"vf.nc.inp.{sim.expnr}"
 
         paths = {
             "vs3": vs3_path,
             "vf": vf_path,
-            "vf_nc": vf_nc_path,
             "svf": svf_path,
             "vfsparse": vfsparse_path,
             "repair_report": repair_report_path,
@@ -544,19 +573,7 @@ class RadiationSection(Section):
                 vf, svf = self._reload_and_validate_sparse_view_factors(
                     final_sparse_path, svf_path, nfacets
                 )
-            if vf_nc_path is not None and (
-                not vf_nc_path.exists()
-                or (repair_report is not None and repair_report.repaired)
-            ):
-                write_vf(vf_nc_path, vf.toarray())
-            if vf_nc_path is not None and vf_path.exists():
-                vf_path.unlink()
-            if not hasattr(vf, "nnz"):
-                raise TypeError("Expected sparse view-factor matrix with 'nnz' attribute")
-            nnz = int(vf.nnz)
-            if vfsparse_path is not None or self.view3d_out == 2:
-                self.save_param("nnz", nnz)
-                print(f"[view3d] sparse entries: {nnz}", flush=True)
+            self._save_nnz(final_sparse_path)
             self._vf_cache = vf
             self._svf_cache = svf
             self._vf_cache_key = cache_key
@@ -604,17 +621,7 @@ class RadiationSection(Section):
             vf, svf = self._reload_and_validate_sparse_view_factors(
                 final_sparse_path, svf_path, nfacets
             )
-        if vf_nc_path is not None:
-            write_vf(vf_nc_path, vf.toarray())
-            if vf_path.exists():
-                vf_path.unlink()
-
-        if not hasattr(vf, "nnz"):
-            raise TypeError("Expected sparse view-factor matrix with 'nnz' attribute")
-        nnz = int(vf.nnz)
-        if vfsparse_path is not None or self.view3d_out == 2:
-            self.save_param("nnz", nnz)
-            print(f"[view3d] sparse entries: {nnz}", flush=True)
+        self._save_nnz(final_sparse_path)
         self._vf_cache = vf
         self._svf_cache = svf
         self._vf_cache_key = cache_key
@@ -795,11 +802,7 @@ class RadiationSection(Section):
             legacy_vs3_path = out_dir / "facets.vs3"
             if legacy_vs3_path.exists() and (out_dir / f"facets.{sim.expnr}.vs3").exists():
                 legacy_vs3_path.unlink()
-            if self.view3d_out in (0, 1) and not self.lvfsparse:
-                vf_path = out_dir / ("vf.txt" if self.view3d_out == 0 else "vf.bin")
-                vf_nc_path = out_dir / f"vf.nc.inp.{sim.expnr}"
-                if vf_nc_path.exists() and vf_path.exists():
-                    vf_path.unlink()
+            self._ensure_sparse_view_factors()
             return
 
         start = datetime(
@@ -943,6 +946,7 @@ class RadiationSection(Section):
                         source=f"uDALES isolar={self.isolar}", start_time=start.isoformat(),
                     )
                 self._write_initial_netsw_from_timedepsw(timedepsw_path, timedepsveg_path)
+                self._ensure_sparse_view_factors()
                 return
 
         tSP = np.arange(0.0, self.runtime + 0.5 * self.dtSP, self.dtSP, dtype=float)
