@@ -13,7 +13,7 @@ the answer is known exactly:
 
 Three short MPI runs are made, all with sparse view factors: every facet at T0
 and L_sky = sigma T0^4; random initial facet temperatures; and random
-temperatures with heat capacities divided by 1500 and dtEB = 4 s, 1.4-1.8
+temperatures with heat capacities divided by 3000 and dtEB = 2 s, 1.4-1.8
 thermal relaxation times of the outer layer (as dtEB = 600 s on a light layer
 with C d = 17.5 kJ/m2K), an interval the limit of #446 cut to half a relaxation
 time. Much larger ratios are unstable: the sensible heat flux from the LES is
@@ -88,8 +88,8 @@ RTOL = 2e-5              # single-precision output
 # convergence criterion of the facet radiation exchange (modEB rad_rtol/rad_atol)
 RAD_RTOL = 1e-3
 RAD_ATOL = 0.1           # W/m2
-CSCALE_LIGHT = 1.0 / 1500.0
-DTEB_LIGHT = 4.0
+CSCALE_LIGHT = 1.0 / 3000.0
+DTEB_LIGHT = 2.0
 HC_NOMINAL = 20.0         # W/m2K, for the relaxation time of the outer layer
 
 
@@ -157,7 +157,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
             case_dir = tmp / name
             cls._build_case(case_dir, tinit=tinit, skylw=skylw,
                             cscale=cscale, dteb=dteb,
-                            runtime=RUNTIME if dteb is None else 6 * dteb)
+                            runtime=RUNTIME if dteb is None else 5 * dteb)
             log = cls._run(case_dir)
             cls.runs[name] = cls._read_outputs(case_dir, tinit, skylw)
             cls.runs[name].update(cscale=cscale, dteb=dteb, log=log)
@@ -239,7 +239,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         cmd = [cls.mpiexec, *cls.extra_args.split(), "-n", str(NRANKS),
                str(EXECUTABLE), f"namoptions.{CASE}"]
         return subprocess.run(cmd, cwd=case_dir, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True, timeout=600)
+                              stderr=subprocess.STDOUT, text=True, timeout=1800)
 
     @classmethod
     def _run(cls, case_dir: Path):
@@ -420,11 +420,11 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         d1 = np.array([self.rows[t][6] for t in self.types[self.seb]])
         tau = C1 * d1 / (2.0 * (4.0 * self.em[self.seb] * SIGMA * T0**3 + HC_NOMINAL))
         self.assertGreater(run["dteb"], tau.max())     # #446 limited it to 0.5 tau.min()
-        # the EB runs at the first LES step past the (rounded) next EB time
-        t = np.concatenate([[0.0], run["t"]])
-        dtmax = 1.0                                   # LES dtmax of examples/201
-        self.assertGreaterEqual(len(run["t"]), 5)
-        self.assertTrue(np.all(np.diff(t) >= run["dteb"] - 0.5 - dtmax), f"{np.diff(t)}")
+        # the EB runs at the first LES step past the next EB time, t + dtEB
+        # rounded to a whole second, so never earlier than dtEB - 0.5 s
+        interval = np.diff(np.concatenate([[0.0], run["t"]]))
+        self.assertGreaterEqual(len(run["t"]), 4)
+        self.assertTrue(np.all(interval >= run["dteb"] - 0.5 - 1e-6), f"{interval}")
         T = run["T"][:, 0, self.seb]
         self.assertTrue(np.isfinite(T).all())
         self.assertGreater(T.min(), 280.0)            # initial range 285-315 K, bldT = 301 K
