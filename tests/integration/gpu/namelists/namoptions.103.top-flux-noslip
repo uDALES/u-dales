@@ -42,6 +42,8 @@ ipoiss = 0
 lvreman = .true.
 /
 &BC
+thls   = 288.
+qts    = 0.0
 BCtopm = 2
 BCtopT = 1
 BCtopq = 1

@@ -27,6 +27,9 @@ and four comparisons:
     rest) with the host reduction in readinitfiles, while the run it continues
     formed them with the device reduction in the loop, and the two sum in a
     different order. The columns differ in the last bit, and that carries.
+    The field dump is float32, so the same last bit can flip one float32 ulp
+    of a dumped value; the field dumps get one ulp relative on top of the
+    1e-11, the restart files (double) do not.
 
 Nothing is committed to the repository for this: the restart files are
 produced by the cold runs inside a temporary directory and removed with it.
@@ -94,6 +97,22 @@ VARIANTS: Dict[str, Dict[str, Any]] = {
       "nprocs": 1,
       "timeout_seconds": 300,
   },
+  # Monin-Obukhov facet floor (iwallmom = 4, iwalltemp = 1) with the one-equation closure
+  # and liquid-water longwave radiation: the initm restart file (section state, first-level
+  # cell gradients, e12 ghost planes; modibm:mo_write_restart) and the warm start that
+  # re-diagnoses the thermodynamic fields (modstartup, #415), on both builds. No scalars,
+  # so no inits file; bldump instead of the field statistics.
+  "mo": {
+      "name": "restart-roundtrip-mo",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/moist_flux",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.restart-roundtrip-mo",
+      "overrides": [],
+      "nprocs": 1,
+      "timeout_seconds": 600,
+      "outputs_cold": ["ins_field", "bldump_t", "bldump_z", "initd", "initm"],
+      "outputs_warm": ["ins_field", "bldump_t", "bldump_z"],
+  },
 }
 CASE: Dict[str, Any] = VARIANTS["default"]
 PARITY_OUTPUTS_COLD = ["ins_field", "stats_t", "stats_xyt", "initd", "inits"]
@@ -104,6 +123,14 @@ EXACT = {"default": {"atol": 0.0, "rtol": 0.0}}
 # tighter than the CPU/GPU parity tolerance.
 ROUNDOFF = {"default": {"atol": 1.0e-11, "rtol": 0.0}}
 ROUNDTRIP_TOLERANCE = {"cpu": EXACT, "gpu": ROUNDOFF}
+# The field dump is written in float32, so the same last-bit difference in the
+# double-precision state that ROUNDOFF absorbs can flip one float32 ulp of the
+# dumped value, and one ulp exceeds 1e-11 absolute from |x| > 2.4e-4 on (seen on
+# p, 4 of 16384 points, 2^-35 at |p| ~ 3.9e-4). The field dumps therefore get
+# one float32 ulp relative (2^-23 = 1.19e-7) on top; the restart files, which are
+# double, stay at ROUNDOFF.
+FIELD_ROUNDOFF = {"default": {"atol": 1.0e-11, "rtol": 1.2e-7}}
+FIELD_ROUNDTRIP_TOLERANCE = {"cpu": EXACT, "gpu": FIELD_ROUNDOFF}
 
 
 def _namelist_value(text: str, key: str) -> str:
@@ -247,13 +274,15 @@ def run_roundtrip(cpu_executable: Path, gpu_executable: Path, run_root: Path,
         return {"passed": False, "failures": failures, "checks": checks}
 
     # 1. cold parity, restart files included
-    cold = compare_output_directories(dirs["cold_cpu"], dirs["cold_gpu"], case_id, PARITY_OUTPUTS_COLD, tolerances)
+    outputs_cold = list(CASE.get("outputs_cold", PARITY_OUTPUTS_COLD))
+    outputs_warm = list(CASE.get("outputs_warm", PARITY_OUTPUTS_WARM))
+    cold = compare_output_directories(dirs["cold_cpu"], dirs["cold_gpu"], case_id, outputs_cold, tolerances)
     checks["parity_cold"] = cold.as_dict()
     failures.extend(f"cold parity: {f}" for f in cold.failures)
     print(f"  cold CPU vs cold GPU: {'ok' if cold.passed else 'FAILED'} ({cold.variables_compared} variables)")
 
     # 2. warm parity
-    warm = compare_output_directories(dirs["warm_cpu"], dirs["warm_gpu"], case_id, PARITY_OUTPUTS_WARM, tolerances)
+    warm = compare_output_directories(dirs["warm_cpu"], dirs["warm_gpu"], case_id, outputs_warm, tolerances)
     checks["parity_warm"] = warm.as_dict()
     failures.extend(f"warm parity: {f}" for f in warm.failures)
     print(f"  warm CPU vs warm GPU: {'ok' if warm.passed else 'FAILED'} ({warm.variables_compared} variables)")
@@ -264,8 +293,10 @@ def run_roundtrip(cpu_executable: Path, gpu_executable: Path, run_root: Path,
         side_failures: List[str] = []
         tol_config = ROUNDTRIP_TOLERANCE[side]
         tol = Tolerance(float(tol_config["default"]["atol"]), float(tol_config["default"]["rtol"]))
+        field_config = FIELD_ROUNDTRIP_TOLERANCE[side]
+        field_tol = Tolerance(float(field_config["default"]["atol"]), float(field_config["default"]["rtol"]))
         try:
-            f, r = compare_last_records(_fielddump(cold_dir, case_id), _fielddump(warm_dir, case_id), tol)
+            f, r = compare_last_records(_fielddump(cold_dir, case_id), _fielddump(warm_dir, case_id), field_tol)
             side_failures.extend(f)
             n_fields = len(r)
             cold_restart = {p.name: p for p in _last_restart(cold_dir, case_id)}
@@ -284,7 +315,8 @@ def run_roundtrip(cpu_executable: Path, gpu_executable: Path, run_root: Path,
             n_fields = n_records = 0
         checks[f"roundtrip_{side}"] = {"passed": not side_failures, "failures": side_failures}
         failures.extend(f"round trip {side}: {x}" for x in side_failures)
-        how = "bit-exact" if tol.atol == 0.0 else f"within {tol.atol:g}"
+        how = ("bit-exact" if tol.atol == 0.0 else
+               f"within {field_tol.atol:g} + {field_tol.rtol:g} relative (float32 fields), {tol.atol:g} (restart)")
         print(f"  cold {side.upper()} vs warm {side.upper()} at T2: "
               f"{'ok' if not side_failures else 'FAILED'} "
               f"({how} over {n_fields} field variables and {n_records} restart records)")

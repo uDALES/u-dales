@@ -328,9 +328,9 @@ module modfields
   real, allocatable :: wfls  (:)                     !<   large scale y-gradient of v
   real, allocatable :: ql0h(:,:,:)
 #if defined(_GPU)
-  real, allocatable, pinned :: dthvdz(:,:,:)
+  real, allocatable, pinned, target :: dthvdz(:,:,:)
 #else
-  real, allocatable :: dthvdz(:,:,:)                 !<   theta_v at half level
+  real, allocatable, target :: dthvdz(:,:,:)                 !<   theta_v at half level
 #endif
 
   

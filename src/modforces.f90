@@ -854,10 +854,14 @@ module modforces
   end subroutine coriolis
 
 #if defined(_GPU)
+    !> Large-scale tendencies on the device: the host lstend below, cell for cell.
+    !> Upwind subsidence on the LOCAL fields (thl0, qt0, sv0; u0, v0 if lmomsubs),
+    !> the downward term only at kb, and no upward term where whls = 0. The
+    !> horizontal advection by the slab means u0av, v0av is unchanged.
     attributes(global) subroutine lstend_cuda(lmomsubs, ltempeq, lmoist, nsv)
-      use modcuda,   only : ie_d, je_d, ke_d, kb_d, dzhi_d, &
+      use modcuda,   only : ie_d, je_d, ke_d, kb_d, dzh_d, &
                             up_d, vp_d, thlp_d, qtp_d, svp_d, &
-                            whls_d, u0av_d, v0av_d, thl0av_d, qt0av_d, sv0av_d, &
+                            whls_d, u0av_d, v0av_d, u0_d, v0_d, thl0_d, qt0_d, sv0_d, &
                             dudxls_d, dudyls_d, dvdxls_d, dvdyls_d, dthldxls_d, dthldyls_d, dqtdxls_d, dqtdyls_d, dqtdtls_d, &
                             tidandstride
       implicit none
@@ -868,88 +872,52 @@ module modforces
       integer :: tidx, tidy, tidz, stridex, stridey, stridez
       integer :: i, j, k, n
 
-      real :: subs_u, subs_v, subs_thl, subs_qt, subs_sv
+      real :: subs_u, subs_v, subs_thl, subs_qt
 
       call tidandstride(tidx, tidy, tidz, stridex, stridey, stridez)
 
-      subs_u   = 0.
-      subs_v   = 0.
-      subs_thl = 0.
-      subs_qt  = 0.
-      subs_sv  = 0.
-
       do k = tidz, ke_d, stridez
-
-        if (lmomsubs) then
-          if ( whls_d(k+1) .lt. 0 ) then
-            subs_u = whls_d(k+1) * (u0av_d(k+1) - u0av_d(k))*dzhi_d(k+1)
-            subs_v = whls_d(k+1) * (v0av_d(k+1) - v0av_d(k))*dzhi_d(k+1)
-          elseif (k .gt. kb_d) then
-            subs_u = whls_d(k) * (u0av_d(k) - u0av_d(k-1))*dzhi_d(k)
-            subs_v = whls_d(k) * (v0av_d(k) - v0av_d(k-1))*dzhi_d(k)
-          end if
-        end if
-
         do j = tidy, je_d, stridey
-          do i = tidx, ie_d, stridex            
+          do i = tidx, ie_d, stridex
+            subs_u   = 0.
+            subs_v   = 0.
+            subs_thl = 0.
+            subs_qt  = 0.
+            if (whls_d(k+1) .lt. 0) then   !downwind scheme for subsidence
+              if (ltempeq) subs_thl = whls_d(k+1) * (thl0_d(i,j,k+1) - thl0_d(i,j,k))/dzh_d(k+1)
+              if (lmoist)  subs_qt  = whls_d(k+1) * (qt0_d (i,j,k+1) - qt0_d (i,j,k))/dzh_d(k+1)
+              if (lmomsubs) then
+                subs_u = whls_d(k+1) * (u0_d(i,j,k+1) - u0_d(i,j,k))/dzh_d(k+1)
+                subs_v = whls_d(k+1) * (v0_d(i,j,k+1) - v0_d(i,j,k))/dzh_d(k+1)
+              end if
+            else if (k > kb_d .and. whls_d(k) /= 0.) then   !downwind scheme for mean upward motions
+              if (ltempeq) subs_thl = whls_d(k) * (thl0_d(i,j,k) - thl0_d(i,j,k-1))/dzh_d(k)
+              if (lmoist)  subs_qt  = whls_d(k) * (qt0_d (i,j,k) - qt0_d (i,j,k-1))/dzh_d(k)
+              if (lmomsubs) then
+                subs_u = whls_d(k) * (u0_d(i,j,k) - u0_d(i,j,k-1))/dzh_d(k)
+                subs_v = whls_d(k) * (v0_d(i,j,k) - v0_d(i,j,k-1))/dzh_d(k)
+              end if
+            end if
+
+            if (ltempeq) thlp_d(i,j,k) = thlp_d(i,j,k) - u0av_d(k)*dthldxls_d(k) - v0av_d(k)*dthldyls_d(k) - subs_thl
+            if (lmoist)  qtp_d (i,j,k) = qtp_d (i,j,k) - u0av_d(k)*dqtdxls_d (k) - v0av_d(k)*dqtdyls_d (k) - subs_qt + dqtdtls_d(k)
             up_d(i,j,k) = up_d(i,j,k) - u0av_d(k)*dudxls_d(k) - v0av_d(k)*dudyls_d(k) - subs_u
             vp_d(i,j,k) = vp_d(i,j,k) - u0av_d(k)*dvdxls_d(k) - v0av_d(k)*dvdyls_d(k) - subs_v
           end do
         end do
-
       end do
-
-      if (ltempeq) then
-        do k = tidz, ke_d, stridez
-
-          if ( whls_d(k+1) .lt. 0 ) then
-            subs_thl = whls_d(k+1) * (thl0av_d(k+1) - thl0av_d(k))*dzhi_d(k+1)
-          elseif (k .gt. kb_d) then
-            subs_thl = whls_d(k) * (thl0av_d(k) - thl0av_d(k-1))*dzhi_d(k)
-          end if
-
-          do j = tidy, je_d, stridey
-            do i = tidx, ie_d, stridex
-              thlp_d(i,j,k) = thlp_d(i,j,k) - u0av_d(k)*dthldxls_d(k) - v0av_d(k)*dthldyls_d(k) - subs_thl
-            end do
-          end do
-
-        end do
-      end if
-
-      if (lmoist) then
-        do k = tidz, ke_d, stridez
-
-          if ( whls_d(k+1) .lt. 0 ) then
-            subs_qt = whls_d(k+1) * (qt0av_d(k+1) - qt0av_d(k))*dzhi_d(k+1)
-          elseif (k .gt. kb_d) then
-            subs_qt = whls_d(k) * (qt0av_d(k) - qt0av_d(k-1))*dzhi_d(k)
-          end if
-
-          do j = tidy, je_d, stridey
-            do i = tidx, ie_d, stridex
-              qtp_d(i,j,k)  = qtp_d(i,j,k) - u0av_d(k)*dqtdxls_d(k) - v0av_d(k)*dqtdyls_d(k) - subs_qt + dqtdtls_d(k)
-            end do
-          end do
-
-        end do
-      end if
 
       do n = 1, nsv
         do k = tidz, ke_d, stridez
-
-          if ( whls_d(k+1) .lt. 0 ) then
-            subs_sv = whls_d(k+1) * (sv0av_d(k+1,n) - sv0av_d(k,n))*dzhi_d(k+1)
-          elseif (k .gt. kb_d) then
-            subs_sv = whls_d(k) * (sv0av_d(k,n) - sv0av_d(k-1,n))*dzhi_d(k)
-          end if
-
           do j = tidy, je_d, stridey
             do i = tidx, ie_d, stridex
-              svp_d(i,j,k,n) = svp_d(i,j,k,n) - subs_sv
+              if (whls_d(k+1) .lt. 0) then
+                svp_d(i,j,k,n) = svp_d(i,j,k,n) - whls_d(k+1) * (sv0_d(i,j,k+1,n) - sv0_d(i,j,k,n))/dzh_d(k+1)
+              else if (k > kb_d .and. whls_d(k) /= 0.) then
+                svp_d(i,j,k,n) = svp_d(i,j,k,n) - whls_d(k) * (sv0_d(i,j,k,n) - sv0_d(i,j,k-1,n))/dzh_d(k)
+              end if
             end do
           end do
-
         end do
       end do
 
@@ -977,100 +945,80 @@ module modforces
     !                                                                 |
     !-----------------------------------------------------------------|
 
-    use modglobal, only : lmomsubs, nsv
+    ! DALES dev 075ac4e modforces.f90:lstend: upwind subsidence on the LOCAL fields
+    ! thl0, qt0, sv0 (and u0, v0 if lmomsubs), per cell, rather than on the slab means.
+    ! First level kb: only the downward (whls(kb+1) < 0) term; the effect of mean ascent
+    ! is neglected there. DALES does the same at k = 1, and without a factor 0.5.
+    ! No IBM mask, as before: lstend acts on every cell. The solid-cell tendencies are
+    ! overwritten afterwards (ibmnorm / modibm:solid). A fluid cell next to a solid cell
+    ! reads the solid value in its stencil: for scalars the mean of the fluid neighbours,
+    ! for u, v (lmomsubs) zero. The old slab-mean code used fluid-only means. This only
+    ! matters when buildings are combined with wfls /= 0 (urban cases have whls = 0).
 #if defined(_GPU)
-    use modglobal, only : ltempeq, lmoist
+    use modglobal, only : lmomsubs, nsv, ltempeq, lmoist
     use cudafor
     use modcuda, only: griddim, blockdim, checkCUDA
 #else
-    use modglobal, only : ib,ie,jb,je,kb,ke,dzh
+    use modglobal, only : ib,ie,jb,je,kb,ke,dzh,nsv,lmomsubs
     use modfields, only : up,vp,thlp,qtp,svp,&
-                          whls, u0av,v0av,thl0av,qt0av,sv0av,&
+                          whls,u0av,v0av,thl0,qt0,sv0,u0,v0,&
                           dudxls,dudyls,dvdxls,dvdyls,dthldxls,dthldyls,dqtdxls,dqtdyls,dqtdtls
 #endif
     implicit none
-
-#if !defined(_GPU)
-    integer k,n
-    real subs_thl,subs_qt,subs_u,subs_v,subs_sv
-#endif
 
 #if defined(_GPU)
     call lstend_cuda<<<griddim,blockdim>>>(lmomsubs, ltempeq, lmoist, nsv)
     call checkCUDA( cudaGetLastError(), 'lstend_cuda' )
 #else
-    ! if (ltimedep) then
-    !   ! call ls
-    ! end if
-    ! if (myid==0) then
-    !   write(*,*) "up before lstend",up(3,3,ke)
-    ! end if
+    integer i,j,k,n
+    real subs_thl,subs_qt,subs_u,subs_v
 
+    do k=kb,ke
+      do j=jb,je
+        do i=ib,ie
+          subs_thl = 0.
+          subs_qt  = 0.
+          subs_u   = 0.
+          subs_v   = 0.
+          if (whls(k+1).lt.0) then   !downwind scheme for subsidence
+            subs_thl = whls(k+1) * (thl0(i,j,k+1) - thl0(i,j,k))/dzh(k+1)
+            subs_qt  = whls(k+1) * (qt0 (i,j,k+1) - qt0 (i,j,k))/dzh(k+1)
+            if (lmomsubs) then
+              subs_u = whls(k+1) * (u0  (i,j,k+1) - u0  (i,j,k))/dzh(k+1)
+              subs_v = whls(k+1) * (v0  (i,j,k+1) - v0  (i,j,k))/dzh(k+1)
+            endif
+          else if (k > kb .and. whls(k) /= 0.) then   !downwind scheme for mean upward motions (not at kb, skipped where whls = 0)
+            subs_thl = whls(k) * (thl0(i,j,k) - thl0(i,j,k-1))/dzh(k)
+            subs_qt  = whls(k) * (qt0 (i,j,k) - qt0 (i,j,k-1))/dzh(k)
+            if (lmomsubs) then
+              subs_u = whls(k) * (u0  (i,j,k) - u0  (i,j,k-1))/dzh(k)
+              subs_v = whls(k) * (v0  (i,j,k) - v0  (i,j,k-1))/dzh(k)
+            endif
+          endif
 
-    ! 1. DETERMINE LARGE SCALE TENDENCIES
-    !    --------------------------------
+          thlp(i,j,k) = thlp(i,j,k)-u0av(k)*dthldxls(k)-v0av(k)*dthldyls(k)-subs_thl
+          qtp (i,j,k) = qtp (i,j,k)-u0av(k)*dqtdxls (k)-v0av(k)*dqtdyls (k)-subs_qt+dqtdtls(k)
+          up  (i,j,k) = up  (i,j,k)-u0av(k)*dudxls  (k)-v0av(k)*dudyls  (k)-subs_u
+          vp  (i,j,k) = vp  (i,j,k)-u0av(k)*dvdxls  (k)-v0av(k)*dvdyls  (k)-subs_v
+        end do
+      end do
+    end do
 
-    ! 1.1 lowest model level above surface : only downward component
+    do n=1,nsv
+      do k=kb,ke
+        do j=jb,je
+          do i=ib,ie
+            if (whls(k+1).lt.0) then
+              svp(i,j,k,n) = svp(i,j,k,n) - whls(k+1) * (sv0(i,j,k+1,n) - sv0(i,j,k,n))/dzh(k+1)
+            else if (k > kb .and. whls(k) /= 0.) then
+              svp(i,j,k,n) = svp(i,j,k,n) - whls(k) * (sv0(i,j,k,n) - sv0(i,j,k-1,n))/dzh(k)
+            endif
+          end do
+        end do
+      end do
+    end do
 
-    subs_u   = 0.
-    subs_v   = 0.
-    subs_thl = 0.
-    subs_qt  = 0.
-    subs_sv  = 0.
-
-    k = kb
-    if (whls(k+1).lt.0) then !neglect effect of mean ascending on tendencies at the lowest full level
-      subs_thl     = whls(k+1)  *(thl0av(k+1)-thl0av(k))/dzh(k+1) ! tg3315 ils13 bss116 31/07/18 Dales 4.0 multiplies these by 0.5. To reduce subsidence towards the ground? Have removed
-      subs_qt      = whls(k+1)  *(qt0av (k+1)-qt0av(k) )/dzh(k+1)
-      if(lmomsubs) then
-        subs_u  = whls(k+1)  *(u0av  (k+1)-u0av(k)  )/dzh(k+1)
-        subs_v  = whls(k+1)  *(v0av  (k+1)-v0av(k)  )/dzh(k+1)
-      endif
-      do n=1,nsv
-        subs_sv =  whls(k+1)  *(sv0av(k+1,n)-sv0av(k,n)  )/dzh(k+1)
-        svp(ib:ie,jb:je,kb,n) = svp(ib:ie,jb:je,kb,n)-subs_sv
-      enddo
-    endif
-
-    thlp(ib:ie,jb:je,k) = thlp(ib:ie,jb:je,k) -u0av(k)*dthldxls(k)-v0av(k)*dthldyls(k)-subs_thl
-    qtp(ib:ie,jb:je,k)  = qtp (ib:ie,jb:je,k) -u0av(k)*dqtdxls (k)-v0av(k)*dqtdyls (k)-subs_qt +dqtdtls(k)
-    up(ib:ie,jb:je,k)   = up  (ib:ie,jb:je,k) -u0av(k)*dudxls(k)  -v0av(k)*dudyls  (k)-subs_u
-    vp(ib:ie,jb:je,k)   = vp  (ib:ie,jb:je,k) -u0av(k)*dvdxls(k)  -v0av(k)*dvdyls  (k)-subs_v
-
-
-    ! 1.2 other model levels twostream
-    do k=kb+1,ke
-
-      if (whls(k+1).lt.0) then   !downwind scheme for subsidence
-        subs_thl    = whls(k+1) * (thl0av(k+1) - thl0av(k))/dzh(k+1)
-        subs_qt     = whls(k+1) * (qt0av (k+1) - qt0av (k))/dzh(k+1)
-        do n=1,nsv
-          subs_sv   = whls(k+1)  *(sv0av(k+1,n) - sv0av(k,n))/dzh(k+1)
-          svp(ib:ie,jb:je,k,n) = svp(ib:ie,jb:je,k,n)-subs_sv
-        enddo
-        if(lmomsubs) then
-          subs_u   = whls(k+1) * (u0av  (k+1) - u0av  (k))/dzh(k+1)
-          subs_v   = whls(k+1) * (v0av  (k+1) - v0av  (k))/dzh(k+1)
-        endif
-      else !downwind scheme for mean upward motions
-        subs_thl    = whls(k) * (thl0av(k) - thl0av(k-1))/dzh(k)
-        subs_qt     = whls(k) * (qt0av (k) - qt0av (k-1))/dzh(k)
-        do n=1,nsv
-          subs_sv   = whls(k) * (sv0av(k,n) - sv0av(k-1,n))/dzh(k)
-          svp(ib:ie,jb:je,k,n) = svp(ib:ie,jb:je,k,n)-subs_sv
-        enddo
-        if(lmomsubs) then
-          subs_u   = whls(k) * (u0av  (k) - u0av  (k-1))/dzh(k)
-          subs_v   = whls(k) * (v0av  (k) - v0av  (k-1))/dzh(k)
-        endif
-      endif
-
-      thlp(ib:ie,jb:je,k) = thlp(ib:ie,jb:je,k)-u0av(k)*dthldxls(k)-v0av(k)*dthldyls(k)-subs_thl
-      qtp (ib:ie,jb:je,k) = qtp (ib:ie,jb:je,k)-u0av(k)*dqtdxls (k)-v0av(k)*dqtdyls (k)-subs_qt+dqtdtls(k)
-      up  (ib:ie,jb:je,k) = up  (ib:ie,jb:je,k)-u0av(k)*dudxls  (k)-v0av(k)*dudyls  (k)-subs_u
-      vp  (ib:ie,jb:je,k) = vp  (ib:ie,jb:je,k)-u0av(k)*dvdxls  (k)-v0av(k)*dvdyls  (k)-subs_v
-
-    enddo
+    return
 #endif
   end subroutine lstend
 

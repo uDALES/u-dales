@@ -37,6 +37,7 @@ iadv_sv      = 7
 /
 
 &BC
+qts          = 0.
 wtsurf       = 0.
 wqsurf       = 0.
 thls         = 295.

@@ -84,7 +84,8 @@ contains
                             BCxm_periodic, BCxT_periodic, BCxq_periodic, BCxs_periodic, &
                             BCym_periodic, BCyT_periodic, BCyq_periodic, BCys_periodic, &
                             ibrank, ierank, jbrank, jerank
-      use modfields, only : u0, v0, w0, um, vm, wm, thl0, thlm, qt0, qtm, sv0, svm, thl0c
+      use modfields, only : u0, v0, w0, um, vm, wm, thl0, thlm, qt0, qtm, sv0, svm, thl0c, e120, e12m
+      use modsubgriddata, only : loneeqn
 #if defined(_GPU)
       use modglobal, only : ih, jh
       use modmpi,    only : halo_exchange_device
@@ -121,6 +122,16 @@ contains
       !$acc end host_data
       !$acc update host(u0, v0, w0, um, vm, wm, thl0, thlm, thl0c, qt0, qtm, sv0, svm)
       !$acc end data
+      if (loneeqn) then ! SGS TKE halos feed diffe and the closure (#405); e120/e12m exist only with loneeqn
+         !$acc data create(e120, e12m)
+         !$acc update device(e120, e12m)
+         !$acc host_data use_device(e120, e12m)
+         call halo_exchange_device(e120, ih, jh)
+         call halo_exchange_device(e12m, ih, jh)
+         !$acc end host_data
+         !$acc update host(e120, e12m)
+         !$acc end data
+      end if
 #else
       call halo_exchange(u0, 3)
       call halo_exchange(v0, 3)
@@ -133,6 +144,10 @@ contains
       call halo_exchange(thl0c, 3, opt_levels=(/ihc,jhc,khc/))
       call halo_exchange(qt0, 3)
       call halo_exchange(qtm, 3)
+      if (loneeqn) then ! SGS TKE halos feed diffe and the closure (#405)
+         call halo_exchange(e120, 3)
+         call halo_exchange(e12m, 3)
+      end if
       do n = 1, nsv
          call halo_exchange(sv0(:, :, :, n), 3, opt_levels=(/ihc,jhc,khc/))
          call halo_exchange(svm(:, :, :, n), 3, opt_levels=(/ihc,jhc,khc/))
@@ -162,9 +177,10 @@ contains
                             BCym_periodic, BCyT_periodic, BCyq_periodic, BCys_periodic, &
                             ibrank, ierank, jbrank, jerank, &
                             ltempeq, lmoist, iadv_thl, iadv_kappa, ih, jh
+      use modsubgriddata, only : loneeqn
       use modmpi,    only : halo_exchange_device
       use modcuda,   only : u0_d, v0_d, w0_d, um_d, vm_d, wm_d, &
-                            thl0_d, thlm_d, qt0_d, qtm_d, sv0_d, svm_d, thl0c_d
+                            thl0_d, thlm_d, qt0_d, qtm_d, sv0_d, svm_d, thl0c_d, e120_d, e12m_d
       implicit none
       integer n
 
@@ -184,6 +200,10 @@ contains
       if (lmoist) then
         call halo_exchange_device(qt0_d, ih, jh)
         call halo_exchange_device(qtm_d, ih, jh)
+      end if
+      if (loneeqn) then ! SGS TKE halos feed diffe and the closure (#405)
+        call halo_exchange_device(e120_d, ih, jh)
+        call halo_exchange_device(e12m_d, ih, jh)
       end if
       do n = 1, nsv
          call halo_exchange_device(sv0_d(:, :, :, n), ihc, jhc)
@@ -2171,8 +2191,8 @@ contains
      if (loneeqn) then
        do i = ib - 1, ie + 1
          do k = kb, ke + 1
-           e120(i, jb - 1, k) = 2*e12prof(k) - e120(i, jb - 1, k)
-           e12m(i, jb - 1, k) = 2*e12prof(k) - e12m(i, jb - 1, k)
+           e120(i, jb - 1, k) = 2*e12prof(k) - e120(i, jb, k) ! (e12(jb)+e12(jb-1))/2=e12prof
+           e12m(i, jb - 1, k) = 2*e12prof(k) - e12m(i, jb, k) ! (e12(jb)+e12(jb-1))/2=e12prof
          end do
        end do
      end if
@@ -2208,8 +2228,8 @@ contains
        !$acc parallel loop collapse(2) default(present)
        do k = kb, ke + 1
          do i = ib - 1, ie + 1
-           e120_d(i, jb - 1, k) = 2*e12prof_d(k) - e120_d(i, jb - 1, k)
-           e12m_d(i, jb - 1, k) = 2*e12prof_d(k) - e12m_d(i, jb - 1, k)
+           e120_d(i, jb - 1, k) = 2*e12prof_d(k) - e120_d(i, jb, k)
+           e12m_d(i, jb - 1, k) = 2*e12prof_d(k) - e12m_d(i, jb, k)
          end do
        end do
        !$acc end parallel loop
@@ -2254,12 +2274,12 @@ contains
 
 
    subroutine yqi_profile
-     use modglobal, only : ie, jb, kb, ke
+     use modglobal, only : ib, ie, jb, kb, ke
      use modfields, only : qt0, qtm, qtprof
 
      integer i, k
 
-     do i = jb - 1, ie + 1
+     do i = ib - 1, ie + 1
        do k = kb, ke + 1
          qt0(i, jb - 1, k) = 2*qtprof(k) - qt0(i, jb, k)
          qtm(i, jb - 1, k) = 2*qtprof(k) - qtm(i, jb, k)
@@ -2269,18 +2289,14 @@ contains
    end subroutine yqi_profile
 #if defined(_GPU)
    subroutine yqi_profile_device
-     use modglobal, only : ie, jb, kb, ke
+     use modglobal, only : ib, ie, jb, kb, ke
      use modcuda,   only : qt0_d, qtm_d, qtprof_d
      implicit none
      integer i, k
 
-     ! The i loop starts from jb - 1, as it does in the host routine. On every
-     ! configuration in the test suite jb equals ib, so the two agree; it is
-     ! copied rather than corrected so that the device path cannot be the one
-     ! that changes an answer.
      !$acc parallel loop collapse(2) default(present)
      do k = kb, ke + 1
-       do i = jb - 1, ie + 1
+       do i = ib - 1, ie + 1
          qt0_d(i, jb - 1, k) = 2*qtprof_d(k) - qt0_d(i, jb, k)
          qtm_d(i, jb - 1, k) = 2*qtprof_d(k) - qtm_d(i, jb, k)
        end do

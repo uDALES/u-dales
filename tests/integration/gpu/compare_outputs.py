@@ -64,7 +64,7 @@ def _tolerance_for(
 # size need not be known here; what must be known is the element type, and
 # only wall is an integer. The record names are what the failure messages and
 # the per-variable tolerance overrides use.
-RESTART_PREFIXES = ("initd", "inits")
+RESTART_PREFIXES = ("initd", "inits", "initm")
 _RESTART_SCHEMA: Dict[str, Sequence[Tuple[str, np.dtype[Any]]]] = {
     "initd": (
         ("mindist", np.dtype("<f8")),
@@ -85,7 +85,31 @@ _RESTART_SCHEMA: Dict[str, Sequence[Tuple[str, np.dtype[Any]]]] = {
         ("sv0", np.dtype("<f8")),
         ("time", np.dtype("<f8")),
     ),
+    # modibm::mo_write_restart (iwallmom = 4): a header of seven integers (format version,
+    # the section counts of the u, v, w, c grids, the first-level cell count, and 1 if the
+    # e12 ghost planes follow), the eight Monin-Obukhov state arrays of each grid as one
+    # record per grid, the four first-level cell gradients, optionally the e120/e12m ghost
+    # planes (one-equation closure), and timee. The optional record is resolved from the
+    # record count by _restart_schema.
+    "initm": (
+        ("mo_header", np.dtype("<i4")),
+        ("mo_sections_u", np.dtype("<f8")),
+        ("mo_sections_v", np.dtype("<f8")),
+        ("mo_sections_w", np.dtype("<f8")),
+        ("mo_sections_c", np.dtype("<f8")),
+        ("mo_cells", np.dtype("<f8")),
+        ("mo_e12ghost", np.dtype("<f8")),
+        ("time", np.dtype("<f8")),
+    ),
 }
+
+
+def _restart_schema(path: Path, n_records: int) -> Sequence[Tuple[str, np.dtype[Any]]]:
+    """The record layout of one restart file; initm drops its optional e12 record."""
+    schema = _RESTART_SCHEMA[path.name[:5]]
+    if path.name.startswith("initm") and n_records == len(schema) - 1:
+        return tuple(entry for entry in schema if entry[0] != "mo_e12ghost")
+    return schema
 
 
 def _read_fortran_records(path: Path) -> list[bytes]:
@@ -123,8 +147,8 @@ def _read_fortran_records(path: Path) -> list[bytes]:
 
 def _restart_records(path: Path) -> Dict[str, np.ndarray[Any, Any]]:
     """Name and type each record of a restart file by its schema."""
-    schema = _RESTART_SCHEMA[path.name[:5]]
     raw = _read_fortran_records(path)
+    schema = _restart_schema(path, len(raw))
     if len(raw) != len(schema):
         raise ValueError(
             f"{path.name}: {len(raw)} records, but the writer's layout has {len(schema)}"

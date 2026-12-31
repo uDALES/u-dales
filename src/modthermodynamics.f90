@@ -159,16 +159,26 @@ contains
 
   !> Do moist thermodynamics.
   !! Calculate the liquid water content, do the microphysics, calculate the mean hydrostatic pressure, calculate the fields at the half levels, and finally calculate the virtual potential temperature.
-  subroutine thermodynamics
+  !! lrestart: the warm-start re-diagnosis (modstartup:readinitfiles). The restart files hold ql0 and
+  !! ql0h but none of the fields derived here; the full-level ql0 is kept (the run it continues
+  !! computed it with the pressure of the step before, which is not stored) and everything after it
+  !! (diagfld: the slab means, presf/presh, exnf/exnh, rhof; the half levels; calthv: thv0h,
+  !! dthvdz; thvh, thvf) is a pure diagnosis of the restored fields, so the continuing run sees the
+  !! values the uninterrupted run had at the end of the step it restarts from.
+  subroutine thermodynamics(lrestart)
     use modglobal, only : lmoist, timee, kb, ke, kh, ib, ie, jb, je,rlv, cp, rd, rv, eps1
     use modfields, only : thl0,thl0h,qt0,qt0h,ql0,ql0h,presf,presh,exnf,exnh,thvh,thv0h,qt0av,ql0av,thvf,IIc,IIw,IIcs,IIws
     use modmpi,    only : slabsum,avexy_ibm
 !ILS13 added variables behind "exnh"
     implicit none
+    logical, intent(in), optional :: lrestart
+    logical :: lrediag
     integer :: k
+    lrediag = .false.
+    if (present(lrestart)) lrediag = lrestart
     if (timee==0) call diagfld
-    if (lmoist) then
-       call thermo(thl0,qt0,ql0,presf,exnf)
+    if (lmoist .and. .not. lrediag) then
+       call thermo(thl0,qt0,ql0(:,:,kb:),presf,exnf)   ! ql dummy starts at kb (#403)
     end if
 
     call diagfld
@@ -240,11 +250,13 @@ contains
   subroutine calthv
     use modglobal, only : lmoist,ib,ie,jb,je,kb,ke,kh,rlv,rd,rv,cp,eps1
     use modfields, only : thl0,thl0h,ql0,ql0h,qt0,qt0h,exnf,exnh,thv0h,dthvdz
+    use modibmdata, only : nmocells, mocell_ijk, mocell_dthldz, mocell_dqtdz
 
     implicit none
 
-    integer i, j, k
+    integer i, j, k, n
     real    qs
+    real    a_surf, b_surf
     real    dq,dth,dthv,temp
     real    a_dry, b_dry, a_moist, b_moist, c_liquid, epsilon, eps_I, chi_sat, chi
     real    del_thv_sat, del_thv_dry
@@ -297,10 +309,15 @@ contains
 
                    del_thv_sat = a_moist * dth + b_moist * dq
 
-                   chi     = chi_thv(k)
-                   chi_sat = c_liquid * ql0(i,j,k) / (del_thv_dry - del_thv_sat)
+                   ! zero denominator (uniform saturated cell): dry and sat slopes coincide, so dthv = del_thv_sat
+                   if (del_thv_dry - del_thv_sat /= 0.) then
+                      chi     = chi_thv(k)
+                      chi_sat = c_liquid * ql0(i,j,k) / (del_thv_dry - del_thv_sat)
 
-                   if (chi < chi_sat) then  !mixed parcel is saturated
+                      if (chi < chi_sat) then  !mixed parcel is saturated
+                         dthv = del_thv_sat
+                      end if
+                   else
                       dthv = del_thv_sat
                    end if
                 end if
@@ -314,6 +331,25 @@ contains
           do i=ib,ie
             dthvdz(i,j,kb)=0.
           end do
+       end do
+
+       ! iwallmom = 4: cells above a horizontal Monin-Obukhov facet take the surface-layer
+       ! gradient (DALES dev 075ac4e calthv, surface level; modibm:mo_cells_update)
+       do n = 1, nmocells
+          i = mocell_ijk(n,1)
+          j = mocell_ijk(n,2)
+          k = mocell_ijk(n,3)
+          if (ql0(i,j,k) > 0) then
+             temp = thl0(i,j,k)*exnf(k)+(rlv/cp)*ql0(i,j,k)
+             qs   = qt0(i,j,k) - ql0(i,j,k)
+             a_surf = (1.-qt0(i,j,k)+rv/rd*qs*(1.+rlv/(rv*temp))) &
+                      /(1.+rlv**2*qs/(cp*rv*temp**2))
+             b_surf = a_surf*rlv/(temp*cp)-1.
+          else
+             a_surf = 1.+(rv/rd-1.)*qt0(i,j,k)
+             b_surf = rv/rd-1.
+          end if
+          dthvdz(i,j,k) = a_surf*mocell_dthldz(n) + b_surf*thl0(i,j,k)*mocell_dqtdz(n)
        end do
 
     else
@@ -330,6 +366,9 @@ contains
           do  i=ib,ie
             dthvdz(i,j,kb)=0.
           end do
+       end do
+       do n = 1, nmocells
+          dthvdz(mocell_ijk(n,1),mocell_ijk(n,2),mocell_ijk(n,3)) = mocell_dthldz(n)
        end do
     end if
 
@@ -558,9 +597,12 @@ contains
 
     integer i, j, k
     real tl, es, qs, qsl, b1
-    !  real, intent(in)  :: qt(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh),thl(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh),exner(kb:ke+kh),pressure(kb:ke+kh)
-    real, intent(in)  :: qt(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh),thl(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh),exner(kb:ke+kh),pressure(kb:ke+kh)
-    real, intent(out) :: ql(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh)
+    ! Assumed-shape dummies with the lower bounds of the actual arguments (#403). thl and
+    ! qt are alloc_z fields (kb-kh); ql starts at kb: ql0h is allocated kb:ke+kh and the
+    ! full-level caller passes ql0(:,:,kb:). The former explicit-shape ql(..,kb:ke+kh)
+    ! received ql0 (kb-kh:ke+kh) by sequence association, so ql0(k) held the ql of k+1.
+    real, intent(in)  :: qt(ib-ih:,jb-jh:,kb-kh:), thl(ib-ih:,jb-jh:,kb-kh:), exner(kb:), pressure(kb:)
+    real, intent(out) :: ql(ib-ih:,jb-jh:,kb:)
     real :: Tnr,qsatur,Tnr_old
     integer :: niter,nitert
     if (lqlnr) then
@@ -568,6 +610,7 @@ contains
        !mc      first guess is Tnr=tl
        !mc
        nitert = 0
+       niter  = 0   ! was read uninitialised (#400); diagnostic counter only
        do k=kb,ke+kh
           do j=jb,je
              do i=ib,ie
@@ -701,7 +744,7 @@ contains
 
     if (timee==0) call diagfld_device
     if (lmoist) then
-       call thermo_device(thl0_d, qt0_d, ql0_d, presf_d, exnf_d)
+       call thermo_device(thl0_d, qt0_d, ql0_d, lbound(ql0_d,3), presf_d, exnf_d)
     end if
 
     call diagfld_device
@@ -714,7 +757,7 @@ contains
 
     call calc_halflev_device
     if (lmoist) then
-       call thermo_device(thl0h_d, qt0h_d, ql0h_d, presh_d, exnh_d)
+       call thermo_device(thl0h_d, qt0h_d, ql0h_d, lbound(ql0h_d,3), presh_d, exnh_d)
     end if
     call calthv_device
 
@@ -807,28 +850,24 @@ contains
 
   !> Liquid water content on the device.
   !!
-  !! The dummy declarations are copied from thermo above character for
-  !! character, and that is load-bearing rather than tidy. ql is declared one
-  !! k level shorter than qt and thl, so the whole-array ql0 the first call
-  !! passes lands on the dummy one level low and the routine writes
-  !! ql0(:,:,kb-kh:ke) where the loop reads kb:ke+kh. That shift is what the
-  !! host does - the commented-out declarations above thermo show qt and thl
-  !! being widened to kb-kh and ql being left behind - and it reaches ql0av,
-  !! calthv and the fielddump output. Declaring the device dummy the obvious
-  !! way would silently disagree with the CPU build on every moist case; this
-  !! way the two are wrong together and stay comparable. ql0h, whose lower
-  !! bound is kb, is not affected either way.
+  !! kql is the lower k bound of the actual ql argument: kb-kh for the full-level
+  !! ql0_d, kb for ql0h_d. The host thermo takes ql assumed-shape with lower bound
+  !! kb and is called with ql0(:,:,kb:) (#403); device arrays cannot be sectioned
+  !! that way without a copy, so the bound is passed instead. Before #403 both
+  !! builds declared ql one level short and wrote ql0(kb-kh:ke) for the loop's
+  !! kb:ke+kh; the host fix and this one keep the two builds equal.
   !!
   !! lqlnr's Newton-Raphson branch is absent; initthermodynamics refuses the
   !! run rather than let it reach here.
-  subroutine thermo_device(thl, qt, ql, pressure, exner)
+  subroutine thermo_device(thl, qt, ql, kql, pressure, exner)
     use modglobal, only : ih,jh,ib,ie,jb,je,kb,ke,kh,es0,at,bt,rd,rv,rlv,cp,tmelt
     implicit none
 
+    integer, intent(in) :: kql
     real, device, intent(in)  :: qt(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh), &
                                  thl(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh), &
                                  exner(kb:ke+kh), pressure(kb:ke+kh)
-    real, device, intent(out) :: ql(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh)
+    real, device, intent(out) :: ql(ib-ih:ie+ih,jb-jh:je+jh,kql:ke+kh)
 
     integer :: i, j, k
     real    :: tl, es, qs, qsl, b1
@@ -923,11 +962,14 @@ contains
   subroutine calthv_device
     use modglobal, only : lmoist,ib,ie,jb,je,kb,ke,kh,ih,jh,rlv,rd,rv,cp,eps1
     use modcuda,   only : thl0_d,thl0h_d,ql0_d,ql0h_d,qt0_d,qt0h_d, &
-                          exnf_d,exnh_d,thv0h_d,dthvdz_d
+                          exnf_d,exnh_d,thv0h_d,dthvdz_d, &
+                          mocell_ijk_d,mocell_dthldz_d,mocell_dqtdz_d
+    use modibmdata, only : nmocells
     implicit none
 
-    integer :: i, j, k
+    integer :: i, j, k, n
     real    :: qs
+    real    :: a_surf, b_surf
     real    :: dq,dth,dthv,temp
     real    :: a_dry, b_dry, a_moist, b_moist, c_liquid, epsilon, eps_I, chi_sat, chi
     real    :: del_thv_sat, del_thv_dry
@@ -998,10 +1040,15 @@ contains
 
                    del_thv_sat = a_moist * dth + b_moist * dq
 
-                   chi     = chi_thv_d(k)
-                   chi_sat = c_liquid * ql0_d(i,j,k) / (del_thv_dry - del_thv_sat)
+                   ! zero denominator (uniform saturated cell): dry and sat slopes coincide, so dthv = del_thv_sat
+                   if (del_thv_dry - del_thv_sat /= 0.) then
+                      chi     = chi_thv_d(k)
+                      chi_sat = c_liquid * ql0_d(i,j,k) / (del_thv_dry - del_thv_sat)
 
-                   if (chi < chi_sat) then  !mixed parcel is saturated
+                      if (chi < chi_sat) then  !mixed parcel is saturated
+                         dthv = del_thv_sat
+                      end if
+                   else
                       dthv = del_thv_sat
                    end if
                 end if
@@ -1011,6 +1058,31 @@ contains
           end do
        end do
        !$acc end parallel loop
+
+       ! iwallmom = 4: cells above a horizontal Monin-Obukhov facet take the surface-layer
+       ! gradient (host calthv; modibm:mo_cells_update_device fills the mocell_* mirrors).
+       ! Distinct cells, so no two n write the same dthvdz_d element.
+       if (nmocells > 0) then
+          !$acc parallel loop default(present) private(i,j,k,temp,qs,a_surf,b_surf) &
+          !$acc   firstprivate(rvord,rvordm1,rlv2,cprv)
+          do n = 1, nmocells
+             i = mocell_ijk_d(n,1)
+             j = mocell_ijk_d(n,2)
+             k = mocell_ijk_d(n,3)
+             if (ql0_d(i,j,k) > 0) then
+                temp = thl0_d(i,j,k)*exnf_d(k)+(rlv/cp)*ql0_d(i,j,k)
+                qs   = qt0_d(i,j,k) - ql0_d(i,j,k)
+                a_surf = (1.-qt0_d(i,j,k)+rvord*qs*(1.+rlv/(rv*temp))) &
+                         /(1.+rlv2*qs/(cprv*temp**2))
+                b_surf = a_surf*rlv/(temp*cp)-1.
+             else
+                a_surf = 1.+rvordm1*qt0_d(i,j,k)
+                b_surf = rvordm1
+             end if
+             dthvdz_d(i,j,k) = a_surf*mocell_dthldz_d(n) + b_surf*thl0_d(i,j,k)*mocell_dqtdz_d(n)
+          end do
+          !$acc end parallel loop
+       end if
 
     else
 
@@ -1036,6 +1108,14 @@ contains
           end do
        end do
        !$acc end parallel loop
+
+       if (nmocells > 0) then
+          !$acc parallel loop default(present)
+          do n = 1, nmocells
+             dthvdz_d(mocell_ijk_d(n,1),mocell_ijk_d(n,2),mocell_ijk_d(n,3)) = mocell_dthldz_d(n)
+          end do
+          !$acc end parallel loop
+       end if
 
     end if
 

@@ -1,0 +1,100 @@
+! Monin-Obukhov facet floor (iwallmom = 4) from prescribed facet fluxes (iwalltemp = 1,
+! iwallmoist = 1), moist, one-equation closure: the first-level cells take the surface-layer
+! SGS treatment (mo_cells_update, sources, calthv). Liquid-water longwave radiation (iradiation = 2,
+! rad_absorber = 'ql') with the DYCOMS RF01 free-troposphere hook (modcases: host code, so the GPU
+! build pulls qt0 and thlprad around it) and zi_qt in bldump. Base case: fixtures/mo_floor/moist_flux.
+&RUN
+iexpnr       = 310
+runtime      = 2.0
+trestart     = 1000.
+dtmax        = 0.5
+ladaptive    = .false.
+libm         = .true.
+lles         = .true.
+nprocx       = 1
+nprocy       = 1
+lrandomize   = .true.
+irandom      = 43
+randu        = 0.
+randthl      = 0.1
+randqt       = 2.5e-5
+krand        = 64
+/
+&OUTPUT
+lfielddump   = .true.
+tinstantdump = 1.0
+fieldvars    = 'u0,v0,w0,p0,th,qt'
+ltdump       = .true.
+lxytdump     = .true.
+tstatstart   = 0.0
+tstatsdump   = 1.0
+tsample      = 0.5
+lbldump      = .true.
+zi_qt_thres  = 8.e-3
+/
+&DOMAIN
+itot         = 16
+jtot         = 16
+ktot         = 64
+xlen         = 560.
+ylen         = 560.
+/
+&PHYSICS
+ltempeq      = .true.
+lmoist       = .true.
+lbuoyancy    = .true.
+lcoriol      = .false.
+ps           = 101780.
+igrw_damp    = 0
+/
+&DYNAMICS
+ipoiss       = 0
+iadv_tke     = 2
+iadv_thl     = 2
+iadv_qt      = 2
+/
+&NAMSUBGRID
+loneeqn      = .true.
+lvreman      = .false.
+ldelta       = .false.
+/
+&WALLS
+nfcts        = 1
+nsolpts_u    = 0
+nsolpts_v    = 0
+nsolpts_w    = 256
+nsolpts_c    = 0
+nbndpts_u    = 256
+nbndpts_v    = 256
+nbndpts_w    = 256
+nbndpts_c    = 256
+nfctsecs_u   = 256
+nfctsecs_v   = 256
+nfctsecs_w   = 0
+nfctsecs_c   = 256
+lbottom      = .false.
+iwallmom     = 4
+iwalltemp    = 1
+iwallmoist   = 1
+/
+&NAMRADIATION
+iradiation   = 2
+rad_longw    = .true.
+rka          = 85.
+dlwtop       = 70.
+dlwbot       = 22.
+timerad      = 0.
+/
+&NAMCASES
+case_hooks   = 'dycoms_rf01'
+/
+&NAMCASE_DYCOMS
+dycoms_D        = 3.75e-6
+dycoms_qt_thres = 8.0e-3
+/
+&BC
+thls         = 289.0
+qts          = 9.0e-3
+bctfz        = -0.05
+bcqfz        = -5.0e-5
+/

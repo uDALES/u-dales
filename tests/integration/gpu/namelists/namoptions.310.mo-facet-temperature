@@ -1,0 +1,82 @@
+! Monin-Obukhov facet floor (iwallmom = 4) from the facet temperature (iwalltemp = 2, Tfacinit 291 K,
+! lEB off; the DALES isurf = 2 analogue), dry, one-equation closure: the first-level cells take the surface-layer
+! SGS treatment (mo_cells_update, sources, calthv). Base case: fixtures/mo_floor/tskin_dry.
+&RUN
+iexpnr       = 310
+runtime      = 2.0
+trestart     = 1000.
+dtmax        = 0.5
+ladaptive    = .false.
+libm         = .true.
+lles         = .true.
+nprocx       = 1
+nprocy       = 1
+lrandomize   = .true.
+irandom      = 43
+randu        = 0.
+randthl      = 0.1
+randqt       = 0.
+krand        = 64
+/
+&OUTPUT
+lfielddump   = .true.
+tinstantdump = 1.0
+fieldvars    = 'u0,v0,w0,p0,th'
+ltdump       = .true.
+lxytdump     = .true.
+tstatstart   = 0.0
+tstatsdump   = 1.0
+tsample      = 0.5
+lbldump      = .true.
+/
+&DOMAIN
+itot         = 16
+jtot         = 16
+ktot         = 64
+xlen         = 560.
+ylen         = 560.
+/
+&PHYSICS
+ltempeq      = .true.
+lmoist       = .false.
+lbuoyancy    = .true.
+lcoriol      = .false.
+ps           = 101780.
+igrw_damp    = 0
+/
+&DYNAMICS
+ipoiss       = 0
+iadv_tke     = 2
+iadv_thl     = 2
+iadv_qt      = 2
+/
+&NAMSUBGRID
+loneeqn      = .true.
+lvreman      = .false.
+ldelta       = .false.
+/
+&WALLS
+nfcts        = 1
+nsolpts_u    = 0
+nsolpts_v    = 0
+nsolpts_w    = 256
+nsolpts_c    = 0
+nbndpts_u    = 256
+nbndpts_v    = 256
+nbndpts_w    = 256
+nbndpts_c    = 256
+nfctsecs_u   = 256
+nfctsecs_v   = 256
+nfctsecs_w   = 0
+nfctsecs_c   = 256
+lbottom      = .false.
+iwallmom     = 4
+iwalltemp    = 2
+iwallmoist   = 1
+/
+&BC
+thls         = 289.0
+/
+&ENERGYBALANCE
+lEB          = .false.
+/

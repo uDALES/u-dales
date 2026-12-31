@@ -27,10 +27,11 @@
 module modstatsdump
 
   use mpi
+  use modbldiag, only : initbldiag, bldiag, exitbldiag
   use modglobal, only : dt,ltkedump,lmintdump
   implicit none
   private
-  PUBLIC :: initstatsdump,statsdump,exitstatsdump
+  PUBLIC :: initstatsdump,statsdump,bldumpstats,exitstatsdump
 #if defined(_GPU)
   PUBLIC :: statsdump_will_sample
 #endif
@@ -124,6 +125,8 @@ module modstatsdump
     !> Set times to zero so works for warm starts... could have issues with warmstarts here...
     tsamplep = 0.
     tstatsdumpp = 0.
+
+    call initbldiag
 
   end subroutine initstatsdump
 
@@ -639,7 +642,20 @@ module modstatsdump
     ! if (ltkedump) then
     !   call exitstat_nc(ncidtke)
     ! endif
+
+    call exitbldiag
   end subroutine exitstatsdump
+
+  !-------------------------
+  !> Cloud, boundary-layer and radiation diagnostics (bldump files). Called
+  !! after thermodynamics so that ql0, rhof and exnf match thl0 and qt0;
+  !! samples instantaneous fields every tstatsdump from tstatstart on.
+  !-------------------------
+
+  subroutine bldumpstats
+    implicit none
+    call bldiag
+  end subroutine bldumpstats
 
 
 end module modstatsdump

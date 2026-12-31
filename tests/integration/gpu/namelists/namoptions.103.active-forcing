@@ -50,6 +50,8 @@ iadv_qt = 2
 lvreman = .true.
 /
 &BC
+thls   = 288.
+qts    = 0.0
 BCbotT = 1
 BCbotq = 1
 BCbots = 1

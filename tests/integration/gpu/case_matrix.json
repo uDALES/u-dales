@@ -22,7 +22,8 @@
       "stretched-one-equation",
       "stretched-temperature-kappa",
       "instant-slices-probes",
-      "ibm-dry-fac-scalar"
+      "ibm-dry-fac-scalar",
+      "mo-prescribed-flux"
     ],
     "scalar-sources": [
       "thermo-scalar-wall",
@@ -70,7 +71,16 @@
       "stretched-one-equation",
       "stretched-one-equation-poisson-fft",
       "stretched-temperature-kappa",
-      "stretched-surface-energy-balance"
+      "stretched-surface-energy-balance",
+      "one-equation-moist-stable",
+      "boundary-y-profile-oneeqn",
+      "mo-prescribed-flux",
+      "mo-prescribed-flux-ustin",
+      "mo-facet-temperature",
+      "mo-facet-temperature-resistance",
+      "radiation-ql",
+      "radiation-ql-dycoms",
+      "radiation-smoke"
     ],
     "mpi": [
       "dry-two-rank-x",
@@ -82,7 +92,10 @@
       "dry-poisson-fft-two-rank-y",
       "stretched-poisson-fft-two-rank-y",
       "ibm-scalar-wall-two-rank-x",
-      "vegetation-sveg-two-rank-x"
+      "vegetation-sveg-two-rank-x",
+      "one-equation-sgs-two-rank-x",
+      "mo-prescribed-flux-mpi-x",
+      "mo-facet-temperature-mpi-x"
     ],
     "full": [
       "dry-poisson-fft",
@@ -136,7 +149,19 @@
       "stretched-one-equation",
       "stretched-one-equation-poisson-fft",
       "stretched-temperature-kappa",
-      "stretched-surface-energy-balance"
+      "stretched-surface-energy-balance",
+      "one-equation-moist-stable",
+      "boundary-y-profile-oneeqn",
+      "mo-prescribed-flux",
+      "mo-prescribed-flux-ustin",
+      "mo-facet-temperature",
+      "mo-facet-temperature-resistance",
+      "radiation-ql",
+      "radiation-ql-dycoms",
+      "radiation-smoke",
+      "one-equation-sgs-two-rank-x",
+      "mo-prescribed-flux-mpi-x",
+      "mo-facet-temperature-mpi-x"
     ]
   },
   "cases": [
@@ -1714,6 +1739,371 @@
         "lxytdump": false
       },
       "timeout_seconds": 180
+    },
+    {
+      "name": "one-equation-moist-stable",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.one-equation-moist-stable",
+      "overrides": [
+        "tests/integration/gpu/fixtures/oneeqn_moist/prof.inp.103"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
+      ],
+      "coverage": [
+        "one-equation-SGS",
+        "moist-stable-stratification",
+        "TKE-buoyancy-source-sign",
+        "closure-stability-length",
+        "thermo-virtual-gradient"
+      ],
+      "namelist_assertions": {
+        "loneeqn": true,
+        "lmoist": true,
+        "lvreman": false
+      },
+      "timeout_seconds": 180
+    },
+    {
+      "name": "one-equation-sgs-two-rank-x",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.one-equation-mpi-x",
+      "overrides": [
+        "tests/integration/gpu/fixtures/oneeqn/prof.inp.103"
+      ],
+      "nprocs": 2,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
+      ],
+      "coverage": [
+        "one-equation-SGS",
+        "TKE-halo-exchange",
+        "two-rank-x"
+      ],
+      "namelist_assertions": {
+        "loneeqn": true,
+        "nprocx": 2
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "name": "boundary-y-profile-oneeqn",
+      "case_id": 103,
+      "base_case": "tests/regression/david_tests/cases/103",
+      "namelist": "tests/integration/gpu/namelists/namoptions.103.boundary-y-profile-oneeqn",
+      "overrides": [
+        "tests/integration/gpu/fixtures/prof.inp.103"
+      ],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt"
+      ],
+      "coverage": [
+        "Y-profile-inflow",
+        "one-equation-SGS",
+        "TKE-profile-boundaries"
+      ],
+      "namelist_assertions": {
+        "BCym": 2,
+        "BCyT": 2,
+        "BCyq": 2,
+        "loneeqn": true,
+        "iadv_tke": 2
+      },
+      "timeout_seconds": 180
+    },
+    {
+      "name": "mo-prescribed-flux",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/moist_flux",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.mo-prescribed-flux",
+      "overrides": [],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "mo-prescribed-flux",
+        "mo-first-level-cells",
+        "mo-sources",
+        "mo-virtual-gradient",
+        "moist-flux-floor",
+        "randomize-field",
+        "bldump"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iwalltemp": 1,
+        "iwallmoist": 1,
+        "lmoist": true,
+        "lrandomize": true
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "name": "mo-prescribed-flux-ustin",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/moist_flux",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.mo-prescribed-flux-ustin",
+      "overrides": [],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "mo-prescribed-flux",
+        "mo-prescribed-ustar",
+        "bldump"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iwalltemp": 1,
+        "iwallmoist": 1,
+        "ustin": 0.28
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "name": "mo-prescribed-flux-mpi-x",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/moist_flux",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.mo-prescribed-flux-mpi-x",
+      "overrides": [],
+      "nprocs": 2,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "mo-prescribed-flux",
+        "mo-first-level-cells",
+        "two-rank-x",
+        "bldump"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iwalltemp": 1,
+        "nprocx": 2
+      },
+      "timeout_seconds": 600
+    },
+    {
+      "name": "mo-facet-temperature",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/tskin_dry",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.mo-facet-temperature",
+      "overrides": [],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "mo-facet-temperature",
+        "mo-obukhov-iteration",
+        "mo-dry",
+        "bldump"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iwalltemp": 2,
+        "lmoist": false
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "name": "mo-facet-temperature-mpi-x",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/tskin_dry",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.mo-facet-temperature-mpi-x",
+      "overrides": [],
+      "nprocs": 2,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "mo-facet-temperature",
+        "two-rank-x",
+        "bldump"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iwalltemp": 2,
+        "nprocx": 2
+      },
+      "timeout_seconds": 600
+    },
+    {
+      "name": "mo-facet-temperature-resistance",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/tskin_moist",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.mo-facet-temperature-resistance",
+      "overrides": [],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "mo-facet-temperature",
+        "mo-moisture-resistance",
+        "moist-flux-floor",
+        "bldump"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iwalltemp": 2,
+        "iwallmoist": 2,
+        "lmoist": true
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "name": "radiation-ql",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/moist_flux",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.radiation-ql",
+      "overrides": [],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "longwave-radiation-ql",
+        "radiation-tendency",
+        "bldump-radiation"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iradiation": 2,
+        "rad_longw": true,
+        "lmoist": true
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "name": "radiation-ql-dycoms",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/moist_flux",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.radiation-ql-dycoms",
+      "overrides": [],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "longwave-radiation-ql",
+        "case-hooks-dycoms",
+        "bldump-zi-qt"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iradiation": 2,
+        "lmoist": true
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "name": "radiation-smoke",
+      "case_id": 310,
+      "base_case": "tests/integration/gpu/fixtures/mo_floor/smoke",
+      "namelist": "tests/integration/gpu/namelists/namoptions.310.radiation-smoke",
+      "overrides": [],
+      "nprocs": 1,
+      "required_outputs": [
+        "ins_field",
+        "stats_t",
+        "stats_xyt",
+        "bldump_t",
+        "bldump_z"
+      ],
+      "coverage": [
+        "monin-obukhov-facets",
+        "longwave-radiation-scalar",
+        "kappa-scalar-advection",
+        "bldump-zi-sv"
+      ],
+      "namelist_assertions": {
+        "libm": true,
+        "iwallmom": 4,
+        "loneeqn": true,
+        "lbldump": true,
+        "iradiation": 2,
+        "nsv": 1,
+        "lmoist": false,
+        "iadv_sv": 7
+      },
+      "timeout_seconds": 300
     }
   ],
   "unsupported_gpu_options": {
@@ -1866,10 +2256,14 @@
       ],
       "src/modsubgrid.f90:closure_cuda": [
         "dry-poisson-fft",
-        "one-equation-sgs"
+        "one-equation-sgs",
+        "one-equation-moist-stable",
+        "mo-prescribed-flux"
       ],
       "src/modsubgrid.f90:sources_cuda": [
-        "one-equation-sgs"
+        "one-equation-sgs",
+        "one-equation-moist-stable",
+        "mo-prescribed-flux"
       ],
       "src/modsubgrid.f90:sources_sum_cuda": [
         "one-equation-sgs"
@@ -1905,6 +2299,11 @@
       "src/modwallfunctions.f90:wfmneutral_cuda": [
         "dry-poisson-fft",
         "fixed-surface-fluxes"
+      ],
+      "src/modsubgrid.f90:sources_mocells_cuda": [
+        "mo-prescribed-flux",
+        "mo-facet-temperature",
+        "radiation-smoke"
       ]
     },
     "openacc": {
@@ -2083,7 +2482,8 @@
       ],
       "src/modboundary.f90:ymi_profile_device": [
         "debug-device-selftests",
-        "boundary-y-profile"
+        "boundary-y-profile",
+        "boundary-y-profile-oneeqn"
       ],
       "src/modboundary.f90:yTi_profile_device": [
         "debug-device-selftests",
@@ -2091,7 +2491,8 @@
       ],
       "src/modboundary.f90:yqi_profile_device": [
         "debug-device-selftests",
-        "boundary-y-profile"
+        "boundary-y-profile",
+        "boundary-y-profile-oneeqn"
       ],
       "src/modboundary.f90:ysi_profile_device": [
         "debug-device-selftests"
@@ -2294,7 +2695,9 @@
       "src/modthermodynamics.f90:thermo_device": [
         "debug-device-selftests",
         "thermo-scalar-wall",
-        "nudging"
+        "nudging",
+        "one-equation-moist-stable",
+        "mo-prescribed-flux"
       ],
       "src/modthermodynamics.f90:calc_halflev_device": [
         "debug-device-selftests",
@@ -2306,7 +2709,9 @@
         "debug-device-selftests",
         "thermo-scalar-wall",
         "temperature-kappa",
-        "stability-wall"
+        "stability-wall",
+        "one-equation-moist-stable",
+        "mo-prescribed-flux"
       ],
       "src/modthermodynamics.f90:avexy_thv0_device": [
         "debug-device-selftests",
@@ -2361,6 +2766,42 @@
         "statsdump-slices",
         "chemistry",
         "heatpump"
+      ],
+      "src/modibm.f90:mo_cells_kernel": [
+        "mo-prescribed-flux",
+        "mo-facet-temperature",
+        "mo-facet-temperature-resistance",
+        "mo-prescribed-flux-mpi-x"
+      ],
+      "src/modibm.f90:mo_section_tskin_dev": [
+        "mo-facet-temperature",
+        "mo-facet-temperature-resistance",
+        "mo-facet-temperature-mpi-x"
+      ],
+      "src/modsurface.f90:mo_local_update_dev": [
+        "mo-prescribed-flux",
+        "mo-prescribed-flux-ustin",
+        "mo-prescribed-flux-mpi-x",
+        "radiation-smoke"
+      ],
+      "src/modsurface.f90:mo_presc_tskin_update_dev": [
+        "mo-facet-temperature",
+        "mo-facet-temperature-resistance"
+      ],
+      "src/modradiation.f90:zero_thlprad_device": [
+        "radiation-ql",
+        "radiation-ql-dycoms",
+        "radiation-smoke"
+      ],
+      "src/modradiation.f90:add_thlprad_device": [
+        "radiation-ql",
+        "radiation-ql-dycoms",
+        "radiation-smoke"
+      ],
+      "src/modradiation.f90:radpar_columns_device": [
+        "radiation-ql",
+        "radiation-ql-dycoms",
+        "radiation-smoke"
       ]
     }
   }

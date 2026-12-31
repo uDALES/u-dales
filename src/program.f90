@@ -30,7 +30,9 @@ program uDALES
   use cudafor
   use modcuda,           only : initCUDA, updateDevice, &
                                 updateHostForFielddump, updateHostForStatsdump, updateHostForMintdump, &
-                                exitCUDA
+                                updateHostForBldump, exitCUDA
+  use modbldiag,         only : bldump_will_sample
+  use modibm,            only : mo_cells_update_device, pullMOStateHost
 #if defined(UDALES_DEBUG)
   use modcuda,           only : enableDeviceHostChecks
   use tests_cuda,        only : run_cuda_selftests_if_requested
@@ -44,6 +46,7 @@ program uDALES
                                 TEST_VEGETATION,TEST_CHECKSIM,TEST_DRIVER_PLANES, &
                                 TEST_THERMODYNAMICS,TEST_TSTEP,TEST_TIMEDEP,TEST_POISSON, &
                                 TEST_ZGRID_METRICS,TEST_SGS_STATS,TEST_FACET_FLUX
+  use modglobal,         only : TEST_SGS_ONEEQN,TEST_LSTEND,TEST_THERMO_LEVELS,TEST_MO_KERNELS,RUN_INIT_DUMP
   use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
@@ -52,7 +55,7 @@ program uDALES
   use modsubgrid,        only : initsubgrid,subgrid
   use modforces,         only : calcfluidvolumes,forces,coriolis,lstend,fixuinf1,fixuinf2,nudge,masscorr,shiftedPBCs,periodicEBcorr
   use modpois,           only : initpois,poisson
-  use modibm,            only : initibm,createmasks,ibmwallfun,ibmnorm,bottom
+  use modibm,            only : initibm,createmasks,ibmwallfun,ibmnorm,bottom,mo_cells_update
   use vegetation,        only : init_vegetation, vegetation_forcing
 #if defined(_GPU)
   use vegetation,        only : updateVegDiagHost, init_vegetation_device
@@ -73,9 +76,11 @@ program uDALES
 !------------------------------------------------------------------------------
 !     0.1     USE STATEMENTS FOR STATISTICAL AND INSTANTANEOUS OUTPUT ROUTINES
 !------------------------------------------------------------------------------
-  use modstatsdump,      only : initstatsdump,statsdump,exitstatsdump    !tg3315
+  use modstatsdump,      only : initstatsdump,statsdump,bldumpstats,exitstatsdump    !tg3315
   use stats,             only : stats_init,stats_main,stats_exit
-  use instant,           only : instant_init,instant_main,instant_exit
+  use instant,           only : instant_init,instant_main,instant_exit,instant_write_initial_field
+  use modradiation,      only : initradiation,radiation,exitradiation
+  use modcases,          only : initcases,call_hooks_init,call_hooks_forcing,call_hooks_stats
 #if defined(_GPU)
   use modstatsdump,      only : statsdump_will_sample
   use stats,             only : stats_will_sample
@@ -92,6 +97,7 @@ program uDALES
                                 tests_thermodynamics,tests_tstep,tests_timedep,tests_poisson, &
                                 init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics, &
                                 tests_facet_flux
+  use tests,             only : tests_sgs_oneeqn,tests_lstend,tests_thermo_levels,tests_mo_kernels
   implicit none
 
   real    :: stime
@@ -125,6 +131,8 @@ program uDALES
   call initboundary
 
   call initthermodynamics
+  call initradiation
+  call initcases        ! read &NAMCASES, register the case hooks
 
   call initsubgrid
 
@@ -166,6 +174,17 @@ program uDALES
   ! call createpurifiers
 
   call init_heatpump
+
+  call call_hooks_init  ! case hooks: after startup, cold and warm start
+
+  if (runmode == RUN_INIT_DUMP) then
+    ! Test hook: write the initial fields (rk3step == 0) as the first instantaneous field record and stop.
+    ! On a GPU build this runs before initCUDA, so the host fields are the complete initial state.
+    call instant_write_initial_field
+    call instant_exit
+    call exitmpi
+    stop 0
+  end if
 
 #if defined(_GPU)
   ! Device initialisation, all of it, and only once every host initialisation
@@ -211,6 +230,12 @@ program uDALES
 
     call shiftedPBCs
 
+#if defined(_GPU)
+    call mo_cells_update_device(.false.)
+#else
+    call mo_cells_update(.false.) ! iwallmom = 4: surface-layer gradients above horizontal MO facets, before subgrid (DALES order)
+#endif
+
     call subgrid
 
 !-----------------------------------------------------
@@ -228,6 +253,10 @@ program uDALES
     call forces         !remaining terms of ns equation
 
     call lstend         !large scale forcings
+
+    call call_hooks_forcing ! case hooks (no-op without &NAMCASES)
+
+    call radiation      ! parametrised longwave radiation (iradiation = 2)
 
     call nudge          ! nudge top cells of fields to enforce steady-state
 
@@ -299,6 +328,19 @@ program uDALES
 !-----------------------------------------------------
     call thermodynamics_step
 
+#if defined(_GPU)
+    if (bldump_will_sample()) then
+       ! The fields bldiag averages, the longwave terms and the Monin-Obukhov
+       ! facet state it reports, on the steps it writes.
+       call updateHostForBldump
+       call pullMOStateHost
+    end if
+#endif
+    ! after thermodynamics, so that ql0, rhof and exnf match thl0/qt0 (as DALES timestat)
+    call bldumpstats
+
+    call call_hooks_stats ! case-specific diagnostics (no-op without &NAMCASES)
+
 !-----------------------------------------------------
 !   3.7  WRITE RESTARTFILES AND DO STATISTICS
 !------------------------------------------------------
@@ -313,6 +355,7 @@ program uDALES
 !    4    FINALIZE ADD ONS AND THE MAIN PROGRAM
 !-------------------------------------------------------
   call exitstatsdump     !tg3315
+  call exitradiation
   call exit_heatpump
   call stats_exit
   call instant_exit
@@ -368,7 +411,7 @@ contains
     test_failed = .false.
     invalid_runmode = .false.
     select case (runmode)
-      case (RUN_COLDSTART, RUN_WARMSTART, RUN_DRIVER, RUN_STRATSTART)
+      case (RUN_COLDSTART, RUN_WARMSTART, RUN_DRIVER, RUN_STRATSTART, RUN_INIT_DUMP)
         return
         ! Normal execution mode, do nothing special here
       case (TEST_SPARSE_IJK)
@@ -410,6 +453,14 @@ contains
         test_failed = .not. tests_sgs_statistics()
       case (TEST_FACET_FLUX)
         test_failed = .not. tests_facet_flux()
+      case (TEST_SGS_ONEEQN)
+        test_failed = .not. tests_sgs_oneeqn()
+      case (TEST_LSTEND)
+        test_failed = .not. tests_lstend()
+      case (TEST_THERMO_LEVELS)
+        test_failed = .not. tests_thermo_levels()
+      case (TEST_MO_KERNELS)
+        test_failed = .not. tests_mo_kernels()
       case (TEST_2DCOMP_INIT_EXIT)
         call tests_2decomp_init_exit
       case (TEST_IO)

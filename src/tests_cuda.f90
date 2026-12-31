@@ -14,6 +14,7 @@ module tests_cuda
                             ym_periodic_device, yT_periodic_device, &
                             yq_periodic_device, ys_periodic_device
    use modcuda,  only : blockdim, griddim, checkCUDA, initfield, &
+                        updateThermoProfilesDevice, &
                         thlptothlpc_cuda, thlpctothlp_cuda, &
                         dxhci_d, dxfc_d, dxfci_d, dzhci_d, dzfc_d, dzfci_d, &
                         u0_d, v0_d, w0_d, um_d, vm_d, wm_d, e120_d, e12m_d, &
@@ -96,6 +97,7 @@ module tests_cuda
                            diffu_corr_device, diffv_corr_device, diffw_corr_device, &
                            diffc_corr_device, &
                            wallfunmom, wallfunmom_dir_device, fac_tau_d, fac_tau_raw, &
+                           u_mo_d, v_mo_d, w_mo_d, c_mo_d, &
                            bottom_set_tau_cuda, bottom_update_tau_cuda, &
                            bound_info_type, &
                            wallfunheat, wallfunheat_dir_device, bound_info_c, &
@@ -126,6 +128,13 @@ module tests_cuda
    private
 
    public :: run_cuda_selftests_if_requested
+
+   !> Copy of the Monin-Obukhov section state of one grid, taken and put back by the
+   !! wall-function self-tests (save_mo_state / restore_mo_state, which say why).
+   type mo_state_copy
+      real, allocatable :: obl(:), tskin(:), qskin(:), ustar(:), cs(:), csu(:), wthl(:), wqt(:)
+      real, allocatable :: dev(:,:)
+   end type mo_state_copy
 
    real, parameter :: periodic_halo_sentinel = -12345678.
 
@@ -1925,6 +1934,52 @@ contains
 
    end subroutine test_ibm_diff_corr
 
+   !> Take a copy of the Monin-Obukhov section state (iwallmom = 4) of one grid: the eight
+   !! host arrays of bound_info_type and a host image of the device mirror. Both wall functions
+   !! advance that state as part of their normal work (the cold start of a section not yet
+   !! visited, mo_local_update, mo_section_tskin), on the host and on the device alike, so the
+   !! self-tests that call them on seeded fields have to put it back: the run proper otherwise
+   !! starts from a state fitted to the seeded fields with the cold start already spent, while
+   !! the CPU reference does its cold start from the real fields.
+   subroutine save_mo_state(bi, mo_d, s)
+      implicit none
+      type(bound_info_type), intent(in) :: bi
+      real, device, allocatable, intent(in) :: mo_d(:,:)
+      type(mo_state_copy), intent(out) :: s
+
+      if (allocated(bi%mo_obl)) then
+         allocate(s%obl, source=bi%mo_obl);     allocate(s%tskin, source=bi%mo_tskin)
+         allocate(s%qskin, source=bi%mo_qskin); allocate(s%ustar, source=bi%mo_ustar)
+         allocate(s%cs, source=bi%mo_cs);       allocate(s%csu, source=bi%mo_csu)
+         allocate(s%wthl, source=bi%mo_wthl);   allocate(s%wqt, source=bi%mo_wqt)
+      end if
+      if (allocated(mo_d)) then
+         allocate(s%dev(size(mo_d, 1), size(mo_d, 2)))
+         s%dev = mo_d
+      end if
+   end subroutine save_mo_state
+
+   !> Assignment into the existing device allocation: no reallocation, so the kernels keep
+   !! a valid descriptor.
+   subroutine restore_mo_state(bi, mo_d, s)
+      implicit none
+      type(bound_info_type), intent(inout) :: bi
+      real, device, allocatable, intent(inout) :: mo_d(:,:)
+      type(mo_state_copy), intent(inout) :: s
+
+      if (allocated(s%obl)) then
+         bi%mo_obl = s%obl;     bi%mo_tskin = s%tskin
+         bi%mo_qskin = s%qskin; bi%mo_ustar = s%ustar
+         bi%mo_cs = s%cs;       bi%mo_csu = s%csu
+         bi%mo_wthl = s%wthl;   bi%mo_wqt = s%wqt
+         deallocate(s%obl, s%tskin, s%qskin, s%ustar, s%cs, s%csu, s%wthl, s%wqt)
+      end if
+      if (allocated(s%dev)) then
+         mo_d = s%dev
+         deallocate(s%dev)
+      end if
+   end subroutine restore_mo_state
+
    !> Compare the device wallfunmom against the host original.
    !!
    !! Run for all three staggered directions on a seeded velocity and
@@ -1940,6 +1995,7 @@ contains
 
       real, allocatable :: u0_s(:,:,:), v0_s(:,:,:), w0_s(:,:,:), thl0_s(:,:,:)
       real, allocatable :: up_s(:,:,:), vp_s(:,:,:), wp_s(:,:,:)
+      type(mo_state_copy) :: mo_u, mo_v, mo_w, mo_c
 
       if (.not. allocated(fac_tau_d)) return
       if (iwallmom <= 1) return
@@ -1947,6 +2003,8 @@ contains
       allocate(u0_s, source=u0); allocate(v0_s, source=v0); allocate(w0_s, source=w0)
       allocate(thl0_s, source=thl0)
       allocate(up_s, source=up); allocate(vp_s, source=vp); allocate(wp_s, source=wp)
+      call save_mo_state(bound_info_u, u_mo_d, mo_u); call save_mo_state(bound_info_v, v_mo_d, mo_v)
+      call save_mo_state(bound_info_w, w_mo_d, mo_w); call save_mo_state(bound_info_c, c_mo_d, mo_c)
 
       call seed_wf(u0, 1.); call seed_wf(v0, 2.); call seed_wf(w0, 3.)
       thl0 = 290. + 0.5*thl0_s*0.  ! uniform enough to keep the stability branch finite
@@ -1964,6 +2022,8 @@ contains
       up = up_s; vp = vp_s; wp = wp_s
       u0_d = u0; v0_d = v0; w0_d = w0; thl0_d = thl0
       up_d = up; vp_d = vp; wp_d = wp
+      call restore_mo_state(bound_info_u, u_mo_d, mo_u); call restore_mo_state(bound_info_v, v_mo_d, mo_v)
+      call restore_mo_state(bound_info_w, w_mo_d, mo_w); call restore_mo_state(bound_info_c, c_mo_d, mo_c)
       deallocate(u0_s, v0_s, w0_s, thl0_s, up_s, vp_s, wp_s)
 
    contains
@@ -2059,12 +2119,15 @@ contains
       logical, allocatable :: faclGR_s(:)
       real, allocatable :: facqsat_s(:), fachurel_s(:)
       integer :: saved_iwallmoist
+      type(mo_state_copy) :: mo_u, mo_v, mo_w, mo_c
 
       if (.not. allocated(fac_htc_d)) return
       if (bound_info_c%nfctsecsrank < 1) return
 
       allocate(u0_s, source=u0); allocate(v0_s, source=v0); allocate(w0_s, source=w0)
       allocate(thl0_s, source=thl0); allocate(pres0_s, source=pres0)
+      call save_mo_state(bound_info_u, u_mo_d, mo_u); call save_mo_state(bound_info_v, v_mo_d, mo_v)
+      call save_mo_state(bound_info_w, w_mo_d, mo_w); call save_mo_state(bound_info_c, c_mo_d, mo_c)
       allocate(thlp_s, source=thlp)
       if (lmoist) then
          allocate(qt0_s, source=qt0); allocate(qtp_s, source=qtp)
@@ -2197,6 +2260,8 @@ contains
          if (allocated(fachurel_d)) fachurel_d = fachurel
          deallocate(faclGR_s, facqsat_s, fachurel_s)
       end if
+      call restore_mo_state(bound_info_u, u_mo_d, mo_u); call restore_mo_state(bound_info_v, v_mo_d, mo_v)
+      call restore_mo_state(bound_info_w, w_mo_d, mo_w); call restore_mo_state(bound_info_c, c_mo_d, mo_c)
       deallocate(u0_s, v0_s, w0_s, thl0_s, pres0_s, thlp_s)
       deallocate(h_htc, h_cth, h_pres, h_pres2)
 
@@ -6174,9 +6239,12 @@ contains
          ql0_d   = d_ql0   ; ql0h_d = d_ql0h
          thl0h_d = d_thl0h ; qt0h_d = d_qt0h
          thv0h_d = d_thv0h
-         presf_d = presf ; presh_d = presh
-         exnf_d  = exnf  ; exnh_d  = exnh
       end if
+      ! The device column (presf, presh, exnf, exnh, rhof) through the routine thermodynamics
+      ! itself uses, so the set cannot drift from production: the device path above pushed the
+      ! column of the seeded fields, and radiation reads rhof_d before the first thermodynamics
+      ! call of the run refreshes it.
+      call updateThermoProfilesDevice
 
    contains
 

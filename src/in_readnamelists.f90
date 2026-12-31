@@ -112,7 +112,7 @@ use mpi
       nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
       nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
       nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c, lbottom, lnorec, &
-      prandtlturb, fkar, lwritefac, dtfac
+      prandtlturb, fkar, mo_maxslope, ustin, lwritefac, dtfac
    namelist/ENERGYBALANCE/ &
       lEB, lwriteEBfiles, lperiodicEBcorr, sinkbase, lconstW, dtEB, bldT, flrT, waterT, wsoil, wgrmax, wwilt, wfc, &
       skyLW, GRLAI, rsmin, nfaclyrs, lfacTlyrs, lvfsparse, nnz, fraction
@@ -128,7 +128,8 @@ use mpi
       ltislicedump, ltjslicedump, ltkslicedump, &
       probevars, lprobedump, nprobe, &
       tinstantstart, tinstantdump, tstatsdump, tsample, tstatstart, tstatsgap, tcheck, &
-      receptor_height, nreceptor_heights, receptor_heights
+      receptor_height, nreceptor_heights, receptor_heights, &
+      lbldump, zi_qt_thres, zi_sv_index, zi_sv_thres
    namelist/TREES/ &
       ltrees, ntrees, cd, dec, ud, lad, Qstar, dQdt, lsize, r_s, ltreedump, itree_mode
    namelist/PURIFS/ &
@@ -151,7 +152,8 @@ contains
       !-----------------------------------------------------------------|
 
       implicit none
-      integer :: ierr
+      integer :: ierr, ic
+      character(len=256) :: nmlline
 
       if (myid == 0) then
          if (command_argument_count() >= 1) then
@@ -346,6 +348,24 @@ contains
          end if
 
          call default_scalar_advection
+
+         ! &NAMTHERMOSTAT was replaced by lbldump in &OUTPUT; an old group would be ignored silently
+         rewind (ifnamopt)
+         do
+            read (ifnamopt, '(a)', iostat=ierr) nmlline
+            if (ierr /= 0) exit
+            nmlline = adjustl(nmlline)
+            if (nmlline(1:1) /= '&') cycle
+            do ic = 1, 14
+               if (nmlline(ic:ic) >= 'A' .and. nmlline(ic:ic) <= 'Z') &
+                  nmlline(ic:ic) = achar(iachar(nmlline(ic:ic)) + 32)
+            end do
+            if (nmlline(1:14) == '&namthermostat') then
+               write(0, *) 'ERROR: namelist group &NAMTHERMOSTAT is no longer read. Set lbldump = .true. and ', &
+                           'tstatsdump in &OUTPUT instead (the diagnostics are written to bldump_t/bldump_z).'
+               stop 1
+            end if
+         end do
 
          close(ifnamopt)
       end if
@@ -662,6 +682,10 @@ contains
       call MPI_BCAST(receptor_height, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(nreceptor_heights, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(receptor_heights, nreceptor_heights, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(lbldump, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(zi_qt_thres, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(zi_sv_index, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(zi_sv_thres, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(nislice, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(islice, nislice, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(njslice, 1, MPI_INTEGER, 0, comm3d, mpierr)
@@ -739,6 +763,8 @@ contains
       !-----------------------------------------------------------------|
       call MPI_BCAST(dtfac, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(fkar, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(mo_maxslope, 1, MY_REAL, 0, comm3d, mpierr)
+      call MPI_BCAST(ustin, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(iwallmoist, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(iwallmom, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(iwallscal, 1, MPI_INTEGER, 0, comm3d, mpierr)

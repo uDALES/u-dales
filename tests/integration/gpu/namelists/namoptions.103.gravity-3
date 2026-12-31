@@ -43,6 +43,8 @@ ipoiss = 0
 lvreman = .true.
 /
 &BC
+thls   = 288.
+qts    = 0.0
 BCbotT = 1
 BCbotq = 1
 z0 = 0.01

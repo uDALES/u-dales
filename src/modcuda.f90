@@ -28,7 +28,10 @@ module modcuda
                              dudxls, dudyls, dvdxls, dvdyls, dthldxls, dthldyls, dqtdxls, dqtdyls, dqtdtls, &
                              uprof, vprof, thlprof, qtprof, svprof, e12prof, &
                              IIc, IIu, IIv, scalar_source_tendency, &
-                             p, pup, pvp, pwp
+                             p, pup, pvp, pwp, &
+                             thvf, rhof, IIcs
+   use modraddata,     only: thlprad, lwd, lwu, iradiation, irad_none
+   use modibmdata,     only: nmocells, mocell_ijk, mocell_dudz, mocell_dvdz, mocell_dthldz, mocell_dqtdz, mocell_wsum
    use modsubgriddata, only: lsmagorinsky, lvreman, loneeqn, ldelta, lbuoycorr, &
                              ekm, ekh, &
                              sbshr, sbbuo, sbdiss, zlt, damp, csz, &
@@ -94,6 +97,27 @@ module modcuda
    real, device, allocatable :: dthvdz_d(:,:,:)
    real, device, allocatable :: ekm_d(:,:,:), ekh_d(:,:,:), sbshr_d(:,:,:), sbbuo_d(:,:,:), sbdiss_d(:,:,:), zlt_d(:,:,:), damp_d(:,:,:)
    real, device, allocatable :: thv0h_d(:,:,:)
+
+   ! The slab-mean virtual temperature the one-equation closure and TKE sources
+   ! divide by (host: thermodynamics forms it after every step; uploaded per
+   ! stage from updateDevice like thvh), the density column of the longwave
+   ! scheme (diagfld; uploaded with the other thermo profiles), and the
+   ! cell-centre slab mask that marks a fully solid slab (static).
+   real, device, allocatable :: thvf_d(:), rhof_d(:)
+   integer, device, allocatable :: IIcs_d(:)
+
+   ! Parametrised longwave radiation (iradiation = 2): the thl tendency the
+   ! device adds every substep and the two flux terms bldump averages.
+   ! Allocated only when the scheme is on, like the host arrays.
+   real, device, allocatable :: thlprad_d(:,:,:), lwd_d(:,:,:), lwu_d(:,:,:)
+
+   ! iwallmom = 4: the cells above horizontal Monin-Obukhov facets and their
+   ! surface-layer gradients (modibmdata). modibm:mo_cells_update_device writes
+   ! the gradients each substep; the subgrid TKE sources and calthv read them.
+   ! Held here because modsubgrid and modthermodynamics cannot use modibm.
+   integer, device, allocatable :: mocell_ijk_d(:,:)
+   real,    device, allocatable :: mocell_dudz_d(:), mocell_dvdz_d(:), mocell_dthldz_d(:), mocell_dqtdz_d(:)
+   real,    device, allocatable :: mocell_wsum_d(:)
 
    ! What thermodynamics derives on the device, and the hydrostatic columns
    ! its kernels read. ql0_d and qt0_d exist for a dry-but-thermal run too,
@@ -458,6 +482,10 @@ module modcuda
          allocate(ekm_d(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)); ekm_d = ekm
          allocate(ekh_d(ib-ih:ie+ih,jb-jh:je+jh,kb-kh:ke+kh)); ekh_d = ekh
          allocate(dthvdz_d(ib-ih:ie+ih,jb-jh:je+jh,kb:ke+kh))
+         ! Seeded from the host whatever the configuration: the closure reads
+         ! thvf wherever dthvdz > 0, and the eps1 floor makes that every cell
+         ! of a run with no temperature equation.
+         allocate(thvf_d(kb:ke+kh)); thvf_d = thvf
 
          ! What thermodynamics owns on the device, seeded from the host copies
          ! rather than left as whatever the allocation returned. readinitfiles
@@ -481,7 +509,32 @@ module modcuda
             allocate(presh_d(kb:ke+kh)); presh_d = presh
             allocate(exnf_d (kb:ke+kh)); exnf_d  = exnf
             allocate(exnh_d (kb:ke+kh)); exnh_d  = exnh
+            allocate(rhof_d (kb:ke+kh)); rhof_d  = rhof
             thv0h_d = thv0h
+         end if
+
+         ! Longwave radiation: the host arrays exist only when the scheme is on
+         ! (initradiation), and so do these. thlprad is not in the restart
+         ! files, so a warm start uploads the zeros the host holds, and the
+         ! first step's update fills them, as on the host.
+         if (iradiation /= irad_none) then
+            allocate(thlprad_d(ib:ie,jb:je,kb:ke));  thlprad_d = thlprad
+            allocate(lwd_d(ib:ie,jb:je,kb:ke+1));    lwd_d     = lwd
+            allocate(lwu_d(ib:ie,jb:je,kb:ke+1));    lwu_d     = lwu
+         end if
+
+         ! iwallmom = 4 first-level cells: the start-up mo_cells_update (cold
+         ! start) or the initm restart file (warm start) has filled the host
+         ! arrays by now, so the gradients the first substep reads go up here.
+         ! A zero-size device allocation is fatal under nvfortran: nothing is
+         ! allocated on a rank without such cells.
+         if (nmocells > 0) then
+            allocate(mocell_ijk_d(nmocells,3)); mocell_ijk_d  = mocell_ijk
+            allocate(mocell_dudz_d(nmocells));   mocell_dudz_d   = mocell_dudz
+            allocate(mocell_dvdz_d(nmocells));   mocell_dvdz_d   = mocell_dvdz
+            allocate(mocell_dthldz_d(nmocells)); mocell_dthldz_d = mocell_dthldz
+            allocate(mocell_dqtdz_d(nmocells));  mocell_dqtdz_d  = mocell_dqtdz
+            allocate(mocell_wsum_d(nmocells));   mocell_wsum_d   = mocell_wsum
          end if
 
          ! qt0 is read by the thvf reduction whether or not there is moisture,
@@ -572,6 +625,7 @@ module modcuda
          allocate(IIu_d(ib-ihc:ie+ihc,jb-jhc:je+jhc,kb:ke+khc)); IIu_d = IIu
          allocate(IIv_d(ib-ihc:ie+ihc,jb-jhc:je+jhc,kb:ke+khc)); IIv_d = IIv
          allocate(IIc_d(ib-ihc:ie+ihc,jb-jhc:je+jhc,kb:ke+khc)); IIc_d = IIc
+         allocate(IIcs_d(kb:ke+khc)); IIcs_d = IIcs
          ! The w mask has one reader, the thvh average, and that only exists
          ! when there is a temperature to average.
          if (ltempeq) then
@@ -664,7 +718,10 @@ module modcuda
          end if
          if (lmoist) deallocate(qtm_d, qtp_d, qt0av_d, qtprof_d, dqtdxls_d, dqtdyls_d, dqtdtls_d)
          if (ltempeq .or. lmoist) deallocate(qt0_d)
-         if (ltempeq) deallocate(thl0h_d, qt0h_d, ql0_d, ql0h_d, presf_d, presh_d, exnf_d, exnh_d)
+         if (ltempeq) deallocate(thl0h_d, qt0h_d, ql0_d, ql0h_d, presf_d, presh_d, exnf_d, exnh_d, rhof_d)
+         if (allocated(thlprad_d)) deallocate(thlprad_d, lwd_d, lwu_d)
+         if (allocated(mocell_ijk_d)) deallocate(mocell_ijk_d, mocell_dudz_d, mocell_dvdz_d, &
+                                                 mocell_dthldz_d, mocell_dqtdz_d, mocell_wsum_d)
          if (nsv>0) then
             deallocate(sv0_d, svm_d, svp_d, sv0av_d, svprof_d)
             if (lscasrc .or. lscasrcl) deallocate(scalar_source_tendency_d)
@@ -682,9 +739,9 @@ module modcuda
             deallocate(damp_d)
          end if
          if (lsmagorinsky) deallocate(csz_d)
-         deallocate(dthvdz_d)
+         deallocate(dthvdz_d, thvf_d)
          deallocate(col_d, col_stage)
-         deallocate(IIu_d, IIv_d, IIc_d)
+         deallocate(IIu_d, IIv_d, IIc_d, IIcs_d)
          if (allocated(IIw_d)) deallocate(IIw_d)
       end subroutine exitCUDA
 
@@ -1038,6 +1095,7 @@ module modcuda
 
          u0av_d = u0av
          v0av_d = v0av
+         thvf_d = thvf
 
          if (ltempeq) then
             thvh_d     = thvh
@@ -1731,8 +1789,59 @@ module modcuda
          presh_d = presh
          exnf_d  = exnf
          exnh_d  = exnh
+         rhof_d  = rhof
 
       end subroutine updateThermoProfilesDevice
+
+      !> Bring down what modbldiag:bldiag reads, on the steps it samples.
+      !!
+      !! The fields it averages, with the same guards as updateHostForRestart:
+      !! the host arrays always exist, the device ones only under their own
+      !! switch, and bldiag reads a host array that nothing wrote as the zeros
+      !! (or initial values) it holds on both builds. The longwave terms and
+      !! the Monin-Obukhov state have their own pulls below and in modibm.
+      subroutine updateHostForBldump
+         implicit none
+
+         call pull_w0
+         if (ltempeq) then
+            call pull_thl0
+            call pull_ql0
+         end if
+         if (ltempeq .or. lmoist) call pull_qt0
+         if (nsv > 0) call pull_sv0
+         call pullRadiationHost
+         call pullMOCellsHost
+
+      end subroutine updateHostForBldump
+
+      !> The longwave tendency and flux terms, for bldump and the case hooks.
+      !! Small arrays, copied whole; nothing when the scheme is off.
+      subroutine pullRadiationHost
+         implicit none
+         if (.not. allocated(thlprad_d)) return
+         thlprad = thlprad_d
+         lwd     = lwd_d
+         lwu     = lwu_d
+      end subroutine pullRadiationHost
+
+      !> Send the host thlprad up, after the case hooks have added to it.
+      subroutine pushRadiationDevice
+         implicit none
+         if (.not. allocated(thlprad_d)) return
+         thlprad_d = thlprad
+      end subroutine pushRadiationDevice
+
+      !> The surface-layer gradients of the iwallmom = 4 first-level cells,
+      !! for the initm restart file. Nothing on a rank without such cells.
+      subroutine pullMOCellsHost
+         implicit none
+         if (.not. allocated(mocell_ijk_d)) return
+         mocell_dudz   = mocell_dudz_d
+         mocell_dvdz   = mocell_dvdz_d
+         mocell_dthldz = mocell_dthldz_d
+         mocell_dqtdz  = mocell_dqtdz_d
+      end subroutine pullMOCellsHost
 
       !> Mirror the driver inlet planes that boundary_device reads, and fill them.
       !!

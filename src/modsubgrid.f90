@@ -42,6 +42,8 @@ module modsubgrid
   ! exposed so the in-solver SGS statistics test (tests.f90) can compare the
   ! statistics' SGS fluxes against the tendencies the solver actually applies
   public :: diffu, diffv, diffw, diffc
+  ! exposed for the in-solver one-equation SGS test (tests.f90:tests_sgs_oneeqn)
+  public :: closure, sources
 
 contains
   subroutine initsubgrid
@@ -64,9 +66,16 @@ contains
     allocate(damp(ib:ie,jb:je,kb:ke))
 
 
+    ! Initialise variables to avoid problems when not using the subgrid scheme
+    ! (DALES dev 075ac4e modsubgrid.f90:initsubgrid). zlt, sbdiss, sbshr and sbbuo
+    ! are only set by the one-equation model.
+    ekm = 0.; ekh = 0.; zlt = 0.; sbdiss = 0.; sbshr = 0.; sbbuo = 0.
+
     damp = 1.
     cm = cf / (2. * pi) * (1.5*alpha_kolm)**(-1.5)
-    ch   = prandtl
+    ! DALES dev 075ac4e modsubgrid.f90:initsubgrid. Kh/Km = ch1 + ch2*zlt/delta goes
+    ! from 1/Prandtl (zlt = delta: unstable, neutral or ldelta) to ch1 = 1 as zlt -> 0.
+    ch   = 1.0/Prandtl
     ch2  = ch-ch1
 
     ceps = 2. * pi / cf * (1.5*alpha_kolm)**(-1.5)
@@ -140,6 +149,7 @@ contains
     use cudafor
     use modcuda, only : griddim, blockdim, checkCUDA, up_d, vp_d, wp_d, e12p_d, ekm_d, &
                         ekh_d, thl0_d, thlp_d, qt0_d, qtp_d, sv0_d, svp_d, damp_d, zlt_d
+    use modibmdata, only : nmocells
 #endif
     implicit none
     integer n
@@ -207,6 +217,10 @@ contains
 #if defined(_GPU)
        call sources_cuda<<<griddim,blockdim>>>
        call checkCUDA( cudaGetLastError(), 'sources_cuda in modsubgrid' )
+       if (nmocells > 0) then
+          call sources_mocells_cuda<<<(nmocells+127)/128,128>>>(nmocells)
+          call checkCUDA( cudaGetLastError(), 'sources_mocells_cuda in modsubgrid' )
+       end if
        call sources_sum_cuda<<<griddim,blockdim>>>
        call checkCUDA( cudaGetLastError(), 'sources_sum_cuda in modsubgrid' )
 #else
@@ -228,7 +242,7 @@ contains
      use modcuda, only: ie_d, je_d, ke_d, ih_d, jh_d, kh_d, dx2_d, dxi_d, dxiq_d, dy2_d, dyi_d, dyiq_d, &
                         dzh_d, dzf_d, dzf2_d, dzfi_d, dzfiq_d, dzhi_d, delta_d, &
                         lsmagorinsky_d, lvreman_d, loneeqn_d, ldelta_d, lbuoyancy_d, lbuoycorr_d, ltempeq_d, &
-                        numol_d, prandtlmoli_d, prandtli_d, grav_d, thvs_d, &
+                        numol_d, prandtlmoli_d, prandtli_d, grav_d, eps1_d, kb_d, thvf_d, IIcs_d, &
                         u0_d, v0_d, w0_d, thl0_d, e120_d, ekm_d, ekh_d, &
                         csz_d, damp_d, dampmin_d, zlt_d, dthvdz_d, cm_d, cn_d, ch1_d, ch2_d, c_vreman_d, &
                         tidandstride
@@ -386,12 +400,15 @@ contains
                  
                  damp_d(i,j,k) = 1.
 
-                 if ((ldelta_d) .or. (dthvdz_d(i,j,k)<=0)) then
+                 ! As the host closure: a fully solid slab above kb (IIcs(k) == 0) carries the
+                 ! -999 fill in thvf(k), so it takes the neutral length scale.
+                 if ((ldelta_d) .or. (dthvdz_d(i,j,k)<=0) .or. (IIcs_d(k)==0 .and. k>kb_d)) then
                     zlt_d(i,j,k) = delta_d(i,k)
                     ekm_d(i,j,k) = cm_d * zlt_d(i,j,k) *damp_d(i,j,k)* e120_d(i,j,k)
                     ekh_d(i,j,k) = (ch1_d + ch2_d) * ekm_d(i,j,k)
                  else
-                    zlt_d(i,j,k) = min(delta_d(i,k),cn_d*e120_d(i,j,k)/sqrt(grav_d/thvs_d*abs(dthvdz_d(i,j,k))))
+                    ! DALES dev 075ac4e: grav/thvf(k); the eps1 floor guards dthvdz -> 0+ (#375)
+                    zlt_d(i,j,k) = min(delta_d(i,k),cn_d*e120_d(i,j,k)/sqrt(grav_d/thvf_d(k)*max(abs(dthvdz_d(i,j,k)),eps1_d)))
                     ekm_d(i,j,k) = cm_d * zlt_d(i,j,k) *damp_d(i,j,k)* e120_d(i,j,k)
                     ekh_d(i,j,k) = (ch1_d + ch2_d * zlt_d(i,j,k)/delta_d(i,k)) * ekm_d(i,j,k)
                  end if
@@ -455,11 +472,10 @@ contains
     !-----------------------------------------------------------------|
 
     use modglobal,   only : ib,ie,jb,je,kb,ke,delta,grav,dxi,dxiq,dx2,dy2,dyi,dyiq, &
-                            dzf,dzf2,dzfi,dzhi,numol,prandtlmoli,dzfiq,lbuoyancy,dzh,ltempeq
+                            dzf,dzf2,dzfi,dzhi,numol,prandtlmoli,dzfiq,lbuoyancy,dzh,ltempeq,eps1
     ! use modglobal, only : ekmin, lles, rk3step ! Required by commented model gating and viscosity limits below.
     ! use modglobal, only : jmax, numoli ! Required by the commented wall-damping implementation below.
-    use modfields,   only : dthvdz,e120,u0,v0,w0,thl0 !,mindist, wall, shear
-    use modsurfdata, only : thvs !,dudz, dvdz
+    use modfields,   only : dthvdz,e120,u0,v0,w0,thl0,thvf,IIcs !,mindist, wall, shear
     use modmpi,      only : excjs, slabsumi !, myid
     ! use modboundary, only : closurebc
     implicit none
@@ -643,15 +659,21 @@ contains
                 !else
                 damp(i,j,k) = 1.
                 !end if
-                if ((ldelta) .or. (dthvdz(i,j,k)<=0)) then
+                ! A fully solid slab above kb (IIcs(k) == 0) has thvf(k) = -999 (the
+                ! avexy_ibm fill), so grav/thvf(k) is meaningless there: use the neutral
+                ! length scale (before: a NaN). The values change in solid cells only, but
+                ! diffe has no IBM mask, so the fluid cells next to the slab see the change
+                ! through e12 diffusion. kb never carries the fill (avexy_ibm averages over
+                ! all cells there), so it is left as it was.
+                if ((ldelta) .or. (dthvdz(i,j,k)<=0) .or. (IIcs(k)==0 .and. k>kb)) then
                    zlt(i,j,k) = delta(i,k)
                    ekm(i,j,k) = cm * zlt(i,j,k) *damp(i,j,k)* e120(i,j,k) !* 0.5! LES with near-wall damping !!! added factor 0.5 for shear-driven flow
-                   ekh(i,j,k) = (ch1 + ch2) * ekm(i,j,k)               ! maybe ekh should be calculated from (molecular) Prandtl number
+                   ekh(i,j,k) = (ch1 + ch2) * ekm(i,j,k)               ! = ekm/Prandtl
                    ekm(i,j,k) = ekm(i,j,k) + numol                     ! add molecular viscosity
                    ekh(i,j,k) = ekh(i,j,k) + numol*prandtlmoli         ! add molecular diffusivity
                 else
-                   !            zlt(i,j,k) = min(delta(i,k),cn*e120(i,j,k)/sqrt(grav/thvs*abs(dthvdz(i,j,k))))
-                   zlt(i,j,k) = min(delta(i,k),cn*e120(i,j,k)/sqrt(grav/thvs*abs(dthvdz(i,j,k))))   !thls is used
+                   ! DALES dev 075ac4e: grav/thvf(k); the eps1 floor guards dthvdz -> 0+ (#375)
+                   zlt(i,j,k) = min(delta(i,k),cn*e120(i,j,k)/sqrt(grav/thvf(k)*max(abs(dthvdz(i,j,k)),eps1)))
                    ekm(i,j,k) = cm * zlt(i,j,k) *damp(i,j,k)* e120(i,j,k) !* 0.5     ! LES with near-wall damping !!! added factor 0.5 for shear-driven flow
                    ekh(i,j,k) = (ch1 + ch2 * zlt(i,j,k)/delta(i,k)) * ekm(i,j,k) !  needed in LES!
                    ekm(i,j,k) = ekm(i,j,k) + numol                     ! add molecular viscosity
@@ -679,11 +701,13 @@ contains
 
 
 #if defined(_GPU)
+  !> The subgrid TKE sources above kb (host: sources, interior loop), and the
+  !> explicit zeros at kb. The Monin-Obukhov cells follow in sources_mocells_cuda.
   attributes(global) subroutine sources_cuda
-     use modcuda, only : ie_d, je_d, ke_d, dxi_d, dyi_d, dzfi_d, dzhi_d, delta_d, &
+     use modcuda, only : ie_d, je_d, kb_d, ke_d, dxi_d, dyi_d, dzfi_d, dzhi_d, delta_d, &
                          u0_d, v0_d, w0_d, e120_d, ekm_d, ekh_d, dthvdz_d, &
                          damp_d, zlt_d, sbshr_d, sbbuo_d, sbdiss_d, &
-                         numol_d, prandtlmoli_d, grav_d, thvs_d, ce1_d, ce2_d, &
+                         numol_d, prandtlmoli_d, grav_d, thvf_d, IIcs_d, ce1_d, ce2_d, &
                          tidandstride
      implicit none
 
@@ -692,6 +716,17 @@ contains
      integer :: tidx, tidy, tidz, stridex, stridey, stridez
 
      call tidandstride(tidx, tidy, tidz, stridex, stridey, stridez)
+
+     ! Wall-function bottom (and IBM): no TKE sources at kb. Set explicitly, as the host.
+     if (tidz == kb_d) then
+        do j = tidy, je_d, stridey
+           do i = tidx, ie_d, stridex
+              sbshr_d(i,j,kb_d)  = 0.
+              sbbuo_d(i,j,kb_d)  = 0.
+              sbdiss_d(i,j,kb_d) = 0.
+           end do
+        end do
+     end if
 
      do k = tidz+1, ke_d, stridez
         kp = k + 1
@@ -728,13 +763,68 @@ contains
 
               sbshr_d(i,j,k)  = (ekm_d(i,j,k)-numol_d)*tdef2/ ( 2*e120_d(i,j,k))
 
-              sbbuo_d(i,j,k)  = -(ekh_d(i,j,k)-numol_d*prandtlmoli_d)*grav_d/thvs_d*dthvdz_d(i,j,k)/ ( 2*e120_d(i,j,k))
+              ! no buoyancy source in a fully solid slab: thvf(k) holds the -999 fill there
+              if (IIcs_d(k) > 0) then
+                 sbbuo_d(i,j,k)  = -(ekh_d(i,j,k)-numol_d*prandtlmoli_d)*grav_d/thvf_d(k)*dthvdz_d(i,j,k)/ ( 2*e120_d(i,j,k))
+              else
+                 sbbuo_d(i,j,k)  = 0.
+              end if
 
-              sbdiss_d(i,j,k) = - 2. * (ce1_d + ce2_d*zlt_d(i,j,k)/delta_d(i,k)) * e120_d(i,j,k)**2 /(2.*damp_d(i,j,k)*zlt_d(i,j,k))
+              sbdiss_d(i,j,k) = - (ce1_d + ce2_d*zlt_d(i,j,k)/delta_d(i,k)) * e120_d(i,j,k)**2 /(2.*damp_d(i,j,k)*zlt_d(i,j,k))
            end do
         end do
      end do
   end subroutine sources_cuda
+
+  !> iwallmom = 4: TKE sources of the cells owning a c-section of a horizontal
+  !> Monin-Obukhov facet (host: sources, mocells loop). The vertical shears are the
+  !> surface-layer gradients mocell_dudz, mocell_dvdz; dthvdz there holds the
+  !> surface-layer gradient (calthv_device). One thread per cell; the cells are
+  !> distinct, so no element is written twice. Launched after sources_cuda, whose
+  !> kb zeros it overwrites.
+  attributes(global) subroutine sources_mocells_cuda(nmocells)
+     use modcuda, only : dxi_d, dyi_d, dzfi_d, delta_d, &
+                         u0_d, v0_d, w0_d, e120_d, ekm_d, ekh_d, dthvdz_d, &
+                         damp_d, zlt_d, sbshr_d, sbbuo_d, sbdiss_d, &
+                         numol_d, prandtlmoli_d, grav_d, thvf_d, ce1_d, ce2_d, &
+                         mocell_ijk_d, mocell_dudz_d, mocell_dvdz_d
+     implicit none
+     integer, value, intent(in) :: nmocells
+
+     real    :: tdef2
+     integer :: i, j, k, im, ip, jm, jp, kp, n
+
+     n = (blockIdx%x - 1) * blockDim%x + threadIdx%x
+     if (n > nmocells) return
+
+     i  = mocell_ijk_d(n,1)
+     j  = mocell_ijk_d(n,2)
+     k  = mocell_ijk_d(n,3)
+     kp = k+1
+     jp = j+1
+     jm = j-1
+     ip = i+1
+     im = i-1
+
+     tdef2 = 2. * ( &
+             ((u0_d(ip,j,k)-u0_d(i,j,k)) * dxi_d     )**2 &
+           + ((v0_d(i,jp,k)-v0_d(i,j,k)) * dyi_d     )**2 &
+           + ((w0_d(i,j,kp)-w0_d(i,j,k)) * dzfi_d(k) )**2 )
+
+     tdef2 = tdef2 + ( 0.25*(w0_d(ip,j,kp)-w0_d(im,j,kp))*dxi_d + mocell_dudz_d(n) )**2
+
+     tdef2 = tdef2 + 0.25 * ( &
+             ((u0_d(i ,jp,k)-u0_d(i ,j ,k)) * dyi_d + (v0_d(i ,jp,k)-v0_d(im,jp,k)) * dxi_d)**2 &
+           + ((u0_d(i ,j ,k)-u0_d(i ,jm,k)) * dyi_d + (v0_d(i ,j ,k)-v0_d(im,j ,k)) * dxi_d)**2 &
+           + ((u0_d(ip,j ,k)-u0_d(ip,jm,k)) * dyi_d + (v0_d(ip,j ,k)-v0_d(i ,j ,k)) * dxi_d)**2 &
+           + ((u0_d(ip,jp,k)-u0_d(ip,j ,k)) * dyi_d + (v0_d(ip,jp,k)-v0_d(i ,jp,k)) * dxi_d)**2 )
+
+     tdef2 = tdef2 + ( 0.25*(w0_d(i,jp,kp)-w0_d(i,jm,kp))*dyi_d + mocell_dvdz_d(n) )**2
+
+     sbshr_d(i,j,k)  = (ekm_d(i,j,k)-numol_d)*tdef2/ ( 2*e120_d(i,j,k))
+     sbbuo_d(i,j,k)  = -(ekh_d(i,j,k)-numol_d*prandtlmoli_d)*grav_d/thvf_d(k)*dthvdz_d(i,j,k)/ ( 2*e120_d(i,j,k))
+     sbdiss_d(i,j,k) = - (ce1_d + ce2_d*zlt_d(i,j,k)/delta_d(i,k)) * e120_d(i,j,k)**2 /(2.*damp_d(i,j,k)*zlt_d(i,j,k))
+  end subroutine sources_mocells_cuda
 
   attributes(global) subroutine sources_sum_cuda
      use modcuda, only : ie_d, je_d, ke_d, e12p_d, sbshr_d, sbbuo_d, sbdiss_d, tidandstride
@@ -773,15 +863,13 @@ contains
     !                                                                 |
     !-----------------------------------------------------------------|
 
-    use modglobal,   only : ib,ie,jb,je,kb,ke,dxi,delta,dyi,dzfi,dzhi,grav,numol,prandtlmol,&
-         delta
-    use modfields,   only : u0,v0,w0,e120,e12p,dthvdz
-    use modsurfdata,  only : thvs
-!    use modmpi,       only : myid
+    use modglobal,   only : ib,ie,jb,je,kb,ke,dxi,delta,dyi,dzfi,dzhi,grav,numol,prandtlmol
+    use modfields,   only : u0,v0,w0,e120,e12p,dthvdz,thvf,IIcs
+    use modibmdata,  only : nmocells, mocell_ijk, mocell_dudz, mocell_dvdz
     implicit none
 
     real    tdef2,prandtlmoli
-    integer i,j,k,im,ip,jm,jp,km,kp
+    integer i,j,k,im,ip,jm,jp,km,kp,n
 
     prandtlmoli = 1./prandtlmol
 
@@ -818,55 +906,64 @@ contains
                    + ((v0(i,jp,k )-v0(i,jp,km)) * dzhi(k ) + (w0(i,jp,k )-w0(i,j ,k )) * dyi)**2 &
                    + ((v0(i,jp,kp)-v0(i,jp,k )) * dzhi(kp) + (w0(i,jp,kp)-w0(i,j ,kp)) * dyi)**2 )
 
-             !    sbshr(i,j,k)  = ekm(i,j,k)*tdef2/ ( 2*e120(i,j,k))
-             !    sbbuo(i,j,k)  = -ekh(i,j,k)*grav/thvs*dthvdz(i,j,k)/ ( 2*e120(i,j,k))
-             !    sbdiss(i,j,k) = - (ce1 + ce2*zlt(i,j,k)/delta(i,k)) * e120(i,j,k)**2 /(2.*zlt(i,j,k))
-             sbshr(i,j,k)  = (ekm(i,j,k)-numol)*tdef2/ ( 2*e120(i,j,k))                                   ! subtract molecular viscosity
-             !    sbbuo(i,j,k)  = -(ekh(i,j,k)-numol*prandtlmoli)*grav/thvs*dthvdz(i,j,k)/ ( 2*e120(i,j,k))     ! subtract molecular diffusivity
-             sbbuo(i,j,k)  = -(ekh(i,j,k)-numol*prandtlmoli)*grav/thvs*dthvdz(i,j,k)/ ( 2*e120(i,j,k))     ! subtract molecular diffusivity and use thls instead of thvs (not defined)
-             !    sbdiss(i,j,k) = - (ce1 + ce2*zlt(i,j,k)/delta(i,k)) * e120(i,j,k)**2 /(2.*damp*zlt(i,j,k))   ! add near-wall damping function
-             ! added factor 2. for shear-driven flow
-             sbdiss(i,j,k) = - 2. * (ce1 + ce2*zlt(i,j,k)/delta(i,k)) * e120(i,j,k)**2 /(2.*damp(i,j,k)*zlt(i,j,k))   ! add near-wall damping function !! added f
+             ! DALES dev 075ac4e modsubgrid.f90:sources, with the molecular parts of
+             ! ekm/ekh subtracted (uDALES adds numol in closure) and the near-wall damp
+             ! (uDALES; 1 away from walls) in the dissipation
+             sbshr(i,j,k)  = (ekm(i,j,k)-numol)*tdef2/ ( 2*e120(i,j,k))
+             ! no buoyancy source in a fully solid slab: thvf(k) holds the -999 fill there
+             if (IIcs(k) > 0) then
+                sbbuo(i,j,k)  = -(ekh(i,j,k)-numol*prandtlmoli)*grav/thvf(k)*dthvdz(i,j,k)/ ( 2*e120(i,j,k))
+             else
+                sbbuo(i,j,k)  = 0.
+             end if
+             sbdiss(i,j,k) = - (ce1 + ce2*zlt(i,j,k)/delta(i,k)) * e120(i,j,k)**2 /(2.*damp(i,j,k)*zlt(i,j,k))
           end do
        end do
     end do
     !     ----------------------------------------------end i,j,k-loop
-    !    special treatment for lowest level
-    ! Don't do this - wall function at bottom
+    !--------------------------------------------
+    ! special treatment for the lowest full level: k = kb
+    !--------------------------------------------
+    ! Wall-function bottom (and IBM): the wall function sets the near-wall state, so
+    ! there are no TKE sources at kb. Set explicitly; never rely on the allocation.
+    sbshr(ib:ie,jb:je,kb)  = 0.
+    sbbuo(ib:ie,jb:je,kb)  = 0.
+    sbdiss(ib:ie,jb:je,kb) = 0.
 
-    ! do j=jb,je
-    !    do i=ib,ie
-    !       jp=j+1
-    !       jm=j-1
-    !       ip=i+1
-    !       im=i-1
-    !
-    !       tdef2 = 2. * ( &
-    !               ((u0(ip,j,kb) - u0(i,j,kb))*dxi)**2 &
-    !             + ((v0(i,jp,kb) - v0(i,j,kb))*dyi)**2 &
-    !             + ((w0(i,j,kb+1) -w0(i,j,kb))*dzfi(kb))**2 &
-    !               )
-    !
-    !       tdef2 = tdef2 + ( 0.25*(w0(i+1,j,kb+1)-w0(i-1,j,kb+1))*dxfi(i) + dudz(i,j))**2
-    !
-    !       tdef2 = tdef2 + 0.25 * ( &
-    !               ((u0(i ,jp,kb) - u0(i ,j ,kb)) * dyi + (v0(i ,jp,kb) - v0(im,jp,kb)) * dxi)**2 &
-    !             + ((u0(i ,j ,kb) - u0(i ,jm,kb)) * dyi + (v0(i ,j ,kb) - v0(im,j ,kb)) * dxi)**2 &
-    !             + ((u0(ip,j ,kb) - u0(ip,jm,kb)) * dyi + (v0(ip,j ,kb) - v0(i ,j ,kb)) * dxi)**2 &
-    !             + ((u0(ip,jp,kb) - u0(ip,j ,kb)) * dyi + (v0(ip,jp,kb) - v0(i ,jp,kb)) * dxi)**2 &
-    !             )
-    !
-    !       tdef2 = tdef2 + ( 0.25 * (w0(i,jp,kb+1) - w0(i,jm,kb+1)) * dyi + dvdz(i,j))**2
-    !
-    !       ! **  Include shear and buoyancy production terms and dissipation **
-    !
-    !       sbshr(i,j,kb)  = ekm(i,j,kb)*tdef2/ ( 2*e120(i,j,kb))
-    !       sbbuo(i,j,kb)  = -ekh(i,j,kb)*grav/thvf(kb)*dthvdz(i,j,kb)/ ( 2*e120(i,j,kb))
-    !       sbdiss(i,j,kb) = - (ce1 + ce2*zlt(i,j,kb)/delta(i,kb)) * e120(i,j,kb)**2 /(2.*zlt(i,j,kb))
-    !    end do
-    ! end do
+    ! iwallmom = 4: cells owning a c-section of a horizontal Monin-Obukhov facet (modibm:mo_cells_update).
+    ! DALES dev 075ac4e modsubgrid.f90:sources, "special treatment for lowest full level"
+    ! (sgs_surface_fix = .false.): the vertical shears are the surface-layer gradients du/dz,
+    ! dv/dz, and dthvdz there holds the surface-layer gradient (calthv). Molecular parts and
+    ! damp as in the interior loop.
+    do n = 1, nmocells
+       i  = mocell_ijk(n,1)
+       j  = mocell_ijk(n,2)
+       k  = mocell_ijk(n,3)
+       kp = k+1
+       jp = j+1
+       jm = j-1
+       ip = i+1
+       im = i-1
 
-    !    ------------------------------------------------
+       tdef2 = 2. * ( &
+               ((u0(ip,j,k)-u0(i,j,k)) * dxi     )**2 &
+             + ((v0(i,jp,k)-v0(i,j,k)) * dyi     )**2 &
+             + ((w0(i,j,kp)-w0(i,j,k)) * dzfi(k) )**2 )
+
+       tdef2 = tdef2 + ( 0.25*(w0(ip,j,kp)-w0(im,j,kp))*dxi + mocell_dudz(n) )**2
+
+       tdef2 = tdef2 + 0.25 * ( &
+               ((u0(i ,jp,k)-u0(i ,j ,k)) * dyi + (v0(i ,jp,k)-v0(im,jp,k)) * dxi)**2 &
+             + ((u0(i ,j ,k)-u0(i ,jm,k)) * dyi + (v0(i ,j ,k)-v0(im,j ,k)) * dxi)**2 &
+             + ((u0(ip,j ,k)-u0(ip,jm,k)) * dyi + (v0(ip,j ,k)-v0(i ,j ,k)) * dxi)**2 &
+             + ((u0(ip,jp,k)-u0(ip,j ,k)) * dyi + (v0(ip,jp,k)-v0(i ,jp,k)) * dxi)**2 )
+
+       tdef2 = tdef2 + ( 0.25*(w0(i,jp,kp)-w0(i,jm,kp))*dyi + mocell_dvdz(n) )**2
+
+       sbshr(i,j,k)  = (ekm(i,j,k)-numol)*tdef2/ ( 2*e120(i,j,k))
+       sbbuo(i,j,k)  = -(ekh(i,j,k)-numol*prandtlmoli)*grav/thvf(k)*dthvdz(i,j,k)/ ( 2*e120(i,j,k))
+       sbdiss(i,j,k) = - (ce1 + ce2*zlt(i,j,k)/delta(i,k)) * e120(i,j,k)**2 /(2.*damp(i,j,k)*zlt(i,j,k))
+    end do
 
     e12p(ib:ie,jb:je,kb:ke) = e12p(ib:ie,jb:je,kb:ke)+ &
          sbshr(ib:ie,jb:je,kb:ke)+sbbuo(ib:ie,jb:je,kb:ke)+sbdiss(ib:ie,jb:je,kb:ke)
