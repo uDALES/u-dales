@@ -500,8 +500,10 @@
          implicit none
          integer, intent(in) :: n
          real :: pressure
-         pressure = presf(fack(n))
-         if (pressure <= 0.) pressure = ps
+         pressure = ps
+         if (allocated(presf)) then   ! not yet in the unit-test runmodes that read facets without fields
+            if (presf(fack(n)) > 0.) pressure = presf(fack(n))
+         end if
          facet_saturation_humidity = saturation_humidity(facT(n, 1), pressure)
       end function facet_saturation_humidity
 
@@ -512,7 +514,7 @@
          use modfields, only : presf
          implicit none
          integer :: n
-         if (.not. allocated(facqsat)) return
+         if (.not. (allocated(facqsat) .and. allocated(presf))) return
          do n = 1, nfcts
             if (presf(fack(n)) > 0.) facqsat(n) = facet_saturation_humidity(n)
          end do
