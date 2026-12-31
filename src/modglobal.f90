@@ -330,7 +330,8 @@ module modglobal
    real, parameter :: cpr = cp/rd !<    3.50
    real, parameter :: rlvocp = rlv/cp !<    2520 K
    real, parameter :: mair = 28.967 !< Molar mass of air
-   real, parameter :: rhoa = 1.2 !density of air used in some calculations
+   real, parameter :: rhoa = 1.2 !constant air density of the heat pump source term (heatpump); the facet energy balance
+                                 !and the canopy use the hydrostatic profile rhof of their level (modfields)
 
    real :: wfc = 313. !water content at field capacity (kg/m3)
    real :: wwilt = 171. !water ocntent at wilting point (kg/m3)

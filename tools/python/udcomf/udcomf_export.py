@@ -176,7 +176,7 @@ def check_comfort_preflight(case_dir: Path) -> ComfortPreflight:
     )
 
 
-_ATMOSPHERE = ("ta", "pabs", "qv", "ws_local", "ws_10")
+_ATMOSPHERE = ("ta", "pabs", "rh", "ws_local", "ws_10")
 _SHORTWAVE = ("sw_direct_normal",) + tuple(
     f"sw_nondirect_{side}face" for side in
     ("up", "down", "north", "south", "east", "west")
@@ -184,7 +184,7 @@ _SHORTWAVE = ("sw_direct_normal",) + tuple(
 _LONGWAVE = tuple(
     f"lw_{side}face" for side in ("up", "down", "north", "south", "east", "west")
 )
-_UNITS = {"ta": "K", "pabs": "Pa", "qv": "kg kg-1",
+_UNITS = {"ta": "K", "pabs": "Pa", "rh": "%",
           "ws_local": "m s-1", "ws_10": "m s-1"}
 _UNITS.update({name: "W m-2" for name in _SHORTWAVE + _LONGWAVE})
 

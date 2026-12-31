@@ -145,7 +145,7 @@ def _write_stats_segment(directory, case, times, *, levels=(0.75, 2.25, 5.25, 9.
         ds.createVariable("yt", "f4", ("yt",))[:] = [5., 15.]
         ds.createVariable("xt", "f4", ("xt",))[:] = [5., 15., 25.]
         ds.createVariable("receptor_height", "f4", ("receptor_height",))[:] = heights
-        for field in ("tha", "pabs", "qt", "ql"):
+        for field in ("tha", "pabs", "rh"):
             var = ds.createVariable(field, "f4", ("time", "zt", "yt", "xt"), fill_value=-999.)
             var.units = "K"
             var[:] = (times[:, None, None, None] + 10 * np.arange(len(levels))[None, :, None, None]

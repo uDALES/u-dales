@@ -163,7 +163,7 @@ class AirTemperatureOutputTest(unittest.TestCase):
                 pabs = np.asarray(ds["pabs"][:])
                 self.assertGreater(ds["qt"][:].max(), 0.0)
                 self.assertGreaterEqual(ql.min(), 0.0)
-                exner = (temp - (2.26e6 / 1004.0) * ql) / thl
+                exner = (temp - (2.53e6 / 1004.0) * ql) / thl   # rlvocp of modglobal (rlv 2.53e6, cp 1004)
                 self.assertTrue(np.isfinite(exner).all())
                 self.assertTrue(((exner > 0.9) & (exner < 1.1)).all())
                 self.assertLess(np.max(np.abs(exner - exner.mean(axis=(-2, -1), keepdims=True))), 2e-6)

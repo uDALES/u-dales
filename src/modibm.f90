@@ -650,11 +650,12 @@ module modibm
      use modglobal, only : ifinput, ib, itot, ih, jb, jtot, jh, kb, ke, ktot, kh, &
                            xf, yf, zf, xh, yh, zh, dx, dy, xhat, yhat, zhat, eps1
      use modmpi,    only : myid, comm3d, MY_REAL, mpierr
-     use initfac,   only : facnorm, facz0, facz0h
+     use initfac,   only : facnorm, facz0, facz0h, fack
      use decomp_2d, only : zstart, zend
      use readsparsefiles, only : read_sparse_ijk
 
      character(20), intent(in) :: fname_bnd, fname_sec
+     real, allocatable :: facksum(:), facasum(:)
      type(bound_info_type) :: bound_info
      real, intent(in), dimension(3) :: dir
      real, dimension(ib:itot+ih) :: xgrid
@@ -752,6 +753,23 @@ module modibm
            call MPI_ABORT(MPI_COMM_WORLD, 1, mpierr)
          end if
        end do
+
+       ! c-grid sections: the level each facet exchanges with (initfac:fack) is the area-weighted
+       ! mean level of its boundary points, rounded. It selects the hydrostatic pressure and
+       ! density of the facet (initfac:facet_saturation_humidity, modEB). Facets without
+       ! sections keep kb.
+       if (dir_align == 0 .and. allocated(fack)) then
+         allocate(facksum(size(fack)), facasum(size(fack)))
+         facksum = 0.
+         facasum = 0.
+         do n = 1, bound_info%nfctsecs
+           m = bound_info%secfacids(n)
+           facksum(m) = facksum(m) + bound_info%secareas(n)*bound_info%bndpts(bound_info%secbndptids(n), 3)
+           facasum(m) = facasum(m) + bound_info%secareas(n)
+         end do
+         where (facasum > 0.) fack = min(max(nint(facksum/facasum), kb), ke)
+         deallocate(facksum, facasum)
+       end if
 
        do n = 1,bound_info%nfctsecs
          m = bound_info%secbndptids(n)
@@ -943,6 +961,7 @@ module modibm
          end if
        end do
      end if ! myid==0
+     if (dir_align == 0 .and. allocated(fack)) call MPI_BCAST(fack, size(fack), MPI_INTEGER, 0, comm3d, mpierr)
 
      ! Pass 1: hand out the section -> boundary-point ids in chunks; a section belongs to
      ! this rank when its boundary point does. (lfctsecsrank is a logical per section.)

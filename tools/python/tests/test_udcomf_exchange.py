@@ -46,11 +46,11 @@ def _fixture(root: Path):
                 ds.createVariable("processed_mask", "i1", ("x", "y"))[:] = [[1, 1], [1, 0]]
             for name in fields:
                 units = ("K" if name == "ta" else "Pa" if name == "pabs" else
-                         "kg kg-1" if name == "qv" else "m s-1" if name.startswith("ws_") else "W m-2")
+                         "%" if name == "rh" else "m s-1" if name.startswith("ws_") else "W m-2")
                 var = ds.createVariable(name, "f4", ("x", "y", "time"))
                 var.units = units
                 var[:] = (300. if name == "ta" else 100000. if name == "pabs" else
-                          0.01 if name == "qv" else 5.)
+                          50. if name == "rh" else 5.)
     return sim
 
 
@@ -76,7 +76,7 @@ class TestExchange(unittest.TestCase):
                 self.assertEqual(float(ds.model_axis_rotation_degrees_from_true_north), 89.5)
                 for absent in ("longitude", "latitude", "z_ground", "crs"):
                     self.assertNotIn(absent, ds.variables)
-                self.assertEqual(float(ds["qv"][0, 0, 0]), np.float32(.01))
+                self.assertEqual(float(ds["rh"][0, 0, 0]), np.float32(50.))
                 self.assertEqual(float(ds["ta"][1, 1, 0]), float(ds["ta"]._FillValue))
                 self.assertEqual(int(ds["pedestrian_mask"][1, 1]), 0)
                 self.assertEqual(len(ds.variables), 28)
@@ -143,7 +143,7 @@ class TestExchange(unittest.TestCase):
             with Dataset(shortwave, "r+") as ds:
                 ds["processed_mask"][0, 0] = 1
             with Dataset(sim.path / "pedestrian_atmosphere.h1p1.001.nc", "r+") as ds:
-                ds["qv"][0, 0, 2] = -1e-9
+                ds["rh"][0, 0, 2] = -1e-3
             with self.assertRaisesRegex(ValueError, "nonnegative"):
                 write_exchange_heights(sim)
             self.assertFalse(list(sim.path.glob("thermal_comfort_inputs*")))

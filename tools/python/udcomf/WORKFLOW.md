@@ -180,9 +180,9 @@ indices need must be present:
 | index | exchange fields read |
 |---|---|
 | `mrt` | the thirteen radiation planes and `solar_zenith` |
-| `utci` | MRT inputs, `ta`, `pabs`, `qv`, `ws_10` |
-| `pet` | MRT inputs, `ta`, `pabs`, `qv`, `ws_local` |
-| `wbgt` | `ta`, `pabs`, `qv`, `ws_local`, the radiation planes, `solar_zenith` |
+| `utci` | MRT inputs, `ta`, `pabs`, `rh`, `ws_10` |
+| `pet` | MRT inputs, `ta`, `pabs`, `rh`, `ws_local` |
+| `wbgt` | `ta`, `pabs`, `rh`, `ws_local`, the radiation planes, `solar_zenith` |
 
 ```bash
 $PY tools/python/udcomf/calculate_indices.py \

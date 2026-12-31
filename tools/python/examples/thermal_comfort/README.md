@@ -103,8 +103,8 @@ repeating the radiation tracing.
 | stage | reads | writes | content of the output |
 |---|---|---|---|
 | preflight | `namoptions`, `prof.inp` | nothing | blockers and cautions in the log |
-| merge (optional) | from every segment: `facEB.<case>.nc`, `<statistics-source>.<case>.nc` | `merged_facEB`, `merged_stats_tkslice` | facet times `t` and `LWout` only; `tha`, `pabs`, `qt`, `ql` at the scalar levels bracketing the heights, `ws_local`, `ws_10`; gaps recorded in attributes |
-| atmosphere | statistics file: `time`, `tha`, `pabs`, `qt`, `ql`, `ws_local`, `ws_10`; `tstatsdump` | `pedestrian_atmosphere` | per record and cell at the receptor height: `ta`, `pabs`, `qv` (interpolated between the bracketing levels), `ws_local`, `ws_10`; time bounds; pedestrian mask |
+| merge (optional) | from every segment: `facEB.<case>.nc`, `<statistics-source>.<case>.nc` | `merged_facEB`, `merged_stats_tkslice` | facet times `t` and `LWout` only; `tha`, `pabs`, `rh` at the scalar levels bracketing the heights, `ws_local`, `ws_10`; gaps recorded in attributes |
+| atmosphere | statistics file: `time`, `tha`, `pabs`, `rh`, `ws_local`, `ws_10`; `tstatsdump` | `pedestrian_atmosphere` | per record and cell at the receptor height: `ta`, `pabs`, `rh` (the solver's relative humidity, interpolated between the bracketing levels), `ws_local`, `ws_10`; time bounds; pedestrian mask |
 | radiation | STL + `facets.inp` + `factypes.inp` (albedo), `solid_c.txt` (fluid cells), `shortwave_forcing` (dni, dsky, sun angles), `timedepsw` (netsw per facet), `timedeplw` (LWsky), `facEB` (`t`, `LWout`) | `pedestrian_shortwave`, `pedestrian_longwave` | per record and cell: `sw_direct_normal` and six `sw_nondirect_*face` planes; six `lw_*face` planes; each the mean over the window `[t - tstatsdump, t)` |
 | exchange | the three per-height files; `namoptions` longitude, latitude, elevation, start date, `xazimuth`, `isolarpos` | `thermal_comfort_inputs` | the 18 fields above on the model grid with cell bounds, time bounds, `solar_zenith` and `solar_azimuth` at the window midpoint, `pedestrian_mask`, `receptor_height`, site attributes |
 | indices | exchange file; comfort parameters JSON | `thermal_comfort_indices` | `mrt`, `pet`, `utci`, `wbgt` in °C, `globe_temperature`, `natural_wet_bulb_temperature`, `validity_flags` bit field, `validity_counts`, the parameters used |
@@ -118,9 +118,9 @@ afterwards.
 | index | exchange fields | upstream files they come from |
 |---|---|---|
 | MRT | 13 radiation planes, `solar_zenith` | `shortwave_forcing`, `timedepsw` + albedo, `timedeplw`, `facEB` `LWout`; geometry for visibility |
-| UTCI | MRT, `ta`, `pabs`, `qv`, `ws_10` | the above plus statistics `tha`, `pabs`, `qt`, `ql`, `ws_10` |
-| PET | MRT, `ta`, `pabs`, `qv`, `ws_local` | the above plus statistics `ws_local` |
-| WBGT | `ta`, `pabs`, `qv`, `ws_local`, 13 radiation planes, `solar_zenith`; not MRT | same sources as PET |
+| UTCI | MRT, `ta`, `pabs`, `rh`, `ws_10` | the above plus statistics `tha`, `pabs`, `rh`, `ws_10` |
+| PET | MRT, `ta`, `pabs`, `rh`, `ws_local` | the above plus statistics `ws_local` |
+| WBGT | `ta`, `pabs`, `rh`, `ws_local`, 13 radiation planes, `solar_zenith`; not MRT | same sources as PET |
 
 With `--indices mrt` the index step requires only the radiation planes of the
 exchange file. `facT` is read by no stage.

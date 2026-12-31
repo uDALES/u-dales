@@ -442,15 +442,15 @@ contains
   !> Legacy canopy energy balance using Beer-Lambert radiation extinction
   !! through cumulative LAI (Qstar-based).
   subroutine vegetation_forcing_legacy
-    use modglobal, only : Qstar, dzf, pref0, rlv, cp, rv, rd, rhoa
-    use modfields, only : thlm, qtm, qtp, thlp, um, vm, wm
+    use modglobal, only : Qstar, dzf, rlv, cp, rv, rd
+    use modfields, only : thlm, qtm, ql0, exnf, presf, rhof, qtp, thlp, um, vm, wm
+    use modthermodynamics, only : air_temperature, saturation_vapor_pressure, saturation_vapor_pressure_slope
     implicit none
     integer :: i, j, k, m
     real :: ladv, decv, clai, rn_top, rn_bot, q_av_leaf
     real :: e_sat, e_vap, d_vap, slope_sat, r_a, omega, qe, qh, gam
-    real :: lsizev, rsv, wind2
+    real :: lsizev, rsv, wind2, tair, qv, pk, rhok
 
-    gam = (cp*pref0*rv)/(rlv*rd)
     do m = 1, veg%npts
       i = veg%ijk(m,1)
       j = veg%ijk(m,2)
@@ -467,10 +467,17 @@ contains
       lsizev = max(veg%lsize(m), 1.0e-6)
       rsv = max(veg%rs(m), 1.0e-6)
 
-      e_sat = 610.8*exp((17.27*(thlm(i,j,k)-273.15))/(thlm(i,j,k)-35.85))
-      e_vap = (qtm(i,j,k) * pref0) / (0.378 * qtm(i,j,k) + 0.622)
+      ! air state of the cell: temperature and vapour, with the hydrostatic pressure and
+      ! density of its level (modthermodynamics, the saturation expression of the model)
+      tair  = air_temperature(thlm(i,j,k), ql0(i,j,k), exnf(k))
+      qv    = qtm(i,j,k) - ql0(i,j,k)
+      pk    = presf(k)
+      rhok  = rhof(k)
+      gam   = (cp*pk*rv)/(rlv*rd)                      ! psychrometric constant [Pa/K]
+      e_sat = saturation_vapor_pressure(tair)
+      e_vap = qv*pk/(rd/rv + (1.-rd/rv)*qv)
       d_vap = max(e_sat - e_vap, 0.)
-      slope_sat = (4098*e_sat)/((thlm(i,j,k)-35.85)**2)
+      slope_sat = saturation_vapor_pressure_slope(tair)
 
       wind2 = max((0.5*(um(i,j,k)+um(i+1,j,k)))**2 &
                 +(0.5*(vm(i,j,k)+vm(i,j+1,k)))**2 &
@@ -478,14 +485,14 @@ contains
       r_a = 130*sqrt(lsizev / sqrt(wind2))
 
       omega = 1/(1 + 2*(gam/(slope_sat+2*gam)) * (rsv/r_a))
-      qe = omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf + (1-omega)*(1/(gam*rsv))*rhoa*cp*d_vap
+      qe = omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf + (1-omega)*(1/(gam*rsv))*rhok*cp*d_vap
       qh = q_av_leaf - qe
 
       vegp%omega(m) = omega
-      vegp%qtR(m) = ladv*(omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf)/(rhoa*rlv)
-      vegp%qtA(m) = ladv*((1-omega)*(1/(gam*rsv))*rhoa*cp*d_vap)/(rhoa*rlv)
-      vegp%qt(m) = vegp%qt(m) + ladv*qe/(rhoa*rlv)
-      vegp%thl(m) = vegp%thl(m) + ladv*qh/(rhoa*cp)
+      vegp%qtR(m) = ladv*(omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf)/(rhok*rlv)
+      vegp%qtA(m) = ladv*((1-omega)*(1/(gam*rsv))*rhok*cp*d_vap)/(rhok*rlv)
+      vegp%qt(m) = vegp%qt(m) + ladv*qe/(rhok*rlv)
+      vegp%thl(m) = vegp%thl(m) + ladv*qh/(rhok*cp)
       qtp(i,j,k) = qtp(i,j,k) + vegp%qt(m)
       thlp(i,j,k) = thlp(i,j,k) + vegp%thl(m)
     end do
@@ -494,15 +501,15 @@ contains
   !> Canopy energy balance using pre-computed absorbed shortwave radiation
   !! per vegetation cell (sveg.inp).
   subroutine vegetation_forcing_sveg
-    use modglobal, only : pref0, rlv, cp, rv, rd, rhoa
-    use modfields, only : thlm, qtm, qtp, thlp, um, vm, wm
+    use modglobal, only : rlv, cp, rv, rd
+    use modfields, only : thlm, qtm, ql0, exnf, presf, rhof, qtp, thlp, um, vm, wm
+    use modthermodynamics, only : air_temperature, saturation_vapor_pressure, saturation_vapor_pressure_slope
     implicit none
     integer :: i, j, k, m
     real :: ladv, q_av_leaf
     real :: e_sat, e_vap, d_vap, slope_sat, r_a, omega, qe, qh, gam
-    real :: lsizev, rsv, wind2
+    real :: lsizev, rsv, wind2, tair, qv, pk, rhok
 
-    gam = (cp*pref0*rv)/(rlv*rd)
     do m = 1, veg%npts
       i = veg%ijk(m,1)
       j = veg%ijk(m,2)
@@ -514,10 +521,17 @@ contains
       lsizev = max(veg%lsize(m), 1.0e-6)
       rsv = max(veg%rs(m), 1.0e-6)
 
-      e_sat = 610.8*exp((17.27*(thlm(i,j,k)-273.15))/(thlm(i,j,k)-35.85))
-      e_vap = (qtm(i,j,k) * pref0) / (0.378 * qtm(i,j,k) + 0.622)
+      ! air state of the cell: temperature and vapour, with the hydrostatic pressure and
+      ! density of its level (modthermodynamics, the saturation expression of the model)
+      tair  = air_temperature(thlm(i,j,k), ql0(i,j,k), exnf(k))
+      qv    = qtm(i,j,k) - ql0(i,j,k)
+      pk    = presf(k)
+      rhok  = rhof(k)
+      gam   = (cp*pk*rv)/(rlv*rd)                      ! psychrometric constant [Pa/K]
+      e_sat = saturation_vapor_pressure(tair)
+      e_vap = qv*pk/(rd/rv + (1.-rd/rv)*qv)
       d_vap = max(e_sat - e_vap, 0.)
-      slope_sat = (4098*e_sat)/((thlm(i,j,k)-35.85)**2)
+      slope_sat = saturation_vapor_pressure_slope(tair)
 
       wind2 = max((0.5*(um(i,j,k)+um(i+1,j,k)))**2 &
                 +(0.5*(vm(i,j,k)+vm(i,j+1,k)))**2 &
@@ -525,14 +539,14 @@ contains
       r_a = 130*sqrt(lsizev / sqrt(wind2))
 
       omega = 1/(1 + 2*(gam/(slope_sat+2*gam)) * (rsv/r_a))
-      qe = omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf + (1-omega)*(1/(gam*rsv))*rhoa*cp*d_vap
+      qe = omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf + (1-omega)*(1/(gam*rsv))*rhok*cp*d_vap
       qh = q_av_leaf - qe
 
       vegp%omega(m) = omega
-      vegp%qtR(m) = ladv*(omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf)/(rhoa*rlv)
-      vegp%qtA(m) = ladv*((1-omega)*(1/(gam*rsv))*rhoa*cp*d_vap)/(rhoa*rlv)
-      vegp%qt(m) = vegp%qt(m) + ladv*qe/(rhoa*rlv)
-      vegp%thl(m) = vegp%thl(m) + ladv*qh/(rhoa*cp)
+      vegp%qtR(m) = ladv*(omega*(slope_sat/(slope_sat+2*gam))*q_av_leaf)/(rhok*rlv)
+      vegp%qtA(m) = ladv*((1-omega)*(1/(gam*rsv))*rhok*cp*d_vap)/(rhok*rlv)
+      vegp%qt(m) = vegp%qt(m) + ladv*qe/(rhok*rlv)
+      vegp%thl(m) = vegp%thl(m) + ladv*qh/(rhok*cp)
       qtp(i,j,k) = qtp(i,j,k) + vegp%qt(m)
       thlp(i,j,k) = thlp(i,j,k) + vegp%thl(m)
     end do

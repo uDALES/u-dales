@@ -40,8 +40,7 @@ def _case(root: Path, *, omit_second_level: bool = False) -> UDBase:
         ds.createVariable("yt", "f4", ("yt",))[:] = sim.yt
         ds.createVariable("receptor_height", "f4", ("receptor_height",))[:] = [1.1, 1.5]
         for name, values in (
-            ("tha", [300., 306.]), ("pabs", [100000., 99000.]),
-            ("qt", [0.012, 0.014]), ("ql", [0.002, 0.002]),
+            ("tha", [300., 306.]), ("pabs", [100000., 99000.]), ("rh", [50., 60.]),
         ):
             data = np.broadcast_to(np.asarray(values[:len(levels)])[None, :, None, None],
                                    (2, len(levels), 2, 2)).copy()
@@ -78,8 +77,8 @@ class TestMultiheightComfort(unittest.TestCase):
                                                [[2700., 3600.], [6300., 7200.]])
                     expected_ta = 300. + (height - 0.75) / 1.5 * 6.
                     self.assertAlmostEqual(float(ds["ta"][0, 0, 0]), expected_ta, places=3)
-                    self.assertAlmostEqual(float(ds["qv"][0, 0, 0]),
-                                           0.010 + (height - 0.75) / 1.5 * 0.002, places=6)
+                    self.assertAlmostEqual(float(ds["rh"][0, 0, 0]),
+                                           50. + (height - 0.75) / 1.5 * 10., places=3)
                     self.assertEqual(float(ds["ws_local"][0, 0, 0]), 1. if height == 1.1 else 2.)
                     self.assertEqual(float(ds["ws_10"][0, 0, 0]), 3.)
                     self.assertEqual(int(ds["valid_mask"][1, 1]), 0)
@@ -119,7 +118,7 @@ class TestMultiheightComfort(unittest.TestCase):
             merged = sim.comf.atmosphere.write_heights(
                 source="merged_stats_tkslice", output_dir=Path(tmp) / "merged")[1.1]
             with Dataset(reference) as a, Dataset(merged) as b:
-                for name in ("ta", "qv", "ws_local", "time"):
+                for name in ("ta", "rh", "ws_local", "time"):
                     np.testing.assert_array_equal(a[name][:], b[name][:])
             np.testing.assert_allclose(sim.comf.statistics_times("merged_stats_tkslice"), [3600., 7200.])
 
@@ -131,13 +130,12 @@ class TestMultiheightComfort(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "windows overlap"):
                 sim.comf.atmosphere.write_heights(source="stats_tkslice")
 
-    def test_does_not_clip_small_negative_qv(self):
+    def test_does_not_clip_small_negative_rh(self):
         with TemporaryDirectory() as tmp:
             sim = _case(Path(tmp))
             with Dataset(sim.path / "stats_tkslice.001.nc", "r+") as ds:
-                ds["qt"][0, :, 0, 0] = 0.001
-                ds["ql"][0, :, 0, 0] = 0.001000001
-            with self.assertRaisesRegex(ValueError, "qv must be nonnegative"):
+                ds["rh"][0, :, 0, 0] = -1e-4
+            with self.assertRaisesRegex(ValueError, "rh must be nonnegative"):
                 sim.comf.atmosphere.write_heights(source="stats_tkslice")
             self.assertFalse(list(sim.path.glob("pedestrian_atmosphere.*.nc")))
 
@@ -153,7 +151,7 @@ class TestMultiheightComfort(unittest.TestCase):
                     original = src[name]
                     dst.createVariable(name, original.dtype, original.dimensions)[:] = original[:]
                 dst.createVariable("zt", "f4", ("zt",))[:] = sim.zt
-                for name in ("tha", "pabs", "qt", "ql"):
+                for name in ("tha", "pabs", "rh"):
                     values = np.zeros((2, len(sim.zt), 2, 2), dtype=np.float32)
                     values[:, :2] = src[name][:]
                     values[:, 2:] = 9999.
@@ -182,7 +180,7 @@ class TestMultiheightComfort(unittest.TestCase):
                 for name, dimension in src.dimensions.items():
                     if name != "receptor_height":
                         dst.createDimension(name, len(dimension))
-                for name in ("time", "zt", "xt", "yt", "tha", "pabs", "qt", "ql", "ws_10"):
+                for name in ("time", "zt", "xt", "yt", "tha", "pabs", "rh", "ws_10"):
                     variable = src[name]
                     dst.createVariable(name, variable.dtype, variable.dimensions)[:] = variable[:]
                 dst.createVariable("receptor_height", "f4").assignValue(1.1)

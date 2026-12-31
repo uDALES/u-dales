@@ -287,10 +287,11 @@ def drag_coefficients(z, L, z0m, z0h):
     return FKAR ** 2 / lm ** 2, FKAR ** 2 / (lm * lh)
 
 
-def qsat_facet(T):
-    """initfac:qsat, the facet saturation humidity (Bolton 1980) [kg/kg]."""
-    gres = 611.00 * np.exp(17.27 * (T - 273.15) / (T - 35.85))
-    return 0.62198 * 0.01 * gres / (1000 - 0.01 * gres)
+def qsat_facet(T, p):
+    """initfac:facet_saturation_humidity, the facet saturation humidity [kg/kg]: the model's Tetens
+    expression (modthermodynamics:saturation_humidity) at the pressure p [Pa] of the facet's level."""
+    es = 610.78 * np.exp(17.27 * (T - 273.16) / (T - 35.86))
+    return RD / RV * es / (p - (1 - RD / RV) * es)
 
 
 def moist_flux(resa, qtair, qwall, hurel, resc=200.0, ress=50.0, cveg=0.8):

@@ -125,7 +125,7 @@ alter the physics.
 | `udcomf/schedule.py` | Reads `tstatstart`, `tstatsdump`, `tstatsgap` and `tsample` with the solver defaults, derives window bounds and midpoints from saved record times, and checks that records do not overlap. |
 | `udcomf/udcomf_io.py` | Merges warm-start segments into `merged_facEB` (facet `t` and `LWout` only) and `merged_stats_tkslice` (the comfort subset), preserving real gaps and rejecting overlaps/schema changes. |
 | `udcomf/sources.py` | Names of the statistics and facet files the pipeline can read (`stats_t`, `stats_tkslice`, `merged_stats_tkslice`; `facEB`, `merged_facEB`) and one loader for them. |
-| `udcomf/udcomf_atmosphere.py` | Extracts `ta`, `pabs`, `qv`, `ws_local`, and `ws_10` from gathered `stats_t` or `stats_tkslice`. |
+| `udcomf/udcomf_atmosphere.py` | Extracts `ta`, `pabs`, `rh`, `ws_local`, and `ws_10` from gathered `stats_t` or `stats_tkslice`. |
 | `udcomf/udcomf_radiation.py` | Builds receptor grids, traces first-hit rays, and calculates six shortwave and six longwave receiving-plane irradiances plus local DNI. |
 | `udcomf/checkpoints.py` | Exact preceding-window integration, atomic per-record/per-tile radiation checkpoints, manifest validation, and NetCDF consolidation. |
 | `udcomf/udcomf_export.py` | Preflight audit and the per-height exchange writer. |
@@ -169,11 +169,15 @@ the hydrostatic base-state pressure `presf` in Pa. The `p0` output remains the
 dynamic kinematic pressure in `m2 s-2`; it is not suitable for humidity or
 temperature conversion.
 
-The solver-side `rh` uses the model's existing Tetens saturation expression.
-The common comfort engine intentionally does not consume this `rh`: it derives
-humidity from `ta`, `qv`, and `pabs` using one common Buck/Liljegren convention
-for every model. Solver `rh` remains useful for direct diagnostics and
-observation comparisons.
+`es` is `modthermodynamics:saturation_vapor_pressure`, the one Tetens
+expression of the model, which the saturation adjustment, the facet skin
+humidity and the canopy energy balance share. The comfort engine consumes the
+solver's `rh` directly: it is interpolated to the receptor height, carried
+through the exchange file and handed to PET and UTCI as it is. The only
+humidity quantity derived afterwards is the vapour pressure the WBGT wick
+balance needs, `e = rh/100 es_Buck(ta)`, with the Buck saturation curve of
+that balance, so the wick sees `e/es = rh/100` exactly and no second
+humidity convention enters.
 
 ### New output variables
 
@@ -298,16 +302,17 @@ For each configured height, `UDComfAtmosphere.write_heights`:
 
 - opens gathered `stats_t` or `stats_tkslice` through UDBase;
 - reads only the scalar levels bracketing that height;
-- linearly interpolates saved `tha`, `pabs`, `qt`, and `ql` in physical height;
-- writes `ta=tha`, `qv=qt-ql`, and `pabs`;
+- linearly interpolates saved `tha`, `pabs` and `rh` in physical height;
+- writes `ta=tha`, `pabs` and `rh`;
 - copies the solver-saved `ws_local` plane for the matching height and the
   solver-saved `ws_10` plane; it never derives speed from mean u/v;
 - requires fluid cells at the receptor and both interpolation levels;
 - writes every saved record by default (or the requested subset), with
   `time_bounds` equal to `[t - tstatsdump, t)` for each record time `t`.
 
-Negative `qv`, missing bracketing levels, duplicate/missing times, mismatched
-height coordinates, or grid disagreement are hard errors.
+Negative `rh`, a statistics file without `rh` (uDALES writes it when `ltempeq`
+and `lmoist` are both enabled), missing bracketing levels, duplicate/missing
+times, mismatched height coordinates, or grid disagreement are hard errors.
 
 ## Receptor radiation physics
 
@@ -408,7 +413,7 @@ Required atmospheric and radiative fields are:
 
 | Group | Variables | Units |
 |---|---|---|
-| Atmosphere | `ta`, `pabs`, `qv`, `ws_local`, `ws_10` | K, Pa, kg kg-1, m s-1, m s-1 |
+| Atmosphere | `ta`, `pabs`, `rh`, `ws_local`, `ws_10` | K, Pa, %, m s-1, m s-1 |
 | Shortwave | `sw_direct_normal`; `sw_nondirect_{up,down,north,south,east,west}face` | W m-2 |
 | Longwave | `lw_{up,down,north,south,east,west}face` | W m-2 |
 
@@ -449,12 +454,13 @@ resolved human geometry.
 
 ### Humidity shared by PET, UTCI, and WBGT
 
-The common engine derives vapour pressure from `qv` and `pabs` and relative
-humidity from the Buck liquid-water saturation equation in
-`thermalcomfort/physics.py`. Slight supersaturation - relative humidity above
-100 percent by no more than `supersaturation_tolerance_percent` (default 5) -
-is treated as exactly saturated in every index input (`RH=100`, `e=es`, and a
-saturated `qv` for the WBGT sensor balance) and flagged with bit 32, because
+The common engine takes the relative humidity `rh` of the exchange file as
+given (for uDALES the solver's own output) and derives only the vapour
+pressure the WBGT sensor balance needs, with the Buck liquid-water saturation
+equation of that balance in `thermalcomfort/physics.py`. Slight
+supersaturation - relative humidity above 100 percent by no more than
+`supersaturation_tolerance_percent` (default 5) - is treated as exactly
+saturated in every index input (`RH=100`, `e=es`) and flagged with bit 32, because
 time averaging of the convex saturation curve and vertical interpolation
 between saturated levels legitimately produce small overshoots. Bit 32 is
 raised only when the overshoot exceeds 0.01 percent, so float32 storage
@@ -464,10 +470,8 @@ to zero restores strict rejection. This guarantees the same humidity
 convention for every model supplying the exchange format.
 
 ```text
-epsilon = 18.015/28.97
-e = qv*pabs/[epsilon + (1-epsilon)*qv]
 es = 100*1.004*6.1121*exp[17.502*(ta-273.15)/(ta-32.18)]
-RH = 100*e/es
+e = RH/100 * es
 ```
 
 ### PET
@@ -887,8 +891,8 @@ live in separate `<kind>/h<height>/` directories. The single-height
 `write_radiation` call retains its existing filenames and checkpoint path.
 
 The atmospheric exporter reads only the saved scalar levels bracketing the
-requested heights. It writes `ta` from saved `tha`, `pabs`, `qv` from saved
-`qt-ql`, and the saved `ws_local` and `ws_10` means. It never calculates wind
+requested heights. It writes `ta` from saved `tha`, `pabs`, `rh`, and the
+saved `ws_local` and `ws_10` means. It never calculates wind
 speed from time-mean velocity components. Gathered statistics must contain
 each requested record, the complete `ws_local` height coordinate, and all
 bracketing scalar levels; missing data are rejected. Valid cells must be fluid
@@ -970,8 +974,8 @@ output = calculate_indices(
 
 `indices` selects which of `mrt`, `pet`, `utci` and `wbgt` are calculated
 (default: all). MRT reads the radiation planes and the solar zenith; UTCI
-adds `ta`, `pabs`, `qv` and `ws_10`; PET adds `ta`, `pabs`, `qv` and
-`ws_local`; WBGT reads `ta`, `pabs`, `qv`, `ws_local` and the radiation planes
+adds `ta`, `pabs`, `rh` and `ws_10`; PET adds `ta`, `pabs`, `rh` and
+`ws_local`; WBGT reads `ta`, `pabs`, `rh`, `ws_local` and the radiation planes
 but not MRT. Only those fields are required and read, so a radiation-only
 exchange file is enough for MRT.
 
@@ -1018,7 +1022,7 @@ equivalent, not 80 W total-body power. UTCI uses that
 library's unrounded operational calculation with `ws_10`; outside the
 temperature, radiant-temperature, wind and vapour-pressure domain of the
 parameter file it is missing and flagged, not extrapolated. PET uses `ws_local` and actual pressure.
-Both receive RH derived from `qv` and `pabs`. Supersaturation within the
+Both receive the exchange `rh` as it is. Supersaturation within the
 configured tolerance is capped to saturation and flagged with bit 32; larger
 overshoots are flagged invalid, never silently altered.
 

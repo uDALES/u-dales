@@ -61,8 +61,7 @@ def _small_case(root: Path):
     profiles = {
         "tha": np.array([temperature, temperature]),
         "pabs": np.array([101325.0, 101325.0]),
-        "qt": np.array([0.010, 0.010]),
-        "ql": np.array([0.0, 0.0]),
+        "rh": np.array([50.0, 50.0]),
     }
 
     def load_stats(name, *, time_index=None, vertical_indices=None):
@@ -130,7 +129,7 @@ class TestEndToEndComfort(unittest.TestCase):
                 self.assertEqual(result["mrt"].dimensions, ("x", "y", "time"))
                 self.assertEqual(len(source.dimensions["time"]), 6)
                 np.testing.assert_allclose(source["time_bounds"][:, 0], targets - 900.)
-                np.testing.assert_allclose(source["qv"][0, 0, :], 0.010, atol=1e-7)
+                np.testing.assert_allclose(source["rh"][0, 0, :], 50.0, atol=1e-4)
                 np.testing.assert_allclose(result["mrt"][0, 0, :], 25.0, atol=2e-4)
                 for name in ("pet", "utci", "wbgt"):
                     self.assertTrue(np.isfinite(result[name][0, 0, :]).all())

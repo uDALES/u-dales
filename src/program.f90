@@ -41,7 +41,7 @@ program uDALES
   use vegetation,        only : init_vegetation, vegetation_forcing
   use modpurifiers,      only : createpurifiers,purifiers
   use modheatpump,       only : init_heatpump,heatpump,exit_heatpump
-  use initfac,           only : readfacetfiles
+  use initfac,           only : readfacetfiles, init_facet_qsat
   use modEB,             only : initEB,EB
   use moddriver,         only : initdriver
   use modchecksim,       only : initchecksim,checksim
@@ -116,6 +116,7 @@ program uDALES
   call calcfluidvolumes
 
   call readinitfiles
+  call init_facet_qsat   ! facet saturation humidity at the hydrostatic pressure presf diagnosed above
 
   call createscals
 

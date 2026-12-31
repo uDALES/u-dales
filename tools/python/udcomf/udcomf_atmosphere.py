@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from udbase import UDBase
 
 
-_FIELD_UNITS = {"ta": "K", "pabs": "Pa", "qv": "kg kg-1", "ws_local": "m s-1", "ws_10": "m s-1"}
+_FIELD_UNITS = {"ta": "K", "pabs": "Pa", "rh": "%", "ws_local": "m s-1", "ws_10": "m s-1"}
 
 
 class UDComfAtmosphere:
@@ -35,12 +35,14 @@ class UDComfAtmosphere:
         heights: tuple[float, ...] | None = None,
         output_dir: Path | None = None, overwrite: bool = False,
     ) -> dict[float, Path]:
-        """Write ta, pabs, qv and saved mean speeds for every selected height.
+        """Write ta, pabs, rh and saved mean speeds for every selected height.
 
         ``source`` is ``stats_t``, ``stats_tkslice`` or the warm-start
         ``merged_stats_tkslice`` written by :func:`merge_statistics_outputs`.
         Every saved statistics record becomes one output record: the mean
-        over the ``tstatsdump`` seconds preceding its timestamp.
+        over the ``tstatsdump`` seconds preceding its timestamp. ``rh`` is the
+        solver's relative humidity (uDALES writes it when ``ltempeq`` and
+        ``lmoist`` are both enabled); nothing is recomputed here.
         """
         if source not in STATISTICS_SOURCES:
             raise ValueError(f"source must be one of {list(STATISTICS_SOURCES)}")
@@ -103,6 +105,14 @@ class UDComfAtmosphere:
             receptor = sim.comf.radiation.receptor_grid(height)
             masks[height] = receptor.valid & ~solid[:, :, lo] & ~solid[:, :, hi]
 
+        try:
+            load("rh", time_index=0, vertical_indices=needed[:1])
+        except Exception as exc:  # the loaders raise their own types for a missing variable
+            raise ValueError(
+                f"{source_path.name} lacks rh: the comfort indices use the solver's relative "
+                "humidity, which uDALES writes when ltempeq and lmoist are both enabled"
+            ) from exc
+
         saved_times = validate_statistics_times(load("time"), schedule)
         records = np.arange(saved_times.size)
         record_times = saved_times[records]
@@ -144,19 +154,17 @@ class UDComfAtmosphere:
                     self._write_field(ds, "ws_local", wind, masks[height], output_index, nonnegative=True)
                     self._write_field(ds, "ws_10", ws_10, masks[height], output_index, nonnegative=True)
 
-                for source_name, output_name in (("tha", "ta"), ("pabs", "pabs")):
+                # ta and pabs must be positive; rh is the solver's relative humidity, uncapped
+                # so that supersaturation stays visible, and only has to be nonnegative here
+                for source_name, output_name, check in (("tha", "ta", "positive"),
+                                                        ("pabs", "pabs", "positive"),
+                                                        ("rh", "rh", "nonnegative")):
                     values = np.asarray(
                         load(source_name, time_index=int(record), vertical_indices=needed), dtype=float
                     )
                     for height, ds in datasets.items():
                         self._write_field(ds, output_name, interpolate(values, height),
-                                          masks[height], output_index, positive=True)
-                qt = np.asarray(load("qt", time_index=int(record), vertical_indices=needed), dtype=float)
-                ql = np.asarray(load("ql", time_index=int(record), vertical_indices=needed), dtype=float)
-                for height, ds in datasets.items():
-                    qv = interpolate(qt, height) - interpolate(ql, height)
-                    self._write_field(ds, "qv", qv, masks[height],
-                                      output_index, nonnegative=True)
+                                          masks[height], output_index, **{check: True})
             for ds in datasets.values():
                 ds.close()
             datasets.clear()
