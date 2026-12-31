@@ -35,6 +35,7 @@ module modEB
   character(80),dimension(1,4) :: tncstatT, tncstatEB
   real, allocatable :: varsT(:,:,:), varsEB(:,:)
   real, allocatable :: lwemis(:), lwradj(:), lwirr(:), lwirrold(:) !calclw work arrays
+  real, allocatable :: faclwlin(:) !EB: linearised extra emission 4 eps sigma T_n^3 (T_n+1 - T_n) [W/m2]
   logical :: lwwarm = .false. !calclw: facLWin holds a previous solution to start from
   real :: lwrho = -1.
   integer :: lwsteps = 1  !passes over which the calclw iteration contracts by lwrho
@@ -44,11 +45,7 @@ module modEB
   !shortwave (udprep net_shortwave_reflections): the error of the returned
   !irradiance is below rad_atol + rad_rtol*|irradiance| on every facet
   real, parameter :: rad_rtol = 1.e-3, rad_atol = 0.1 ![-], [W/m2]
-  !explicit facet emission and sensible heat flux limit the EB interval to
-  !ebsafety times the thermal relaxation time of the outer facet layer
-  real, parameter :: hcnom = 20. !nominal convective heat transfer coefficient [W/m2K]
-  real, parameter :: ebsafety = 0.5
-  logical :: ebnoted = .false.  !NOTE on the limited EB interval printed
+  real, parameter :: hcnom = 20. !nominal heat transfer coefficient for the dtEB warning [W/m2K]
 
   save
 
@@ -263,15 +260,14 @@ contains
 
   subroutine initEB
     !initialise everything necessary to calculate the energy balance
-    use modglobal, only:AM, BM,CM,DM,EM,FM,GM, HM, IDM, inAM, bb,w,dumv,Tdash, nfcts,nfaclyrs, dtEB, timee, tnextEB, tEB
-    use modmpi, only:myid, comm3d, mpierr, abort_all_ranks, MY_REAL
+    use modglobal, only:AM, BM,CM,DM,EM,FM,GM, HM, IDM, inAM, bb,w,dumv,Tdash, nfcts,nfaclyrs
+    use modmpi, only:myid, comm3d, mpierr, abort_all_ranks
     use modstat_nc,only: open_nc, define_nc,ncinfo,writestat_dims_nc
     use initfac, only: facem, facalb, facets, faccp, facd
     use netcdf, only: nf90_redef, nf90_enddef, nf90_put_att, nf90_get_att, nf90_inq_varid, nf90_global, nf90_noerr
     integer :: j,m,n,nbadem,iret,varid
     logical :: oldfile
     logical :: badem
-    real :: dtlim
     character(80) :: convention
 
     if (.not. lEB) return
@@ -286,7 +282,7 @@ contains
           'outside [0, 1] in factypes.inp (first: facet ', n, ', type ', facets(n), ', emissivity ', facem(n), ')'
         badem = .true.
       end if
-      !the outer layer needs heat capacity, or its relaxation time (ebdtlimit) is zero
+      !the column scheme needs heat capacity in the outer layer
       nbadem = count(facets(1:nfcts) >= -100 .and. (faccp(1:nfcts, 1) <= 0. .or. facd(1:nfcts, 1) <= 0.))
       if (nbadem > 0) then
         n = findloc(facets(1:nfcts) >= -100 .and. (faccp(1:nfcts, 1) <= 0. .or. facd(1:nfcts, 1) <= 0.), &
@@ -303,23 +299,13 @@ contains
           'outside [0, 1] in factypes.inp (first: facet ', n, ', type ', facets(n), ', albedo ', facalb(n), ')'
         badem = .true.
       end if
-
-      !the first EB interval obeys the same stability limit as the later ones
-      if (.not. badem) then
-        dtlim = ebdtlimit()
-        if (dtlim < dtEB) then
-          write(*, '(A,F10.2,A,F10.2,A)') 'NOTE: facet energy balance interval limited to ', dtlim, &
-            ' s (dtEB = ', dtEB, ' s) by the thermal relaxation time of the outer facet layers'
-          ebnoted = .true.
-        end if
-        !the interval runs from the last EB time tEB, which a restart may have
-        !left before timee
-        tnextEB = min(tnextEB, max(timee, tEB + dtlim))
-      end if
     end if
     call MPI_BCAST(badem, 1, MPI_LOGICAL, 0, comm3d, mpierr)
     if (badem) call abort_all_ranks(1)
-    call MPI_BCAST(tnextEB, 1, MY_REAL, 0, comm3d, mpierr)
+    if (myid == 0) then
+      allocate(faclwlin(1:nfcts)); faclwlin = 0.
+      call checkdtEB
+    end if
 
     allocate(AM(1:nfaclyrs+1,1:nfaclyrs+1))
     allocate(inAM(1:nfaclyrs+1,1:nfaclyrs+1))
@@ -375,8 +361,11 @@ contains
       !facet radiation in the K_down, K_up, L_down, L_up convention: incident and
       !outgoing fluxes, so K* = Kin - Kout = netsw and L* = LWin - LWout. The
       !terms are those applied over the EB interval ending at the record time:
-      !hf, ef are interval means, longwave is evaluated from the facet
-      !temperatures at the start of the interval (the previous facT record).
+      !hf, ef are interval means, LWin is evaluated from the facet temperatures
+      !at the start of the interval (the previous facT record), and LWout is what
+      !the facet itself lost, with its emission linearised about that temperature:
+      !eps sigma T_n^4 + 4 eps sigma T_n^3 (T_n+1 - T_n) + (1 - eps) LWin. The
+      !other facets received it without the second term (see EB).
       call ncinfo(ncstatEB( 1,:),'netsw', 'Net shortwave', 'W/m^2','ft')
       call ncinfo(ncstatEB( 2,:),'LWin', 'Incoming longwave', 'W/m^2','ft')
       call ncinfo(ncstatEB( 3,:),'LWout', 'Outgoing longwave (emitted + reflected)', 'W/m^2','ft')
@@ -424,24 +413,34 @@ contains
 
   end subroutine initEB
 
-  real function ebdtlimit()
-    !Largest stable EB interval. Facet emission (calclw) and the sensible heat
-    !flux are explicit, so the outer layer must not relax within one interval:
-    !the column scheme becomes unstable above about 1.2 tau, with
-    !tau = C1 d1 / (2 (4 eps sigma T^3 + hc)) at the current surface temperature
-    !and a nominal convective coefficient hc. Returns min(dtEB, ebsafety*tau).
+  subroutine checkdtEB
+    !Warn (rank 0) if dtEB exceeds the thermal relaxation time of the outer layer,
+    !  tau = C1 d1/(2 (4 eps sigma T^3 + hcnom)).
+    !Emission is implicit, but the sensible heat flux from the LES is explicit, so
+    !facet temperatures can oscillate when dtEB is well above tau. dtEB is not changed.
     use modglobal, only: nfcts, boltz, dtEB
     use initfac, only: facem, faccp, facd, facT, facets
-    integer :: n
-    real :: tau
+    integer :: n, nabove, nmin
+    real :: tau, taumin
 
-    ebdtlimit = dtEB
+    nabove = 0
+    nmin = 0
+    taumin = huge(taumin)
     do n = 1, nfcts
       if (facets(n) < -100) cycle
-      tau = faccp(n, 1)*facd(n, 1)/(2.*(4.*facem(n)*boltz*max(facT(n, 1), 250.)**3 + hcnom))
-      ebdtlimit = min(ebdtlimit, ebsafety*tau)
+      tau = faccp(n, 1)*facd(n, 1)/(2.*(4.*facem(n)*boltz*facT(n, 1)**3 + hcnom))
+      if (dtEB > tau) nabove = nabove + 1
+      if (tau < taumin) then
+        taumin = tau
+        nmin = n
+      end if
     end do
-  end function ebdtlimit
+    if (nabove > 0) then
+      write(*, '(A,G0.4,A,I0,A,G0.4,A,I0,A,I0,A)') 'WARNING: dtEB = ', dtEB, ' s exceeds the thermal relaxation '// &
+        'time of the outer layer on ', nabove, ' facets (shortest: ', taumin, ' s, facet ', nmin, ', type ', facets(nmin), ')'
+      write(*, '(A)') '         The sensible heat flux is explicit: facet temperatures can oscillate. Consider a smaller dtEB.'
+    end if
+  end subroutine checkdtEB
 
   subroutine calclw
     !Longwave exchange between facets and the sky, including multiple reflections.
@@ -464,14 +463,15 @@ contains
     !it continues with the last iterate and prints a WARNING with the bound.
     !On exit facLWin = L_down and facLWout = L_up, so the net longwave of a facet
     !is L* = facLWin - facLWout = eps_n (L_down_n - sigma T_n^4) to within the
-    !convergence criterion.
+    !convergence criterion. EB replaces the facet's own emission in it by its
+    !linearisation about T_n; the exchange between facets is always at T_n.
     !Given reciprocity (A_n F_nm = A_m F_mn) and closure (sum_m F_nm + svf_n = 1),
     !   sum_n A_n L*_n = sum_n A_n svf_n (L_sky - L_up_n),
     !i.e. the net longwave gain of the surface is exactly its exchange with the
     !sky. Uniform T with L_sky = sigma T^4 gives L* = 0 on every facet, to
     !within the convergence criterion.
     use modglobal, only:nfcts, boltz, skyLW, nnz, timee
-    use initfac, only:facem, vf, svf, facT, facLWin, facLWout, vfsparse, ivfsparse, jvfsparse
+    use initfac, only:facem, svf, facT, facLWin, facLWout, vfsparse, ivfsparse, jvfsparse
     real :: change, bound
     integer :: it, iret, n, nworst
     logical :: converged
@@ -553,14 +553,10 @@ contains
       real, intent(out) :: i(:)
       integer :: n
 
-      if (lvfsparse) then
-        i = 0.
-        do n = 1, nnz
-          i(ivfsparse(n)) = i(ivfsparse(n)) + vfsparse(n)*j(jvfsparse(n))
-        end do
-      else
-        i = matmul(vf(1:nfcts, 1:nfcts), j)
-      end if
+      i = 0.
+      do n = 1, nnz
+        i(ivfsparse(n)) = i(ivfsparse(n)) + vfsparse(n)*j(jvfsparse(n))
+      end do
     end subroutine reflected
 
   end subroutine calclw
@@ -626,11 +622,11 @@ contains
     !calculates the energy balance for every facet
     use modglobal, only: nfcts, boltz, tEB, BM,CM,DM,EM,FM,GM,HM, inAM, bb,w, dumv, timee, dtEB, tnextEB, rk3step, cp, lEB, lwriteEBfiles,nfaclyrs
     use modfields, only: rhof
-    use initfac, only: faclam, faccp, netsw, fachfi, facT, facLWin, facLWout, facalb, faca,facefi,facf,facets,facTdash,facqsat,facwsoil,facf,fachurel,facd,fack
+    use initfac, only: faclam, faccp, facem, netsw, fachfi, facT, facLWin, facLWout, facalb, faca,facefi,facf,facets,facTdash,facqsat,facwsoil,facf,fachurel,facd,fack
     use modmpi, only: myid, comm3d, mpierr, MY_REAL
     use modstat_nc, only : writestat_nc, writestat_1D_nc, writestat_2D_nc
     real  :: ca = 0., cb = 0.
-    real  :: dtlim
+    real  :: dlw, Tn !d(emission)/dT at Tn [W/m2K], surface temperature at the start of the step
     integer :: n, m,i,j
 
     if (.not. (lEB)) return
@@ -665,6 +661,29 @@ contains
         !
         !-> T(n+1)=(F-G*dt)^-1*(F*T+w*dt)
         !where F=(C + D*A^-1*B), G=(E*A^-1*B), w=(E*A^-1*bb)
+        !
+        !The first row of A*T' = bb + B*T is the surface energy balance
+        !  -lambda T'_1 = K* + eps L_down - eps sigma T_n+1^4 + H + E.
+        !Backward Euler with the facet's own emission linearised about the surface
+        !temperature T_n at the start of the step (Taylor expansion),
+        !  eps sigma T_n+1^4 ~ eps sigma T_n^4 + 4 eps sigma T_n^3 (T_n+1 - T_n)
+        !                    = -3 eps sigma T_n^4 + 4 eps sigma T_n^3 T_n+1,
+        !and with facLWin - facLWout = eps L_down - eps sigma T_n^4 from calclw:
+        !  bb(1)   = -(K* + facLWin - facLWout + 4 eps sigma T_n^4 + H + E)/lambda
+        !  BM(1,1) =  4 eps sigma T_n^3/lambda
+        !(facLWin - facLWout + eps sigma T_n^4 is the absorbed longwave eps L_down,
+        !the other 3 eps sigma T_n^4 the constant part of the linearised emission).
+        !BM(1,1) enters G and T'(n+1), not F: F*T is the heat stored in the column,
+        !which leaves out the change of T'_1 for all surface fluxes. Including it
+        !for the emission alone adds a spurious heat capacity, of order the
+        !radiative Biot number 4 eps sigma T^3 d/lambda, that does not vanish for
+        !small time steps.
+        !
+        !Accepted imbalance: the other facets and the sky receive eps sigma T_n^4
+        !(calclw), but the facet loses faclwlin = 4 eps sigma T_n^3 (T_n+1 - T_n)
+        !more. The net longwave of all facets therefore differs from their exchange
+        !with the sky by sum_n A_n faclwlin_n in each step.
+        !Absorbed longwave, H (from the LES) and E stay explicit.
 
 
         do n = 1, nfcts
@@ -672,10 +691,10 @@ contains
 
           !calculate wallflux and update surface temperature
           !! define time dependent fluxes
-          !net surface flux. Longwave is explicit: L* = facLWin - facLWout from the
-          !facet temperatures at the start of the step, the same emission calclw
-          !sends to the other facets and the sky, so the exchange conserves energy.
-          bb(1) = -(netsw(n) + facLWin(n) - facLWout(n) + fachfi(n) + facefi(n))/faclam(n, 1)
+          !part of the net surface flux that does not depend on T_n+1 (see above)
+          Tn = facT(n, 1)
+          dlw = 4.*facem(n)*boltz*Tn**3
+          bb(1) = -(netsw(n) + facLWin(n) - facLWout(n) + dlw*Tn + fachfi(n) + facefi(n))/faclam(n, 1)
 
           !!define the matrices to solve wall heat flux
           !! CREATE MATRICES BASED ON WALL PROPERTIES
@@ -696,13 +715,14 @@ contains
             i=i+1
           end do
           CM(nfaclyrs+1,nfaclyrs+1)=1.
-          !BM(1,1) stays 0 (set in initEB): emission is explicit, see bb(1)
+          BM(1,1) = 0. !not in the storage matrix F, see above
 
 
           w = matmul(EM, matmul(inAM,bb))*tEB !easier than loop and sum
           HM = matmul(inAM,BM)
           FM = CM + matmul(DM,HM)
-          GM = matmul(EM,HM)
+          BM(1,1) = dlw/faclam(n, 1) !implicit part of the linearised emission
+          GM = matmul(EM,matmul(inAM,BM))
           HM = FM-GM*tEB
           if (nfaclyrs == 3) then
             GM = matinv4(HM)
@@ -713,6 +733,7 @@ contains
           dumv = matmul(GM, (matmul(FM,facT(n,:))+w))
 
           facT(n, :) = dumv
+          faclwlin(n) = dlw*(facT(n, 1) - Tn)
           !calculate Temperature gradient dT/dz=>Tdash so we can output it
           !ground heat flux = lambda dT/dz
           w = matmul(BM, dumv)
@@ -733,7 +754,7 @@ contains
             allocate(varsEB(nfcts,nstatEB))
             varsEB(:,1) = netsw(1:nfcts)
             varsEB(:,2) = facLWin(1:nfcts)
-            varsEB(:,3) = facLWout(1:nfcts)
+            varsEB(:,3) = facLWout(1:nfcts) + faclwlin(1:nfcts) !lost by the facet
             varsEB(:,4) = fachfi(1:nfcts)
             varsEB(:,5) = facefi(1:nfcts)
             varsEB(:,6) = facwsoil(1:nfcts)
@@ -752,16 +773,7 @@ contains
         end if
 
         tEB = timee !set time of last calculation of energy balance to current time
-        dtlim = ebdtlimit()
-        if (dtlim < dtEB) then
-          !stability limit of the explicit surface fluxes (see ebdtlimit)
-          if (.not. ebnoted) write(*, '(A,F10.2,A,F10.2,A)') 'NOTE: facet energy balance interval limited to ', &
-            dtlim, ' s (dtEB = ', dtEB, ' s) by the thermal relaxation time of the outer facet layers'
-          ebnoted = .true.
-          tnextEB = timee + dtlim
-        else
-          tnextEB = NINT((timee + dtEB))*1.0  !rounded to nearest integer  (e.g. if current time is 10.013s and dtEb=10s, then the next energy balance will be calculated at t>=20s)
-        end if
+        tnextEB = NINT((timee + dtEB))*1.0  !rounded to nearest integer  (e.g. if current time is 10.013s and dtEb=10s, then the next energy balance will be calculated at t>=20s)
         !write (*, *) "time, time next EB", timee, tnextEB
 
         do n = 1, nfcts

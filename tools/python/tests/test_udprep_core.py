@@ -923,23 +923,42 @@ class TestRadiationSection(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unknown direct shortwave method"):
                     section.calc_direct_sw(np.array([0.0, 0.0, 1.0]), 800.0, method=method)
 
-    def test_run_short_wave_skip_removes_full_vf_text_intermediate(self):
+    def test_run_short_wave_skip_still_writes_missing_vfsparse(self):
+        # A case preprocessed with dense view factors has cached shortwave
+        # outputs but no vfsparse.inp, which the solver needs (#457).
         with TemporaryDirectory() as temp_dir:
             case_dir = Path(temp_dir)
             sim = DummySim(expnr="321", path=case_dir)
-            sim.lvfsparse = False
-            section = RadiationSection("radiation", {"view3d_out": 0}, sim=sim, defaults={})
+            section = RadiationSection("radiation", {}, sim=sim, defaults={})
+            section.lEB = True
+            section.lvfsparse = True
+            section.maxD = 100.0
+            section.calc_view_factors = mock.Mock()
+            section.save_param = mock.Mock()
 
             (case_dir / "Sdir.txt").write_text("1.0\n", encoding="ascii")
             (case_dir / "netsw.inp.321").write_text("1.0\n", encoding="ascii")
             (case_dir / "shortwave_forcing.321.nc").write_bytes(b"cached")
             (case_dir / "vf.nc.inp.321").write_bytes(b"netcdf placeholder")
-            vf_path = case_dir / "vf.txt"
-            vf_path.write_text("stale view3d text output\n", encoding="ascii")
 
             section.run_short_wave()
+            section.calc_view_factors.assert_called_once_with(maxD=100.0)
 
-            self.assertFalse(vf_path.exists())
+            (case_dir / "vfsparse.inp.321").write_text("1 2 0.5\n", encoding="ascii")
+            section.run_short_wave()
+            section.calc_view_factors.assert_called_once()
+            # nnz missing from the namelist, then matching, then stale
+            section.save_param.assert_called_once_with("nnz", 1)
+            sim.nnz = 1
+            section.run_short_wave()
+            section.save_param.assert_called_once()
+            sim.nnz = 7
+            section.run_short_wave()
+            self.assertEqual(section.save_param.call_args_list, [mock.call("nnz", 1)] * 2)
+
+            section.lvfsparse = False
+            with self.assertRaisesRegex(ValueError, "no longer supported"):
+                section.run_short_wave()
 
     def test_run_short_wave_recomputes_on_signature_mismatch(self):
         # P5 remainder: outputs that exist with a STALE signature sidecar must
@@ -1221,6 +1240,7 @@ class TestRadiationSection(unittest.TestCase):
             sim = types.SimpleNamespace(path=case_dir, expnr="001", ltrees=False)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
             section.ltimedepsw = True
+            section.lEB = False
 
             (case_dir / "Sdir.nc").write_bytes(b"cached")
             (case_dir / "shortwave_forcing.001.nc").write_bytes(b"cached")
@@ -1245,6 +1265,7 @@ class TestRadiationSection(unittest.TestCase):
             sim = types.SimpleNamespace(path=case_dir, expnr="001", ltrees=False)
             section = RadiationSection("radiation", {}, sim=sim, defaults={})
             section.ltimedepsw = True
+            section.lEB = False
             section.runtime, section.dtSP = 20.0, 10.0
             section.year, section.month, section.day = 2020, 6, 21
             section.hour, section.minute, section.second = 12, 0, 0
@@ -1359,15 +1380,15 @@ class TestRadiationSection(unittest.TestCase):
         section = RadiationSection("radiation", {}, sim=sim, defaults={})
         section.view_factor_policy = "strict"
         section.view3d_out = 0
-        section.lvfsparse = False
+        section.lvfsparse = True
         section.maxD = 1000.0
+        section.save_param = mock.Mock()
         return section
 
     @staticmethod
     def _enter_view3d_mocks(stack):
         fake_vf = mock.MagicMock()
         fake_vf.nnz = 5
-        fake_vf.toarray.return_value = np.zeros((3, 3))
         mocks = stack.enter_context(
             mock.patch.multiple(
                 "udprep.udprep_radiation",
@@ -1378,13 +1399,33 @@ class TestRadiationSection(unittest.TestCase):
                 compute_svf=mock.DEFAULT,
                 validate_view_factors=mock.DEFAULT,
                 write_svf=mock.DEFAULT,
-                write_vf=mock.DEFAULT,
+                count_sparse_entries=mock.DEFAULT,
                 write_vfsparse=mock.DEFAULT,
             )
         )
         mocks["read_view3d_output"].return_value = fake_vf
         mocks["compute_svf"].return_value = np.zeros(3)
+        mocks["count_sparse_entries"].return_value = 4  # entries below the threshold are not written
         return mocks
+
+    def test_calc_view_factors_rejects_dense(self):
+        with TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
+            mocks = self._enter_view3d_mocks(stack)
+            section = self._vf_section(tmp)
+            section.lvfsparse = False
+            with self.assertRaisesRegex(ValueError, "no longer supported"):
+                section.calc_view_factors()
+            mocks["run_view3d"].assert_not_called()
+
+    def test_calc_view_factors_saves_nnz_of_the_written_file(self):
+        with TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
+            mocks = self._enter_view3d_mocks(stack)
+            section = self._vf_section(tmp)
+            section.calc_view_factors()
+            path = Path(tmp) / "vfsparse.inp.001"
+            self.assertEqual(mocks["write_vfsparse"].call_args.args[0], path)
+            mocks["count_sparse_entries"].assert_called_once_with(path)
+            section.save_param.assert_called_once_with("nnz", 4)
 
     def test_calc_view_factors_uses_per_call_maxD(self):
         with TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:

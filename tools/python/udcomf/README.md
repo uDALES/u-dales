@@ -1075,8 +1075,12 @@ that range, the loader rejects the timestamp instead of guessing a value.
 The facet source is archived
 `LWout = emissivity * sigma * T_surface**4 + (1 - emissivity) * LWin` in W m-2,
 the outgoing longwave of the facet over the energy-balance interval ending at
-the record time, evaluated from the facet temperature at the start of that
-interval (so it lags the record time by up to `dtEB`). It already incorporates the facet surface
+the record time. The emission is linearised about the facet temperature `T_n` at the
+start of that interval, `emissivity * sigma * (T_n**4 + 4 * T_n**3 * (T_surface - T_n))`,
+which equals the emission at the record's `T_surface` to second order in the change;
+the reflected part uses the start-of-interval `LWin`. The other facets received the
+emission at `T_n`, so `LWout` differs from the longwave they got by the linear term
+(issue #457). It already incorporates the facet surface
 temperature, emissivity and the longwave the facet reflects (uDALES solves the
 grey, diffuse radiosity system between facets and sky since issue #445); the
 comfort calculation does not rerun the surface energy balance. In contrast,

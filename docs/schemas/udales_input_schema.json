@@ -1070,13 +1070,13 @@
         },
         "lvfsparse": {
           "type": "boolean",
-          "default": false,
-          "description": "Switch for sparse vegetation fraction"
+          "default": true,
+          "description": "Sparse view factors (vfsparse.inp); the only supported value with lEB, to be removed in v3.0"
         },
         "nnz": {
           "type": "integer",
           "default": 0,
-          "description": "Number of non-zero elements"
+          "description": "Number of view factors in vfsparse.inp"
         },
         "fraction": {
           "type": "number",

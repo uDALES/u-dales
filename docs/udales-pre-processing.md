@@ -133,7 +133,7 @@ With the IBM, the following additional files are required:
 With the SEB, the following additional files are required:
 
 - `facetarea.inp`: list of areas of facets (nfcts x 1).
-- `vf.nc.inp` or `vfsparse.inp`: view factors stored in netcdf or sparse format respectively.
+- `vfsparse.inp`: view factors in sparse text format, one `i j F_ij` per line (see [Converting dense view factors](#converting-dense-view-factors) for cases that have a `vf.nc.inp`).
 - `svf.inp`: list of sky view factors of facets (nfcts x 1).
 - `netsw.inp`: list of net (absorbed) shortwave radiation on facets (nfcts x 1). It includes all facet-to-facet reflections: they are followed until the error bound is below 0.1 W/m² or 0.1 % of the incident flux, the same criterion uDALES uses for longwave reflections (`calclw`). Preprocessing stops with an error if the reflections cannot decay (perfect reflectors that see no sky or absorbers). If the criterion is not met in 100 iterations, it keeps the last iterate and warns with the remaining error bound and the facet where it is largest; uDALES does the same for longwave, with a `WARNING` in the log.
 If using time-dependent radiation on facets:
@@ -156,6 +156,24 @@ overfull facets exceed 5% of total facet area, the correction removes more than
 1% of total surface exchange area, or the reciprocity L1 error exceeds 1%. Set
 `UDALES_VIEW_FACTOR_POLICY=strict` before `write_inputs.sh -p` to reject any
 material row-closure violation rather than repair it.
+
+### Converting dense view factors
+
+uDALES reads sparse view factors only; `vf.nc.inp.###` (dense) is no longer supported.
+Rerunning the Python preprocessing writes `vfsparse.inp.###`. To convert an existing
+file instead:
+
+```bash
+cd u-dales/tools/python
+python -m udprep.convert_view_factors <case directory>/vf.nc.inp.###
+```
+
+This writes `vfsparse.inp.###` next to it, with the threshold and format of the
+preprocessing, and prints the `nnz` to set in `&ENERGYBALANCE` together with
+`lvfsparse = .true.`. The deprecated MATLAB route writes dense view factors by default: set
+`lvfsparse = .true.` before running it, or convert its output. It can write an `nnz` that
+includes entries too small to be in `vfsparse.inp.###`; the solver then aborts and prints the
+number to set.
 
 ## Facet-size uniformisation
 
@@ -333,8 +351,8 @@ Note only one forcing should be specified, i.e. one of `luoutflowr`/`lvoutflowr`
 ### `&ENERGYBALANCE`
 
 - `lEB`: switch for energy balance. Default: false.
-- `lvfsparse`: switch for view factors in sparse (text) format.
-- `nnz`: number of non-zero view factors when using sparse format. This is written to `namoptions.###` by preprocessing when sparse view factors are generated.
+- `lvfsparse`: view factors in sparse (text) format. Default: true, the only supported value; to be removed in v3.0.
+- `nnz`: number of view factors in `vfsparse.inp`. This is written to `namoptions.###` by preprocessing.
 - `dtEB`: surface energy balance timestep.
 
 ### `&CHEMISTRY`

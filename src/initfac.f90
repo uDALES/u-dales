@@ -27,9 +27,8 @@
    module initfac
       use mpi
       use modglobal, only : ifinput, nfcts, cexpnr, libm, bldT, flrT, waterT, rsmin, wsoil, wfc, &
-                           nfaclyrs, lEB, lvfsparse, nnz, lfacTlyrs, lwritefac, lwarmstart, lreadfacT, kb
+                           nfaclyrs, lEB, nnz, lfacTlyrs, lwritefac, lwarmstart, lreadfacT, kb
       use modmpi,   only : myid, comm3d, mpierr, MY_REAL, nprocs, cmyid
-      use netcdf
       implicit none
       public :: readfacetfiles,facet_saturation_humidity,init_facet_qsat,netsw
       save
@@ -56,7 +55,6 @@
       logical, allocatable :: facfluxset(:) !facet type has a prescribed flux in factypeflux.inp
       real, allocatable    :: factypes(:, :) !the defined wall and rooftypes with properties
       !radiation
-      real, allocatable    :: vf(:, :) !viewfactors between facets
       real, allocatable    :: svf(:) !sky-viewfactor of facets
       real, allocatable    :: netsw(:) !net shortwave radiation on facets
       real, allocatable    :: facLWin(:) !incident longwave L_down on facets (sky + other facets, incl. reflections) [W/m2]
@@ -96,6 +94,54 @@
 
     contains
 
+      subroutine checkviewfactors
+        !The energy balance needs sparse view factors, vfsparse.inp.<expnr> with
+        !nnz entries: abort on the dense ones (vf.nc.inp.<expnr>) older set-ups
+        !use, and on an nnz that does not match the file.
+        use modglobal, only : lvfsparse
+        use modmpi,    only : abort_all_ranks
+        logical :: lbad, lsparsefile, ldensefile
+        integer :: io, nentries
+        character(256) :: line
+
+        lbad = .false.
+        if (myid == 0) then
+          inquire (file='vfsparse.inp.'//cexpnr, exist=lsparsefile)
+          inquire (file='vf.nc.inp.'//cexpnr, exist=ldensefile)
+          if ((.not. lvfsparse) .or. (ldensefile .and. .not. lsparsefile)) then
+            lbad = .true.
+            if (.not. lvfsparse) then
+              write (0, '(A)') 'ERROR: dense view factors (lvfsparse = .false. in &ENERGYBALANCE) are no longer supported.'
+            else
+              write (0, '(A)') 'ERROR: vfsparse.inp.'//cexpnr//' not found, only vf.nc.inp.'//cexpnr// &
+                ': dense view factors are no longer supported.'
+            end if
+            write (0, '(A)') '       Rerun the preprocessing, which writes vfsparse.inp.'//cexpnr//', or convert the dense file with'
+            write (0, '(A)') '       python -m udprep.convert_view_factors vf.nc.inp.'//cexpnr//' (in tools/python).'
+            write (0, '(A)') '       Then set lvfsparse = .true. and nnz in &ENERGYBALANCE.'
+          else if (.not. lsparsefile) then
+            lbad = .true.
+            write (0, '(A)') 'ERROR: vfsparse.inp.'//cexpnr//' (view factors, needed with lEB = .true.) not found.'
+          else
+            nentries = 0
+            open (ifinput, file='vfsparse.inp.'//cexpnr, status='old')
+            do
+              read (ifinput, '(A)', iostat=io) line
+              if (io /= 0) exit
+              if (len_trim(line) > 0) nentries = nentries + 1
+            end do
+            close (ifinput)
+            if (nentries /= nnz) then
+              lbad = .true.
+              write (0, '(A,I0,A,I0,A)') 'ERROR: nnz = ', nnz, ' in &ENERGYBALANCE, but vfsparse.inp.'//cexpnr// &
+                ' has ', nentries, ' entries. Set nnz to the number of entries.'
+            end if
+          end if
+        end if
+        call MPI_BCAST(lbad, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+        if (lbad) call abort_all_ranks(1)
+      end subroutine checkviewfactors
+
       subroutine readfacetfiles
         use modglobal, only: cexpnr, iwallmom, iwalltemp, iwallmoist
         implicit none
@@ -104,14 +150,11 @@
         !read initial&unchangeable facet values from files
         !read blocks and facet Nr corresponding to block faces (Order: Top, West, East, North, South)
         !define facets with properties and initial temperature
-        !read facets.inp.xxx facetarea.inp.xxx vf.inp.xxx factypes.inp.xxx
+        !read facets.inp.xxx facetarea.inp.xxx vfsparse.inp.xxx factypes.inp.xxx
         !read netsw.inp.xxx (if sun is not constant, K needs to be calculated at every EB-timestep)
         !read tfacinit.inp.xxx
         !use modglobal, only : nblocks, nfcts, cexpnr, ifinput
-        character (len = 13) :: FILE_VF = 'vf.nc.inp.xxx'
-        integer :: ncid, varid
         integer :: n = 0, m = 0, i = 0, j = 0, io = 0
-        integer :: iret
         logical, allocatable :: tfluxset(:)
         real, allocatable :: tfluxh(:), tfluxq(:)
         character(256) :: fluxline
@@ -119,6 +162,8 @@
         integer :: fluxid
 
         if (.not.(nfcts > 0)) return
+
+        if (lEB) call checkviewfactors
 
         nfacprops = 6 + 4*nfaclyrs+1
 
@@ -172,13 +217,9 @@
              allocate (netsw(1:nfcts)); netsw = 0.
              allocate (facLWin(1:nfcts)); facLWin = 0.
              allocate (facLWout(1:nfcts)); facLWout = 0.
-             if (lvfsparse) then
-                allocate(ivfsparse(1:nnz)); ivfsparse = 0
-                allocate(jvfsparse(1:nnz)); jvfsparse = 0
-                allocate(vfsparse(1:nnz)); vfsparse = 0.
-             else
-                allocate (vf(1:nfcts, 1:nfcts)); vf = 0.
-             end if
+             allocate(ivfsparse(1:nnz)); ivfsparse = 0
+             allocate(jvfsparse(1:nnz)); jvfsparse = 0
+             allocate(vfsparse(1:nnz)); vfsparse = 0.
           end if
         end if
 
@@ -322,20 +363,11 @@
              end if
 
              if (lEB) then
-                if (lvfsparse) then
-                   open (ifinput, file='vfsparse.inp.'//cexpnr)
-                   do n = 1, nnz
-                     read (ifinput, *) ivfsparse(n), jvfsparse(n), vfsparse(n)
-                   end do
-                   close (ifinput)
-
-                else
-                  FILE_VF = 'vf.nc.inp.'//cexpnr
-                  iret = nf90_open(FILE_VF, NF90_NOWRITE, ncid) ! Get the varid of the data variable, based on its name.
-                  iret = nf90_inq_varid(ncid, "view factor", varid)
-                  ! Read the data.
-                  iret = nf90_get_var(ncid, varid, vf)
-                end if
+                open (ifinput, file='vfsparse.inp.'//cexpnr)
+                do n = 1, nnz
+                  read (ifinput, *) ivfsparse(n), jvfsparse(n), vfsparse(n)
+                end do
+                close (ifinput)
 
                 ! read skyviewfactors
                 open (ifinput, file='svf.inp.'//cexpnr)

@@ -180,6 +180,9 @@ between multiple components rather than one isolated API.
   #269 on the energy-balance case `064`
 - `stretched_grid/`: preprocessing and a short solver run of the energy-balance
   case `064` on an exponentially stretched vertical grid
+- `facet_radiation_balance/`: facet radiation and energy balance closure on
+  `examples/201` (radiosity, linearised emission, column storage, a large `dtEB` on
+  light facets) and the start-up aborts on dense view factors and a wrong `nnz`
 - `facet_flux/`: prescribed facet heat/moisture flux (#409) for `runmode = 1008`
   on case `100`: direction fluxes with sloped and downward-facing facets,
   per-facet-type fluxes (`factypeflux.inp`), the mixed `iwalltemp = 2` mode, the

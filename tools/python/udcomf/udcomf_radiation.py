@@ -459,8 +459,8 @@ class UDComfRadiation:
 
         uDALES writes LWout = emissivity*sigma*T_surface**4 + (1 - emissivity)*LWin,
         the outgoing (emitted + reflected) longwave over the EB interval ending
-        at the record time, evaluated from the facet temperatures at its start
-        (uDALES #445). LWin is incoming longwave at the facet, not a source
+        at the record time, with the emission linearised about the facet
+        temperature at its start (uDALES #445, #457). LWin is incoming longwave at the facet, not a source
         radiance for pedestrian receptors. ``facet_source`` is ``facEB`` or the
         warm-start ``merged_facEB``; files written before #445 (without the
         ``radiation_convention`` attribute) are rejected: rerun the case.
