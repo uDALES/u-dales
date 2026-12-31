@@ -52,7 +52,6 @@ from .view3d import (
     stl_to_view3d,
     validate_view_factors,
     write_svf,
-    write_vf,
     write_view_factor_repair_report,
     write_vfsparse,
 )
@@ -98,7 +97,6 @@ __all__ = [
     'stl_to_view3d',
     'validate_view_factors',
     'write_svf',
-    'write_vf',
     'write_view_factor_repair_report',
     'write_vfsparse',
 ]

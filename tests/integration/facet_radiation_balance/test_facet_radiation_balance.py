@@ -11,33 +11,40 @@ the answer is known exactly:
   pure reflector (emissivity 0) and every 50th (offset 25) has no energy
   balance (type < -100: fixed temperature, still part of the exchange).
 
-Three short MPI runs are made: dense view factors with every facet at T0 and
-L_sky = sigma T0^4; sparse view factors (lvfsparse) with random initial facet
-temperatures; and dense view factors with random temperatures and heat
-capacities divided by 1500, so the stability limit of the explicit surface
-fluxes shortens the energy-balance interval below dtEB. facEB/facT are then
-checked for:
+Three short MPI runs are made, all with sparse view factors: every facet at T0
+and L_sky = sigma T0^4; random initial facet temperatures; and random
+temperatures with heat capacities divided by 3000 and dtEB = 2 s, 1.4-1.8
+thermal relaxation times of the outer layer (as dtEB = 600 s on a light layer
+with C d = 17.5 kJ/m2K), an interval the limit of #446 cut to half a relaxation
+time. Much larger ratios are unstable: the sensible heat flux from the LES is
+explicit, and it is the larger part of the surface exchange.
 
-* uniform temperature: net longwave L* = LWin - LWout is zero on every facet,
-  whatever its emissivity (without reflections a facet that sees no sky
-  loses (eps - eps^2) sigma T^4);
-* global energy conservation: the area-weighted net longwave of all facets
-  equals what they receive from the sky minus what escapes to it,
-  sum A L* = sum A svf (L_sky - L_up);
-* local radiosity: LWin (L_down) and LWout (L_up) of every facet agree with
-  a direct solve of the radiosity system from the facet temperatures at the
-  start of each energy-balance interval, within the convergence criterion of
-  the facet radiation exchange (0.1 W/m2 + 0.1 %);
-* adaptive interval: no EB interval exceeds half the thermal relaxation time
-  of the outer facet layers (plus one LES step);
+The facet column is backward Euler with the facet's own emission linearised
+about the temperature T_n at the start of the interval, so a facet loses
+dL = 4 eps sigma T_n^3 (T_n+1 - T_n) more than the others receive (issue #457).
+LWout is what the facet lost: L_up sent to the others is LWout - dL. facEB/facT
+are checked for:
+
+* uniform temperature: net longwave at T_n, LWin - (LWout - dL), is zero on
+  every facet, whatever its emissivity;
+* global longwave budget: sum A (LWin - LWout) equals the exchange with the
+  sky, sum A svf (L_sky - L_up), to round-off once dL is accounted for, and to
+  within sum A |dL| without it;
+* local radiosity: LWin (L_down) and L_up of every facet agree with a direct
+  solve of the radiosity system from the facet temperatures at the start of each
+  interval, within the convergence criterion of the facet radiation exchange
+  (0.1 W/m2 + 0.1 %);
+* large dtEB: the interval is dtEB, not shortened, the log has a warning, and the lightweight facets
+  stay bounded and settle;
 * surface flux output consistency: netsw + LWin - LWout + hf + ef equals
-  the conductive flux into the facet, -lambda dT/dz at the surface (facEB
-  holds the fluxes the column solve was given);
+  the conductive flux into the facet, -lambda dT/dz at the surface;
 * column heat storage: between records, the storage the facet column scheme
   conserves changes by the conduction through the surface minus that through
   the inner boundary, so no heat is lost inside the wall;
 * facets of type < -100 keep their temperature;
-* shortwave: Kin - Kout = netsw and Kout = albedo * Kin.
+* shortwave: Kin - Kout = netsw and Kout = albedo * Kin;
+* start-up aborts: dense view factors (lvfsparse = .false., or only vf.nc.inp
+  present) and an nnz that does not match vfsparse.inp.
 
 facEB/facT are written in single precision (relative ~1e-5 on top of the
 convergence criterion).
@@ -81,20 +88,17 @@ RTOL = 2e-5              # single-precision output
 # convergence criterion of the facet radiation exchange (modEB rad_rtol/rad_atol)
 RAD_RTOL = 1e-3
 RAD_ATOL = 0.1           # W/m2
-# adaptive EB interval (modEB ebdtlimit): ebsafety * C1 d1 / (2 (4 eps sigma T^3 + hc))
-HC_NOMINAL = 20.0
-EB_SAFETY = 0.5
-CSCALE_ACCELERATED = 1.0 / 1500.0
-DTEB_ACCELERATED = 4.0
+CSCALE_LIGHT = 1.0 / 3000.0
+DTEB_LIGHT = 2.0
+HC_NOMINAL = 20.0         # W/m2K, for the relaxation time of the outer layer
 
 
 def _read_inputs():
-    """Fixture view factors (Fortran vf(n, m) = from n to m), areas, types."""
-    with Dataset(FIXTURE / f"vf.nc.inp.{CASE}") as ds:
-        ds.set_auto_mask(False)
-        # netCDF4 returns the Fortran array with dimensions reversed
-        F = np.asarray(ds.variables["view factor"][:], dtype=float).T
+    """Fixture view factors (F[n, m] = from n to m) and areas."""
     A = np.loadtxt(FIXTURE / f"facetarea.inp.{CASE}", skiprows=1)
+    ijv = np.loadtxt(FIXTURE / f"vfsparse.inp.{CASE}")
+    F = np.zeros((len(A), len(A)))
+    F[ijv[:, 0].astype(int) - 1, ijv[:, 1].astype(int) - 1] = ijv[:, 2]
     return F, A
 
 
@@ -144,15 +148,16 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         tmp = Path(cls._tmp.name)
         cls.runs = {}
         rng = np.random.default_rng(445)
-        for name, sparse, tinit, skylw, cscale, dteb in (
-            ("uniform_dense", False, np.full(nfcts, T0), SIGMA * T0**4, 1.0, None),
-            ("random_sparse", True, rng.uniform(270.0, 330.0, nfcts), 380.0, 1.0, None),
-            ("accelerated_dense", False, rng.uniform(285.0, 315.0, nfcts), 380.0,
-             CSCALE_ACCELERATED, DTEB_ACCELERATED),
+        for name, tinit, skylw, cscale, dteb in (
+            ("uniform", np.full(nfcts, T0), SIGMA * T0**4, 1.0, None),
+            ("random", rng.uniform(270.0, 330.0, nfcts), 380.0, 1.0, None),
+            ("lightweight", rng.uniform(285.0, 315.0, nfcts), 380.0,
+             CSCALE_LIGHT, DTEB_LIGHT),
         ):
             case_dir = tmp / name
-            cls._build_case(case_dir, sparse=sparse, tinit=tinit, skylw=skylw,
-                            cscale=cscale, dteb=dteb)
+            cls._build_case(case_dir, tinit=tinit, skylw=skylw,
+                            cscale=cscale, dteb=dteb,
+                            runtime=RUNTIME if dteb is None else 5 * dteb)
             log = cls._run(case_dir)
             cls.runs[name] = cls._read_outputs(case_dir, tinit, skylw)
             cls.runs[name].update(cscale=cscale, dteb=dteb, log=log)
@@ -166,11 +171,11 @@ class FacetRadiationBalanceTest(unittest.TestCase):
     # ----- case setup ---------------------------------------------------------
 
     @classmethod
-    def _build_case(cls, case_dir: Path, *, sparse: bool, tinit, skylw: float,
-                    cscale: float = 1.0, dteb=None):
+    def _build_case(cls, case_dir: Path, *, tinit, skylw: float,
+                    cscale: float = 1.0, dteb=None, runtime=RUNTIME):
         case_dir.mkdir(parents=True)
         skip = {f"namoptions.{CASE}", f"facets.inp.{CASE}", f"factypes.inp.{CASE}",
-                f"vf.nc.inp.{CASE}", f"svf.inp.{CASE}", f"Tfacinit.inp.{CASE}",
+                f"vfsparse.inp.{CASE}", f"svf.inp.{CASE}", f"Tfacinit.inp.{CASE}",
                 "config.sh", "info.txt"}
         for source in FIXTURE.iterdir():
             if source.name not in skip:
@@ -207,7 +212,7 @@ class FacetRadiationBalanceTest(unittest.TestCase):
                    header="sky view factors", comments="# ")
 
         namelist = f90nml.read(FIXTURE / f"namoptions.{CASE}")
-        namelist["run"].update(runtime=RUNTIME, trestart=1.0e6)
+        namelist["run"].update(runtime=runtime, trestart=1.0e6)
         namelist["run"].update(nprocx=1, nprocy=NRANKS)
         output = namelist["output"]
         output.pop("tfielddump", None)
@@ -216,31 +221,29 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         eb["skylw"] = skylw
         if dteb is not None:
             eb["dteb"] = dteb
-        if sparse:
-            i, j = np.nonzero(cls.F)
-            np.savetxt(case_dir / f"vfsparse.inp.{CASE}",
-                       np.column_stack([i + 1, j + 1, cls.F[i, j]]),
-                       fmt=["%d", "%d", "%.17g"])
-            eb["lvfsparse"] = True
-            eb["nnz"] = int(len(i))
-        else:
-            shutil.copy(FIXTURE / f"vf.nc.inp.{CASE}", case_dir / f"vf.nc.inp.{CASE}")
-            with Dataset(case_dir / f"vf.nc.inp.{CASE}", "r+") as ds:
-                ds.variables["view factor"][:] = cls.F.T
-            eb["lvfsparse"] = False
+        i, j = np.nonzero(cls.F)
+        np.savetxt(case_dir / f"vfsparse.inp.{CASE}",
+                   np.column_stack([i + 1, j + 1, cls.F[i, j]]),
+                   fmt=["%d", "%d", "%.17g"])
+        eb["lvfsparse"] = True
+        eb["nnz"] = int(len(i))
         namelist.write(case_dir / f"namoptions.{CASE}", force=True)
 
     @staticmethod
     def _scale_capacity(parts, cscale):
         for col in range(6 + NFACLYRS, 6 + 2 * NFACLYRS):
-            parts[col] = f"{float(parts[col]) * cscale:.6g}"
+            parts[col] = f"{float(parts[col]) * cscale:.17g}"
+
+    @classmethod
+    def _launch(cls, case_dir: Path):
+        cmd = [cls.mpiexec, *cls.extra_args.split(), "-n", str(NRANKS),
+               str(EXECUTABLE), f"namoptions.{CASE}"]
+        return subprocess.run(cmd, cwd=case_dir, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, timeout=1800)
 
     @classmethod
     def _run(cls, case_dir: Path):
-        cmd = [cls.mpiexec, *cls.extra_args.split(), "-n", str(NRANKS),
-               str(EXECUTABLE), f"namoptions.{CASE}"]
-        result = subprocess.run(cmd, cwd=case_dir, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, timeout=1800)
+        result = cls._launch(case_dir)
         if result.returncode != 0:
             tail = "\n".join(result.stdout.splitlines()[-30:])
             raise RuntimeError(f"solver failed in {case_dir.name}:\n{tail}")
@@ -265,6 +268,11 @@ class FacetRadiationBalanceTest(unittest.TestCase):
         out["Tstart"] = np.vstack([np.asarray(tinit)[None, :], T[:-1, 0, :]])
         return out
 
+    def _extra_loss(self, run: dict) -> np.ndarray:
+        """dL = 4 eps sigma T_n^3 (T_n+1 - T_n) per record and facet (0 without EB)."""
+        Tn = run["Tstart"]
+        return 4.0 * self.em * SIGMA * Tn**3 * (run["T"][:, 0, :] - Tn)
+
     # ----- reference radiosity -----------------------------------------------
 
     def _radiosity(self, Ts: np.ndarray, skylw: float):
@@ -279,41 +287,50 @@ class FacetRadiationBalanceTest(unittest.TestCase):
     # ----- tests ----------------------------------------------------------------
 
     def test_uniform_temperature_has_zero_net_longwave(self):
-        run = self.runs["uniform_dense"]
+        run = self.runs["uniform"]
         bb = SIGMA * T0**4
-        lstar = run["LWin"][0] - run["LWout"][0]          # first interval: all at T0
+        lup = run["LWout"] - self._extra_loss(run)
+        lstar = run["LWin"][0] - lup[0]                   # first interval: all at T0
         # L* = eps (L_down - bb) + (1 - eps) (L_down - L_down of the previous
         # pass): each term within the criterion, so L* is too
         tol = RAD_ATOL + RAD_RTOL * bb + RTOL * bb
         self.assertTrue(np.all(np.abs(lstar) <= tol),
                         f"max |L*| = {np.abs(lstar).max():.3f} W/m2 at uniform T")
         np.testing.assert_allclose(run["LWin"][0], bb, rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
-        np.testing.assert_allclose(run["LWout"][0], bb, rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
+        np.testing.assert_allclose(lup[0], bb, rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
 
     def test_global_longwave_conservation(self):
         for name, run in self.runs.items():
+            extra = self._extra_loss(run)
             for k in range(run["LWin"].shape[0]):
                 with self.subTest(run=name, record=k):
                     lin, lout = run["LWin"][k], run["LWout"][k]
+                    lup = lout - extra[k]
                     surface = np.sum(self.area * (lin - lout))
-                    sky = np.sum(self.area * self.svf * (run["skylw"] - lout))
-                    # LWout is what each facet sent and LWin what it received,
-                    # so the budget closes to single-precision round-off,
+                    sky = np.sum(self.area * self.svf * (run["skylw"] - lup))
+                    # the imbalance is what the facets lost beyond what they sent,
+                    # so the budget including it closes to single precision
+                    # (dL from single-precision T: 4 eps sigma T^4 * 2^-23),
                     # independently of the convergence criterion
                     tol = RTOL * np.sum(self.area * (lin + lout))
+                    imbalance = np.sum(self.area * extra[k])
                     self.assertLess(
-                        abs(surface - sky), tol,
-                        f"sum A L* = {surface:.6g} W, sky exchange = {sky:.6g} W",
+                        abs(surface + imbalance - sky), tol,
+                        f"sum A L* = {surface:.6g} W, sky exchange = {sky:.6g} W, "
+                        f"linearised emission {imbalance:.6g} W",
                     )
+                    self.assertLess(abs(surface - sky),
+                                    np.sum(self.area * np.abs(extra[k])) + tol)
 
     def test_local_longwave_matches_radiosity_solution(self):
         for name, run in self.runs.items():
+            sent = run["LWout"] - self._extra_loss(run)
             for k in range(run["LWin"].shape[0]):
                 with self.subTest(run=name, record=k):
                     ldown, lup = self._radiosity(run["Tstart"][k], run["skylw"])
                     np.testing.assert_allclose(run["LWin"][k], ldown,
                                                rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
-                    np.testing.assert_allclose(run["LWout"][k], lup,
+                    np.testing.assert_allclose(sent[k], lup,
                                                rtol=RAD_RTOL + RTOL, atol=RAD_ATOL)
 
     def test_surface_flux_output_is_consistent(self):
@@ -397,21 +414,61 @@ class FacetRadiationBalanceTest(unittest.TestCase):
             with self.subTest(run=name):
                 self.assertNotIn("radiosity not converged", run["log"])
 
-    def test_eb_interval_respects_stability_limit(self):
-        run = self.runs["accelerated_dense"]
-        self.assertIn("facet energy balance interval limited", run["log"])
-        self.assertGreater(len(run["t"]), 1)
-        t = np.concatenate([[0.0], run["t"]])
-        dtmax = 1.0                                   # LES dtmax of examples/201
-        for k in range(len(run["t"])):
-            Ts = np.maximum(run["Tstart"][k][self.seb], 250.0)
-            C1 = np.array([self.rows[ft][6 + NFACLYRS] for ft in self.types[self.seb]]) * run["cscale"]
-            d1 = np.array([self.rows[ft][6] for ft in self.types[self.seb]])
-            tau = C1 * d1 / (2.0 * (4.0 * self.em[self.seb] * SIGMA * Ts**3 + HC_NOMINAL))
-            limit = EB_SAFETY * tau.min()
-            with self.subTest(record=k):
-                self.assertLess(limit, run["dteb"])
-                self.assertLessEqual(t[k + 1] - t[k], limit + dtmax + 1e-6)
+    def test_large_interval_is_stable_and_not_shortened(self):
+        run = self.runs["lightweight"]
+        C1 = np.array([self.rows[t][6 + NFACLYRS] for t in self.types[self.seb]]) * run["cscale"]
+        d1 = np.array([self.rows[t][6] for t in self.types[self.seb]])
+        tau = C1 * d1 / (2.0 * (4.0 * self.em[self.seb] * SIGMA * T0**3 + HC_NOMINAL))
+        self.assertGreater(run["dteb"], tau.max())     # #446 limited it to 0.5 tau.min()
+        # the EB runs at the first LES step past the next EB time, t + dtEB
+        # rounded to a whole second, so never earlier than dtEB - 0.5 s
+        interval = np.diff(np.concatenate([[0.0], run["t"]]))
+        self.assertGreaterEqual(len(run["t"]), 4)
+        self.assertTrue(np.all(interval >= run["dteb"] - 0.5 - 1e-6), f"{interval}")
+        T = run["T"][:, 0, self.seb]
+        self.assertTrue(np.isfinite(T).all())
+        self.assertGreater(T.min(), 280.0)            # initial range 285-315 K, bldT = 301 K
+        self.assertLess(T.max(), 340.0)
+        # settles instead of oscillating with growing amplitude
+        change = np.abs(np.diff(np.vstack([run["Tstart"][:1, self.seb], T]), axis=0)).max(axis=1)
+        self.assertLess(change[-1], 0.5 * change[0], f"largest change per interval {change}")
+
+    def test_warns_when_interval_exceeds_relaxation_time(self):
+        for name, run in self.runs.items():
+            with self.subTest(run=name):
+                warned = "exceeds the thermal relaxation time of the outer layer on" in run["log"]
+                self.assertEqual(warned, name == "lightweight")
+        self.assertIn(f"on {self.seb.sum()} facets", self.runs["lightweight"]["log"])
+
+    def _abort_log(self, name, *, namelist_changes, dense=False) -> str:
+        case_dir = Path(self._tmp.name) / name
+        self._build_case(case_dir, tinit=np.full(len(self.area), T0), skylw=380.0)
+        if dense:
+            (case_dir / f"vfsparse.inp.{CASE}").unlink()
+            (case_dir / f"vf.nc.inp.{CASE}").write_bytes(b"")
+        path = case_dir / f"namoptions.{CASE}"
+        namelist = f90nml.read(path)
+        namelist["energybalance"].update(namelist_changes)
+        namelist.write(path, force=True)
+        result = self._launch(case_dir)
+        self.assertNotEqual(result.returncode, 0, result.stdout[-2000:])
+        self.assertFalse((case_dir / f"facEB.{CASE}.nc").exists())
+        return result.stdout
+
+    def test_dense_view_factors_abort(self):
+        for name, changes, dense in (("abort_key", {"lvfsparse": False}, False),
+                                     ("abort_file", {}, True)):
+            with self.subTest(case=name):
+                log = self._abort_log(name, namelist_changes=changes, dense=dense)
+                self.assertIn("no longer supported", log)
+                self.assertIn(f"vfsparse.inp.{CASE}", log)
+                self.assertIn("udprep.convert_view_factors", log)
+                self.assertIn("lvfsparse = .true.", log)
+
+    def test_wrong_nnz_aborts(self):
+        nnz = int(np.count_nonzero(self.F))
+        log = self._abort_log("abort_nnz", namelist_changes={"nnz": 0})
+        self.assertIn(f"nnz = 0 in &ENERGYBALANCE, but vfsparse.inp.{CASE} has {nnz} entries", log)
 
     def test_facets_without_energy_balance_keep_their_temperature(self):
         skipped = ~self.seb

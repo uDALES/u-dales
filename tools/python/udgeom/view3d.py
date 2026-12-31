@@ -20,11 +20,6 @@ from typing import Iterable, Optional
 import numpy as np
 from scipy import sparse
 
-try:
-    import netCDF4
-except ImportError:  # pragma: no cover - optional runtime dependency
-    netCDF4 = None
-
 from exceptions import DependencyError
 try:
     import trimesh
@@ -896,7 +891,13 @@ def write_svf(path: str | Path, svf: np.ndarray) -> Path:
     return _atomic_output(path, _write)
 
 
-def write_vfsparse(path: str | Path, vf: sparse.spmatrix, threshold: float = 5e-7) -> Path:
+# View factors below this are not written to vfsparse.inp.
+VFSPARSE_THRESHOLD = 5e-7
+
+
+def write_vfsparse(
+    path: str | Path, vf: sparse.spmatrix, threshold: float = VFSPARSE_THRESHOLD
+) -> Path:
     """
     Write sparse view factors (vfsparse.inp.*).
 
@@ -916,30 +917,5 @@ def write_vfsparse(path: str | Path, vf: sparse.spmatrix, threshold: float = 5e-
         stacked = np.column_stack([rows, cols, vals])
         stacked = stacked[np.lexsort((stacked[:, 1], stacked[:, 0]))]
         np.savetxt(tmp_path, stacked, fmt="%d %d %.8f")
-
-    return _atomic_output(path, _write)
-
-
-def write_vf(path: str | Path, vf: np.ndarray) -> Path:
-    """
-    Write full view factor matrix to NetCDF (vf.nc.inp.*).
-
-    MATLAB's low-level netcdf.putVar writes the in-memory matrix with the
-    opposite dimension order as seen by Python netCDF readers, so store the
-    transpose here to keep the generated file byte-contract compatible with
-    the MATLAB preprocessing route.
-    """
-    if netCDF4 is None:
-        raise DependencyError("netCDF4 is required to write full view factor matrices")
-
-    path = Path(path)
-
-    def _write(tmp_path: Path) -> None:
-        with netCDF4.Dataset(tmp_path, "w", format="NETCDF4") as ds:
-            n = vf.shape[0]
-            ds.createDimension("rows", n)
-            ds.createDimension("columns", n)
-            var = ds.createVariable("view factor", "f4", ("rows", "columns"))
-            var[:, :] = np.asarray(vf).T
 
     return _atomic_output(path, _write)

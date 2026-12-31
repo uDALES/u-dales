@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -36,7 +38,6 @@ from udgeom.view3d import (  # noqa: E402
     resolve_view3d_exe,
     stl_to_view3d,
     validate_view_factors,
-    write_vf,
     write_view_factor_repair_report,
     write_vfsparse,
 )
@@ -269,20 +270,37 @@ class TestView3DUtils(unittest.TestCase):
 
         self.assertEqual(count_sparse_entries(out_path), 2)
 
-    def test_write_vf_uses_matlab_compatible_orientation(self) -> None:
+    def test_convert_view_factors_matches_write_vfsparse(self) -> None:
         try:
             import netCDF4
         except ImportError:
             self.skipTest("netCDF4 not available")
+        from udprep.convert_view_factors import convert_view_factors, main
 
-        vf = np.array([[0.0, 0.25, 0.5], [0.75, 0.0, 1.0], [0.125, 0.375, 0.0]], dtype=float)
-        out_path = self.workdir / "vf.nc.inp.101"
+        vf = np.array([[0.0, 0.25, 0.5], [0.75, 0.0, 1.0e-8], [0.125, 0.375, 0.0]])
+        dense = self.workdir / "vf.nc.inp.101"
+        with netCDF4.Dataset(dense, "w") as ds:
+            ds.createDimension("rows", 3)
+            ds.createDimension("columns", 3)
+            # layout of the former dense files: stored transposed
+            ds.createVariable("view factor", "f4", ("rows", "columns"))[:] = vf.T
 
-        write_vf(out_path, vf)
+        path, nnz = convert_view_factors(dense)
 
-        with netCDF4.Dataset(out_path) as ds:
-            stored = np.asarray(ds.variables["view factor"][:])
-        np.testing.assert_allclose(stored, vf.T)
+        self.assertEqual(path.name, "vfsparse.inp.101")
+        self.assertEqual(nnz, 5)                       # 1e-8 is below the threshold
+        expected = self.workdir / "expected.txt"
+        write_vfsparse(expected, sparse.csr_matrix(vf))
+        self.assertEqual(path.read_text(encoding="ascii"), expected.read_text(encoding="ascii"))
+        self.assertTrue(dense.exists())
+
+        with self.assertRaises(FileExistsError):
+            convert_view_factors(dense)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main([str(dense), "--overwrite"]), 0)
+        self.assertIn("nnz = 5", out.getvalue())
+        self.assertIn("lvfsparse = .true.", out.getvalue())
 
     def test_read_view3d_output_sparse_text_converts_one_based_indices(self) -> None:
         out_path = self.workdir / "vf_sparse.txt"

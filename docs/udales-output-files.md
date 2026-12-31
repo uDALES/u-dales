@@ -37,17 +37,25 @@ All switches and frequency parameters below live in the `&OUTPUT`, `&TREES`, `&W
 Facet radiation follows the $K_\downarrow, K_\uparrow, L_\downarrow, L_\uparrow$
 convention: `Kin` and `LWin` are the fluxes arriving at the facet (from the sun,
 the sky and the other facets, including their reflections), `Kout` and `LWout`
-the fluxes leaving it. `LWout` $= \varepsilon\sigma T_s^4 + (1-\varepsilon)L_\downarrow$
-is emitted plus reflected longwave. The facet balance is
+the fluxes leaving it. `LWout` is emitted plus reflected longwave,
+$\varepsilon\sigma T_n^4 + 4\varepsilon\sigma T_n^3 (T_{n+1}-T_n) + (1-\varepsilon)L_\downarrow$,
+with $T_n$ and $T_{n+1}$ the surface temperatures at the start and end of the
+interval: the facet column is solved with backward Euler and the facet's own emission
+linearised about $T_n$. The facet balance is
 $K^* + L^* + H + E = G$ with $K^*$ = `netsw` = `Kin` − `Kout`,
 $L^*$ = `LWin` − `LWout`, and $G = -\lambda\,\partial T/\partial z$ the conduction
 into the facet from `facT`; it closes exactly for every facet with an energy
 balance (facets of type < -100 keep their temperature, have $G = 0$, but still
-emit and reflect). `hf` and `ef` are means over the interval; the radiative
-terms are evaluated from the facet temperatures at its start (the previous
+emit and reflect). `hf` and `ef` are means over the interval; `LWin` is
+evaluated from the facet temperatures at its start (the previous
 `facT` record). Longwave is exchanged between facets by solving the grey,
-diffuse radiosity system, so the net longwave of all facets equals their
-exchange with the sky. The solve stops when its error bound is below 0.1 W m⁻² + 0.1 % on every facet; if that takes more than 100 iterations, the run continues and the log gets a `WARNING` with the remaining error bound and the facet where it is largest. `udbase.load_seb`
+diffuse radiosity system with every facet emitting $\varepsilon\sigma T_n^4$.
+What the other facets and the sky receive from a facet is therefore
+$L_\uparrow = \varepsilon\sigma T_n^4 + (1-\varepsilon)L_\downarrow$, which is `LWout`
+minus $4\varepsilon\sigma T_n^3 (T_{n+1}-T_n)$. The net longwave of all facets differs from
+their exchange with the sky by the area sum of that term, an accepted imbalance
+([issue #457](https://github.com/uDALES/u-dales/issues/457)) of about 0.06 W m⁻² per
+step in `examples/201` (`dtEB` = 2 s). The balance of each facet still closes exactly. The solve stops when its error bound is below 0.1 W m⁻² + 0.1 % on every facet; if that takes more than 100 iterations, the run continues and the log gets a `WARNING` with the remaining error bound and the facet where it is largest. `udbase.load_seb`
 also returns the emitted (`Lemit`) and reflected (`Lrefl`) longwave, and `Krefl`
 (= `Kout`). Files written, wholly or partly, before
 [issue #445](https://github.com/uDALES/u-dales/issues/445) lack the global

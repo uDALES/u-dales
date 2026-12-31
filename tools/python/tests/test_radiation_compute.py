@@ -313,7 +313,7 @@ class TestShortwaveStaleness(unittest.TestCase):
         sim.assign_prop_to_fac = lambda _p: np.zeros(nfcts)
         section = RadiationSection("radiation", {}, sim=sim, defaults={})
         section.view3d_out = 0
-        section.lvfsparse = False
+        section.lvfsparse = True
         section.maxD = 100.0
         section.Dsky = 50.0
         # Isolate the file-cache logic from the numba solver / View3D.

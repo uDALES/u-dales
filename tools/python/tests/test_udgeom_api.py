@@ -45,7 +45,6 @@ class TestUDGeomExports(unittest.TestCase):
             "run_view3d",
             "stl_to_view3d",
             "write_svf",
-            "write_vf",
             "write_vfsparse",
         }
         for name in expected:

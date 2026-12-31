@@ -40,7 +40,6 @@ class TestView3D(unittest.TestCase):
     def test_calc_view_factors(self):
         prep = UDPrep("101", self.case_dir, load_geometry=True)
         prep.radiation.view3d_out = 0
-        prep.radiation.lvfsparse = False
         legacy_vs3 = self.case_dir / "facets.vs3"
         legacy_vs3.write_text("legacy view3d input\n", encoding="ascii")
 
@@ -53,19 +52,20 @@ class TestView3D(unittest.TestCase):
         self.assertEqual(paths["vs3"].name, "facets.101.vs3")
         self.assertTrue(paths["vs3"].exists())
         self.assertFalse(legacy_vs3.exists())
-        self.assertFalse(paths["vf"].exists())
-        self.assertTrue(paths["vf_nc"].exists())
+        self.assertFalse((self.case_dir / "vf.nc.inp.101").exists())
         self.assertTrue(paths["svf"].exists())
-        self.assertIsNone(paths["vfsparse"])
+        self.assertEqual(paths["vfsparse"].name, "vfsparse.inp.101")
         self.assertGreater(vf.nnz, 0)
-        self.assertNotIn("nnz", (self.case_dir / "namoptions.101").read_text(encoding="ascii").lower())
+        nnz = count_sparse_entries(paths["vfsparse"])
+        self.assertGreater(nnz, 0)
+        self.assertLessEqual(nnz, vf.nnz)
+        self.assertIn(f"nnz = {nnz}\n", (self.case_dir / "namoptions.101").read_text(encoding="ascii"))
         self.assertEqual(cached_paths["vs3"], paths["vs3"])
         self.assertEqual(cached_paths["vf"], paths["vf"])
-        self.assertEqual(cached_paths["vf_nc"], paths["vf_nc"])
+        self.assertEqual(cached_paths["vfsparse"], paths["vfsparse"])
         self.assertEqual(cached_paths["svf"], paths["svf"])
         self.assertTrue(cached_paths["vs3"].exists())
-        self.assertFalse(cached_paths["vf"].exists())
-        self.assertTrue(cached_paths["vf_nc"].exists())
+        self.assertTrue(cached_paths["vfsparse"].exists())
         self.assertTrue(cached_paths["svf"].exists())
         self.assertIs(vf_cached, vf)
         self.assertIs(svf_cached, svf)
@@ -83,7 +83,7 @@ class TestView3D(unittest.TestCase):
         self.assertEqual(svf.shape[0], vf.shape[0])
         self.assertEqual(paths["vs3"].name, "facets.101.vs3")
         self.assertEqual(paths["vf"].name, "vfsparse.inp.101")
-        self.assertIsNone(paths["vf_nc"])
+        self.assertFalse((self.case_dir / "vf.nc.inp.101").exists())
         self.assertIsNone(paths["vfsparse"])
         self.assertTrue(paths["vs3"].exists())
         self.assertTrue(paths["vf"].exists())
@@ -96,6 +96,13 @@ class TestView3D(unittest.TestCase):
         self.assertEqual(cached_paths["svf"], paths["svf"])
         self.assertIs(vf_cached, vf)
         self.assertIs(svf_cached, svf)
+
+    def test_dense_view_factors_are_rejected(self):
+        prep = UDPrep("101", self.case_dir, load_geometry=True)
+        prep.radiation.lvfsparse = False
+        with self.assertRaisesRegex(ValueError, "no longer supported"):
+            prep.radiation.calc_view_factors(maxD=100.0, force=True)
+        self.assertFalse((self.case_dir / "vf.nc.inp.101").exists())
 
     def test_adjacent_obstructor_does_not_increase_view_factor(self):
         source = DATA_DIR / "view3d_adjacent_obstructor.vs3"
