@@ -3977,6 +3977,16 @@ contains
       agrees = abs(a - b) <= reltol*max(1.e-30, abs(b))
     end function agrees
 
+    !> Relative comparison against the scale of the terms b was made from.
+    !!
+    !! For a difference of two nearly equal numbers, a one-ulp change in either
+    !! term is a far larger fraction of the remainder than of the terms, so the
+    !! remainder is judged against the terms' size instead.
+    logical function agrees_on_scale(a, b, scale)
+      real, intent(in) :: a, b, scale
+      agrees_on_scale = abs(a - b) <= reltol*max(1.e-30, abs(b), abs(scale))
+    end function agrees_on_scale
+
     !> Give the vegetation points properties that actually differ.
     !!
     !! Bounded and non-monotone, so no point ends up with a degenerate lad or a
@@ -4085,7 +4095,15 @@ contains
 
         if (.not. agrees(vegp%omega(mm), ref_om)) call vfail(label//': decoupling factor', mm)
         if (.not. agrees(vegp%qt(mm),    ref_qt))  call vfail(label//': moisture tendency', mm)
-        if (.not. agrees(vegp%thl(mm),   ref_thl)) call vfail(label//': heat tendency', mm)
+        ! The sensible share is q_av_leaf minus the latent share, and with the
+        ! DALES rlv one seeded point lands where the two cancel to 2e-5 of
+        ! their size (point 1308 in sveg mode): a last-bit difference in the
+        ! latent share (gfortran -march=native contracts to FMA, the reference
+        ! does not) is then 1e-11 of the remainder. Judge the remainder on the
+        ! scale of the energy it was taken from, as the closure check below does.
+        if (.not. agrees_on_scale(vegp%thl(mm), ref_thl, veg%lad(mm)*ref_q/(rhoa*cp))) then
+          call vfail(label//': heat tendency', mm)
+        end if
         if (.not. agrees(vegp%qtR(mm),   ref_qtR)) call vfail(label//': radiative moisture share', mm)
         if (.not. agrees(vegp%qtA(mm),   ref_qtA)) call vfail(label//': aerodynamic moisture share', mm)
 
