@@ -88,7 +88,7 @@ use mpi
       ltimedepsurf, ntimedepsurf, ltimedepnudge, ntimedepnudge, &
       ltimedeplw, ntimedeplw, ltimedepsw, ntimedepsw
    namelist/DYNAMICS/ &
-      lqlnr, ipoiss, &
+      lqlnr, ipoiss, lfftwmeasure, &
       iadv_mom, iadv_tke, iadv_thl, iadv_qt, iadv_sv
    namelist/BC/ &
       BCxm, BCxT, BCxq, BCxs, &
@@ -552,6 +552,7 @@ contains
       call MPI_BCAST(iadv_qt, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(iadv_sv, size(iadv_sv), MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(ipoiss, 1, MPI_INTEGER, 0, comm3d, mpierr)
+      call MPI_BCAST(lfftwmeasure, 1, MPI_LOGICAL, 0, comm3d, mpierr)
    end subroutine broadcast_dynamics_parameters
    subroutine broadcast_bc_parameters()
       !-----------------------------------------------------------------|

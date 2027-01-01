@@ -447,6 +447,12 @@ module modglobal
 
    integer :: ipoiss   = POISS_FFT2D
 
+   !> Planning of the FFTW transforms of the Poisson solver (ipoiss = 0). FFTW_MEASURE (.true.) times
+   !> several algorithms at start-up and keeps the fastest, so the plan, and with it the round-off of
+   !> every solve, can differ between two runs of the same case. FFTW_ESTIMATE (.false.) chooses by
+   !> fixed heuristics: runs are then reproducible to the bit, which bitwise comparisons need (#399).
+   logical :: lfftwmeasure = .true.
+
    !Advection scheme
    integer, parameter :: iadv_upw = 1  !< first order upwind scheme
    integer, parameter :: iadv_cd2 = 2  !< second order central difference scheme
@@ -483,7 +489,9 @@ module modglobal
    !      integer(kind=longint) :: timee             !<     * elapsed time since the "cold" start
    real :: timee !<     * elapsed time since the "cold" start
    !      integer(kind=longint) :: btime             !<     * time of (re)start
-   real :: btime !<     * time of (re)start
+   ! Initialised: readinitfiles calls drivergen (idriver = 2), which reads runtime + btime, before
+   ! it sets btime = timee.
+   real :: btime = 0. !<     * time of (re)start
    real :: runavtime !<     * time of starting running average
    integer :: ntimee !<     * number of timesteps since the cold start
    integer :: ntrun !<     * number of timesteps since the start of the run

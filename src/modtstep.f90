@@ -178,7 +178,7 @@ subroutine tstep_integrate
   use modfields, only : u0,um,up,v0,vm,vp,w0,wm,wp,&
                         thl0,thlm,thlp,qt0,qtm,qtp,e120,e12m,e12p,sv0,svm,svp,&
                         dpdxl,dgdt,thl0c
-  use modinletdata, only: nstepreaddriver, irecydriver
+  use modinletdata, only: nstepreaddriver
   use modsubgriddata, only : loneeqn
   use modchem, only : chem
   use decomp_2d, only : exchange_halo_z
@@ -332,11 +332,9 @@ subroutine tstep_integrate
         if (iinletgen == 1) then
           write(11,3001) timee
         elseif (idriver == 1) then
+          ! No velocity probe here: it read u0 at a fixed k = 32, out of bounds for ktot < 32
           write(11, '(I4)') nstepreaddriver
-          write(11, 3001) timee, u0(irecydriver,1,32)
-        ! elseif (idriver == 2) then
-          ! write(11, '(I4)') nstepreaddriver
-          ! write(11, 3001) timee, storetdriver(nstepreaddriver), u0(irecydriver, 1, 32)
+          write(11, 3001) timee
         else
           write(11,3001) timee
         end if
