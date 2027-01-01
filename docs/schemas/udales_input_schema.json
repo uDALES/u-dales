@@ -416,6 +416,11 @@
           "default": 0,
           "description": "Poisson solver. 0 = using 2D Fast Fourier Transform"
         },
+        "lfftwmeasure": {
+          "type": "boolean",
+          "default": true,
+          "description": "Plan the FFTW transforms of the Poisson solver with FFTW_MEASURE (true) or FFTW_ESTIMATE (false). FFTW_ESTIMATE gives the same plan on every run, so runs are reproducible to the bit"
+        },
         "iadv_mom": {
           "type": "integer",
           "enum": [

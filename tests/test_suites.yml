@@ -217,6 +217,26 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/y_profile_inlet/test_y_profile_inlet.py"
+      - label: "supported: runs with lfftwmeasure = .false. are identical to the bit"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/fftw_planning/test_fftw_planning.py"
+      - label: "supported: prescribed outflow rate in x and in y"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/outflow_rate/test_outflow_rate.py"
       - label: "supported: fielddump output-time diagnostics"
         class: supported
         kind: integration
@@ -405,6 +425,26 @@ groups:
         command:
           - "{python}"
           - "{tests_dir}/integration/y_profile_inlet/test_y_profile_inlet.py"
+      - label: "supported: runs with lfftwmeasure = .false. are identical to the bit"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/fftw_planning/test_fftw_planning.py"
+      - label: "supported: prescribed outflow rate in x and in y"
+        class: supported
+        kind: regression
+        component: solver
+        platform: hpc
+        cost: fast
+        env_UDALES_BUILD: "{repo_root}/build/{build_type_lower}/u-dales"
+        command:
+          - "{python}"
+          - "{tests_dir}/integration/outflow_rate/test_outflow_rate.py"
       - label: "supported: stretched grid integration"
         class: supported
         kind: integration

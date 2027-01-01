@@ -233,6 +233,14 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- **The `lvoutflowr` outflow correction sums the north outlet plane along `x`**
+  ([issue #404](https://github.com/uDALES/u-dales/issues/404), item 1). It called the `y`-sum with a
+  slice `vp(ib:je, je, kb:ke)`, which wrote past the `kb:ke` work arrays and gave a wrong outlet flux.
+  Affected: runs with `lvoutflowr = .true.` and periodic boundaries.
+- **The driver monitor no longer reads `u0` at a fixed `k = 32`.** A precursor run (`idriver = 1`) with
+  fewer than 32 levels read out of bounds on every time step. The velocity was only written to
+  `monitor<rank>.txt`; the time is still written.
+- **`btime` is initialised.** A driven run (`idriver = 2`) read it in `drivergen` before the start-up set it.
 - **The start-up noise on `thl` is also applied to the kappa-scheme copy** (`iadv_thl = 7`,
   `randthl > 0`), so the first time step advects the perturbed field.
 - `modthermodynamics:thermo` no longer reads the iteration counter `niter` uninitialised
@@ -373,6 +381,10 @@ that they are easy to find when upgrading.
 
 ### Added
 
+- **`lfftwmeasure` in `&DYNAMICS`** ([issue #399](https://github.com/uDALES/u-dales/issues/399)), default
+  `.true.`. With `.false.` the Poisson solver (`ipoiss = 0`) plans its FFTW transforms with `FFTW_ESTIMATE`
+  instead of `FFTW_MEASURE`, so two runs of the same executable on the same case are identical to the bit.
+  `FFTW_MEASURE` picks the plan by timing at start-up, and the pick can differ from run to run.
 - **Monin-Obukhov surface layer on facets** (`iwallmom = 4` in `&WALLS`, with the new inputs
   `mo_maxslope` and `ustin`; `modsurface:mo_local_update`, `modibm:wallfunmom`), ported from DALES
   dev 075ac4e (`isurf = 4`, or `isurf = 3` with a prescribed friction velocity `ustin > 0`) with the

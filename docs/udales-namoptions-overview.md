@@ -112,6 +112,7 @@ Possible advection schemes:
 | ---- | ------- | --------------- | ----------- | ---- |
 | lqlnr | .false. | .true. or .false. | Calculate the liquid water by Newton-Raphson iteration (.true.) instead of the linearised solve (.false.). DALES dev uses two linearised steps (within about 0.2 % of the exact solution; its `lqlnr` is ignored) and DALES 4.4.2 iterates by default, so the DALES-validation cases 301-303 set .true., the closest option (see [uDALES and DALES numerics](udales-dales-numerics.md)). | - |
 | ipoiss | 0 | 0 | Poisson solver. 0 = using 2D Fast Fourier Transform. | - |
+| lfftwmeasure | .true. | .true. or .false. | Planning of the FFTW transforms of the Poisson solver. .true.: `FFTW_MEASURE`, which times several algorithms at start-up and keeps the fastest; the choice, and with it the round-off of every solve, can differ between two runs of the same case. .false.: `FFTW_ESTIMATE`, which gives the same plan on every run, so that two runs of the same executable are identical to the bit. Use .false. for bitwise comparisons. | - |
 | iadv_mom | 2 | 2 | Advection scheme for momentum. | - |
 | iadv_tke | 2 | 2 | Advection scheme for TKE. Only used if `loneeqn = True`. | - |
 | iadv_thl | 2 | 2, 7 | Advection scheme for temperature: 2 (central differences) or 7 (kappa). | - |
