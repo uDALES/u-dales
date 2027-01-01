@@ -126,6 +126,7 @@ nav:
     - Extending uDALES: udales-extending.md
     - Case hooks: udales-case-hooks.md
     - Numerics compared with DALES: udales-dales-numerics.md
+    - Hydrostatic base state: udales-base-state.md
     - Testing and CI: udales-testing.md
     - Development notes: udales-development-notes.md
     - How to contribute: udales-contributing.md

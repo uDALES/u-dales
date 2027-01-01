@@ -66,7 +66,7 @@ This list refers to the original code-base [DALES](https://github.com/dalesteam/
 
 | Name | Default | Possible values | Description | Unit |
 | ---- | ------- | --------------- | ----------- | ---- |
-| ps | 101325 | `REAL` > 0 | Air pressure at surface, recommend using standard pressure.| [Pa] |
+| ps | 101325 | `REAL` > 0 | Air pressure at the bottom of the lowest level with fluid cells: the domain bottom, unless solid geometry covers the whole floor. With the `thl` and `qt` profiles of `prof.inp` it gives the [hydrostatic base state](udales-base-state.md). | [Pa] |
 | igrw_damp | 0 | 0, 1, 2, 3 | Integer switch to enable gravity wave damping.| - |
 | ltempeq | .false. | .true. or .false. | Switch for solving temperature equation. | - |
 | lbuoyancy | .false. | .true. or .false. | Switch for buoyancy force in temperature equation. | - |
@@ -163,8 +163,8 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | BCbots | 1 | 1 | Boundary condition for scalars at domain bottom (if `lbottom = .true.`). | - |
 | wtsurf | -1. |`REAL` | Kinematic heat flux at domain bottom, positive downward (into the surface) (if `lbottom = .true.`). | [Km/s] |
 | wqsurf | -1. | `REAL`| Kinematic moisture flux at domain bottom, positive downward (into the surface) (if `lbottom = .true.`).  | [m/s] |
-| thls | -1. (unset) |  `REAL` > 0 | Temperature at domain bottom (if `lbottom = .true.`). Required (> 0) with `ltempeq` or `lbuoyancy`; the run aborts if it is unset. | [K] |
-| qts | -1. (unset) | `REAL` >= 0 | Moisture at domain bottom (if `lbottom = .true.`). Used in modthermodynamics to get a BC for the moisture profile. Required with `lmoist` (the run aborts if it is unset); dry runs use 0. | [kg/kg] |
+| thls | -1. (unset) |  `REAL` > 0 | Surface temperature of the wall functions of the flat-bottom scheme: required with `lbottom = .true.`, `ltempeq` and `BCbotm = 2` or `BCbotT = 2` (the run aborts if it is unset). It does not enter the thermodynamics; see [hydrostatic base state](udales-base-state.md). | [K] |
+| qts | -1. (unset) | `REAL` >= 0 | Not used by the equations (it was the moisture of the floor half level and of the first-level pressure); written to the `bldump` time series `qts` when there are no Monin-Obukhov facets. | [kg/kg] |
 | z0 | -1. |  `REAL`| Momentum roughness length of the domain bottom (if `lbottom = .true.`).  | [m] |
 | z0h | -1. |  `REAL`| Heat roughness length of the domain bottom (if `lbottom = .true.`).| [m] |
 

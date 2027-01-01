@@ -238,7 +238,7 @@
           "type": "number",
           "minimum": 0,
           "default": 101325,
-          "description": "Air pressure at surface [Pa]"
+          "description": "Air pressure at the bottom of the lowest level with fluid cells (the domain bottom unless solid covers the whole floor) [Pa]"
         },
         "igrw_damp": {
           "type": "integer",
@@ -667,7 +667,7 @@
         "qts": {
           "type": "number",
           "default": 0.0,
-          "description": "Surface moisture [kg/kg]"
+          "description": "Surface moisture [kg/kg]; not used by the equations"
         },
         "wsvsurfdum": {
           "type": "array",
@@ -698,7 +698,7 @@
         "thls": {
           "type": "number",
           "default": 288.0,
-          "description": "Surface temperature [K]"
+          "description": "Surface temperature of the flat-bottom wall functions (lbottom) [K]"
         },
         "z0": {
           "type": "number",

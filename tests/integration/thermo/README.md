@@ -20,8 +20,18 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
 
 ## Test classes
 
-- `TestInitChecks`: an unset `thls` sentinel aborts at start-up; a dry case
-  without `qts` runs. Reference: the documented start-up checks.
+- `TestInitChecks`: a run with `thls` and `qts` unset starts (they do not enter the
+  thermodynamics); the flat bottom with a temperature wall function (`BCbotT = 2`) and
+  `thls` unset aborts; a dry case without `qts` runs. Reference: the documented start-up checks.
+- `TestBaseState`: the hydrostatic base state from `prof.inp` and `ps`
+  (`docs/udales-base-state.md`; #299, #302). In-solver `runmode = 1014`
+  (`tests.f90:tests_basestate`): the closed form of a uniform column, the running sums of a
+  stratified one, the column of `thermodynamics` against the base state with and without
+  two solid levels on the floor (tolerance 1e-12), `ps` and the first pressure step under
+  warmer air. A cloudy column run with `thls`, `qts` at two far-apart settings and unset:
+  restart files identical to the byte. A floor raised by two cells (STL plane through the
+  Python IBM preprocessing) against the same column on a floor at the domain bottom with
+  two levels fewer and the same `ps`: `exnf`, `rhof`, `thl`, `ql` of the fluid levels agree.
 - `TestSurfaceSign`: a positive `wtsurf`/`wqsurf` is a downward flux (decision D1).
   Reference: sign of the resulting surface-layer tendency.
 - `TestMO`: the Monin-Obukhov facet surface (`iwallmom = 4`) on a flat facet floor

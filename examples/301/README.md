@@ -26,7 +26,7 @@ moisture (`iwallmoist = 1` applies `bcqfz` to it)).
 | duration | 21600 s (6 h) | case setup; the DALES file has `runtime = 28800` |
 | time step | `ladaptive`, `courant = 0.55`, `diffnr = 0.2`, `dtmax = 20` | DALES `ladaptive`; `courant` tuned so that the mean dt matches the DALES run (see "Time step"); `diffnr` = DALES `peclet = 0.15` x 1.32 (not limiting); `dtmax` = DALES default |
 | `ps` | 101500 Pa | DALES `ps` |
-| `thls` | 299.1 K | DALES `thls`; the reference surface value (`thvs`, base state); the floor facet diagnoses its own surface thl every step |
+| `thls` | 299.1 K | DALES `thls`; not read by the equations (the base state comes from `prof.inp` and `ps`); the floor facet diagnoses its own surface thl every step |
 | `qts` | 1.7e-2 kg/kg | `qt` at the first level; reference value only, as `thls` |
 | `bctfz` | -8.0e-3 K m/s | DALES `wtsurf = +8e-3` (upward), negated: uDALES prescribed fluxes are positive downward (D1) |
 | `bcqfz` | -5.2e-5 kg/kg m/s | DALES `wqsurf = +5.2e-5`, negated |

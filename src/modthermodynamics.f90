@@ -116,6 +116,7 @@ contains
     use modglobal, only : lmoist, timee, kb, ke, kh, ib, ie, jb, je,rlv, cp, rd, rv, eps1
     use modfields, only : thl0,thl0h,qt0,qt0h,ql0,ql0h,presf,presh,exnf,exnh,thvh,thv0h,qt0av,ql0av,thvf,IIc,IIw,IIcs,IIws
     use modmpi,    only : slabsum,avexy_ibm
+    use modbasestate, only : thv_b, thvh_b
 !ILS13 added variables behind "exnh"
     implicit none
     logical, intent(in), optional :: lrestart
@@ -149,10 +150,9 @@ contains
 !     thvh = thvh/rslabs
 !    end if
 
+    ! a level without fluid w-points has no slab mean (avexy_ibm leaves -999): base state
+    where (IIws(kb:ke+kh) == 0) thvh(kb:ke+kh) = thvh_b(kb:ke+kh)
     thvh(kb) = th0av(kb)*(1+(rv/rd-1)*qt0av(kb)-rv/rd*ql0av(kb)) ! override first level
-    if (abs(thvh(kb+1))<eps1) then
-      thvh(kb+1) = th0av(kb+1)*(1+(rv/rd-1)*qt0av(kb+1)-rv/rd*ql0av(kb+1)) ! override second level if all blocks at kb
-    end if
 !    where (thvh==0) !override slabs completely covered by blocks
 !      thvh = th0av(kb)*(1+(rv/rd-1)*qt0av(kb)-rv/rd*ql0av(kb))
 !    endwhere
@@ -167,6 +167,8 @@ contains
 !    call slabsum(thvf,kb,ke+kh,thv0,ib,ie+ih,jb,je+jh,kb,ke+kh,ib+ih,ie,jb+ih,je,kb,ke+kh)
 !    call slabsum(thvf,kb,ke+kh,thv0,ib,ie,jb,je,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)
     call avexy_ibm(thvf(kb:ke+kh),thv0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
+    ! a level without fluid cells has no slab mean (avexy_ibm leaves -999): base state
+    where (IIcs(kb:ke+kh) == 0) thvf(kb:ke+kh) = thv_b(kb:ke+kh)
 !    write(*,*) 'IIc(2,2,:), myid' , IIc(12,2,:), myid
 
 !    where (thvf==0) !override slabs completely covered by blocks
@@ -334,7 +336,7 @@ contains
     use modglobal, only : ib,ie,jb,je,kb,ke,kh,khc,nsv,zh,zf,grav,rlv,cp,rd,rv,pref0
     use modfields, only : u0,v0,thl0,qt0,ql0,sv0,u0av,v0av,thl0av,qt0av,ql0av,sv0av, &
          presf,presh,exnf,exnh,rhof,thvf,IIc,IIcs,IIu,IIus,IIv,IIvs
-    use modsurfdata,only : thls,ps
+    use modbasestate, only : thl_b, qt_b, exnf_b, exnh_b
     use modmpi,    only : slabsum,avexy_ibm
     implicit none
 
@@ -379,8 +381,19 @@ contains
 !    call slabsum(ql0av ,kb,ke+kh,ql0 ,ib-ih,ie+ih,jb-jh,je+jh,kb,ke+kh,ib,ie,jb,je,kb,ke+kh)
     call avexy_ibm(ql0av(kb:ke+kh),ql0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
 
-    exnf   = 1-grav*zf/(cp*thls)
-    exnh  = 1-grav*zh/(cp*thls)
+    ! A level without fluid cells has no slab mean (avexy_ibm leaves -999). The base state
+    ! stands in, so the hydrostatic column below is defined at every level.
+    do k=kb,ke+kh
+       if (IIcs(k) == 0) then
+          thl0av(k) = thl_b(k)
+          qt0av(k)  = qt_b(k)
+          ql0av(k)  = 0.
+       end if
+    end do
+
+    ! first guess of the Exner function: the base state (#302); refined from the pressure below
+    exnf   = exnf_b
+    exnh   = exnh_b
     th0av  = thl0av + (rlv/cp)*ql0av/exnf
 
     !write(*,*) 'thl0av',thl0av
@@ -417,9 +430,7 @@ contains
 
     !    3.1 determine exner
 
-    exnh(kb) = (ps/pref0)**(rd/cp)
-    exnf(kb) = (presf(kb)/pref0)**(rd/cp)
-    do k=kb+1,ke+kh
+    do k=kb,ke+kh
        exnf(k) = (presf(k)/pref0)**(rd/cp)
        exnh(k) = (presh(k)/pref0)**(rd/cp)
     end do
@@ -454,9 +465,10 @@ contains
   !! \author Pier Siebesma   K.N.M.I.     06/01/1995
   subroutine fromztop
 
-    use modglobal, only : kb,ke,kh,dzf,dzh,rv,rd,cp,zf,grav,pref0
+    use modglobal, only : kb,ke,kh,dzf,dzh,rv,rd,cp,zf,zh,grav,pref0
     use modfields, only : qt0av,ql0av,presf,presh,thvh,thvf
-    use modsurfdata,only : ps,thvs
+    use modsurfdata,only : ps
+    use modbasestate, only : kps
     implicit none
 
     integer   k
@@ -467,45 +479,51 @@ contains
     rdocp = rd/cp
 
     !**************************************************
-    !    1.0 Determine theta and qt at half levels    *
+    !    1.0 Determine theta_v at full and half levels *
     !**************************************************
 
+    do k=kb,ke+kh
+       thvf(k)   = th0av(k)*(1+(rv/rd-1)*qt0av(k)-rv/rd*ql0av(k))
+    end do
+
+    thvh(kb) = thvf(kb)
     do k=kb+1,ke+kh
        thetah(k) = (th0av(k)*dzf(k-1) + th0av(k-1)*dzf(k))/(2*dzh(k))
        qth   (k) = (qt0av(k)*dzf(k-1) + qt0av(k-1)*dzf(k))/(2*dzh(k))
        qlh   (k) = (ql0av(k)*dzf(k-1) + ql0av(k-1)*dzf(k))/(2*dzh(k))
+       thvh(k)   = thetah(k)*(1+(rv/rd-1)*qth(k)-rv/rd*qlh(k))
     end do
 
     !**************************************************
-    !     2.1  calculate pressures at full levels     *
-    !          assuming hydrostatic equilibrium       *
+    !    2.0 Pressure at full and half levels,         *
+    !        assuming hydrostatic equilibrium          *
     !**************************************************
 
-    !     1: lowest level: use thvs
+    ! ps is the pressure at zh(kps), the bottom of the lowest level with fluid cells
+    ! (kps = kb and zh(kb) = 0 unless solid covers the whole floor). The half cell up to
+    ! zf(kps) lies within level kps, so it takes the slab mean of that level, as the
+    ! half-level march does for the whole cell. (This was thvs, from the namelist thls
+    ! and qts: #302.)
 
-    thvh(kb) = thvs
-    presf(kb) = ps**rdocp - &
-         grav*(pref0**rdocp)*zf(kb) /(cp*thvh(kb))
-    presf(kb) = presf(kb)**(1./rdocp)
+    presh(kps) = ps
+    presf(kps) = ps**rdocp - &
+         grav*(pref0**rdocp)*(zf(kps)-zh(kps)) /(cp*thvf(kps))
+    presf(kps) = presf(kps)**(1./rdocp)
 
-    !     2: higher levels
-
-    do k=kb+1,ke+kh 
-       thvh(k)  = thetah(k)*(1+(rv/rd-1)*qth(k)-rv/rd*qlh(k))
+    do k=kps+1,ke+kh
        presf(k) = presf(k-1)**rdocp - grav*(pref0**rdocp)*dzh(k) /(cp*thvh(k))
        presf(k) = presf(k)**(1./rdocp)
+       presh(k) = presh(k-1)**rdocp - grav*(pref0**rdocp)*dzf(k-1) / (cp*thvf(k-1))
+       presh(k) = presh(k)**(1./rdocp)
     end do
 
-    !**************************************************
-    !     2.2   calculate pressures at half levels    *
-    !           assuming hydrostatic equilibrium      *
-    !**************************************************
+    ! Levels below kps hold no fluid: diagfld has put the base state there. The same steps
+    ! downward continue the column; nothing in the flow depends on these values.
 
-    presh(kb) = ps
-    thvf(kb) = th0av(kb)*(1+(rv/rd-1)*qt0av(kb)-rv/rd*ql0av(kb))
-    do k=kb+1,ke+kh
-       thvf(k)  = th0av(k)*(1+(rv/rd-1)*qt0av(k)-rv/rd*ql0av(k))
-       presh(k) = presh(k-1)**rdocp - grav*(pref0**rdocp)*dzf(k-1) / (cp*thvf(k-1))
+    do k=kps-1,kb,-1
+       presf(k) = presf(k+1)**rdocp + grav*(pref0**rdocp)*dzh(k+1) /(cp*thvh(k+1))
+       presf(k) = presf(k)**(1./rdocp)
+       presh(k) = presh(k+1)**rdocp + grav*(pref0**rdocp)*dzf(k) / (cp*thvf(k))
        presh(k) = presh(k)**(1./rdocp)
     end do
 
@@ -576,14 +594,6 @@ contains
           do j=jb,je
              do i=ib,ie
                 tl  = thl(i,j,k)*exner(k)
-                
-                !! X. Long: This is a fix to tackle incorrect thls input. The reason why tl is going less than 100K (unphysical) 
-                !! is that it is calculated from thl which dose not change over time here.Probably this is happening at
-                !'calc_halflev and call thermo(thl0h,qt0h,ql0h,presh,exnh)'. This problem should be fixed later.  
-                if (tl<100.0) then 
-                    tl=100.0
-                end if
-                
                 qsl = saturation_humidity(tl, pressure(k))
                 b1  = rlv**2/(tl**2*cp*rv)
                 qs  = qsl*(1.+b1*qt(i,j,k))/(1.+b1*qsl)
@@ -601,7 +611,6 @@ contains
   subroutine calc_halflev
     use modglobal, only : ib,ie,jb,je,kb,ke,kh,dzf,dzh
     use modfields, only : thl0,thl0h,qt0,qt0h
-    use modsurfdata,only: qts,thls
     implicit none
 
     integer :: i,j,k
@@ -616,7 +625,9 @@ contains
        end do
 
     end do
-        thl0h(ib:ie,jb:je,kb) = thls
+        ! The half level kb is the domain floor, below the first full level: it takes the
+        ! value of that level. (This was the namelist thls, and qts below: #299.)
+        thl0h(ib:ie,jb:je,kb) = thl0(ib:ie,jb:je,kb)
 
     !      do  k=kb+1,ke+kh
     do  k=kb,ke+kh
@@ -626,7 +637,7 @@ contains
           end do
        end do
     end do
-          qt0h(ib:ie,jb:je,kb)  = qts
+          qt0h(ib:ie,jb:je,kb)  = qt0(ib:ie,jb:je,kb)
 
   end subroutine calc_halflev
 

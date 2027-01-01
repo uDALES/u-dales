@@ -31,8 +31,14 @@ class _SolverTest(unittest.TestCase):
 
 
 class TestInitChecks(_SolverTest):
-    def test_sentinel_thls_aborts(self):
-        d = tc.write_case(self.tmp / "sentinel", groups={"BC": {"thls": "-1."}})
+    def test_unset_thls_and_qts_run(self):
+        """thls and qts do not enter the thermodynamics (#299, #302, #375): without a wall function
+        on the flat bottom a run needs neither."""
+        d = tc.write_case(self.tmp / "unset", groups={"BC": {"thls": "-1.", "qts": "-1."}})
+        self.run_ok(d)
+
+    def test_bottom_wall_function_needs_thls(self):
+        d = tc.write_case(self.tmp / "sentinel", groups={"BC": {"thls": "-1.", "BCbotT": "2"}})
         res = tc.run(d)
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("thls", res.stdout + res.stderr)
@@ -41,6 +47,84 @@ class TestInitChecks(_SolverTest):
         d = tc.write_case(self.tmp / "dryqts",
                           groups={"PHYSICS": {"lmoist": ".false."}, "BC": {"qts": "-1."}})
         self.run_ok(d)
+
+
+def sloped_rf01(zf):
+    """RF01 profiles with a weak slope below the inversion (a perfectly uniform saturated mixed
+    layer divides by zero in calthv, which the debug build traps)."""
+    thl, qt = tc.rf01_profiles(zf)
+    thl = thl + np.where(zf <= 840.0, 1.0e-3 * zf / 20.0, 0.0)
+    qt = qt - np.where(zf <= 840.0, 1.0e-7 * zf / 20.0, 0.0)
+    return thl, qt
+
+
+class TestBaseState(_SolverTest):
+    """The hydrostatic base state comes from prof.inp and ps (modbasestate; #299, #302)."""
+
+    def test_base_state_and_pressure_column(self):
+        """In-solver test (runmode 1014, tests.f90:tests_basestate)."""
+        d = tc.write_case(self.tmp / "basestate", groups={"RUN": {"runmode": "1014"}})
+        res = self.run_ok(d)
+        out = res.stdout + res.stderr
+        print("\n" + "\n".join(l for l in out.splitlines() if "Base state" in l or "FAIL" in l))
+        self.assertIn("ALL TESTS PASSED: tests_basestate", out)
+
+    def test_thls_and_qts_do_not_change_the_run(self):
+        """A cloudy column, three steps, with thls and qts far apart and unset: the restart files
+        are identical to the byte. (Before: thls set the floor half level and the first guess of
+        the Exner function, thls and qts the pressure of the first level.)"""
+        zf = (np.arange(64) + 0.5) * 20.0
+        thl, qt = sloped_rf01(zf)
+        sets = {"ref": ("289.0", "9.0e-3"), "far": ("250.0", "2.0e-2"), "unset": ("-1.", "-1.")}
+        files = {}
+        for name, (thls, qts) in sets.items():
+            d = tc.write_case(self.tmp / f"anchor_{name}", thl=thl, qt=qt, groups={
+                "RUN": {"runtime": "3.", "trestart": "3."}, "BC": {"thls": thls, "qts": qts}})
+            self.run_ok(d)
+            files[name] = tc.restart_set(d, 3)
+            self.assertTrue(files[name], "no restart files written")
+        for name in ("far", "unset"):
+            self.assertEqual([p.name for p in files[name]], [p.name for p in files["ref"]])
+            for a, b in zip(files[name], files["ref"]):
+                with self.subTest(case=name, file=a.name):
+                    self.assertEqual(a.read_bytes(), b.read_bytes())
+
+    def test_raised_floor_takes_ps_at_the_lowest_fluid_level(self):
+        """A floor two cells above the domain bottom (levels 1 and 2 solid everywhere) against the
+        same column on a floor at the domain bottom with two levels fewer, same ps: the Exner
+        function, density and liquid water of the fluid levels agree, so ps is the pressure at the
+        raised floor and the profile inside the solid does not reach the air. The solid levels
+        hold finite values that continue the column downward."""
+        if not tc.ibm_preprocessor_available():
+            self.skipTest("no gfortran for the udprep legacy IBM preprocessor")
+        dz, nsolid, kfluid = 20.0, 2, 62
+        thl, qt = sloped_rf01((np.arange(kfluid) + 0.5) * dz)
+        cases = {"flat": (0.0, kfluid, thl, qt),
+                 # the profile inside the solid is unrelated to the air above it
+                 "raised": (nsolid * dz, kfluid + nsolid, np.r_[[270.0] * nsolid, thl], np.r_[[0.0] * nsolid, qt])}
+        out = {}
+        for name, (zfloor, ktot, thl_c, qt_c) in cases.items():
+            try:
+                prep = tc.prepare_stl(self.tmp / f"prep_{name}",
+                                      lambda p: tc.write_plane_stl(p, zfloor, 560., 560.), 0.05, 0.05, ktot=ktot)
+            except ImportError as exc:
+                self.skipTest(f"udprep dependencies missing: {exc}")
+            d = tc.write_ridge_run(prep, self.tmp / f"floor_{name}", ktot=ktot, thl=thl_c, qt=qt_c, groups={
+                "RUN": {"runtime": "2.0"}, "BC": {"bctfz": "0.", "bcqfz": "0."},
+                "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1."}})
+            res = self.run_ok(d)
+            line = next(l for l in (res.stdout + res.stderr).splitlines() if "Base state:" in l)
+            print("\n[" + name + "]" + line)
+            self.assertIn(f"(k = {1 if name == 'flat' else nsolid + 1},", line)
+            with Dataset(d / "bldump_z.310.nc") as z:
+                out[name] = {v: np.asarray(z[v][-1], dtype=float) for v in ("exnf", "rhof", "ql", "thl")}
+        flat, raised = out["flat"], out["raised"]
+        self.assertGreater(flat["ql"].max(), 1e-4)                        # a cloud: the pressure matters
+        for v in ("exnf", "rhof", "thl"):
+            np.testing.assert_allclose(raised[v][nsolid:], flat[v], rtol=2e-6, err_msg=v)
+        np.testing.assert_allclose(raised["ql"][nsolid:], flat["ql"], rtol=1e-4, atol=1e-8)
+        self.assertTrue(np.all(np.isfinite(raised["exnf"])) and np.all(np.diff(raised["exnf"]) < 0.))
+        self.assertTrue(np.all((raised["rhof"] > 0.5) & (raised["rhof"] < 2.0)))
 
 
 class TestCalthvGuard(_SolverTest):
@@ -918,7 +1002,8 @@ class TestRadiation(_SolverTest):
 
     def test_smoke_identical_to_smoke_reference(self):
         # smoke_reference.txt: the same case recorded with an earlier smoke-specific longwave
-        # implementation (Debug build). rad_absorber = 'sv' must reproduce it exactly.
+        # implementation. rad_absorber = 'sv' must reproduce it exactly. (Recorded again for the
+        # hydrostatic pressure without thls, see the header of the file.)
         d, _ = self._smoke_run("rad_smoke_pre16", runtime="2.5",
                                bldump={"zi_sv_index": "1", "zi_sv_thres": "0.5"})
         ref = np.loadtxt(Path(__file__).with_name("smoke_reference.txt"), dtype=np.float32)

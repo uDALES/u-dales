@@ -13,6 +13,26 @@ that they are easy to find when upgrading.
 
 ### Breaking changes
 
+- **The hydrostatic base state comes from `prof.inp` and `ps`; `thls` and `qts` no longer enter the thermodynamics**
+  ([issue #299](https://github.com/uDALES/u-dales/issues/299), [issue #302](https://github.com/uDALES/u-dales/issues/302)).
+  Three places read the namelist values before: the floor half level (`thl0h(kb) = thls`, `qt0h(kb) = qts`), the first
+  guess of the Exner function (`1 - g z/(cp thls)`) and the pressure step from `ps` to the first level (`thvs`, from
+  `thls` and `qts`). Now the floor half level takes the first full level, the first guess is the new base state
+  (`src/modbasestate.f90`: a fixed column from the `thl`, `qt` profiles of `prof.inp` and `ps`), and the first pressure
+  step uses the slab mean of its own level. `ps` is the pressure at the bottom of the lowest level with fluid cells:
+  the domain bottom, unless solid geometry covers the whole floor. See
+  [hydrostatic base state](docs/udales-base-state.md).
+  Affected: runs with `ltempeq`. Dry runs: the flow is unchanged to the bit (example 101, 40 steps, `thls` 5 K above
+  the profile); the hydrostatic pressure moves by about 0.1 Pa. Moist runs with `thls`, `qts` equal to the first level
+  of `prof.inp`: round-off (`tests/cases/064`, 60 steps: 1e-12 relative in the velocities; a cloudy column: 8e-8
+  relative in `ql`). Moist runs with `thls` away from the air temperature lose that dependence: `thls` 5 K too high
+  lowered the liquid water path of the same cloudy column by 0.13 %. Nothing needs to change in existing inputs.
+- **`thls` and `qts` are no longer required.** The start-up check of
+  [#375](https://github.com/uDALES/u-dales/issues/375) (abort when `thls` is unset with `ltempeq` or `lbuoyancy`, or
+  `qts` with `lmoist`) is replaced: `thls` is required only where it is still read, by the wall functions of the
+  flat-bottom scheme (`lbottom = .true.` with `ltempeq` and `BCbotm = 2` or `BCbotT = 2`). `qts` is read by no
+  equation. Both keys are still accepted. The module variable `thvs` is removed.
+
 - **Dense view factors are no longer supported** ([issue #457](https://github.com/uDALES/u-dales/issues/457)).
   With `lEB = .true.` the solver aborts on `lvfsparse = .false.`, or when only `vf.nc.inp.<expnr>` is present, and the
   Python preprocessing always writes `vfsparse.inp.<expnr>`. The default of `lvfsparse` is now `.true.`; the key stays until v3.0.
@@ -233,6 +253,18 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- **Levels without fluid cells hold defined thermodynamic values.** Where solid covers a whole level (a floor raised
+  above the domain bottom), the slab means held the fill value -999 of the averaging routine and went into the
+  pressure integration as such. With two solid levels on the floor, `rhof` was -1.4e-7 kg/m3 and `exnf` constant at
+  those levels; the fluid levels above stayed within single precision of the right column only because that fill value
+  makes the pressure step through a solid level nearly zero. The base state now stands in for `thl0av`, `qt0av`,
+  `ql0av`, `thvf` and `thvh` at such levels, and `ps` applies at the lowest level with fluid cells by construction.
+- **A warm start keeps the facet saturation humidity of the restart file.** With Monin-Obukhov facets or the longwave
+  scheme it was recomputed at start-up from the pressure diagnosed then, while the run it continues held the value of
+  its cold start (without `lEB`) or of its last energy-balance update. The two agreed only while the pressure of the
+  facet's level did not change in time.
+- **The saturation adjustment no longer clamps the temperature at 100 K.** The clamp hid the half-level temperature
+  that an unset or wrong `thls` produced at the floor ([issue #299](https://github.com/uDALES/u-dales/issues/299)).
 - **The `lvoutflowr` outflow correction sums the north outlet plane along `x`**
   ([issue #404](https://github.com/uDALES/u-dales/issues/404), item 1). It called the `y`-sum with a
   slice `vp(ib:je, je, kb:ke)`, which wrote past the `kb:ke` work arrays and gave a wrong outlet flux.
@@ -381,6 +413,10 @@ that they are easy to find when upgrading.
 
 ### Added
 
+- `src/modbasestate.f90`: the hydrostatic base state (`thl_b`, `qt_b`, `thv_b`, pressures and Exner functions), built
+  at every start from `prof.inp` and `ps`; the start-up log reports the pressure anchor. Documentation:
+  [hydrostatic base state](docs/udales-base-state.md). In-solver test `runmode = 1014` (`tests.f90:tests_basestate`)
+  and `TestBaseState` in `tests/integration/thermo`.
 - **`lfftwmeasure` in `&DYNAMICS`** ([issue #399](https://github.com/uDALES/u-dales/issues/399)), default
   `.true.`. With `.false.` the Poisson solver (`ipoiss = 0`) plans its FFTW transforms with `FFTW_ESTIMATE`
   instead of `FFTW_MEASURE`, so two runs of the same executable on the same case are identical to the bit.

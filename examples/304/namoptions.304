@@ -77,7 +77,7 @@ iwalltemp    = 2            ! from the facet temperature (Tfacinit.inp.304, 302 
 /
 
 &BC
-thls         = 302.         ! reference surface thl (thvs: base state) = the facet temperature, as DALES thls
+thls         = 302.         ! not read here (base state: prof.inp and ps); the facet temperature, as DALES thls
 /
 
 &ENERGYBALANCE

@@ -28,7 +28,7 @@ program uDALES
   use modmpi,            only : initmpi,exitmpi,starttimer,myid
   use modglobal,         only : initglobal,rk3step,timeleft
   use modglobal,         only : runmode,RUN_COLDSTART,RUN_WARMSTART,RUN_DRIVER,RUN_STRATSTART,TEST_ROUNDTRIP,TEST_IO,TEST_SPARSE_IJK,TEST_2DCOMP_INIT_EXIT,TEST_MPI_OPERATORS,TEST_ZGRID_METRICS,TEST_SGS_STATS,TEST_FACET_FLUX
-  use modglobal,         only : TEST_SGS_ONEEQN,TEST_LSTEND,TEST_THERMO_LEVELS,TEST_MO_KERNELS,RUN_INIT_DUMP
+  use modglobal,         only : TEST_SGS_ONEEQN,TEST_LSTEND,TEST_THERMO_LEVELS,TEST_MO_KERNELS,RUN_INIT_DUMP,TEST_BASESTATE
   use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
@@ -64,7 +64,7 @@ program uDALES
 !------------------------------------------------------------------------------
   use tests,             only : tests_read_sparse_ijk,tests_2decomp_init_exit,tests_mpi_operators
   use tests,             only : init_tests,tests_roundtrip,exit_tests,tests_zgrid_metrics,tests_sgs_statistics,tests_facet_flux
-  use tests,             only : tests_sgs_oneeqn,tests_lstend,tests_thermo_levels,tests_mo_kernels
+  use tests,             only : tests_sgs_oneeqn,tests_lstend,tests_thermo_levels,tests_mo_kernels,tests_basestate
   implicit none
 
   real    :: stime
@@ -332,6 +332,8 @@ contains
         test_failed = .not. tests_thermo_levels()
       case (TEST_MO_KERNELS)
         test_failed = .not. tests_mo_kernels()
+      case (TEST_BASESTATE)
+        test_failed = .not. tests_basestate()
       case (TEST_2DCOMP_INIT_EXIT)
         call tests_2decomp_init_exit
       case (TEST_IO)
