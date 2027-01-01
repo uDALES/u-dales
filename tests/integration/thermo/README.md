@@ -46,10 +46,10 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
   derivation in the class docstring); `iwallmoist = 2` on the green floor (`wq = -moist_flux` with
   `resa = 1/(Cs U)`, `qts = qt + wq/(Cs U)`); a 60 degree facet runs the `iwallmom = 2` wall function
   bit for bit (and differs from the neutral one); the slope split (20 degree facet MO, 60 degree facet
-  wfuno); `lEB` (the facEB `hf` is `-rhoa cp wtheta`, the next MO step uses the EB facet temperature);
+  wfuno); `lEB` (the facEB `hf` is `-rhof(kb) cp wtheta`, the next MO step uses the EB facet temperature);
   the ridge on 1 and 2 ranks (rtol 1e-6, skips without `gfortran`); the start-up checks of `iwalltemp`/`iwallmoist`;
   a stable facet (2 K colder: L > 0, downward flux, same identities); the first-level `dthvdz(kb)` from the facet-temperature
-  state (unstable and stable, rtol 1e-3); and with `lEB` and `iwallmoist = 2` the facEB `ef` is `-rhoa rlv wq`.
+  state (unstable and stable, rtol 1e-3); and with `lEB` and `iwallmoist = 2` the facEB `ef` is `-rhof(kb) rlv wq`.
   An STL floor off the grid faces (z = 9 m, z0 = 0.5 m), whose c-grid sections use reconstruction points: they get
   no first-level treatment (the start-up line counts 0 cells), `fac_htc = fac_cth` (the MO `Cs`), the air gains
   `dt A wtheta` per step (bound 5e-4) and 1 and 2 ranks agree (skips without `gfortran`).

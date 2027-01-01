@@ -196,7 +196,7 @@ def merge_facet_outputs(
 # Statistics merge: only what the comfort pipeline reads, at the scalar levels
 # bracketing the configured receptor heights.
 _STATS_COORDS = ("time", "zt", "yt", "xt", "receptor_height")
-_STATS_LEVEL_FIELDS = ("tha", "pabs", "qt", "ql")
+_STATS_LEVEL_FIELDS = ("tha", "pabs", "rh")
 _STATS_PLANE_FIELDS = ("ws_local", "ws_10")
 _STATS_NAMES = ("stats_t", "stats_tkslice")
 

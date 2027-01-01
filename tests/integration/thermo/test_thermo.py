@@ -296,6 +296,9 @@ class TestMOFacetTemperature(_SolverTest):
             r = {v: np.asarray(t[v][:], dtype=float) for v in ("ustar", "obl", "thls", "qts", "u1", "v1", "wtheta", "wq")}
             r["thl1"] = np.asarray(z["thl"][:, 0], dtype=float)
             r["qt1"] = np.asarray(z["qt"][:, 0], dtype=float)
+            # hydrostatic state of the first level: the facet's pressure and density (initfac:fack = kb)
+            r["rhof1"] = np.asarray(z["rhof"][:, 0], dtype=float)
+            r["p1"] = 1.e5 * np.asarray(z["exnf"][:, 0], dtype=float) ** (CP / tc.RD)
         return r
 
     def _mid(self, r):
@@ -328,7 +331,8 @@ class TestMOFacetTemperature(_SolverTest):
 
     def test_green_facet_resistance_law(self):
         """iwallmoist = 2 on a green Monin-Obukhov facet: w'qt' = -moist_flux(resa = 1/(Cs U)) with
-        the facet saturation humidity qsat(Tfacet) and hurel = 1 (wsoil = wfc). The qskin of the
+        the facet saturation humidity qsat(Tfacet, p1) at the first-level pressure and hurel = 1
+        (wsoil = wfc). The qskin of the
         Richardson number is diagnosed from the previous flux: the recorded qts (u/v sections)."""
         d, _ = self._case("mot_moist", extra={"WALLS": {"iwallmoist": "2"}, "ENERGYBALANCE": {"wsoil": "313.", "wfc": "313."}})
         r = self._records(d)
@@ -336,7 +340,7 @@ class TestMOFacetTemperature(_SolverTest):
         L = tc.obl_iter(m["thl1"], m["qt1"], self.TFAC, m["qts"], self.Z1, self.Z0, self.Z0H, m["u1"], m["v1"], -0.1)
         _, cs = tc.drag_coefficients(self.Z1, L, self.Z0, self.Z0H)
         resa = 1.0 / (cs * m["U"])
-        wq = -tc.moist_flux(resa, m["qt1"], tc.qsat_facet(self.TFAC), 1.0)
+        wq = -tc.moist_flux(resa, m["qt1"], tc.qsat_facet(self.TFAC, m["p1"]), 1.0)
         print(f"\n[mo tskin moist] wq {m['wq']:.6g} ref {wq:.6g}; qts {m['qts']:.6g} = qt + wq/(Cs U) "
               f"{m['qt1'] + wq * resa:.6g}")
         self.assertGreater(wq, 0.)                                      # evaporation
@@ -372,7 +376,7 @@ class TestMOFacetTemperature(_SolverTest):
         L = tc.obl_iter(m["thl1"], m["qt1"], self.TFAC, m["qts"], self.Z1, self.Z0, self.Z0H, m["u1"], m["v1"], -0.1)
         _, cs = tc.drag_coefficients(self.Z1, L, self.Z0, self.Z0H)
         resa = 1.0 / (cs * m["U"])
-        qsat = tc.qsat_facet(self.TFAC)
+        qsat = tc.qsat_facet(self.TFAC, m["p1"])
         wq = -tc.moist_flux(resa, m["qt1"], qsat, 1.0, resc=0.0, ress=0.0, cveg=0.0)
         self.assertGreater(wq, 0.)                                      # evaporation
         np.testing.assert_allclose(m["wq"], wq, rtol=self.RTOL)
@@ -426,7 +430,8 @@ class TestMOFacetTemperature(_SolverTest):
     def test_energy_balance_receives_the_flux(self):
         """lEB = .true. (dtEB = dt = 1 s, no radiation: netsw = 0, svf = 1, skyLW = 0): the facet
         sensible heat flux of the energy balance (facEB hf, W/m2, positive into the facet) is the
-        Monin-Obukhov flux of the last substep, -rhoa cp wtheta, and the next step's Monin-Obukhov
+        Monin-Obukhov flux of the last substep, -rhof(kb) cp wtheta with the hydrostatic density of
+        the first level (initfac:fack), and the next step's Monin-Obukhov
         surface temperature is the facet temperature the energy balance computed (facT layer 1)."""
         d = self.tmp / "mot_eb"
         d.mkdir()
@@ -441,17 +446,17 @@ class TestMOFacetTemperature(_SolverTest):
             hf = np.asarray(f["hf"][:], dtype=float).reshape(-1)
         with Dataset(d / "facT.310.nc") as f:
             T1 = np.asarray(f["T"][:], dtype=float).reshape(len(hf), -1)[:, 0]
-        print(f"\n[mo EB] hf {hf}; -rhoa cp wtheta {-1.2 * 1004. * r['wtheta']}; facT1 {T1}; thls {r['thls']}")
+        print(f"\n[mo EB] hf {hf}; -rhof cp wtheta {-r['rhof1'] * CP * r['wtheta']}; facT1 {T1}; thls {r['thls']}")
         n = min(len(hf), len(r["wtheta"]))
         self.assertGreaterEqual(n, 3)
-        np.testing.assert_allclose(hf[:n], -1.2 * CP * r["wtheta"][:n], rtol=1e-5)
+        np.testing.assert_allclose(hf[:n], -r["rhof1"][:n] * CP * r["wtheta"][:n], rtol=1e-5)
         self.assertTrue(np.all(np.diff(T1) < 0.))                       # the facet loses heat (H up, LW out)
         np.testing.assert_allclose(r["thls"][1:n], T1[:n - 1], rtol=1e-7)   # MO uses the EB facet temperature
 
     def test_energy_balance_receives_the_latent_flux(self):
         """lEB with a green floor and iwallmoist = 2 (wsoil = wfc): the facet latent heat flux of the
-        energy balance (facEB ef, W/m2, positive into the facet; modEB:updateGR converts with rhoa rlv)
-        is the Monin-Obukhov resistance-law flux of the last substep, -rhoa rlv wq (float32: rtol 1e-5)."""
+        energy balance (facEB ef, W/m2, positive into the facet; modEB:updateGR converts with rhof(kb) rlv)
+        is the Monin-Obukhov resistance-law flux of the last substep, -rhof(kb) rlv wq (float32: rtol 1e-5)."""
         d = self.tmp / "mot_eb_moist"
         d.mkdir()
         for name, txt in (("svf", "1.0"), ("netsw", "0.0")):
@@ -466,10 +471,10 @@ class TestMOFacetTemperature(_SolverTest):
         with Dataset(d / "facEB.310.nc") as f:
             ef = np.asarray(f["ef"][:], dtype=float).reshape(-1)
         n = min(len(ef), len(r["wq"]))
-        print(f"\n[mo EB moist] ef {ef[:n]}; -rhoa rlv wq {-1.2 * RLV * r['wq'][:n]}")
+        print(f"\n[mo EB moist] ef {ef[:n]}; -rhof rlv wq {-r['rhof1'][:n] * RLV * r['wq'][:n]}")
         self.assertGreaterEqual(n, 3)
         self.assertTrue(np.all(r["wq"][:n] > 0.))                      # evaporation
-        np.testing.assert_allclose(ef[:n], -1.2 * RLV * r["wq"][:n], rtol=1e-5)
+        np.testing.assert_allclose(ef[:n], -r["rhof1"][:n] * RLV * r["wq"][:n], rtol=1e-5)
 
     def test_first_level_cells_get_surface_layer_gradient(self):
         """iwalltemp = 2 twin of TestMO.test_horizontal_facet_cells_get_surface_layer_gradient: the cells

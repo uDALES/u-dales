@@ -20,9 +20,9 @@ Options
                          pet, utci, wbgt (for example --indices mrt,wbgt).
                          Default: all four. Only the exchange fields the chosen
                          indices need are required: mrt reads the radiation
-                         planes and solar zenith; utci adds ta, pabs, qv and
-                         ws_10; pet adds ta, pabs, qv and ws_local; wbgt reads
-                         ta, pabs, qv, ws_local and the radiation planes. Globe
+                         planes and solar zenith; utci adds ta, pabs, rh and
+                         ws_10; pet adds ta, pabs, rh and ws_local; wbgt reads
+                         ta, pabs, rh, ws_local and the radiation planes. Globe
                          and natural wet-bulb temperatures are written with wbgt.
     --parameters FILE    JSON file with every person, sensor and domain
                          parameter. Default: udcomf/thermalcomfort/

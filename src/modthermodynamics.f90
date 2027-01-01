@@ -48,17 +48,48 @@ contains
     temp = thl*exner + rlvocp*ql
   end function air_temperature
 
+  !> Saturation vapour pressure over liquid water [Pa]: Tetens with the modglobal constants
+  !! es0, at, bt, tmelt. The one saturation expression of the model, shared by the saturation
+  !! adjustment (thermo), the relative humidity output, the facet skin humidity
+  !! (initfac:facet_saturation_humidity) and the canopy energy balance (vegetation).
+  pure elemental real function saturation_vapor_pressure(temp) result(es)
+    use modglobal, only : es0, at, bt, tmelt
+    implicit none
+    real, intent(in) :: temp
+
+    es = es0*exp(at*(temp-tmelt)/(temp-bt))
+  end function saturation_vapor_pressure
+
+  !> Slope of the saturation curve d es/dT [Pa/K] of saturation_vapor_pressure.
+  pure elemental real function saturation_vapor_pressure_slope(temp) result(des)
+    use modglobal, only : at, bt, tmelt
+    implicit none
+    real, intent(in) :: temp
+
+    des = saturation_vapor_pressure(temp)*at*(tmelt-bt)/(temp-bt)**2
+  end function saturation_vapor_pressure_slope
+
+  !> Saturation specific humidity [kg/kg] at temperature temp [K] and pressure [Pa].
+  pure elemental real function saturation_humidity(temp, pressure) result(qsat)
+    use modglobal, only : rd, rv
+    implicit none
+    real, intent(in) :: temp, pressure
+    real :: es
+
+    es = saturation_vapor_pressure(temp)
+    qsat = rd/rv*es/(pressure - (1.-rd/rv)*es)
+  end function saturation_humidity
+
   pure elemental real function relative_humidity(qt, ql, temp, pressure) result(rh)
-    use modglobal, only : rd, rv, es0, at, bt, tmelt
+    use modglobal, only : rd, rv
     implicit none
     real, intent(in) :: qt, ql, temp, pressure
-    real :: epsilon, qv, vapor_pressure, saturation_vapor_pressure
+    real :: epsilon, qv, vapor_pressure
 
     epsilon = rd/rv
     qv = qt - ql
     vapor_pressure = qv*pressure/(epsilon + (1.0-epsilon)*qv)
-    saturation_vapor_pressure = es0*exp(at*(temp-tmelt)/(temp-bt))
-    rh = 100.0*vapor_pressure/saturation_vapor_pressure
+    rh = 100.0*vapor_pressure/saturation_vapor_pressure(temp)
   end function relative_humidity
 
   !> Allocate and initialize arrays
@@ -525,8 +556,7 @@ contains
                 do while (abs(Tnr-Tnr_old)/Tnr>1e-5)
                    niter = niter+1
                    Tnr_old = Tnr
-                   es    = es0*exp(at*(Tnr-tmelt)/(Tnr-bt))
-                   qsatur= rd/rv*es/(pressure(k)-(1-rd/rv)*es)
+                   qsatur= saturation_humidity(Tnr, pressure(k))
                    Tnr = Tnr - (Tnr+(rlv/cp)*qsatur-tl- &
                         (rlv/cp)*qt(i,j,k))/(1+(rlv**2*qsatur)/ &
                         (rv*cp*Tnr**2))
@@ -554,8 +584,7 @@ contains
                     tl=100.0
                 end if
                 
-                es  = es0*exp(at*(tl-tmelt)/(tl-bt))
-                qsl = rd/rv*es/(pressure(k)-(1-rd/rv)*es)
+                qsl = saturation_humidity(tl, pressure(k))
                 b1  = rlv**2/(tl**2*cp*rv)
                 qs  = qsl*(1.+b1*qt(i,j,k))/(1.+b1*qsl)
                 ql(i,j,k) = dim(qt(i,j,k)-qs,0.)

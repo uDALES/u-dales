@@ -14,21 +14,21 @@ import numpy as np
 from ..logs import stage_logger
 from .parameters import ComfortParameters
 from .physics import (
-    EPSILON, mean_radiant_temperature, saturation_pressure_pa, sensor_temperatures,
-    vapour_pressure_pa, wet_bulb_globe_temperature,
+    mean_radiant_temperature, saturation_pressure_pa, sensor_temperatures,
+    wet_bulb_globe_temperature,
 )
 
 log = stage_logger("indices")
 
 
-_ATMOSPHERE = {"ta": "K", "pabs": "Pa", "qv": "kg kg-1",
+_ATMOSPHERE = {"ta": "K", "pabs": "Pa", "rh": "%",
                "ws_local": "m s-1", "ws_10": "m s-1"}
 _RADIATION = {"sw_direct_normal": "W m-2"}
 for _side in ("upface", "downface", "northface", "southface", "eastface", "westface"):
     _RADIATION[f"sw_nondirect_{_side}"] = "W m-2"
     _RADIATION[f"lw_{_side}"] = "W m-2"
 _FIELDS = {**_ATMOSPHERE, **_RADIATION}
-_HUMIDITY = ("ta", "pabs", "qv")
+_HUMIDITY = ("ta", "pabs", "rh")
 
 INDEX_NAMES = ("mrt", "pet", "utci", "wbgt")
 
@@ -208,7 +208,10 @@ def calculate_indices(input_path: Path, *, output_path: Path | None = None,
     UTCI adds air temperature, pressure, humidity and ``ws_10``; PET adds the
     same with ``ws_local``; WBGT needs humidity, pressure, ``ws_local`` and
     the radiation planes but not MRT. Globe and natural wet-bulb temperatures
-    are written with WBGT.
+    are written with WBGT. Humidity is the relative humidity ``rh`` of the
+    exchange file, taken as given (for uDALES the solver's own output); the
+    vapour pressure the sensor balance needs follows from it with the Buck
+    saturation curve of that balance, so no second humidity convention enters.
 
     ``parameters`` defaults to the values of ``comfort_defaults.json``.
 
@@ -347,9 +350,9 @@ def calculate_indices(input_path: Path, *, output_path: Path | None = None,
                     if need_humidity:
                         ta = fields["ta"]
                         pressure = fields["pabs"]
+                        rh_raw = fields["rh"]
                         es = saturation_pressure_pa(ta)
-                        e_raw = vapour_pressure_pa(fields["qv"], pressure)
-                        rh_raw = 100.0 * e_raw / es
+                        e_raw = rh_raw / 100.0 * es
                         # Slight supersaturation is expected from averaging the
                         # convex saturation curve and from vertical interpolation
                         # between saturated levels; within the configured
@@ -359,14 +362,12 @@ def calculate_indices(input_path: Path, *, output_path: Path | None = None,
                         # storage round-off alone must not raise flags.
                         capped = (np.isfinite(rh_raw) & (rh_raw > 100.0)
                                   & (rh_raw <= 100.0 + config.supersaturation_tolerance_percent)
-                                  & (e_raw < pressure) & (es < pressure))
+                                  & (es < pressure))
                         humidity_ok = ((np.isfinite(rh_raw) & (rh_raw >= 0)
                                         & (rh_raw <= 100.0) & (e_raw < pressure))
                                        | capped)
                         e = np.where(capped, es, e_raw)
                         rh = np.where(capped, 100.0, rh_raw)
-                        qv_saturated = EPSILON * es / (pressure - (1.0 - EPSILON) * es)
-                        qv_used = np.where(capped, qv_saturated, fields["qv"])
                         tdb = ta - 273.15
                         state[valid & ~humidity_ok] |= 1
                         state[valid & capped & (rh_raw > 100.01)] |= 32
@@ -435,7 +436,7 @@ def calculate_indices(input_path: Path, *, output_path: Path | None = None,
                             tg, tnwb, converged = sensor_temperatures(
                                 np.where(wbgt_domain, ta, np.nan),
                                 np.where(wbgt_domain, pressure, np.nan),
-                                np.where(wbgt_domain, qv_used, np.nan),
+                                np.where(wbgt_domain, e, np.nan),
                                 np.where(wbgt_domain, wind, np.nan), sensor_fields, zenith,
                                 globe_diameter=config.wbgt_globe_diameter_m,
                                 globe_emissivity=config.wbgt_globe_emissivity,

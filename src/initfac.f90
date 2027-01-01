@@ -27,10 +27,10 @@
    module initfac
       use mpi
       use modglobal, only : ifinput, nfcts, cexpnr, libm, bldT, flrT, waterT, rsmin, wsoil, wfc, &
-                           nfaclyrs, lEB, nnz, lfacTlyrs, lwritefac, lwarmstart, lreadfacT
+                           nfaclyrs, lEB, nnz, lfacTlyrs, lwritefac, lwarmstart, lreadfacT, kb
       use modmpi,   only : myid, comm3d, mpierr, MY_REAL, nprocs, cmyid
       implicit none
-      public :: readfacetfiles,qsat,dqsatdT,netsw
+      public :: readfacetfiles,facet_saturation_humidity,init_facet_qsat,netsw
       save
 
       !integer, allocatable :: block(:, :) !block coordinates and facet Nr corresponding to block faces
@@ -82,6 +82,9 @@
       real, allocatable    :: facwsoil(:) !soil moisture of facets
       real, allocatable    :: faccth(:) !sum of all transfer coefficients of the facet, used in Penman Moneith, unused
       real, allocatable    :: facqsat(:) !saturation absoulute humidity at facet temperature
+      integer, allocatable :: fack(:) !level (kb..ke) of the fluid cells facet n exchanges with: the area-weighted mean
+                                      !level of its c-grid sections (modibm:initibmwallfun), kb for a facet without
+                                      !sections; selects the hydrostatic pressure presf and density rhof of the facet
 
       !misc
       integer, allocatable :: typeloc(:) !array to match the walltype to sequential integers for indexing
@@ -175,6 +178,7 @@
         allocate (faca(1:nfcts)); faca = 0.
         allocate (faclGR(1:nfcts)); faclGR = .false.
         allocate (facwater(1:nfcts)); facwater = .false.
+        allocate (fack(1:nfcts)); fack = kb
 
         ! only used by SEB
         if (myid==0) then
@@ -456,7 +460,7 @@
 
                  ! initial saturation humidity and (green roofs / water) relative humidity
                  do n = 1, nfcts
-                    facqsat(n) = qsat(facT(n,1))
+                    facqsat(n) = facet_saturation_humidity(n)
                     if (faclGR(n)) then
                        fachurel(n) = 0.5*(1. - cos(3.14159*wsoil/wfc))
                     else if (facwater(n)) then
@@ -516,18 +520,36 @@
 
           end subroutine readfacetfiles
 
-      real function qsat(T)
+      !> Saturation specific humidity [kg/kg] at the skin of facet n: the model's saturation
+      !! expression (modthermodynamics:saturation_humidity) at the facet temperature and the
+      !! hydrostatic pressure of the level the facet exchanges with, presf(fack(n)). Before the
+      !! first thermodynamics call (readfacetfiles) presf is not diagnosed yet and the surface
+      !! pressure ps stands in; init_facet_qsat replaces that value once presf exists.
+      real function facet_saturation_humidity(n)
+         use modthermodynamics, only : saturation_humidity
+         use modfields, only : presf
+         use modsurfdata, only : ps
          implicit none
-         real, intent(in) :: T
-         real :: gres
-         gres = 611.00*exp(17.27*(T - 273.15)/(T - 35.85)) ![Pa] Bolton 1980
-         qsat = 0.62198*0.01*gres/(1000-0.01*gres) ![kg/kg] Murphy & Koop 2005 !1000 can be replaced with actual air pressure if desired
-      end function qsat
+         integer, intent(in) :: n
+         real :: pressure
+         pressure = ps
+         if (allocated(presf)) then   ! not yet in the unit-test runmodes that read facets without fields
+            if (presf(fack(n)) > 0.) pressure = presf(fack(n))
+         end if
+         facet_saturation_humidity = saturation_humidity(facT(n, 1), pressure)
+      end function facet_saturation_humidity
 
-      real function dqsatdT(T)
+      !> facqsat at the diagnosed hydrostatic pressure (program: after readinitfiles, which runs
+      !! thermodynamics). readfacetfiles set it with the surface pressure as a stand-in. A warm
+      !! start that does not re-diagnose presf there keeps the value of the restart file.
+      subroutine init_facet_qsat
+         use modfields, only : presf
          implicit none
-         real, intent(in) :: T
-         dqsatdT = 0.1384832710e-2 + 0.7708409674e-4*(T - 300) + 0.2022064593e-5*(T - 300)**2 + 0.000000036561*(T - 300)**3 !expansion of qsat(T)
-      end function dqsatdt
+         integer :: n
+         if (.not. (allocated(facqsat) .and. allocated(presf))) return
+         do n = 1, nfcts
+            if (presf(fack(n)) > 0.) facqsat(n) = facet_saturation_humidity(n)
+         end do
+      end subroutine init_facet_qsat
 
    end module initfac

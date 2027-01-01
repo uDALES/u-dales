@@ -15,7 +15,7 @@ from udcomf.thermalcomfort import (
     default_output_path, required_fields, selected_indices,
 )
 from udcomf.thermalcomfort.physics import (
-    EPSILON, SIGMA, direct_body_factor, mean_radiant_temperature,
+    SIGMA, direct_body_factor, mean_radiant_temperature,
     saturation_pressure_pa, sensor_temperatures, wet_bulb_globe_temperature,
 )
 
@@ -32,9 +32,9 @@ def _mrt(fields_, zenith):
     )
 
 
-def _sensors(ta, pressure, qv, wind, fields_, zenith):
+def _sensors(ta, pressure, e_air, wind, fields_, zenith):
     return sensor_temperatures(
-        ta, pressure, qv, wind, fields_, zenith,
+        ta, pressure, e_air, wind, fields_, zenith,
         globe_diameter=P.wbgt_globe_diameter_m, globe_emissivity=P.wbgt_globe_emissivity,
         wick_diameter=P.wbgt_wick_diameter_m, wick_length=P.wbgt_wick_length_m,
         wick_emissivity=P.wbgt_wick_emissivity,
@@ -55,8 +55,6 @@ def _exchange(path: Path, *, local_wind: float = 1.,
               direct_sun: bool = True, rh: float = 50.) -> None:
     ta = 298.15
     pressure = 101325.
-    e = rh / 100. * float(saturation_pressure_pa(np.array([ta]))[0])
-    qv = EPSILON * e / (pressure - (1 - EPSILON) * e)
     mask = np.array([[1, 1], [1, 0]], dtype=np.int8)
     fill = np.float32(-9.96921e36)
     times = np.arange(1, 25, dtype=float) * 3600.
@@ -83,11 +81,11 @@ def _exchange(path: Path, *, local_wind: float = 1.,
             ds.createVariable(name, "f8", ("time",))[:] = value
             ds[name].units = "rad"
         for name, value in (
-            ("ta", ta), ("pabs", pressure), ("qv", qv), ("ws_local", local_wind),
+            ("ta", ta), ("pabs", pressure), ("rh", rh), ("ws_local", local_wind),
             ("ws_10", 1.), ("sw_direct_normal", 0.),
         ):
             units = ("K" if name == "ta" else "Pa" if name == "pabs" else
-                     "kg kg-1" if name == "qv" else "m s-1" if name.startswith("ws_") else "W m-2")
+                     "%" if name == "rh" else "m s-1" if name.startswith("ws_") else "W m-2")
             data = np.full((2, 2, 24), value, dtype=np.float32)
             if name == "sw_direct_normal" and direct_sun:
                 data[0, 1, :] = 800.
@@ -127,13 +125,12 @@ class TestPhysics(unittest.TestCase):
         ta = np.array([298.15])
         pressure = np.array([101325.])
         e = saturation_pressure_pa(ta)
-        qv = EPSILON * e / (pressure - (1 - EPSILON) * e)
         fields = {"sw_direct_normal": np.zeros(1)}
         for side in ("upface", "downface", "northface", "southface", "eastface", "westface"):
             fields[f"sw_nondirect_{side}"] = np.zeros(1)
             fields[f"lw_{side}"] = SIGMA * ta**4
         np.testing.assert_allclose(_mrt(fields, np.pi / 3), ta, atol=1e-10)
-        globe, wick, converged = _sensors(ta, pressure, qv, np.ones(1), fields, np.pi / 3)
+        globe, wick, converged = _sensors(ta, pressure, e, np.ones(1), fields, np.pi / 3)
         self.assertTrue(converged[0])
         self.assertAlmostEqual(globe[0], ta[0], places=4)
         self.assertAlmostEqual(wick[0], ta[0], places=3)
@@ -174,7 +171,6 @@ class TestPhysics(unittest.TestCase):
         ta = np.array([303.15])
         pressure = np.array([100000.0])
         e = 0.5 * saturation_pressure_pa(ta)
-        qv = EPSILON * e / (pressure - (1.0 - EPSILON) * e)
         fields = {"sw_direct_normal": np.array([700.0])}
         for side, value in {
             "upface": 120.0, "downface": 60.0, "northface": 80.0,
@@ -188,7 +184,7 @@ class TestPhysics(unittest.TestCase):
             fields[f"lw_{side}"] = np.array([value])
 
         globe, wick, converged = _sensors(
-            ta, pressure, qv, np.array([1.2]), fields, np.deg2rad(60.0)
+            ta, pressure, e, np.array([1.2]), fields, np.deg2rad(60.0)
         )
         wbgt = _wbgt(ta, globe, wick, fields["sw_direct_normal"])
 
@@ -259,7 +255,7 @@ class TestComfortFiles(unittest.TestCase):
             source = Path(tmp) / EXCHANGE_NAME
             _exchange(source)
             with Dataset(source, "r+") as ds:
-                ds["qv"][0, 0, 0] = ds["qv"]._FillValue
+                ds["rh"][0, 0, 0] = ds["rh"]._FillValue
             output = calculate_indices(source)
             with Dataset(output) as ds:
                 ds.set_auto_mask(False)
@@ -276,7 +272,7 @@ class TestComfortFiles(unittest.TestCase):
             source = Path(tmp) / EXCHANGE_NAME
             _exchange(source)
             with Dataset(source, "r+") as ds:
-                ds["qv"][0, 0, :] = 0.04
+                ds["rh"][0, 0, :] = 150.
             output = calculate_indices(source)
             with Dataset(output) as ds:
                 ds.set_auto_mask(False)
@@ -289,8 +285,6 @@ def _generic_exchange(path: Path, *, n_times: int = 3, rh: float = 50.) -> None:
     """Minimal file written by another tool: the required variables only, no attributes beyond units."""
     ta = 298.15
     pressure = 101325.
-    e = rh / 100. * float(saturation_pressure_pa(np.array([ta]))[0])
-    qv = EPSILON * e / (pressure - (1 - EPSILON) * e)
     with Dataset(path, "w") as ds:
         for name, size in (("x", 2), ("y", 2), ("time", n_times), ("bounds", 2)):
             ds.createDimension(name, size)
@@ -307,14 +301,14 @@ def _generic_exchange(path: Path, *, n_times: int = 3, rh: float = 50.) -> None:
         for name, value in (("solar_zenith", np.pi / 3), ("solar_azimuth", np.pi)):
             ds.createVariable(name, "f8", ("time",))[:] = value
             ds[name].units = "rad"
-        values = {"ta": ta, "pabs": pressure, "qv": qv, "ws_local": 1., "ws_10": 1.,
+        values = {"ta": ta, "pabs": pressure, "rh": rh, "ws_local": 1., "ws_10": 1.,
                   "sw_direct_normal": 0.}
         for side in ("upface", "downface", "northface", "southface", "eastface", "westface"):
             values[f"sw_nondirect_{side}"] = 0.
             values[f"lw_{side}"] = SIGMA * ta**4
         for name, value in values.items():
             units = ("K" if name == "ta" else "Pa" if name == "pabs" else
-                     "kg kg-1" if name == "qv" else "m s-1" if name.startswith("ws_")
+                     "%" if name == "rh" else "m s-1" if name.startswith("ws_")
                      else "W m-2")
             var = ds.createVariable(name, "f4", ("x", "y", "time"))
             data = np.full((2, 2, n_times), value, dtype=np.float32)
@@ -515,7 +509,7 @@ class TestIndexSelection(unittest.TestCase):
             _exchange(source)
             full = calculate_indices(source, output_path=Path(tmp) / "full.nc")
             with Dataset(source, "r+") as ds:
-                for name in ("ta", "pabs", "qv", "ws_local", "ws_10"):
+                for name in ("ta", "pabs", "rh", "ws_local", "ws_10"):
                     ds.renameVariable(name, f"gone_{name}")
             with self.assertRaisesRegex(ValueError, "lacks a valid ta"):
                 calculate_indices(source, output_path=Path(tmp) / "all.nc")

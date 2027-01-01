@@ -25,11 +25,6 @@ _RATIO = _CP / EPSILON
 _SIDES = ("upface", "downface", "northface", "southface", "eastface", "westface")
 
 
-def vapour_pressure_pa(qv: np.ndarray, pabs: np.ndarray) -> np.ndarray:
-    """Partial pressure from vapour mass fraction of total moist air."""
-    return qv * pabs / (EPSILON + (1.0 - EPSILON) * qv)
-
-
 def saturation_pressure_pa(temperature_k: np.ndarray) -> np.ndarray:
     """Buck liquid-water saturation formula used by Liljegren's wick model."""
     return 100.0 * 1.004 * 6.1121 * np.exp(
@@ -123,7 +118,7 @@ def _sensor_irradiance(fields: dict[str, np.ndarray], zenith: float, *, sphere: 
     return sw, lw
 
 
-def sensor_temperatures(ta_k: np.ndarray, pressure_pa: np.ndarray, qv: np.ndarray,
+def sensor_temperatures(ta_k: np.ndarray, pressure_pa: np.ndarray, e_air_pa: np.ndarray,
                         wind: np.ndarray, fields: dict[str, np.ndarray], zenith: float,
                         *, globe_diameter: float, globe_emissivity: float,
                         wick_diameter: float, wick_length: float, wick_emissivity: float,
@@ -132,17 +127,18 @@ def sensor_temperatures(ta_k: np.ndarray, pressure_pa: np.ndarray, qv: np.ndarra
                         ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Iterate globe and natural-wet-bulb balances on a bounded grid tile.
 
-    No meteorological input is clipped. Cells below the forced-flow wind
-    limit or with a nonconvergent sensor balance return NaN.
+    ``e_air_pa`` is the air vapour pressure [Pa]. No meteorological input is
+    clipped. Cells below the forced-flow wind limit or with a nonconvergent
+    sensor balance return NaN.
     """
     shape = ta_k.shape
-    if any(array.shape != shape for array in (pressure_pa, qv, wind)):
+    if any(array.shape != shape for array in (pressure_pa, e_air_pa, wind)):
         raise ValueError("Sensor input shapes disagree")
     globe_sw, globe_lw = _sensor_irradiance(
         fields, zenith, sphere=True, wick_diameter=wick_diameter, wick_length=wick_length)
     wick_sw, wick_lw = _sensor_irradiance(
         fields, zenith, sphere=False, wick_diameter=wick_diameter, wick_length=wick_length)
-    e_air = vapour_pressure_pa(qv, pressure_pa)
+    e_air = np.asarray(e_air_pa, dtype=float)
     valid = (np.isfinite(ta_k) & np.isfinite(pressure_pa) & np.isfinite(wind)
              & np.isfinite(e_air) & (wind >= wind_min) & (e_air >= 0)
              & (e_air < pressure_pa) & (ta_k > 0))

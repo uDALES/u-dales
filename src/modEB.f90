@@ -576,19 +576,20 @@ contains
     ! bare soil
     ! E = max(0,(1-vegetation%) * rhoa * (qa-qsat(TGR)*hu) * (1/(rs+ra))
 
-    use modglobal, only:nfcts, rlv, rlvi, rhoa, wfc, wwilt, rsmin, GRLAI, tEB, rsmax, lconstW
-    use initfac, only:netSW, fachurel, faclGR, facwater, facwsoil, facf, facT, facefi, facqsat, facd, faca, qsat
+    use modglobal, only:nfcts, rlv, rlvi, wfc, wwilt, rsmin, GRLAI, tEB, rsmax, lconstW
+    use modfields, only:rhof
+    use initfac, only:netSW, fachurel, faclGR, facwater, facwsoil, facf, facT, facefi, facqsat, facd, faca, fack, &
+                      facet_saturation_humidity
 
     integer :: n
-    real :: dum
     do n = 1, nfcts
 
       if (faclGR(n)) then
         !facefi is actually the accumulated moisture flux, has to be converted to energy flux to calculate temperature
         !yet actually the moisture flux is needed for water budget, i.e. currently many operations cancel each other e.g. X*Lv/Lv
         !facefi is the sum over all gridcells of a facet, thus has to be averaged by dividing by number of cells in that facet
-        !units of facefi are kgW/kgA*m/s
-        facefi(n) = facefi(n)/tEB/faca(n)*rhoa*rlv !mean heat flux since last EB calculation (time average)
+        !units of facefi are kgW/kgA*m/s; the air density is that of the level the facet exchanges with (rhof(fack))
+        facefi(n) = facefi(n)/tEB/faca(n)*rhof(fack(n))*rlv !mean heat flux since last EB calculation (time average)
 
         if (.not. lconstW) then !remove water from soil
           facwsoil(n) = max(facwsoil(n) + facefi(n)*tEB*rlvi/facd(n, 1), 0.) !ils13, careful this assumes water only being present in the first layer!!!
@@ -604,16 +605,14 @@ contains
         facf(n, 4) = min(rsmin/GRLAI*facf(n, 1)*facf(n, 2)*facf(n, 3), rsmax)
         !store resistance for soil
         facf(n, 5) = min(rsmin*facf(n, 2), rsmax)
-        dum = facT(n, 1)
-        facqsat(n) = qsat(dum)
+        facqsat(n) = facet_saturation_humidity(n)
 
       else if (facwater(n)) then
         !water body: same conversion of the accumulated moisture flux to a mean
         !energy flux; the surface stays saturated at the current skin
         !temperature and needs no resistance or soil-moisture bookkeeping
-        facefi(n) = facefi(n)/tEB/faca(n)*rhoa*rlv
-        dum = facT(n, 1)
-        facqsat(n) = qsat(dum)
+        facefi(n) = facefi(n)/tEB/faca(n)*rhof(fack(n))*rlv
+        facqsat(n) = facet_saturation_humidity(n)
       end if
     end do
 
@@ -621,8 +620,9 @@ contains
 
   subroutine EB
     !calculates the energy balance for every facet
-    use modglobal, only: nfcts, boltz, tEB, BM,CM,DM,EM,FM,GM,HM, inAM, bb,w, dumv, timee, dtEB, tnextEB, rk3step, rhoa, cp, lEB, lwriteEBfiles,nfaclyrs
-    use initfac, only: faclam, faccp, facem, netsw, fachfi, facT, facLWin, facLWout, facalb, faca,facefi,facf,facets,facTdash,facqsat,facwsoil,facf,fachurel,facd
+    use modglobal, only: nfcts, boltz, tEB, BM,CM,DM,EM,FM,GM,HM, inAM, bb,w, dumv, timee, dtEB, tnextEB, rk3step, cp, lEB, lwriteEBfiles,nfaclyrs
+    use modfields, only: rhof
+    use initfac, only: faclam, faccp, facem, netsw, fachfi, facT, facLWin, facLWout, facalb, faca,facefi,facf,facets,facTdash,facqsat,facwsoil,facf,fachurel,facd,fack
     use modmpi, only: myid, comm3d, mpierr, MY_REAL
     use modstat_nc, only : writestat_nc, writestat_1D_nc, writestat_2D_nc
     real  :: ca = 0., cb = 0.
@@ -649,8 +649,9 @@ contains
 
         !get time mean, facet area mean sensible heat flux
         do n = 1, nfcts
-          fachfi(n) = fachfi(n)/tEB/faca(n)*rhoa*cp !mean heat flux since last EB calculation (time average)
-          !since fachf is the sum over all cells making up a facet we need to divide by the number of cells, assuming a given density to convert to W/m2
+          fachfi(n) = fachfi(n)/tEB/faca(n)*rhof(fack(n))*cp !mean heat flux since last EB calculation (time average)
+          !since fachf is the sum over all cells making up a facet we need to divide by the number of cells; the air density
+          !of the level the facet exchanges with (rhof(fack)) converts to W/m2
         end do
 
         !solve the system:
