@@ -21,7 +21,7 @@ module tests
   save
   public :: tests_read_sparse_ijk, tests_2decomp_init_exit, tests_mpi_operators
   public :: init_tests, exit_tests, tests_roundtrip, tests_zgrid_metrics, tests_sgs_statistics, tests_facet_flux
-  public :: tests_sgs_oneeqn, tests_lstend, tests_thermo_levels, tests_mo_kernels
+  public :: tests_sgs_oneeqn, tests_lstend, tests_thermo_levels, tests_mo_kernels, tests_basestate
 
 contains
 
@@ -832,7 +832,6 @@ contains
     use modglobal,      only : ib, ie, jb, je, kb, ke, runmode, delta, grav, eps1, numol, &
                                prandtlmoli, pi
     use modfields,      only : initfields, u0, v0, w0, e120, e12p, dthvdz, thvf, IIcs
-    use modsurfdata,    only : thvs
     use modsubgrid,     only : initsubgrid, closure, sources
     use modsubgriddata, only : ekm, ekh, zlt, sbshr, sbbuo, sbdiss, damp, loneeqn, ldelta, Prandtl, &
                                cn, cf, Rigc, alpha_kolm
@@ -873,8 +872,7 @@ contains
       return
     end if
 
-    ! Synthetic stratified state. thvs is set far from thvf so a regression to grav/thvs fails.
-    thvs = 250.
+    ! Synthetic stratified state.
     do k = kb, ke
       thvf(k) = 300. + 0.01*real(k)
     end do
@@ -1223,6 +1221,7 @@ contains
                            es0, at, bt, rd, rv, rlv, cp, tmelt
     use modfields,  only : initfields, thl0, qt0, ql0, thl0h, qt0h, ql0h, presf, presh, exnf, exnh
     use modthermodynamics, only : initthermodynamics, thermodynamics, lqlnr
+    use modbasestate, only : initbasestate
     use modmpi,     only : mpi_max, mpi_min
     use modboundary, only : initboundary
     use modibm,     only : initibm, createmasks
@@ -1234,7 +1233,7 @@ contains
     real, parameter :: tol = 1.e-12
     integer :: i, j, k, gi, nsat_f, nsat_h
     real :: s, worst_f, worst_h, qlmax, loc(4), glob(4)
-    real, allocatable :: pf(:), ef(:)
+    real, allocatable :: pf(:), ef(:), thlprof(:), qtprof(:)
     logical :: all_passed
 
     if (myid == 0) then
@@ -1269,6 +1268,14 @@ contains
         end do
       end do
     end do
+    ! the base state that readinitfiles would build from prof.inp: the slab means of this state
+    allocate(thlprof(kb:ke), qtprof(kb:ke))
+    do k = kb, ke
+      thlprof(k) = 287. + 0.004*real(k)
+      qtprof(k)  = 1.2e-2 - 1.e-5*real(k)
+    end do
+    call initbasestate(thlprof, qtprof)
+    deallocate(thlprof, qtprof)
 
     timee = 0.
     call thermodynamics            ! sets presf/exnf (diagfld) for the next call
@@ -1285,11 +1292,10 @@ contains
           if (s > 0.) nsat_f = nsat_f + 1
           qlmax = max(qlmax, s)
           worst_f = max(worst_f, abs(ql0(i,j,k) - s))
-          if (k > kb) then
-            s = ql_ref(thl0h(i,j,k), qt0h(i,j,k), presh(k), exnh(k))
-            if (s > 0.) nsat_h = nsat_h + 1
-            worst_h = max(worst_h, abs(ql0h(i,j,k) - s))
-          end if
+          ! the floor half level kb included: it holds the first full level (#299)
+          s = ql_ref(thl0h(i,j,k), qt0h(i,j,k), presh(k), exnh(k))
+          if (s > 0.) nsat_h = nsat_h + 1
+          worst_h = max(worst_h, abs(ql0h(i,j,k) - s))
         end do
       end do
     end do
@@ -1332,7 +1338,7 @@ contains
     real function ql_ref(thl, qt, p, exn)
       real, intent(in) :: thl, qt, p, exn
       real :: tl, es, qsl, b1, qs
-      tl  = max(thl*exn, 100.)
+      tl  = thl*exn
       es  = es0*exp(at*(tl-tmelt)/(tl-bt))
       qsl = rd/rv*es/(p-(1-rd/rv)*es)
       b1  = rlv**2/(tl**2*cp*rv)
@@ -1341,6 +1347,249 @@ contains
     end function ql_ref
 
   end function tests_thermo_levels
+
+  !> Hydrostatic base state (modbasestate) and the pressure column that thermodynamics builds
+  !! on it (runmode TEST_BASESTATE; #299, #302). No prof.inp profile enters: the test supplies
+  !! its own. The namelist must set lmoist = .true.
+  !!   (a) uniform dry column: pf_b, ph_b equal the closed form
+  !!       p(z) = (ps**(rd/cp) - grav*pref0**(rd/cp)*z/(cp*thv))**(cp/rd), ph_b(kb) = ps exactly;
+  !!   (b) stratified column with humidity: thv_b = thl*(1 + (rv/rd - 1)*qt), pressures equal the
+  !!       running sums of the layer steps, the Exner functions match the pressures;
+  !!   (c) thermodynamics on fields equal to these profiles: presf, presh, exnf, exnh, thvf are
+  !!       the base state, rhof > 0, and the floor half level holds the first full level
+  !!       (thl0h(kb) = thl0(kb), qt0h(kb) = qt0(kb)), not a namelist value;
+  !!   (d) the two lowest levels made solid (the masks set by hand, unrelated values in the solid
+  !!       cells): the anchor moves to kps = kb + 2, ph_b(kps) = ps, the column below continues
+  !!       the same steps downward, and thermodynamics again returns the base state at every
+  !!       level, with nothing of the -999 fill of the slab averages or of the solid-cell values;
+  !!   (e) the air 5 K warmer than the base state above the solid levels: presh(kps) = ps still,
+  !!       and the half cell above it is integrated with the slab mean of level kps, not with the
+  !!       base state.
+  logical function tests_basestate()
+    use modglobal,  only : ib, ie, jb, je, kb, ke, kh, runmode, lmoist, timee, zf, zh, dzf, dzh, &
+                           grav, cp, rd, rv, pref0
+    use modfields,  only : initfields, thl0, qt0, ql0, thl0h, qt0h, presf, presh, exnf, exnh, rhof, &
+                           thvf, thvh, IIc, IIcs, IIw, IIws
+    use modsurfdata, only : ps
+    use modbasestate, only : initbasestate, exitbasestate, kps, thl_b, qt_b, thv_b, thvh_b, pf_b, ph_b, &
+                             exnf_b, exnh_b
+    use modthermodynamics, only : initthermodynamics, thermodynamics
+    use modmpi,     only : mpi_max
+    use modboundary, only : initboundary
+    use modibm,     only : initibm, createmasks
+    use initfac,    only : readfacetfiles
+    use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
+
+    implicit none
+
+    real, parameter :: tol = 1.e-12, thv0 = 290., dthl = 5.
+    integer, parameter :: nsolid = 2
+    real, allocatable :: thlprof(:), qtprof(:)
+    real :: rdocp, c, sumf, sumh, loc(2), glob(2), thv_warm
+    integer :: k, nfail
+
+    if (myid == 0) then
+      write(*, '(A)') '================================================'
+      write(*, '(A, I8)') 'runmode = ', runmode
+      write(*, '(A)') 'tests_basestate: HYDROSTATIC BASE STATE'
+      write(*, '(A)') '------------------------------------------------'
+    end if
+
+    call initfields
+    call initboundary
+    call initthermodynamics
+    call readfacetfiles
+    call initibm
+    call createmasks
+
+    nfail = 0
+    if (.not. lmoist) then
+      if (myid == 0) write(*,'(A)') 'FAIL namelist must set lmoist = .true.'
+      tests_basestate = .false.
+      return
+    end if
+    if (any(IIcs(kb:ke) == 0) .or. (ke - kb < 2*nsolid + 2)) then
+      if (myid == 0) write(*,'(A)') 'FAIL the test case must have fluid cells at every level and at least 6 levels'
+      tests_basestate = .false.
+      return
+    end if
+
+    rdocp = rd/cp
+    c     = grav*(pref0**rdocp)/cp
+    allocate(thlprof(kb:ke), qtprof(kb:ke))
+
+    ! ---- (a) uniform dry column
+    thlprof = thv0
+    qtprof  = 0.
+    call initbasestate(thlprof, qtprof)
+    call expect_true(kps == kb, 'a: anchor at kb when the first level holds fluid')
+    call expect_true(ph_b(kb) == ps, 'a: ph_b(kb) is ps')
+    do k = kb, ke + kh
+      call expect_close(pf_b(k), (ps**rdocp - c*zf(k)/thv0)**(1./rdocp), 'a: pf_b closed form')
+      call expect_close(ph_b(k), (ps**rdocp - c*zh(k)/thv0)**(1./rdocp), 'a: ph_b closed form')
+    end do
+
+    ! ---- (b) stratified column with humidity, unsaturated
+    do k = kb, ke
+      thlprof(k) = 288. + 0.005*zf(k)
+      qtprof(k)  = 5.e-3 - 2.e-6*zf(k)
+    end do
+    call initbasestate(thlprof, qtprof)
+    call check_column('b')
+
+    ! ---- (c) thermodynamics on fields equal to the profiles
+    call set_fields(0.)
+    timee = 0.
+    call thermodynamics
+    call check_runtime_column('c')
+    loc(1) = maxval(abs(thl0h(ib:ie,jb:je,kb) - thl0(ib:ie,jb:je,kb)))
+    loc(2) = maxval(abs(qt0h(ib:ie,jb:je,kb) - qt0(ib:ie,jb:je,kb)))
+    call MPI_ALLREDUCE(loc, glob, 2, MY_REAL, MPI_MAX, comm3d, mpierr)
+    call expect_true(glob(1) == 0., 'c: thl0h(kb) is thl0(kb)')
+    call expect_true(glob(2) == 0., 'c: qt0h(kb) is qt0(kb)')
+
+    ! ---- (d) two solid levels on the floor. A w-point is solid when a cell next to it is.
+    IIc(:,:,kb:kb+nsolid-1) = 0
+    IIcs(kb:kb+nsolid-1)    = 0
+    IIw(:,:,kb:kb+nsolid)   = 0
+    IIws(kb:kb+nsolid)      = 0
+    call initbasestate(thlprof, qtprof)
+    call expect_true(kps == kb + nsolid, 'd: anchor at the lowest level with fluid cells')
+    call expect_true(ph_b(kps) == ps, 'd: ph_b(kps) is ps')
+    call check_column('d')
+    call set_fields(0.)
+    call thermodynamics
+    call check_runtime_column('d')
+    do k = kb, kb + nsolid
+      call expect_close(thvh(k), thvh_b(k), 'd: thvh at a level without fluid w-points')
+    end do
+
+    ! ---- (e) warmer air above the solid levels
+    call set_fields(dthl)
+    call thermodynamics
+    thv_warm = (thl_b(kps) + dthl)*(1. + (rv/rd - 1.)*qt_b(kps))
+    call expect_true(presh(kps) == ps, 'e: presh(kps) is ps')
+    call expect_close(presf(kps), (ps**rdocp - c*(zf(kps) - zh(kps))/thv_warm)**(1./rdocp), &
+                      'e: half cell above the anchor uses the slab mean of its level')
+    call expect_close(presh(kps+1), (ps**rdocp - c*dzf(kps)/thv_warm)**(1./rdocp), &
+                      'e: first half-level step uses the slab mean of level kps')
+    do k = kb, kps - 1
+      call expect_close(thvf(k), thv_b(k), 'e: thvf at a level without fluid cells')
+      call expect_true(presf(k) > presf(k+1) .and. presh(k) > presh(k+1), 'e: pressure decreases upward below the anchor')
+    end do
+    do k = kb, ke
+      call expect_true(ieee_is_finite(rhof(k)) .and. rhof(k) > 0.5 .and. rhof(k) < 2., 'e: rhof in range')
+    end do
+
+    call exitbasestate
+    deallocate(thlprof, qtprof)
+
+    if (myid == 0) then
+      if (nfail == 0) then
+        write(*, '(A)') '------------------------------------------------'
+        write(*, '(A)') 'ALL TESTS PASSED: tests_basestate'
+        write(*, '(A)') '================================================'
+      else
+        write(*, '(A)') '------------------------------------------------'
+        write(*, '(A,I0,A)') 'TESTS FAILED: tests_basestate (', nfail, ' checks)'
+        write(*, '(A)') '================================================'
+      end if
+    end if
+    tests_basestate = (nfail == 0)
+
+  contains
+
+    !> thl0, qt0 equal to the base profiles plus dth at the fluid levels; values unrelated to
+    !! the profiles in the solid cells, as the solver has there.
+    subroutine set_fields(dth)
+      real, intent(in) :: dth
+      integer :: kk
+      ql0 = 0.
+      do kk = lbound(thl0,3), ubound(thl0,3)
+        thl0(:,:,kk) = thl_b(min(max(kk, kb), ke)) + dth
+        qt0(:,:,kk)  = qt_b(min(max(kk, kb), ke))
+      end do
+      do kk = kb, ke
+        if (IIcs(kk) == 0) then
+          thl0(:,:,kk) = 250.
+          qt0(:,:,kk)  = 0.
+        end if
+      end do
+    end subroutine set_fields
+
+    !> The base-state column against the running sums of its layer steps, from the anchor
+    !! upward and downward, and the Exner functions against the pressures.
+    subroutine check_column(tag)
+      character(*), intent(in) :: tag
+      do k = kb, ke + kh
+        call expect_close(thv_b(k), thl_b(k)*(1. + (rv/rd - 1.)*qt_b(k)), tag//': thv_b')
+        if (k > kb) call expect_close(thvh_b(k), &
+             (thl_b(k)*dzf(k-1) + thl_b(k-1)*dzf(k))/(2.*dzh(k)) &
+             *(1. + (rv/rd - 1.)*(qt_b(k)*dzf(k-1) + qt_b(k-1)*dzf(k))/(2.*dzh(k))), tag//': thvh_b')
+      end do
+      sumh = ps**rdocp
+      sumf = ps**rdocp - c*(zf(kps) - zh(kps))/thv_b(kps)
+      do k = kps, ke + kh
+        if (k > kps) then
+          sumh = sumh - c*dzf(k-1)/thv_b(k-1)
+          sumf = sumf - c*dzh(k)/thvh_b(k)
+        end if
+        call expect_close(ph_b(k), sumh**(1./rdocp), tag//': ph_b running sum')
+        call expect_close(pf_b(k), sumf**(1./rdocp), tag//': pf_b running sum')
+      end do
+      sumh = ps**rdocp
+      sumf = ps**rdocp - c*(zf(kps) - zh(kps))/thv_b(kps)
+      do k = kps - 1, kb, -1
+        sumh = sumh + c*dzf(k)/thv_b(k)
+        sumf = sumf + c*dzh(k+1)/thvh_b(k+1)
+        call expect_close(ph_b(k), sumh**(1./rdocp), tag//': ph_b running sum below the anchor')
+        call expect_close(pf_b(k), sumf**(1./rdocp), tag//': pf_b running sum below the anchor')
+      end do
+      do k = kb, ke + kh
+        call expect_close(exnf_b(k), (pf_b(k)/pref0)**rdocp, tag//': exnf_b')
+        call expect_close(exnh_b(k), (ph_b(k)/pref0)**rdocp, tag//': exnh_b')
+        if (k > kb) call expect_true(pf_b(k) < pf_b(k-1) .and. ph_b(k) < ph_b(k-1), tag//': pressure decreases upward')
+      end do
+    end subroutine check_column
+
+    !> The column thermodynamics diagnosed against the base state, at every level.
+    subroutine check_runtime_column(tag)
+      character(*), intent(in) :: tag
+      loc(1) = maxval(ql0(ib:ie,jb:je,kb:ke)*IIc(ib:ie,jb:je,kb:ke))
+      call MPI_ALLREDUCE(loc(1), glob(1), 1, MY_REAL, MPI_MAX, comm3d, mpierr)
+      call expect_true(glob(1) == 0., tag//': test state is unsaturated')
+      do k = kb, ke + kh
+        call expect_close(presf(k), pf_b(k), tag//': presf is the base state')
+        call expect_close(presh(k), ph_b(k), tag//': presh is the base state')
+        call expect_close(exnf(k), exnf_b(k), tag//': exnf is the base state')
+        call expect_close(exnh(k), exnh_b(k), tag//': exnh is the base state')
+        call expect_close(thvf(k), thv_b(k), tag//': thvf is the base state')
+        call expect_true(ieee_is_finite(thvh(k)) .and. thvh(k) > 200., tag//': thvh defined')
+      end do
+      do k = kb, ke
+        call expect_close(rhof(k), pf_b(k)/(rd*thv_b(k)*exnf_b(k)), tag//': rhof')
+      end do
+    end subroutine check_runtime_column
+
+    subroutine expect_close(got, want, label)
+      real, intent(in) :: got, want
+      character(*), intent(in) :: label
+      if (.not. (abs(got - want) <= tol*abs(want))) then
+        nfail = nfail + 1
+        if (myid == 0) write(*,'(A,A,A,I0,2(A,ES23.15))') 'FAIL basestate ', label, ' at k=', k, ': got', got, ' expected', want
+      end if
+    end subroutine expect_close
+
+    subroutine expect_true(condition, label)
+      logical, intent(in) :: condition
+      character(*), intent(in) :: label
+      if (.not. condition) then
+        nfail = nfail + 1
+        if (myid == 0) write(*,'(A,A,A,I0)') 'FAIL basestate ', label, ' at k=', k
+      end if
+    end subroutine expect_true
+
+  end function tests_basestate
 
   !> Monin-Obukhov surface-layer kernels of modsurface (runmode TEST_MO_KERNELS), no fields needed:
   !!  - psim, psih at fixed zeta against Businger-Dyer (unstable, with the Paulson integrals) and

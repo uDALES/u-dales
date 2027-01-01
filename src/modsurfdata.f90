@@ -63,8 +63,6 @@ SAVE
   real              :: qts     = -1.         !<  Surface specific humidity [kg/kg]
   real              :: qt_top  = -1.     !<  Top value of specific humidity [kg/kg]
 
-  real              :: thvs    = -1.         !<  Surface virtual temperature [K]
-
   real, allocatable :: svs   (:)        !<  Surface scalar concentration [-]
   real, allocatable :: sv_top (:)       ! top scalar concentration concentrations
 

@@ -72,7 +72,6 @@ module modstartup
       dr = di
       di_test = di
       iangle = iangledeg*pi/180.
-      thvs = thls*(1.+(mg_rv/rd - 1.)*qts)
 
       allocate (wsvsurf(1:nsv))
       wsvsurf = wsvsurfdum(1:nsv)
@@ -172,11 +171,12 @@ module modstartup
       !                                                                 |
       !-----------------------------------------------------------------|
 
-      use modsurfdata, only : ps, thls, qts, thvs
+      use modsurfdata, only : ps, thls
+      use modibm,      only : lbottom
       use modglobal,   only : itot,ktot,jtot,ylen,xlen,dtmax,runtime, &
                               startfile,lwarmstart,lstratstart,lmoist, lbuoyancy, nsv, rv, rd, &
                               BCxm, BCxT, BCxq, BCxs, BCym, BCyT, BCyq, BCtopm, BCbotm, &
-                              BCbotm_wfneutral, BCtopm_pressure, &
+                              BCbotm_wf, BCbotm_wfneutral, BCbotT, BCbotT_wf, BCtopm_pressure, &
                               BCxm_periodic, BCxT_periodic, BCxq_periodic, &
                               BCxm_profile, BCxT_profile, BCxq_profile, &
                               BCxm_driver, BCxT_driver, BCxq_driver, BCxs_driver, &
@@ -237,23 +237,15 @@ module modstartup
          stop 1
       end if
 
-      ! #375: thls/qts default to the sentinel -1; a negative thvs flips the sign
-      ! of SGS buoyancy production and of the hydrostatic base state.
-      if ((ltempeq .or. lbuoyancy) .and. (thls < 0.)) then
+      ! The thermodynamic base state comes from prof.inp and ps (modbasestate), not from thls
+      ! and qts (#299, #302, #375). thls remains the surface temperature of the wall functions
+      ! of the flat-surface scheme (lbottom); qts enters no equation.
+      if (lbottom .and. ltempeq .and. ((BCbotm == BCbotm_wf) .or. (BCbotT == BCbotT_wf)) .and. (thls < 0.)) then
          if (myid == 0) then
-            write(0, *) 'ERROR: thls not set (sentinel -1) but ltempeq or lbuoyancy is on.'
-            write(0, *) '       Set thls in &BC to the surface liquid water potential temperature [K].'
+            write(0, *) 'ERROR: thls not set, but lbottom with a wall function (BCbotm = 2 or BCbotT = 2) needs it.'
+            write(0, *) '       Set thls in &BC to the temperature of the bottom surface [K].'
          end if
          call abort_all_ranks(1)
-      end if
-      if (qts < 0.) then
-         if (lmoist) then
-            if (myid == 0) write(0, *) 'ERROR: qts not set (sentinel -1) but lmoist is on. Set qts in &BC [kg/kg].'
-            call abort_all_ranks(1)
-         else
-            qts = 0.   ! dry run: surface humidity is irrelevant but enters thvs
-            thvs = thls*(1.+(rv/rd - 1.)*qts)
-         end if
       end if
       if ((iwallmom < 1) .or. (iwallmom > 4)) then
          if (myid == 0) write(0, *) 'ERROR: iwallmom must be 1, 2, 3 or 4, got ', iwallmom
@@ -488,6 +480,7 @@ module modstartup
       use modboundary, only:boundary, tqaver, halos
       use modmpi, only:slabsum, myid, comm3d, mpierr, my_real, avexy_ibm
       use modthermodynamics, only:thermodynamics, calc_halflev
+      use modbasestate,      only:initbasestate, thv_b, thvh_b
       use modibm,            only:mo_cells_update, lmoe12ghost, mo_e12ghost
       use modibmdata,        only:lmocells
       use modraddata,        only:iradiation, irad_none
@@ -564,6 +557,7 @@ module modstartup
          ! MPI broadcast thl and qt
          call MPI_BCAST(thlprof, kmax, MY_REAL, 0, comm3d, mpierr)
          call MPI_BCAST(qtprof, kmax, MY_REAL, 0, comm3d, mpierr)
+         call initbasestate(thlprof(kb:ke), qtprof(kb:ke))
 
          do k = kb, ke
             do j = jb - 1, je + 1
@@ -608,9 +602,11 @@ module modstartup
          ! call slabsum(thvh,kb,ke,thv0h,ib-ih,ie+ih,jb-jh,je+jh,kb-kh,ke+kh,ib,ie,jb,je,kb,ke) ! redefine halflevel thv using calculated thv
          call avexy_ibm(thvh(kb:ke+kh),thv0h(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIw(ib:ie,jb:je,kb:ke+kh),IIws(kb:ke+kh),.false.)
          ! thvh = thvh/rslabs
+         where (IIws(kb:ke+kh) == 0) thvh(kb:ke+kh) = thvh_b(kb:ke+kh) ! no fluid at this level: base state
 
          thvf = 0.0
          call avexy_ibm(thvf(kb:ke+kh),thv0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
+         where (IIcs(kb:ke+kh) == 0) thvf(kb:ke+kh) = thv_b(kb:ke+kh)
          ! call slabsum(thvf,kb,ke,thv0,ib-ih,ie+ih,jb-jh,je+jh,kb-kh,ke+kh,ib,ie,jb,je,kb,ke)
          ! thvf = thvf/rslabs
 
@@ -690,6 +686,7 @@ module modstartup
             call MPI_BCAST(uprof, kmax, MY_REAL, 0, comm3d, mpierr)
             call MPI_BCAST(vprof, kmax, MY_REAL, 0, comm3d, mpierr)
             call MPI_BCAST(e12prof, kmax, MY_REAL, 0, comm3d, mpierr)
+            call initbasestate(thlprof(kb:ke), qtprof(kb:ke))
             do k = kb, ke
             do j = jb - 1, je + 1
             do i = ib - 1, ie + 1
@@ -1228,6 +1225,7 @@ module modstartup
             call MPI_BCAST(uprof, kmax, MY_REAL, 0, comm3d, mpierr)
             call MPI_BCAST(vprof, kmax, MY_REAL, 0, comm3d, mpierr)
             call MPI_BCAST(e12prof, kmax, MY_REAL, 0, comm3d, mpierr)
+            call initbasestate(thlprof(kb:ke), qtprof(kb:ke))
             btime = timee
             um = u0
             vm = v0
@@ -1333,9 +1331,11 @@ module modstartup
             ! call slabsum(thvh,kb,ke,thv0h,ib-ih,ie+ih,jb-jh,je+jh,kb-kh,ke+kh,ib,ie,jb,je,kb,ke) ! redefine halflevel thv using calculated thv
             call avexy_ibm(thvh(kb:ke+kh),thv0h(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIw(ib:ie,jb:je,kb:ke+kh),IIws(kb:ke+kh),.false.)
             ! thvh = thvh/rslabs
+            where (IIws(kb:ke+kh) == 0) thvh(kb:ke+kh) = thvh_b(kb:ke+kh) ! no fluid at this level: base state
 
             thvf = 0.0
             call avexy_ibm(thvf(kb:ke+kh),thv0(ib:ie,jb:je,kb:ke+kh),ib,ie,jb,je,kb,ke,kh,IIc(ib:ie,jb:je,kb:ke+kh),IIcs(kb:ke+kh),.false.)
+            where (IIcs(kb:ke+kh) == 0) thvf(kb:ke+kh) = thv_b(kb:ke+kh)
             ! call slabsum(thvf,kb,ke,thv0,ib-ih,ie+ih,jb-jh,je+jh,kb-kh,ke+kh,ib,ie,jb,je,kb,ke)
             ! thvf = thvf/rslabs
 
@@ -2159,9 +2159,11 @@ module modstartup
       use modpois, only:exitpois
       use modsubgrid, only:exitsubgrid
       use modthermodynamics, only:exitthermodynamics
+      use modbasestate, only:exitbasestate
       use modinlet, only:exitinlet
 
       call exitthermodynamics
+      call exitbasestate
       call exitsubgrid
       call exitpois
       call exitfields

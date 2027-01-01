@@ -237,11 +237,10 @@ module modstatsdump
                                upupav,vpvpav,wpwpav,upvpav,upwpav,vpwpav,thlpwpav,presav,&
                                strain2av,disssgsav,t_vav,tvmx,tvmy,tvmz,tsgsmx1,tsgsmx2,tsgsmy1,tsgsmy2,t_sgsav,nusgsav,&
                                tpm,t_pav,ttmx,ttmy,ttmz,t_tav,p_bav,d_sgsav,p_tav,tkeadv,tsgsmz1,tsgsmz2,t_t,t_v,t_p,t_sgs,d_sgs,&
-                               p_b,p_t,adv,IIc,IIcs
+                               p_b,p_t,adv,IIc,IIcs,thvf
   use modglobal,        only : ib,ie,ih,jb,je,jh,ke,kb,kh,&
                                dzfi,dzhi,dxfi,dyi,dxhi,dy2i,grav,numol,ierank,jerank
   use modmpi,           only : avexy_ibm !, excjs
-  use modsurfdata,      only : thls
   use decomp_2d,        only : exchange_halo_z
   implicit none
 
@@ -560,7 +559,7 @@ module modstatsdump
                               - 0.5*(ttmy(i,j,k) + ttmy(i,jp,k))        &
                               - 0.5*(ttmz(i,j,k) + ttmz(i,j,kp))
 
-             p_bav(i,j,k)   = (grav/thls)*0.5*(thlpwpav(i,j,k)+thlpwpav(i,j,kp)) !use of thls here...????
+             p_bav(i,j,k)   = (grav/thvf(k))*0.5*(thlpwpav(i,j,k)+thlpwpav(i,j,kp)) ! slab-mean thv, as the buoyancy force
 
           end do
         end do

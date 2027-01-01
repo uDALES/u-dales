@@ -84,8 +84,8 @@ iwallmoist   = 1            ! prescribed facet moisture flux bcqfz (floor facet 
 /
 
 &BC
-thls         = 289.         ! reference surface thl (thvs: base state); the floor facet diagnoses its own
-qts          = 9.0e-3       ! reference surface qt (thvs)
+thls         = 289.         ! not read here (base state: prof.inp and ps); the floor facet diagnoses its own
+qts          = 9.0e-3       ! not read here
 bctfz        = -1.22460976e-02   ! floor SHF 15 W/m2 upward / (1.22 kg/m3 * 1004 J/kg/K); negative = upward (D1)
 bcqfz        = -3.72578241e-05   ! floor LHF 115 W/m2 upward / (1.22 kg/m3 * 2.53e6 J/kg)
 /

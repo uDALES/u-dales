@@ -88,6 +88,7 @@ module modglobal
    integer, parameter :: TEST_THERMO_LEVELS = 1011
    integer, parameter :: TEST_MO_KERNELS = 1012 !< Monin-Obukhov surface-layer kernels (psim, psih, phim, phih, calc_obl_iter)
    integer, parameter :: RUN_INIT_DUMP = 1013 !< cold start, write the initial instantaneous field record and stop (tests)
+   integer, parameter :: TEST_BASESTATE = 1014 !< hydrostatic base state and the pressure column built on it
    integer :: runmode = RUN_COLDSTART
 
    logical :: lwarmstart = .false. !<   flag for "cold" or "warm" start

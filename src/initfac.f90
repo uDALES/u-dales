@@ -541,12 +541,16 @@
 
       !> facqsat at the diagnosed hydrostatic pressure (program: after readinitfiles, which runs
       !! thermodynamics). readfacetfiles set it with the surface pressure as a stand-in. A warm
-      !! start that does not re-diagnose presf there keeps the value of the restart file.
+      !! start that restored the facet state (initf) keeps the facqsat of that file, the value
+      !! the run it continues had: without lEB that is the one of its cold start, with lEB the
+      !! one of its last energy-balance update.
       subroutine init_facet_qsat
          use modfields, only : presf
+         use modglobal, only : lwarmstart, lreadfacT
          implicit none
          integer :: n
          if (.not. (allocated(facqsat) .and. allocated(presf))) return
+         if (lwarmstart .and. lreadfacT) return
          do n = 1, nfcts
             if (presf(fack(n)) > 0.) facqsat(n) = facet_saturation_humidity(n)
          end do

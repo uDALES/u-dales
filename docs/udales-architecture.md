@@ -46,6 +46,7 @@ Everything in `src/` compiles into a single executable whose entry point is `pro
 ### Physics
 
 - `modthermodynamics.f90` — diagnostic thermodynamics (liquid water, buoyancy-related quantities).
+- `modbasestate.f90` — hydrostatic base state from `prof.inp` and `ps` ([hydrostatic base state](udales-base-state.md)).
 - `modEB.f90` — the facet surface energy balance.
 - `vegetation.f90` — sparse vegetation: momentum drag, canopy energy balance, scalar deposition.
 - `modchem.f90` — NO/NO2/O3 null-cycle chemistry, applied once per full timestep.

@@ -38,7 +38,7 @@ Surface.pyx, `RadiationDyCOMS_RF01` in Radiation.pyx).
 | `bctfz` | -1.2246098e-2 K m/s | 15 W/m2 upward / (1.22 kg/m3 x 1004 J/kg/K); negative = upward (D1); rho from PyCLES, cp from uDALES |
 | `bcqfz` | -3.7257824e-5 kg/kg m/s | 115 W/m2 upward / (1.22 kg/m3 x 2.53e6 J/kg); uDALES `rlv` (the DALES value); PyCLES uses its own temperature-dependent L (about 2.5e6), which would give 3.8e-5 |
 | surface | facet floor, `iwallmom = 4`, `z0 = z0h = 1.445944e-5` m (floor facet type, `factypes.inp.303`) | `z0 = (dz/2) exp(-0.40 / sqrt(0.0011))`: neutral Cm = 0.0011 at the first level (PyCLES `cm = 0.0011`) |
-| `thls`, `qts` | 289 K, 9e-3 | reference surface values (`thvs`, base state); the floor facet diagnoses its own every step |
+| `thls`, `qts` | 289 K, 9e-3 | not read by the equations (the base state comes from `prof.inp` and `ps`); the floor facet diagnoses its own every step |
 | radiation | `iradiation = 2`, `rad_longw`, `rka = 85`, `dlwtop = 70`, `dlwbot = 22`, `case_hooks = 'dycoms_rf01'` with `&NAMCASE_DYCOMS` `dycoms_D = 3.75e-6`, `dycoms_qt_thres = 8e-3` | PyCLES `RadiationDyCOMS_RF01` (`kap = 85, f0 = 70, f1 = 22, divergence = 3.75e-6`); the 8 g/kg threshold is that of DALES `rad_user` |
 | `timerad` | 0 | case setup |
 | SGS, advection | `loneeqn = .true.`; `iadv_mom = iadv_tke = iadv_thl = iadv_qt = 2` | case setup; uDALES has only central differences for qt |

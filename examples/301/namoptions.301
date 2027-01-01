@@ -84,8 +84,8 @@ ustin        = 0.28         ! DALES ustin: prescribed u* (DALES isurf = 3)
 /
 
 &BC
-thls         = 299.1        ! DALES; reference surface thl (thvs: base state); the floor facet diagnoses its own
-qts          = 1.7e-2       ! reference surface qt (thvs); prof.inp qt(z1) = 1.697e-2
+thls         = 299.1        ! DALES thls; not read here (base state: prof.inp and ps); the floor facet diagnoses its own
+qts          = 1.7e-2       ! not read here; prof.inp qt(z1) = 1.697e-2
 bctfz        = -8.0e-3      ! floor heat flux: DALES wtsurf +8e-3 K m/s upward; uDALES positive = downward (D1)
 bcqfz        = -5.2e-5      ! floor moisture flux: DALES wqsurf +5.2e-5 kg/kg m/s upward
 /
