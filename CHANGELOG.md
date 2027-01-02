@@ -277,6 +277,15 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- **Moist warm starts without Monin-Obukhov facets and radiation were NaN from the first step**
+  ([#421](https://github.com/uDALES/u-dales/issues/421), item 1). The restart files do not hold `presf` and `exnf`,
+  and the first substep computes `ql0` from them before they are diagnosed: at zero pressure the saturation adjustment
+  divides by a zero temperature. Until [#461](https://github.com/uDALES/u-dales/pull/461) a clamp of that temperature
+  to 100 K hid this: `ql0` was finite but wrong for one step. With `lmoist`, `lwarmstart` and `lstratstart` now
+  re-diagnose the thermodynamic fields from the restored ones before the first step, as they already did with
+  `iwallmom = 4` or `iradiation /= 0`, and the `thl0`, `qt0` ghost level below the first level gets its cold-start
+  values back. Dry warm starts are unchanged. The warm-start facet test (`tests/integration/warmstart_facets`)
+  compared NaN temperatures as equal within tolerance and passed; it now fails on non-finite values.
 - **`inletav` reaches all MPI ranks.** The averaging interval of the free-stream velocity controller (`ifixuinf = 2`)
   is a real number but was broadcast as an integer, so only half of its bytes were sent: on the other ranks it was
   wrong (zero for a value like 100.). Affected: `ifixuinf = 2` on more than one rank.

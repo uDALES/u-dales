@@ -72,6 +72,10 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
   `iwalltemp = 2` (green floor evaporating, `iwallmoist = 2`), on 1 and 2 ranks, with the Vreman SGS model and
   `lbuoycorr`, and with the one-equation closure (`iwalltemp = 1` on 1 rank, `iwalltemp = 2` on 2 ranks; its TKE ghost
   planes are in the `initm` files). Without the `initm` files the run warns and differs; an incomplete set aborts.
+- `TestMoistWarmStart`: moist warm start without Monin-Obukhov facets and radiation (#421, item 1). The cloudy column
+  restarted at step 5 of 10 continues the cold run (`thl`, `qt`, `ql`, `rhof`, `exnf`, the liquid water path; 1e-6
+  relative); `lstratstart` from the same checkpoint runs and stays cloudy. Without the re-diagnosis of `presf` and
+  `exnf` both are NaN from the first step.
 - `TestMO.test_facet_type_flux_overrides_directional_flux`: with `iwalltemp = iwallmoist = 1` a Monin-Obukhov
   facet whose type has a row in `factypeflux.inp` (#409) takes that flux instead of `bctfz`/`bcqfz`, in the applied
   flux (bldump `wtheta`, `wq`) and in its surface layer (the flux definition of L closes with the facet-type fluxes).

@@ -44,6 +44,9 @@ def load_facT(path: Path) -> Tuple[np.ndarray, np.ndarray]:
         values = np.asarray(ds.variables["T"][:], dtype=np.float64)
     if times.size == 0:
         raise SystemExit(f"ERROR: {path} contains no facT records")
+    if not np.all(np.isfinite(values)):
+        # a NaN compares false with everything: without this a NaN run would pass every check below
+        raise SystemExit(f"ERROR: {path} holds non-finite facet temperatures")
     return times, values
 
 
@@ -59,7 +62,7 @@ def record_at(times: np.ndarray, values: np.ndarray, target: float, label: str) 
 def report(name: str, diff: float, atol: float, failures: list) -> None:
     status = "ok" if diff <= atol else "FAIL"
     print(f"  [{status}] {name}: max abs diff {diff:.3e} K (tolerance {atol:.1e} K)")
-    if diff > atol:
+    if not diff <= atol:   # also catches NaN
         failures.append(f"{name}: max abs diff {diff:.3e} K exceeds {atol:.1e} K")
 
 

@@ -836,6 +836,54 @@ def ql_udales(thl, qt, exn):
     return np.maximum(qt - qs, 0.0)
 
 
+class TestMoistWarmStart(_SolverTest):
+    """Moist warm start without Monin-Obukhov facets and radiation (#421, item 1). The first substep
+    computes ql0 from presf and exnf before they are diagnosed, and the restart files do not hold
+    them: at zero pressure the saturation adjustment divides by a zero temperature and the run is
+    NaN from its first step. The warm start therefore re-diagnoses them from the restored fields, as
+    it does for the other two routes. The cloudy RF01 column, Vreman, fixed time step."""
+
+    N = 5
+
+    def _chain(self, name, extra=None):
+        groups = {"RUN": {"runtime": f"{2 * self.N}.", "trestart": f"{self.N}."},
+                  "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1."},
+                  "NAMSUBGRID": {"loneeqn": ".false.", "lvreman": ".true."}}
+        for g, kv in (extra or {}).items():
+            groups.setdefault(g, {}).update(kv)
+        cold = tc.write_case(self.tmp / name, groups=groups)
+        self.run_ok(cold)
+        warm = tc.stage_warm_start(cold, self.tmp / f"{name}_warm", self.N, float(self.N))
+        return cold, warm
+
+    def test_warm_start_continues_the_run(self):
+        cold, warm = self._chain("mws")
+        res = tc.run(warm)
+        self.assertEqual(res.returncode, 0, (res.stdout + res.stderr)[-3000:])
+        with Dataset(cold / "bldump_z.310.nc") as c, Dataset(warm / "bldump_z.310.nc") as w:
+            self.assertGreater(float(np.max(c["ql"][self.N])), 1.e-4)       # cloudy at the restart
+            for v in ("thl", "qt", "ql", "rhof", "exnf"):
+                with self.subTest(var=v):
+                    a, b = np.asarray(w[v][:], dtype=float), np.asarray(c[v][self.N:], dtype=float)
+                    self.assertTrue(np.all(np.isfinite(a)))
+                    np.testing.assert_allclose(a, b, rtol=1.e-6, atol=1.e-9)
+        with Dataset(cold / "bldump_t.310.nc") as c, Dataset(warm / "bldump_t.310.nc") as w:
+            np.testing.assert_allclose(np.asarray(w["lwp_bar"][:]), np.asarray(c["lwp_bar"][self.N:]), rtol=1.e-6)
+
+    def test_stratified_start(self):
+        """lstratstart replaces thl and qt by the profiles of prof.inp: the same first substep."""
+        cold, warm = self._chain("mws_strat")
+        nml = warm / "namoptions.310"
+        nml.write_text(nml.read_text().replace("lwarmstart   = .true.", "lstratstart  = .true."))
+        res = tc.run(warm)
+        self.assertEqual(res.returncode, 0, (res.stdout + res.stderr)[-3000:])
+        with Dataset(warm / "bldump_z.310.nc") as w:
+            for v in ("thl", "qt", "ql", "rhof", "exnf"):
+                with self.subTest(var=v):
+                    self.assertTrue(np.all(np.isfinite(np.asarray(w[v][:], dtype=float))))
+            self.assertGreater(float(np.max(w["ql"][-1])), 1.e-4)
+
+
 class TestCalthv(_SolverTest):
     def test_surface_level_is_zero(self):
         d = tc.write_case(self.tmp / "calthv_wf", groups={
