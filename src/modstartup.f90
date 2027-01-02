@@ -470,7 +470,7 @@ module modstartup
          zh, dzf, dzh, rv, rd, cp, rlv, om23_gs, jgb, jge, Uinf, &
          e12min, dzh, cexpnr, ifinput, lwarmstart, lstratstart, trestart, numol, &
          ladaptive, tnextrestart, linoutflow, lper2inout, iinletgen, lreadminl, &
-         ltempeq, prandtlmoli, &
+         ltempeq, lmoist, prandtlmoli, &
          startfile, lprofforc, lcoriol,&
          idriver,dtdriver,driverstore,tdriverstart,tdriverstart_cold,tdriverdump,lchunkread,ibrank,lrandomize,BCxs,&
          tEB,tnextEB,dtEB,BCxs_custom,tfac,tnextfac,dtfac,BCxm,BCxm_profile,BCym,BCym_profile,jbrank,iwallmom,iwallmom_mo
@@ -612,10 +612,11 @@ module modstartup
 
          ! iradiation /= 0: the longwave scheme needs rhof and exnf before the first update; the
          ! restart files do not hold them, so diagnose them (and the other thermodynamic fields)
-         ! from the restored and overwritten fields, as the warm start does. With iwallmom = 4 the
-         ! Monin-Obukhov state is not read (initm): it starts as on a cold start at the first visit
-         ! of each section, the thermodynamic profiles having been replaced.
-         if (iradiation /= irad_none) call thermodynamics(lrestart=.true.)
+         ! from the restored and overwritten fields, as the warm start does. lmoist: the first
+         ! saturation adjustment needs presf and exnf (see the warm start below). With iwallmom = 4
+         ! the Monin-Obukhov state is not read (initm): it starts as on a cold start at the first
+         ! visit of each section, the thermodynamic profiles having been replaced.
+         if ((iradiation /= irad_none) .or. lmoist) call thermodynamics(lrestart=.true.)
 
       else !if not lstratstart
 
@@ -1339,21 +1340,24 @@ module modstartup
             ! call slabsum(thvf,kb,ke,thv0,ib-ih,ie+ih,jb-jh,je+jh,kb-kh,ke+kh,ib,ie,jb,je,kb,ke)
             ! thvf = thvf/rslabs
 
-            ! iwallmom = 4 and iradiation /= 0 (#415): re-diagnose the thermodynamic fields that the
+            ! iwallmom = 4, iradiation /= 0 (#415) and lmoist: re-diagnose the thermodynamic fields that the
             ! restart files do not hold (presf/presh, exnf/exnh, rhof, the half levels, thv0h, dthvdz,
             ! thvh, thvf) from the restored fields, so that the first substep sees what the
             ! uninterrupted run saw: the surface-layer dthvdz above horizontal Monin-Obukhov facets
             ! (from the restored mocell gradients) and the rhof, exnf of the longwave scheme, which
             ! would otherwise be zero. Without the initm files the Monin-Obukhov state starts as at a
             ! cold start, with the start-up mo_cells_update (halos were exchanged above).
-            ! Other configurations are left as they were (issue #421): their first substep runs
-            ! without these fields (a moist warm start computes its first ql0 at zero pressure).
+            ! A moist run needs presf and exnf in its first substep, which computes ql0 from them
+            ! before they are diagnosed: at zero pressure the saturation adjustment divides by a
+            ! zero temperature and the run is NaN from the first step.
+            ! Dry runs without Monin-Obukhov facets and radiation are left as they were (issue #421):
+            ! their first substep runs without these fields.
             ! The ghost level kb - 1 below the first level is not in the restart files either. A cold
             ! start sets it once (thl0 to the first level of prof.inp, qt0 left at 0) and nothing
             ! updates it, but it enters at round-off (the diffusive flux through the floor that the
             ! facet or bottom boundary condition replaces), so the cold-start values are restored
             ! instead of the copy of the first level made above.
-            if ((iwallmom == iwallmom_mo) .or. (iradiation /= irad_none)) then
+            if ((iwallmom == iwallmom_mo) .or. (iradiation /= irad_none) .or. lmoist) then
                thl0(:, :, kb - 1) = thlprof(kb)
                qt0(:, :, kb - 1)  = 0.
                ! one-equation closure: the e12 ghost planes from the initm files (modibm:mo_read_restart)
