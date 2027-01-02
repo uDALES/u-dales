@@ -851,7 +851,7 @@ module modforces
                           itot, jtot, totheatflux,sinkbase, totqflux, &
                           zh, fraction,xlen,ylen,dzf, eps1, &
                           BCtopT, BCtopq, BCtopT_flux, BCtopq_flux
-  use modsurfdata, only : wttop, wqtop
+  use modglobal,   only : wttop, wqtop
   use modmpi, only : comm3d, mpierr, MY_REAL, MPI_SUM
   !
   integer :: i, j, k

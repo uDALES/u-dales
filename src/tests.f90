@@ -1370,7 +1370,7 @@ contains
                            grav, cp, rd, rv, pref0
     use modfields,  only : initfields, thl0, qt0, ql0, thl0h, qt0h, presf, presh, exnf, exnh, rhof, &
                            thvf, thvh, IIc, IIcs, IIw, IIws
-    use modsurfdata, only : ps
+    use modbasestate, only : ps
     use modbasestate, only : initbasestate, exitbasestate, kps, thl_b, qt_b, thv_b, thvh_b, pf_b, ph_b, &
                              exnf_b, exnh_b
     use modthermodynamics, only : initthermodynamics, thermodynamics

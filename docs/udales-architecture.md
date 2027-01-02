@@ -13,7 +13,7 @@ This page is a tour of the uDALES source code for developers who are about to mo
 - `tools/View3D/` — external view-factor calculator (git submodule) used for radiation preprocessing.
 - `tools/*.sh` — build and run wrappers (`build_executable.sh`, `local_execute.sh`, `hpc_execute.sh`, `archer_execute.sh`, `ecmwf_execute.sh` and the matching `*_gather.sh`, ...).
 - `bin/` — the built solver (`u-dales`) plus helper commands, including `ud_run <machine> sim|gather <case>`, the single entry point that dispatches to the machine-specific run and gather scripts in `tools/`.
-- `examples/` — runnable example cases (`001`, `002`, ..., `999`) with reference inputs.
+- `examples/` — runnable example cases (`001`, `002`, ...) with reference inputs.
 - `tests/` — unit, system, integration and regression tests; see `tests/README.md`.
 - `docs/` — this documentation (MkDocs).
 - `2decomp-fft/` — the 2DECOMP&FFT parallel decomposition/FFT library (git submodule).
@@ -52,15 +52,13 @@ Everything in `src/` compiles into a single executable whose entry point is `pro
 - `modchem.f90` — NO/NO2/O3 null-cycle chemistry, applied once per full timestep.
 - `modscalsource.f90` — point/line/planar scalar sources.
 - `modpurifiers.f90`, `heatpump.f90` — air purifiers and heat-pump exhaust.
-- `modsurfdata.f90` — surface-model variables.
 - `modcases.f90` and `cases/case_*.f90` — runtime case hooks (`&NAMCASES`): case-specific physics, registered by name and called from fixed points in the core code (see [Case hooks](udales-case-hooks.md)).
 
 ### Boundaries and immersed boundary method (IBM)
 
 - `modboundary.f90` — all domain boundary conditions (except immersed boundaries), top-of-domain damping, and halo updates.
-- `modibm.f90` / `modibmdata.f90` — immersed-boundary forcing: wall shear (`ibmwallfun`), zero normal velocities (`ibmnorm`), floor treatment (`bottom`).
-- `modwallfunctions.f90` — wall-function fluxes (`wfuno`, `wfmneutral`) used by the IBM and facet code.
-- `modinlet.f90` / `modinletdata.f90` — turbulent inflow generation by rescale–recycle (Lund et al.).
+- `modibm.f90` / `modibmdata.f90` — immersed-boundary forcing: wall shear (`ibmwallfun`), zero normal velocities (`ibmnorm`); the ground is a facet surface like the walls.
+- `modinletdata.f90` — data of the inflow driver (`moddriver.f90`).
 - `moddriver.f90` — driver simulations: writing and replaying precursor inlet planes.
 - `modtimedep.f90` — time-dependent boundary values and forcings.
 
@@ -87,9 +85,9 @@ Everything in `src/` compiles into a single executable whose entry point is `pro
 3. `advection` (`modadvection`) — advection tendencies (includes the predicted pressure-gradient term).
 4. `shiftedPBCs` (`modforces`) — shifted periodic boundary conditions.
 5. `subgrid` (`modsubgrid`) — subgrid-scale diffusion tendencies.
-6. `bottom` (`modibm`) — surface layer at the domain floor.
+6. `e12ghostbottom` (`modboundary`) — ghost level of the subgrid energy below the domain floor.
 7. `coriolis`, `forces`, `lstend`, `nudge` (`modforces`) — Coriolis, remaining body forces, large-scale forcings, top-cell nudging.
-8. `ibmwallfun` (`modibm`) — immersed-boundary wall shear (via `modwallfunctions`), then `periodicEBcorr` (`modforces`).
+8. `ibmwallfun` (`modibm`) — immersed-boundary wall shear (wall functions and Monin-Obukhov facets), then `periodicEBcorr` (`modforces`).
 9. `masscorr` (`modforces`) — correct the predicted velocity for the prescribed mass flow.
 10. `ibmnorm` (`modibm`) — set velocity components normal to immersed boundaries to zero.
 11. `EB` (`modEB`), `vegetation_forcing` (`vegetation`), `heatpump` (`modheatpump`), `scalsource` (`modscalsource`) — facet energy balance, vegetation, heat pump, and scalar-source terms.

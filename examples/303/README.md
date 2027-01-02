@@ -9,8 +9,8 @@ rate from `zi_qt` with D = 3.75e-6 1/s). The DALES reference inputs are in
 
 ## Floor
 
-The floor is one horizontal facet covering the domain (`libm = .true.`, `lbottom = .false.`, `nfcts = 1`),
-as in every uDALES case: the flat bottom boundary (`lbottom`) is not used. Its IBM files (`facets.inp`,
+The floor is one horizontal facet covering the domain (`libm = .true.`, `nfcts = 1`): the ground of a
+uDALES case is a facet surface. Its IBM files (`facets.inp`,
 `factypes.inp`, `facetarea.inp`, `solid_*.txt`, `fluid_boundary_*.txt`, `facet_sections_*.txt`) were written by
 `python -m udprep.flat_floor examples/303 303 --itot 96 --jtot 96 --dx 35 --dy 35 --z1 2.5 --z0 1.445944e-5 --z0h 1.445944e-5`
 (from `tools/python`), which prints the `&WALLS` counts. The surface layer is the Monin-Obukhov facet scheme
@@ -38,7 +38,7 @@ Surface.pyx, `RadiationDyCOMS_RF01` in Radiation.pyx).
 | `bctfz` | -1.2246098e-2 K m/s | 15 W/m2 upward / (1.22 kg/m3 x 1004 J/kg/K); negative = upward (D1); rho from PyCLES, cp from uDALES |
 | `bcqfz` | -3.7257824e-5 kg/kg m/s | 115 W/m2 upward / (1.22 kg/m3 x 2.53e6 J/kg); uDALES `rlv` (the DALES value); PyCLES uses its own temperature-dependent L (about 2.5e6), which would give 3.8e-5 |
 | surface | facet floor, `iwallmom = 4`, `z0 = z0h = 1.445944e-5` m (floor facet type, `factypes.inp.303`) | `z0 = (dz/2) exp(-0.40 / sqrt(0.0011))`: neutral Cm = 0.0011 at the first level (PyCLES `cm = 0.0011`) |
-| `thls`, `qts` | 289 K, 9e-3 | not read by the equations (the base state comes from `prof.inp` and `ps`); the floor facet diagnoses its own every step |
+| surface thl, qt | diagnosed | no namelist key: the base state comes from `prof.inp` and `ps`, and the floor facet diagnoses its own surface values every step |
 | radiation | `iradiation = 2`, `rad_longw`, `rka = 85`, `dlwtop = 70`, `dlwbot = 22`, `case_hooks = 'dycoms_rf01'` with `&NAMCASE_DYCOMS` `dycoms_D = 3.75e-6`, `dycoms_qt_thres = 8e-3` | PyCLES `RadiationDyCOMS_RF01` (`kap = 85, f0 = 70, f1 = 22, divergence = 3.75e-6`); the 8 g/kg threshold is that of DALES `rad_user` |
 | `timerad` | 0 | case setup |
 | SGS, advection | `loneeqn = .true.`; `iadv_mom = iadv_tke = iadv_thl = iadv_qt = 2` | case setup; uDALES has only central differences for qt |
@@ -119,4 +119,4 @@ reported runs in [RESULTS.md](RESULTS.md).
 ## Concerns
 
 - RF01 is sensitive to numerics (see above) and to the sharp inversion between the cells at 837.5 m and 842.5 m.
-- The reference `thls`, `qts` and the initial `e12` are choices, not paper values.
+- The initial `e12` is a choice, not a paper value.

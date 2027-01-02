@@ -938,7 +938,7 @@ def main() -> int:
     ap.add_argument("--rot-deg", type=float, default=0.0, help="Scene rotation in domain (0 deg = unrotated axis-aligned).")
     ap.add_argument("--origin-x", type=float, default=148.0)
     ap.add_argument("--origin-y", type=float, default=54.0)
-    ap.add_argument("--with-ground", action="store_true", help="Include watertight ground facets (default: building facets only, stl_ground=.false.).")
+    ap.add_argument("--with-ground", action="store_true", help="Include watertight ground facets (stl_ground=.true.). A uDALES run needs them: the ground is a facet surface.")
     args = ap.parse_args()
 
     font_path = args.font
@@ -1003,7 +1003,8 @@ def main() -> int:
         print(f"Ground mesh:    {n_ground_facets} faces")
     else:
         full_stl = all_buildings
-        print("Ground mesh:    0 faces (stl_ground=.false.; ground pressure comes from k=1 slice)")
+        print("Ground mesh:    0 faces. WARNING: a uDALES run needs ground facets (its ground has no other "
+              "boundary condition); use --with-ground and stl_ground = .true. for a case to run.")
 
     stl_path = args.out_dir / f"geom.{args.expnr:03d}.STL"
     full_stl.export(str(stl_path))

@@ -467,7 +467,7 @@ contains
 
     use modglobal, only : kb,ke,kh,dzf,dzh,rv,rd,cp,zf,zh,grav,pref0
     use modfields, only : qt0av,ql0av,presf,presh,thvh,thvf
-    use modsurfdata,only : ps
+    use modbasestate, only : ps
     use modbasestate, only : kps
     implicit none
 

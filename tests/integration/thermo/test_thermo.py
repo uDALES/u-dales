@@ -31,21 +31,41 @@ class _SolverTest(unittest.TestCase):
 
 
 class TestInitChecks(_SolverTest):
-    def test_unset_thls_and_qts_run(self):
-        """thls and qts do not enter the thermodynamics (#299, #302, #375): without a wall function
-        on the flat bottom a run needs neither."""
-        d = tc.write_case(self.tmp / "unset", groups={"BC": {"thls": "-1.", "qts": "-1."}})
+    """Start-up checks of the namelists."""
+
+    # the keys that left the namelists with the flat-surface scheme and the inlet generator
+    RETIRED = {"BC": ["thls", "qts", "z0", "z0h", "wtsurf", "wqsurf", "wsvsurfdum(1)", "BCbotm", "BCbotT",
+                      "BCbotq", "BCbots"],
+               "WALLS": ["lbottom"],
+               "INLET": ["di", "dti", "linletRA", "lstoreplane", "lreadminl", "lfixinlet", "lfixutauin",
+                         "lwallfunc"]}
+
+    def test_case_without_retired_keys_runs(self):
+        # the control of test_retired_keys_abort_and_are_named: the same case, no retired key
+        d = tc.write_case(self.tmp / "control", groups={"INLET": {"Uinf": "0."}})
         self.run_ok(d)
 
-    def test_bottom_wall_function_needs_thls(self):
-        d = tc.write_case(self.tmp / "sentinel", groups={"BC": {"thls": "-1.", "BCbotT": "2"}})
-        res = tc.run(d)
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("thls", res.stdout + res.stderr)
+    def test_dry_case_runs(self):
+        d = tc.write_case(self.tmp / "dry", groups={"PHYSICS": {"lmoist": ".false."}})
+        self.run_ok(d)
 
-    def test_dry_case_without_qts_runs(self):
-        d = tc.write_case(self.tmp / "dryqts",
-                          groups={"PHYSICS": {"lmoist": ".false."}, "BC": {"qts": "-1."}})
+    def test_retired_keys_abort_and_are_named(self):
+        """A namoptions that still sets a removed key stops at start-up with a message that names
+        the key and its group; the key is not ignored."""
+        for group, keys in self.RETIRED.items():
+            for key in keys:
+                with self.subTest(group=group, key=key):
+                    val = ".false." if key[0] == "l" else "1"
+                    d = tc.write_case(self.tmp / f"retired_{group}_{key.split('(')[0]}", groups={group: {key: val}})
+                    res = tc.run(d)
+                    out = res.stdout + res.stderr
+                    self.assertNotEqual(res.returncode, 0)
+                    self.assertRegex(out, rf"ERROR: {key.split('(')[0].lower()} in &{group} is no longer read")
+                    self.assertIn("Remove these keys from namoptions", out)
+
+    def test_retired_key_name_in_another_group_is_not_flagged(self):
+        # z0 is retired in &BC only; a key of that name in a group the solver does not read is left alone
+        d = tc.write_case(self.tmp / "othergroup", groups={"INPS": {"z0": "0.1"}})
         self.run_ok(d)
 
 
@@ -68,26 +88,6 @@ class TestBaseState(_SolverTest):
         out = res.stdout + res.stderr
         print("\n" + "\n".join(l for l in out.splitlines() if "Base state" in l or "FAIL" in l))
         self.assertIn("ALL TESTS PASSED: tests_basestate", out)
-
-    def test_thls_and_qts_do_not_change_the_run(self):
-        """A cloudy column, three steps, with thls and qts far apart and unset: the restart files
-        are identical to the byte. (Before: thls set the floor half level and the first guess of
-        the Exner function, thls and qts the pressure of the first level.)"""
-        zf = (np.arange(64) + 0.5) * 20.0
-        thl, qt = sloped_rf01(zf)
-        sets = {"ref": ("289.0", "9.0e-3"), "far": ("250.0", "2.0e-2"), "unset": ("-1.", "-1.")}
-        files = {}
-        for name, (thls, qts) in sets.items():
-            d = tc.write_case(self.tmp / f"anchor_{name}", thl=thl, qt=qt, groups={
-                "RUN": {"runtime": "3.", "trestart": "3."}, "BC": {"thls": thls, "qts": qts}})
-            self.run_ok(d)
-            files[name] = tc.restart_set(d, 3)
-            self.assertTrue(files[name], "no restart files written")
-        for name in ("far", "unset"):
-            self.assertEqual([p.name for p in files[name]], [p.name for p in files["ref"]])
-            for a, b in zip(files[name], files["ref"]):
-                with self.subTest(case=name, file=a.name):
-                    self.assertEqual(a.read_bytes(), b.read_bytes())
 
     def test_raised_floor_takes_ps_at_the_lowest_fluid_level(self):
         """A floor two cells above the domain bottom (levels 1 and 2 solid everywhere) against the
@@ -136,12 +136,15 @@ class TestCalthvGuard(_SolverTest):
 
 
 class TestSurfaceSign(_SolverTest):
-    """One step, laminar column with only a surface flux (no wind; neutral momentum wall function)."""
+    """One step, laminar column with a prescribed floor flux (neutral wall function on the floor facet).
 
-    def _first_level_change(self, name, wtsurf, wqsurf):
-        d = tc.write_case(self.tmp / name, u=0.0, v=0.0, groups={
+    A light wind is needed: a facet section whose cell has exactly zero wind is skipped by the wall
+    functions, prescribed fluxes included."""
+
+    def _first_level_change(self, name, bctfz, bcqfz):
+        d = tc.write_case(self.tmp / name, u=1.0, v=0.0, groups={
             "RUN": {"runtime": "0.5", "dtmax": "1.0"},
-            "BC": {"BCbotm": "3", "wtsurf": str(wtsurf), "wqsurf": str(wqsurf)},
+            "BC": {"bctfz": str(bctfz), "bcqfz": str(bcqfz)},
             "NAMSUBGRID": {"loneeqn": ".false.", "lvreman": ".true."},
             "OUTPUT": {"lbldump": ".true.", "tstatsdump": "0.5"}},
             thl=np.full(64, 289.0), qt=np.full(64, 5.0e-3))
@@ -151,7 +154,7 @@ class TestSurfaceSign(_SolverTest):
 
     def test_positive_flux_is_downward(self):
         # uDALES convention (D1): prescribed boundary fluxes are positive in -z,
-        # so positive wtsurf/wqsurf cool/dry the first level by flux*dt/dz.
+        # so positive bctfz/bcqfz on the floor cool/dry the first level by flux*dt/dz.
         dthl, dqt = self._first_level_change("sign", 1.0, 1.0e-3)
         dz, dt = 20.0, 1.0
         self.assertAlmostEqual(dthl, -1.0 * dt / dz, delta=2e-2 * 1.0 * dt / dz)
@@ -469,11 +472,11 @@ class TestMOFacetTemperature(_SolverTest):
 
     def test_steep_facet_uses_stability_corrected_wall_function(self):
         """A floor facet declared at 60 deg (steeper than mo_maxslope) under iwallmom = 4,
-        iwalltemp = 2 runs the iwallmom = 2 wall function (wfuno with stability): the fields equal
+        iwalltemp = 2 runs the iwallmom = 2 wall function (Uno et al. 1995, with stability): the fields equal
         those of an iwallmom = 2 run bit for bit, and differ from the neutral iwallmom = 3 run."""
         t60 = np.radians(60.0)
         fields = {}
-        for name, iwm in (("steep_mo", "4"), ("steep_wfuno", "2"), ("steep_neutral", "3")):
+        for name, iwm in (("steep_mo", "4"), ("steep_uno", "2"), ("steep_neutral", "3")):
             d, out = self._case(name, runtime="2.5", floor={"normals": [(np.sin(t60), 0.0, np.cos(t60))]},
                                 extra={"WALLS": {"iwallmom": iwm},
                                        "OUTPUT": {"lfielddump": ".true.", "tinstantdump": "2.5", "fieldvars": "'u0,v0,w0,th'"}})
@@ -482,7 +485,7 @@ class TestMOFacetTemperature(_SolverTest):
             with Dataset(d / "ins_field.000.310.nc") as f:
                 fields[name] = {v: np.asarray(f[v][-1], dtype=float) for v in ("u", "v", "w", "thl")}
         for v in ("u", "v", "w", "thl"):
-            np.testing.assert_array_equal(fields["steep_mo"][v], fields["steep_wfuno"][v], err_msg=v)
+            np.testing.assert_array_equal(fields["steep_mo"][v], fields["steep_uno"][v], err_msg=v)
         self.assertGreater(np.max(np.abs(fields["steep_mo"]["u"] - fields["steep_neutral"]["u"])), 1e-6)
 
     def test_slope_split(self):
@@ -900,7 +903,7 @@ class TestBldump(_SolverTest):
     def test_dry_column_has_no_moist_diagnostics(self):
         d = tc.write_case(self.tmp / "drystat", groups={
             "RUN": {"runtime": "1.5"},
-            "PHYSICS": {"lmoist": ".false."}, "BC": {"qts": "-1."},
+            "PHYSICS": {"lmoist": ".false."},
             "OUTPUT": {"lbldump": ".true.", "tstatsdump": "1."}})
         self.run_ok(d)
         with Dataset(d / "bldump_t.310.nc") as t:
@@ -986,8 +989,7 @@ class TestRadiation(_SolverTest):
         th = {"lbldump": ".true.", "tstatsdump": "0.5"}
         th.update(bldump or {})
         d = self._run(name, self.SMOKE, groups={"RUN": {"runtime": runtime}, "PHYSICS": {"lmoist": ".false."},
-                                                "BC": {"qts": "-1."}, "SCALARS": {"nsv": "1"},
-                                                "OUTPUT": th},
+                                                "SCALARS": {"nsv": "1"}, "OUTPUT": th},
                       thl=np.where(zf < 700, 288.0, 295.0), qt=np.zeros(64), sv=smoke[:, None])
         return d, smoke
 
@@ -1221,7 +1223,7 @@ class TestCaseHooks(_SolverTest):
                     "zi_sv_index > 0 requires", sv=np.ones((64, 1)))
 
     def test_zi_qt_without_moisture_aborts(self):
-        self._abort("ziqt_dry", {"PHYSICS": {"lmoist": ".false."}, "BC": {"qts": "-1."},
+        self._abort("ziqt_dry", {"PHYSICS": {"lmoist": ".false."},
                                  "OUTPUT": {"lbldump": ".true.", "zi_qt_thres": "8.e-3"}},
                     "zi_qt_thres must be >= 0, and > 0 requires lmoist")
 

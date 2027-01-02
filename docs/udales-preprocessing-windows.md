@@ -79,7 +79,7 @@ From the repository root:
 Then run preprocessing tools/tests as needed, for example:
 
     $env:PREPROC_NCPU = "8"
-    python tools\write_inputs.py examples\999
+    python tools\write_inputs.py examples\001
 
 ## 3. Important Windows path note (spaces)
 
@@ -194,4 +194,4 @@ From project top-level:
     cd .\u-dales
     tools\python\.venv\Scripts\Activate.ps1
     $env:PREPROC_NCPU = "8"
-    python tools\write_inputs.py examples\999
+    python tools\write_inputs.py examples\001

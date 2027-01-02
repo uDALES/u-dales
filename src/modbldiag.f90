@@ -46,8 +46,8 @@ contains
     call ncinfo(nct( 7,:), 'qlmax',    'Maximum liquid water',          'kg/kg',  'time')
     call ncinfo(nct( 8,:), 'ustar',    'Friction velocity',             'm/s',    'time')
     call ncinfo(nct( 9,:), 'obl',      'Obukhov length',                'm',      'time')
-    call ncinfo(nct(10,:), 'thls',     'Surface thl',                   'K',      'time')
-    call ncinfo(nct(11,:), 'qts',      'Surface qt',                    'kg/kg',  'time')
+    call ncinfo(nct(10,:), 'thls',     'Surface thl (Monin-Obukhov facets)', 'K',      'time')
+    call ncinfo(nct(11,:), 'qts',      'Surface qt (Monin-Obukhov facets)',  'kg/kg',  'time')
     call ncinfo(nct(12,:), 'u1',       'Slab-mean u at first level',    'm/s',    'time')
     call ncinfo(nct(13,:), 'v1',       'Slab-mean v at first level',    'm/s',    'time')
     call ncinfo(nct(14,:), 'wtheta',   'Surface kinematic heat flux (upward, Monin-Obukhov facets)', 'K m/s', 'time')
@@ -88,7 +88,6 @@ contains
                            lbldump, tstatsdump, tstatstart, zi_qt_thres, zi_sv_index, zi_sv_thres, &
                            iwallmom, iwallmom_mo
     use modfields,  only : thl0, qt0, ql0, w0, sv0, rhof, exnf, IIc, IIcs, IIw, IIws, u0av, v0av
-    use modsurfdata, only : thls, qts
     use modraddata, only : thlprad, lwu, lwd, iradiation, irad_none
     use modibm,     only : mo_facet_means
     use modmpi,     only : myid, comm3d, mpierr, my_real, mpi_sum, mpi_max, avexy_ibm
@@ -145,8 +144,8 @@ contains
     else
       vt(8)  = 0.            ! no Monin-Obukhov surface
       vt(9)  = 0.
-      vt(10) = thls
-      vt(11) = qts
+      vt(10) = 0.
+      vt(11) = 0.
       vt(14) = 0.
       vt(15) = 0.
     end if

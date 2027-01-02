@@ -114,9 +114,7 @@ def generate_random_config(schema_path):
     iadv_kappa = 7
     config["DYNAMICS"]["iadv_sv"] = [iadv_kappa for _ in range(nsv)]
  
-    config["BC"]["wsvsurfdum"] = [round(random.uniform(0.0, 1.0), 6) for _ in range(nsv)]
     config["BC"]["wsvtopdum"] = [round(random.uniform(0.0, 1.0), 6) for _ in range(nsv)]
-    config["BC"]["bcbotm"] = 3
 
     # Avoid driver/profile inflow logic that overwrites inputs during startup
     config["BC"]["bcxm"] = 1  # BCxm_periodic

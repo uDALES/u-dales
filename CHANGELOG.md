@@ -26,12 +26,34 @@ that they are easy to find when upgrading.
   the profile); the hydrostatic pressure moves by about 0.1 Pa. Moist runs with `thls`, `qts` equal to the first level
   of `prof.inp`: round-off (`tests/cases/064`, 60 steps: 1e-12 relative in the velocities; a cloudy column: 8e-8
   relative in `ql`). Moist runs with `thls` away from the air temperature lose that dependence: `thls` 5 K too high
-  lowered the liquid water path of the same cloudy column by 0.13 %. Nothing needs to change in existing inputs.
-- **`thls` and `qts` are no longer required.** The start-up check of
-  [#375](https://github.com/uDALES/u-dales/issues/375) (abort when `thls` is unset with `ltempeq` or `lbuoyancy`, or
-  `qts` with `lmoist`) is replaced: `thls` is required only where it is still read, by the wall functions of the
-  flat-bottom scheme (`lbottom = .true.` with `ltempeq` and `BCbotm = 2` or `BCbotT = 2`). `qts` is read by no
-  equation. Both keys are still accepted. The module variable `thvs` is removed.
+  lowered the liquid water path of the same cloudy column by 0.13 %. The two keys themselves are removed (next entry).
+- **The flat-surface scheme is removed: the ground is a facet surface**
+  ([#332](https://github.com/uDALES/u-dales/pull/332)). `lbottom = .true.` applied a wall function or a prescribed
+  flux on the bottom plane of the domain, a second surface scheme next to the facets. It is gone, with its keys:
+  `lbottom` (`&WALLS`) and `BCbotm`, `BCbotT`, `BCbotq`, `BCbots`, `thls`, `qts`, `z0`, `z0h`, `wtsurf`, `wqsurf`,
+  `wsvsurfdum` (`&BC`). A `namoptions` that sets one of them stops at start-up with a message that names the key and
+  the line; the key is not ignored. Removed code: `modibm:bottom`, `modwallfunctions.f90`, `modsurfdata.f90` (`ps`
+  moved to `modbasestate`, the top-boundary values to `modglobal`) and four unused 3-D work arrays.
+  Who is affected and what to do:
+    - Every case: delete the keys above from `namoptions`. For a case with `lbottom = .false.` (the default) nothing
+      else changes: the results are identical to the bit (see the pull request).
+    - A case with `lbottom = .true.` needs a floor of facets: `python -m udprep.flat_floor` (in `tools/python`) for a
+      flat floor without buildings, or an STL that includes the ground (`stl_ground = .true.`). The roughness lengths
+      `z0`, `z0h` go to the floor's facet type in `factypes.inp`; `BCbotm = 3` becomes `iwallmom = 3` and `BCbotm = 2`
+      `iwallmom = 2`; `wtsurf`, `wqsurf` become `bctfz`, `bcqfz` (same sign) with `iwalltemp = 1`, `iwallmoist = 1`;
+      `BCbotT = 2` with `thls` becomes `iwalltemp = 2` with the floor temperature in `Tfacinit.inp`.
+      A neutral channel run both ways (`BCbotm = 3` on master, a `flat_floor` with `iwallmom = 3` here) has the same
+      fields to round-off (2e-15 after 21 steps); the horizontally averaged fluxes at the floor level `zm = 0` are
+      the fill value -999 instead of 0, as at every level without fluid.
+      Two differences of the prescribed facet fluxes: `bcqfz` acts on facets of a type with `lGR = 1` (and on water
+      facets) only, and a facet section is skipped while the wind of its cell is exactly zero (the flat-surface
+      scheme applied `wtsurf`, `wqsurf` regardless of the wind).
+  The `bldump` time series `thls` and `qts` are 0 without Monin-Obukhov facets (they held the namelist values).
+  `examples/999` (example 001 with the flat bottom instead of ground facets) is removed; use example 001.
+- **The recycling inlet generator is removed.** It could not be switched on: `iinletgen` was in no namelist and its
+  initialisation was never called. Removed: `modinlet.f90`, its part of `modinletdata.f90`, and the `&INLET` keys `di`,
+  `dti`, `linletRA`, `lstoreplane`, `lreadminl`, `lfixinlet`, `lfixutauin`, `lwallfunc`, which stop a run at start-up
+  like the keys above. `&INLET` keeps `Uinf`, `Vinf` and `inletav`. The inflow driver (`idriver`) is not affected.
 
 - **Dense view factors are no longer supported** ([issue #457](https://github.com/uDALES/u-dales/issues/457)).
   With `lEB = .true.` the solver aborts on `lvfsparse = .false.`, or when only `vf.nc.inp.<expnr>` is present, and the
@@ -158,6 +180,7 @@ that they are easy to find when upgrading.
   [issue #393](https://github.com/uDALES/u-dales/issues/393)). Before, `wqsurf` alone
   was positive upward. Who is affected: runs that prescribe a non-zero `wqsurf`
   (no shipped case did); change the sign of the input to keep the old flux.
+  (`wtsurf` and `wqsurf` were later removed with the flat-surface scheme, see above.)
 - **`thls` and `qts` must be set** ([issue #375](https://github.com/uDALES/u-dales/issues/375)).
   `checkinitvalues` aborts when `thls` is unset with `ltempeq` or `lbuoyancy`, or `qts`
   is unset with `lmoist`; dry runs set `qts = 0`. Before, the -1 sentinels entered
@@ -165,6 +188,7 @@ that they are easy to find when upgrading.
   stable length scale also floors `|dthvdz|` at `eps1`. Who is affected: runs that
   relied on the sentinels (they now stop at start-up), and dry `ltempeq` runs through
   `thvs`.
+  (Superseded: `thls` and `qts` were later removed, see above.)
 
 - **Output files and variables renamed; output modules rewritten.** The
   statistics and instantaneous outputs are now written by `out_stats.f90`
@@ -253,6 +277,11 @@ that they are easy to find when upgrading.
 
 ### Fixed
 
+- **`inletav` reaches all MPI ranks.** The averaging interval of the free-stream velocity controller (`ifixuinf = 2`)
+  is a real number but was broadcast as an integer, so only half of its bytes were sent: on the other ranks it was
+  wrong (zero for a value like 100.). Affected: `ifixuinf = 2` on more than one rank.
+- **A warm start no longer declares work arrays with undefined bounds.** `readrestartfiles` sized seven arrays of the
+  inlet generator by `kbin`, `kein`, which nothing set.
 - **Levels without fluid cells hold defined thermodynamic values.** Where solid covers a whole level (a floor raised
   above the domain bottom), the slab means held the fill value -999 of the averaging routine and went into the
   pressure integration as such. With two solid levels on the floor, `rhof` was -1.4e-7 kg/m3 and `exnf` constant at

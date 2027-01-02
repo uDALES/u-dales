@@ -43,7 +43,7 @@ Always iterate coarse-first so creative/framing fixes cost minutes rather than G
 
 ## Simulation Checklist for Visualisation Runs
 
-- **Geometry:** Remesh building STL facets to uniform `~0.5 m` (no long vertical slivers; eliminates faceted shading triangles). Keep `stl_ground = .false.` and `lbottom = .true., BCbotm = 3`.
+- **Geometry:** Remesh building STL facets to uniform `~0.5 m` (no long vertical slivers; eliminates faceted shading triangles). Include the ground in the STL (`stl_ground = .true.`; `generate_udales_city.py --with-ground`): the ground is a facet surface with the neutral wall function (`iwallmom = 3`).
 - **Vegetation:** Include tree crowns (not trunks) and hedges as porous canopy-drag regions in `veg.inp.<expnr>` so rendered foliage matches the flow obstacles.
 - **Output streams (all `float32`):**
   - `fac.<expnr>.nc` at frame/substep rate (`dtfac = 0.125 s` for 8 Hz; works cleanly with the sub-second `dtfac` fix) for `~1.5 s` running-mean evolving surface `Cp` (or `Tfac` with SEB).

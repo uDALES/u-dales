@@ -111,7 +111,6 @@ dpdx         = 0.
 /
 
 &BC
-thls         = 288.
 /
 """
     (run_dir / f"namoptions.{CASE_ID}").write_text(text, encoding="utf-8")

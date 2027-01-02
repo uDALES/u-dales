@@ -79,7 +79,7 @@ def main(argv=None) -> int:
     print("&WALLS counts:")
     for k, v in counts.items():
         print(f"  {k:<12} = {v}")
-    print(f"thls = {TFAC} (uDALES &BC, DALES &NAMSURFACE), z0 = {Z0}, z0h = {Z0H}, ps = {PS}")
+    print(f"floor temperature {TFAC} K (uDALES Tfacinit.inp, DALES thls in &NAMSURFACE), z0 = {Z0}, z0h = {Z0H}, ps = {PS}")
     return 0
 
 

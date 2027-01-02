@@ -26,7 +26,7 @@ module modboundary
    implicit none
    save
    private
-   public :: initboundary, boundary, grwdamp, ksp, tqaver, halos, bcp, bcpup, closurebc, &
+   public :: initboundary, boundary, grwdamp, ksp, tqaver, halos, bcp, bcpup, closurebc, e12ghostbottom, &
              xm_periodic, xT_periodic, xq_periodic, xs_periodic, ym_periodic, yT_periodic, yq_periodic, ys_periodic
    integer :: ksp = -1 !<    lowest level of sponge layer
    real, allocatable :: tsc(:) !<   damping coefficients to be used in grwdamp.
@@ -36,8 +36,7 @@ contains
    !! Initializing Boundary; specifically the sponge layer
    !>
    subroutine initboundary
-      use modglobal,    only : ib, kb, ke, kh, kmax, pi, zf, iplane
-      use modinletdata, only : irecy
+      use modglobal,    only : kb, ke, kh, kmax, pi, zf
       implicit none
 
       real    :: zspb, zspt
@@ -57,7 +56,6 @@ contains
          tsc(k) = rnu0*sin(0.5*pi*(zf(k) - zspb)/(zspt - zspb))**2
       end do
       tsc(ke + 1) = tsc(ke)
-      irecy = ib + iplane
 
    end subroutine initboundary
 
@@ -135,7 +133,7 @@ contains
                                  rk3step, lchunkread
       use modfields,      only : u0, v0, w0, um, vm, wm, thl0, thlm, qt0, qtm, e120, e12m, u0av, v0av, uouttot, vouttot, thl0c
       use modsubgriddata, only : ekh, ekm, loneeqn
-      use modsurfdata,    only : thl_top, qt_top, sv_top, wttop, wqtop, wsvtop
+      use modglobal,      only : thl_top, qt_top, sv_top, wttop, wqtop, wsvtop
       use modmpi,         only : slabsum, avey_ibm
       use moddriver,      only : drivergen, driverchunkread
       use modinletdata,   only : ubulk, vbulk
@@ -192,7 +190,7 @@ contains
         wm(:, :, ke + 1) = 0.0
         ! Zero flux, matching the momentum condition above: a free-slip lid is
         ! a symmetry plane, not a place for subgrid energy to leave the domain.
-        ! Same condition as the ground (modibm.f90, subroutine bottom).
+        ! Same condition as the ground (e12ghostbottom).
         if (loneeqn) then
           e120(:, :, ke + 1) = e120(:, :, ke)
           e12m(:, :, ke + 1) = e12m(:, :, ke)
@@ -429,7 +427,7 @@ contains
                                BCtopT_flux, BCtopq_flux, BCtops_flux
     use modfields,      only : u0, v0, um, vm, thl0, thlm, qt0, qtm
     use modsubgriddata, only : ekh, ekm
-    use modsurfdata,    only : wttop, wqtop, wsvtop
+    use modglobal,      only : wttop, wqtop, wsvtop
     implicit none
 
     select case(BCtopm)
@@ -536,6 +534,19 @@ contains
      call reassure_fluxtop_boundary
 
    end subroutine closurebc
+
+   !> Ghost level kb - 1 of the subgrid energy: zero gradient through the domain bottom.
+   !! Called after subgrid (program.f90), so that diffe reads the copy made in the previous substep,
+   !! as it always has; the iwallmom = 4 restart files hold these planes for that reason
+   !! (modibm:mo_write_restart).
+   subroutine e12ghostbottom
+     use modglobal, only : kb
+     use modfields, only : e120, e12m
+     implicit none
+
+     e120(:, :, kb - 1) = e120(:, :, kb)
+     e12m(:, :, kb - 1) = e12m(:, :, kb)
+   end subroutine e12ghostbottom
 
    !>set lateral periodic boundary conditions for momentum in x/i direction
    subroutine xm_periodic

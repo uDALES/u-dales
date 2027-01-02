@@ -192,24 +192,16 @@ Further information on these parameters is in the [Namoptions overview](./udales
 
 #### No buildings, bottom surface roughness
 
-This simulation does not contain any buildings. Therefore we need to set:
+This simulation does not contain any buildings. The ground is still a surface of facets, as in every uDALES case: the geometry is a flat plane,
 
 ```fortran
-&WALLS
-nfcts = 0
-lbottom = .true.
+&INPS
+stl_file     = flat_ground.stl
 ```
 
-A rough surface at the bottom is simulated by setting the following parameters:
+and the pre-processing writes its facet files and the facet counts of `&WALLS` (`nfcts`, `nsolpts_*`, `nbndpts_*`, `nfctsecs_*`).
 
-```fortran
-&BC
-thls         = 288.
-z0           = 0.01
-z0h          = 0.000067
-```
-
-where `z0` is the roughness length for momentum. Note that even though this is a neutral simulation, all of these parameters need to be specified to reasonable values.
+The roughness of the ground is a property of its facet type: the momentum and heat roughness lengths `z0` and `z0h` are columns of `factypes.inp.001`. The facets use a wall function (`iwallmom` in `&WALLS`); this simulation is neutral, so it is the neutral one.
 The simulation uses periodic lateral boundary conditions by default.
 
 #### Constant pressure gradient
@@ -451,7 +443,6 @@ The temperature is determined by a constant thermal flux from the roads, buildin
 
 ```fortran
 &BC
-wtsurf       = 0.01
 wttop        = -0.01
 bctfz        = 0.01
 ```

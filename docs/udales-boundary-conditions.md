@@ -14,11 +14,7 @@ Determined by `BCtopm`. Possible values:
 
 ### Bottom
 
-NB: only relevant if the bottom of the domain is not covered by floor facets. Determined by `BCbotm`. Possible values:
-
-- 1: free slip, i.e. zero flux.
-- 2: flux given by wall function involving temperature.
-- 3: flux given by neutral wall function.
+The bottom of the domain has no boundary condition of its own: the ground is a facet surface, as the walls are (next section). A case without buildings has a floor of facets (`udprep.flat_floor`, or an STL that includes the ground, `stl_ground = .true.`; example 001).
 
 ### Walls
 
@@ -56,7 +52,7 @@ Determined by `BCym`. Possible values:
 
 ## Temperature
 
-Global rule: all prescribed boundary fluxes (`wtsurf`, `wqsurf`, `wttop`, `wqtop`, facet `bctf*`/`bcqf*`) are positive in -z, i.e. directed downward (into the surface at the bottom), so a surface heating the air has a negative `wtsurf`.
+Global rule: all prescribed boundary fluxes (`wttop`, `wqtop`, facet `bctf*`/`bcqf*`) are positive in -z, i.e. directed downward (into the surface at the bottom), so a floor heating the air has a negative `bctfz`.
 
 Only required when `ltempeq = .true.`
 
@@ -69,10 +65,7 @@ Determined by `BCtopT`. Possible values:
 
 ### Bottom
 
-Determined by `BCbotT`. Possible values:
-
-- 1: constant flux given by `wtsurf`.
-- 2: flux given by wall function. Temperature of ghost cells below floor facets given by `thls`.
+The ground is a facet surface: see Walls.
 
 ### Walls
 
@@ -116,9 +109,7 @@ Determined by `BCtops`. Possible values:
 
 ### Bottom
 
-NB: only relevant if the bottom of the domain is not covered by floor facets. Determined by `BCbots`. Possible values:
-
-- 1: zero flux.
+The ground is a facet surface (`iwallscal`).
 
 ### x
 
