@@ -1,0 +1,3790 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Documentation for the building-resolving urban multi-physics code uDALES">
+      
+      
+        <meta name="author" content="The uDALES Team">
+      
+      
+        <link rel="canonical" href="https://uDALES.github.io/u-dales/udales-dales-numerics/">
+      
+      
+        <link rel="prev" href="../udales-case-hooks/">
+      
+      
+        <link rel="next" href="../udales-base-state/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Numerics compared with DALES - uDALES</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="light-blue" data-md-color-accent="deep-orange">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#udales-and-dales-numerics-compared" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="uDALES" class="md-header__button md-logo" aria-label="uDALES" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 15h-2v-2h2m0 6h-2v-2h2M13 7h-2V5h2m0 6h-2V9h2m0 6h-2v-2h2m0 6h-2v-2h2m-6-6H5V9h2m0 6H5v-2h2m0 6H5v-2h2m8-6V5l-3-3-3 3v2H3v14h18V11z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            uDALES
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Numerics compared with DALES
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="light-blue" data-md-color-accent="deep-orange"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="light-blue" data-md-color-accent="deep-orange"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/uDALES/u-dales" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    uDALES/u-dales
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../udales-model-overview/" class="md-tabs__link">
+          
+  
+  
+  Getting started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../udales-namoptions-overview/" class="md-tabs__link">
+          
+  
+  
+  Simulation inputs
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../udales-pre-processing/" class="md-tabs__link">
+          
+  
+  
+  Running simulations
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../udales-udbase-tutorial/" class="md-tabs__link">
+          
+  
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../udales-python-package/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Python package
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../udales-development/" class="md-tabs__link">
+          
+  
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../udales-changelog/" class="md-tabs__link">
+          
+  
+  
+  About
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="uDALES" class="md-nav__button md-logo" aria-label="uDALES" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 15h-2v-2h2m0 6h-2v-2h2M13 7h-2V5h2m0 6h-2V9h2m0 6h-2v-2h2m0 6h-2v-2h2m-6-6H5V9h2m0 6H5v-2h2m0 6H5v-2h2m8-6V5l-3-3-3 3v2H3v14h18V11z"/></svg>
+
+    </a>
+    uDALES
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/uDALES/u-dales" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    uDALES/u-dales
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-model-overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflow overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-example-simulations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Example simulations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Simulation inputs
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Simulation inputs
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-namoptions-overview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    List of input parameters
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-boundary-conditions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Boundary conditions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-geometry-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Geometry generation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-copy-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Copying from other simulations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-driver-simulations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Precursor simulations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running simulations
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Running simulations
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-pre-processing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pre-processing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-preprocessing-windows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Windows preprocessing setup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-simulation-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running uDALES
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-post-processing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Post-processing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-output-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Output files
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cluster_workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cluster workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-udbase-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    udbase
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-fields-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Flow fields and statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-facets-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Facets
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-utility-tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Utility routines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-python-package/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python package
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-extending/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Extending uDALES
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-case-hooks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Case hooks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Numerics compared with DALES
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Numerics compared with DALES
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#summary-what-still-differs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary: what still differs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#governing-equations-base-state-exner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Governing equations, base state, Exner
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grid-and-staggering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grid and staggering
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#advection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Advection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#time-integration-and-time-step-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Time integration and time-step control
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pressure-solver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pressure solver
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#subgrid-scale-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subgrid-scale models
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#surface-schemes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Surface schemes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Surface schemes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wall-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wall functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#thermodynamics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Thermodynamics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#radiation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Radiation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#large-scale-forcing-and-subsidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Large-scale forcing and subsidence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#galilean-transform-sponge-layer-and-boundary-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Galilean transform, sponge layer and boundary conditions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#random-perturbations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Random perturbations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings-of-the-validation-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings of the validation runs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Settings of the validation runs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#301-bomex" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        301 BOMEX
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#303-dycoms-ii-rf01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        303 DYCOMS-II RF01
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#304-dry-cbl-over-a-floor-of-fixed-temperature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        304 dry CBL over a floor of fixed temperature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#302-smoke-cloud" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        302 smoke cloud
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changes-that-alter-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes that alter results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-items" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open items
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-base-state/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hydrostatic base state
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing and CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-development-notes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development notes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to contribute
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-2decomp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Parallelisation (2DECOMP&FFT)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Using agents
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-software-docs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Fortran API reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    About
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    About
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-how-to-cite/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How to cite
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../udales-pub-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Publication list
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#summary-what-still-differs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary: what still differs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#governing-equations-base-state-exner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Governing equations, base state, Exner
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grid-and-staggering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grid and staggering
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#advection" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Advection
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#time-integration-and-time-step-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Time integration and time-step control
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pressure-solver" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pressure solver
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#subgrid-scale-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subgrid-scale models
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#surface-schemes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Surface schemes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Surface schemes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#wall-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Wall functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#thermodynamics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Thermodynamics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#radiation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Radiation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#large-scale-forcing-and-subsidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Large-scale forcing and subsidence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#galilean-transform-sponge-layer-and-boundary-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Galilean transform, sponge layer and boundary conditions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#random-perturbations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Random perturbations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Diagnostics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings-of-the-validation-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings of the validation runs
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Settings of the validation runs">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#301-bomex" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        301 BOMEX
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#303-dycoms-ii-rf01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        303 DYCOMS-II RF01
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#304-dry-cbl-over-a-floor-of-fixed-temperature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        304 dry CBL over a floor of fixed temperature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#302-smoke-cloud" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        302 smoke cloud
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changes-that-alter-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes that alter results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#open-items" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Open items
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="udales-and-dales-numerics-compared">uDALES and DALES numerics compared<a class="headerlink" href="#udales-and-dales-numerics-compared" title="Permanent link">&para;</a></h1>
+<p>This page lists, item by item, where the numerics of uDALES agree with classical DALES and where they differ,
+and which settings the DALES validation cases (BOMEX, DYCOMS-II RF01, smoke) use. It is meant to be kept up to
+date: when either code changes one of the items below, change the row.</p>
+<p><strong>Versions.</strong> uDALES: the moist thermodynamics port, cited as <code>src/&lt;file&gt;:&lt;line&gt;</code> as of the pull request that
+introduced this page (line numbers drift; the routine name is the stable key). DALES: <code>dev</code> at 075ac4e, cited as <code>DALES &lt;file&gt;:&lt;line&gt;</code> (paths under <code>src/</code>). Where DALES 4.4.2 (the
+last release checked) differs from dev, the row says so.</p>
+<p><strong>Status labels.</strong></p>
+<table>
+<thead>
+<tr>
+<th>label</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>aligned</td>
+<td>the same formula in both codes, checked in the code at the versions above</td>
+</tr>
+<tr>
+<td>aligned in the validation</td>
+<td>the defaults differ, but the validation runs set both codes to the same choice</td>
+</tr>
+<tr>
+<td>different by design</td>
+<td>a deliberate difference, left in place; its effect is stated</td>
+</tr>
+<tr>
+<td>different, open</td>
+<td>a difference that should be removed or tested; the follow-up is named</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Validation.</strong> The DALES comparison runs both codes with the same numerics: cd2 advection for every variable,
+no Galilean shift, a constant-density DALES base state and an identical fixed time step. The DALES inputs and
+patches are in <code>tools/python/examples/dales_cases/dales_inputs</code>; the runs, settings and results are in
+<a href="https://github.com/uDALES/u-dales/blob/master/examples/301/RESULTS.md">301 results</a> and
+<a href="https://github.com/uDALES/u-dales/blob/master/examples/303/RESULTS.md">303 results</a>.</p>
+<h2 id="summary-what-still-differs">Summary: what still differs<a class="headerlink" href="#summary-what-still-differs" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>item</th>
+<th>status</th>
+<th>effect on BOMEX / RF01</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Boussinesq (uDALES) vs anelastic (DALES default <code>ibas_prf = 3</code>)</td>
+<td>different by design</td>
+<td>not measured: the validation used a constant-density DALES. An offline estimate gives about 8-10 % more mass-weighted surface-flux moistening of the BOMEX cloud layer in an anelastic DALES (about 0.05-0.1 g/kg qt over 6 h)</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Exner function: updated every step (uDALES) vs frozen at the base state (DALES)</td>
+<td>different by design</td>
+<td>in the validation DALES's frozen Exner is uDALES's initial one; the drift over a run is of order 1e-5</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Saturation adjustment: exact Newton-Raphson (uDALES <code>lqlnr</code>) vs two linearised steps (DALES dev)</td>
+<td>different by design</td>
+<td>DALES two-step is within about 0.2 % of the exact ql for BOMEX and RF01 states</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Galilean shift: none in uDALES; DALES BOMEX uses <code>cu = -8</code></td>
+<td>different by design</td>
+<td>not measured (the validation used <code>cu = 0</code> in DALES); changes the cd2 dispersion error and the dt</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Courant number: L1 sum (uDALES) vs L2 norm (DALES); diffusion number vs Peclet number</td>
+<td>different by design</td>
+<td>the adaptive steps differ between the codes (measured steps in the case RESULTS); the comparison uses a fixed dt</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Advection schemes available</td>
+<td>different, open (advection PR)</td>
+<td>the validation used cd2 for every variable in both codes, while DALES's GCSS stratocumulus case uses 5<sup>th</sup> order; cd2 for qt and thl at the 5 m RF01 inversion is the setting most likely to matter. The cd2 vs 5<sup>th</sup>-order comparison with DALES has not been done</td>
+</tr>
+<tr>
+<td>7</td>
+<td>MO surface: per facet section on a facet floor (uDALES <code>iwallmom = 4</code>) vs per column (DALES dev default <code>lmostlocal = .true.</code>)</td>
+<td>aligned (local in both)</td>
+<td>the u, v points of uDALES carry their own L and u* for the stress, DALES averages the u* of two columns at a u point; second-order equivalent. The first-level SGS treatment uses a per-cell state from the cell-centre wind, as DALES per column (identical to the u/v state in a homogeneous column; RESULTS of 301, 303)</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Saturation vapour pressure: Tetens (uDALES) vs Murphy-Koop table (DALES)</td>
+<td>aligned in the validation (DALES patched)</td>
+<td>Tetens is 0.10-0.13 % lower, about +1 % ql at 0.5 g/kg (offline estimate)</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Top boundary and sponge details</td>
+<td>different by design</td>
+<td>only in the top sponge cell</td>
+</tr>
+<tr>
+<td>10</td>
+<td>SGS floors: <code>numol</code> added (uDALES) vs <code>ekmin = 1e-6</code> floor (DALES)</td>
+<td>different by design</td>
+<td>negligible (1e-5 m2/s)</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Random perturbation generators</td>
+<td>different by design</td>
+<td>different realisations of the same amplitudes; the ensembles absorb it</td>
+</tr>
+<tr>
+<td>12</td>
+<td>Smagorinsky: no stability correction in uDALES; no Vreman in DALES</td>
+<td>different by design</td>
+<td>not used by the validation cases</td>
+</tr>
+</tbody>
+</table>
+<h2 id="governing-equations-base-state-exner">Governing equations, base state, Exner<a class="headerlink" href="#governing-equations-base-state-exner" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES dev 075ac4e</th>
+<th>uDALES</th>
+<th>status</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>density</td>
+<td>anelastic: <code>rhobf(k)</code>, <code>rhobh(k)</code> from the base state; advection <code>-(1/rhobf) d(rhobf w a)/dz</code> (DALES advec_2nd.f90:101, 127), Poisson RHS <code>rhobf (du/dx + dv/dy) + d(rhobh w)/dz</code> (DALES modpois.f90:318-320), SGS fluxes weighted by <code>rhobh/rhobf</code> (DALES modsubgrid.f90:712-716)</td>
+<td>Boussinesq: <code>rhobf = rhobh = 1</code> (src/modfields.f90:556-557); no density in advection (src/modadvection.f90:103-146), Poisson (src/modpois.f90:962) or diffusion</td>
+<td>different by design (see summary #1)</td>
+<td>validation: DALES <code>ibas_prf = 5</code> with constant <code>rhobf</code></td>
+</tr>
+<tr>
+<td>base state</td>
+<td><code>ibas_prf = 3</code> default: standard lapse rate from <code>thls</code> (DALES modglobal.f90:133, modstartup.f90:1764-1774); 4.4.2 the same</td>
+<td>a fixed column from the <code>thl</code>, <code>qt</code> profiles of <code>prof.inp</code> and <code>ps</code> (src/modbasestate.f90): the first guess of the Exner function and the value of the slab means at levels without fluid cells; it does not enter the equations otherwise (<a href="../udales-base-state/">hydrostatic base state</a>)</td>
+<td>different by design</td>
+<td>DALES base <code>pb</code> set to the uDALES hydrostatic pressure of the initial profile (<code>make_dales_baseprof.py</code>)</td>
+</tr>
+<tr>
+<td>Exner</td>
+<td>fixed at start-up: <code>exnf = (pb/pref0)^(rd/cp)</code> (DALES modstartup.f90:1832); <code>presf</code> is recomputed hydrostatically every step (DALES modthermodynamics.f90:583-639) and used for qsat</td>
+<td>recomputed every step from the hydrostatic slab-mean <code>presf</code> (src/modthermodynamics.f90:349-351, 368-373)</td>
+<td>different by design (summary #2)</td>
+<td>drift of order 1e-5 over the validation runs</td>
+</tr>
+<tr>
+<td>buoyancy</td>
+<td><code>wp += grav (thv0h - thvh)/thvh</code>, <code>thvh</code> the slab mean of <code>thv0h</code>, first level from <code>th0av</code> (DALES modforces.f90:135, modthermodynamics.f90:288)</td>
+<td>the same (src/modforces.f90:83, src/modthermodynamics.f90:90, 100)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>hydrostatic pressure start</td>
+<td><code>thvh(1)</code> from <code>th0av(1)</code>, <code>qt0av(1)</code>, <code>ql0av(1)</code> (DALES modthermodynamics.f90:611)</td>
+<td><code>thvh(kb) = thvs</code> (src/modthermodynamics.f90:434)</td>
+<td>different by design</td>
+<td>less than 1 Pa at the first level</td>
+</tr>
+</tbody>
+</table>
+<h2 id="grid-and-staggering">Grid and staggering<a class="headerlink" href="#grid-and-staggering" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>staggering</td>
+<td>Arakawa C, periodic laterally</td>
+<td>the same</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>vertical grid</td>
+<td><code>zf</code> from <code>prof.inp</code>, <code>zh(1) = 0</code>, <code>zh(k+1) = zh(k) + 2 (zf(k) - zh(k))</code>, <code>dzh(1) = 2 zf(1)</code> (DALES modglobal.f90:445-460)</td>
+<td>the same (src/modglobal.f90:768-783)</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>filter width</td>
+<td><code>delta = (dx dy dzf)^(1/3)</code> (DALES modglobal.f90:468)</td>
+<td><code>(dxf dy dzf)^(1/3)</code> (src/modglobal.f90:816)</td>
+<td>aligned for uniform dx</td>
+</tr>
+<tr>
+<td>halos</td>
+<td>1 (cd2), 2 (kappa), 3 (5<sup>th</sup>/6<sup>th</sup>) (DALES modglobal.f90:330-366)</td>
+<td><code>ih = 1</code> for the prognostic fields; scalars and kappa-advected <code>thl</code> use a 2-cell copy (<code>ihc = 2</code>, <code>thl0c</code>) (src/modglobal.f90:606-630)</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<h2 id="advection">Advection<a class="headerlink" href="#advection" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>momentum</td>
+<td>cd2, 5<sup>th</sup> order (5), 5<sup>th</sup> horizontal / 2<sup>nd</sup> vertical (52), cd6 (6), 6<sup>th</sup> / 2<sup>nd</sup> (62), hybrid 5<sup>th</sup>-order/WENO (55, 555) (DALES modadvection.f90:67-140)</td>
+<td>cd2 only (src/modadvection.f90:46-54)</td>
+<td>different, open</td>
+</tr>
+<tr>
+<td>e12</td>
+<td>as momentum, plus kappa and upwind</td>
+<td>cd2 only (src/modadvection.f90:56-64)</td>
+<td>different, open</td>
+</tr>
+<tr>
+<td>thl</td>
+<td>cd2, 5, 52, cd6, 62, kappa (7), upwind (1), hybrid (DALES modadvection.f90:182-218)</td>
+<td>cd2 or kappa (src/modadvection.f90:66-76)</td>
+<td>different, open</td>
+</tr>
+<tr>
+<td>qt</td>
+<td>as thl (DALES modadvection.f90:223-)</td>
+<td>cd2 only (src/modadvection.f90:78-86)</td>
+<td>different, open</td>
+</tr>
+<tr>
+<td>passive scalars</td>
+<td>one scheme for all scalars (<code>iadv_sv</code>, a scalar in dev; an array in 4.4.2)</td>
+<td>cd2, kappa or upwind in the dispatch (src/modadvection.f90:87-99), but <code>initglobal</code> overwrites <code>iadv_sv</code> with kappa for every scalar, whatever the namelist says (src/modglobal.f90:577-580)</td>
+<td>different, open (#407)</td>
+</tr>
+<tr>
+<td>default</td>
+<td><code>iadv_mom = 5</code>; the others default to <code>iadv_mom</code> (DALES modglobal.f90:142, 373-381)</td>
+<td><code>iadv_mom = 2</code>; the others default to <code>iadv_mom</code> (src/modglobal.f90:421, 565-567)</td>
+<td>-</td>
+</tr>
+<tr>
+<td>cd2 stencil</td>
+<td>flux form <code>u (a_i + a_{i-1})/2</code>, vertical with <code>rhobf</code> weights (DALES advec_2nd.f90:36-139)</td>
+<td>the same without density, general <code>dzf</code> weights (src/modadvection.f90:103-146)</td>
+<td>aligned for constant density and uniform dz</td>
+</tr>
+<tr>
+<td>kappa limiter</td>
+<td><code>phi(r) = max(0, min(2r, min(1/3 + 2r/3, 2)))</code> (DALES advec_kappa.f90:409-421; the advection loops use an inlined form without the division and <code>eps1</code>, advec_kappa.f90:26)</td>
+<td>the same function, with <code>eps1</code> (src/modadvection.f90:376-387)</td>
+<td>aligned (up to the <code>eps1</code> regularisation)</td>
+</tr>
+<tr>
+<td>half levels for buoyancy</td>
+<td><code>thl0h</code>, <code>qt0h</code> from the kappa reconstruction when that variable is kappa-advected, linear otherwise (DALES modthermodynamics.f90:225-226, 932-973)</td>
+<td>always linear (src/modthermodynamics.f90:551-581)</td>
+<td>different, open (advection PR)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>What the GCSS DALES cases use</strong> (DALES <code>cases/*/namoptions.001</code> at 075ac4e):</p>
+<table>
+<thead>
+<tr>
+<th>DALES case</th>
+<th>mom</th>
+<th>tke</th>
+<th>thl</th>
+<th>qt</th>
+<th>sv</th>
+<th>Galilean shift</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bomex</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td><code>cu = -8</code></td>
+</tr>
+<tr>
+<td>atex</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>7</td>
+<td><code>cu = -6.5, cv = -1</code></td>
+</tr>
+<tr>
+<td>rico</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>2</td>
+<td>7</td>
+<td><code>cu = -5, cv = -4</code></td>
+</tr>
+<tr>
+<td>dycoms_rf02</td>
+<td>5</td>
+<td>5</td>
+<td>5</td>
+<td>5</td>
+<td>7</td>
+<td><code>cu = 5, cv = -5.5</code></td>
+</tr>
+<tr>
+<td>smoke</td>
+<td>2</td>
+<td>2</td>
+<td>7</td>
+<td>7</td>
+<td>7</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>DALES has no RF01 case; its stratocumulus case (RF02) uses the 5<sup>th</sup>-order scheme for everything and kappa for
+passive scalars. The cumulus cases use cd2 for momentum, thl and qt, with a Galilean shift that keeps the mean
+wind relative to the grid small.</p>
+<p><strong>What the validation used:</strong> cd2 for u, v, w, e12, thl and qt in both codes (examples 301 and 303;
+DALES inputs in <code>tools/python/examples/dales_cases/dales_inputs</code>). That is the DALES BOMEX choice, but not the
+DALES stratocumulus choice. Where it matters:</p>
+<ul>
+<li><strong>RF01 inversion (5 m grid).</strong> thl jumps by about 8.5 K and qt by about 7.5 g/kg across the inversion. cd2 is
+  not monotone, so thl and qt overshoot and undershoot there, which feeds spurious mixing and cloud-top
+  evaporation. How much this changes RF01 relative to DALES's 5<sup>th</sup>-order scheme has not been measured; it is an
+  open item of the advection pull request.</li>
+<li><strong>BOMEX</strong> (dz = 40 m, a smooth inversion) uses cd2 in the DALES case as well, so the validation is like for
+  like with the DALES standard set-up, except for the Galilean shift.</li>
+<li><strong>Smoke (302)</strong> uses kappa for thl and the smoke scalar in both codes; qt is inert there.</li>
+</ul>
+<p>uDALES has kappa only for thl and the passive scalars, and only for thl through a dedicated copy (<code>thl0c</code>).
+Extending kappa (or a 5<sup>th</sup>-order scheme) to qt and e12 is the planned advection pull request.</p>
+<h2 id="time-integration-and-time-step-control">Time integration and time-step control<a class="headerlink" href="#time-integration-and-time-step-control" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>scheme</td>
+<td>low-storage RK3 (Wicker and Skamarock), <code>rk3coef = dt/(4 - rk3step)</code> (DALES tstep.f90:259)</td>
+<td>the same (src/modtstep.f90:191)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>e12 floor</td>
+<td><code>e120 = max(e12min, ...)</code> every substep (DALES tstep.f90:272)</td>
+<td>the same (src/modtstep.f90:215, 226)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>CFL number</td>
+<td>L2 norm <code>sqrt((u dt/dx)^2 + (v dt/dy)^2 + (w dt/dzh)^2)</code>, in the Galilean frame (DALES tstep.f90:190-206)</td>
+<td>L1 sum <code>(abs(u)/dx + abs(v)/dy + abs(w)/dzh) dt</code>, physical winds (src/modtstep.f90:119, 139)</td>
+<td>different by design (summary #5)</td>
+<td>for the same <code>courant</code> uDALES takes shorter steps (up to sqrt(3) for equal components)</td>
+</tr>
+<tr>
+<td>default <code>courant</code></td>
+<td>1.0 for cd2 and 5<sup>th</sup> order, 0.7 with kappa, cd6 or 62 (DALES tstep.f90:63-98)</td>
+<td>1.5 for cd2 momentum, 1.4 otherwise, at most 1.1 with kappa or upwind (src/modglobal.f90:584-598)</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td>diffusion limit</td>
+<td>Peclet <code>max(ekm, ekh) dt / min(dzh, dx, dy)^2 &lt;= peclet</code>, default 0.15 (DALES tstep.f90:194-198, modglobal.f90:184)</td>
+<td><code>max(ekm, ekh)(1/dzh^2 + 1/dx^2 + 1/dy^2) dt &lt;= diffnr</code>, default 0.25 (src/modtstep.f90:120-121, src/modglobal.f90:482)</td>
+<td>different by design</td>
+<td>the cases convert <code>peclet</code> to <code>diffnr</code> by the ratio of the two formulas (case READMEs)</td>
+</tr>
+<tr>
+<td>output times</td>
+<td>adaptive mode: <code>dt</code> is clipped to hit radiation and output times (<code>dt_lim</code>, DALES tstep.f90:206, modradiation.f90:243-245)</td>
+<td>not clipped</td>
+<td>different by design</td>
+<td>none for statistics sampled at multiples of a fixed dt</td>
+</tr>
+<tr>
+<td>spin-up</td>
+<td><code>dt</code> doubles from a small value until the CFL and Peclet numbers settle, even with <code>ladaptive = .false.</code></td>
+<td>no spin-up by default (src/modtstep.f90:64)</td>
+<td>different by design</td>
+<td>first steps only (about 1 % e12 offset in the first minute of an RF01 column test)</td>
+</tr>
+<tr>
+<td>logged Courant number</td>
+<td>from absolute velocities, L2 per level (DALES modchecksim.f90:297-357)</td>
+<td><code>tcheck</code> logs <code>max((um/dx + vm/dy + wm/dz) dtmn)</code> with signed velocities and the interval-mean dt (src/modchecksim.f90:115), not the controlling L1 sum</td>
+<td>different, open (#408)</td>
+<td>diagnostic only; with a large mean wind of either sign the logged number can be far from the controlling one</td>
+</tr>
+</tbody>
+</table>
+<p>Because of these differences the same case does not take the same adaptive steps in both codes; the measured
+steps are in the case RESULTS files. The DALES comparison therefore uses an identical fixed dt.</p>
+<h2 id="pressure-solver">Pressure solver<a class="headerlink" href="#pressure-solver" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>method</td>
+<td>FFT in x and y, tridiagonal in z (<code>solver_id = 0</code> default; FFTW, cuFFT and HYPRE optional) (DALES modpois.f90:85-136, 411-)</td>
+<td>FFT in x and y (2DECOMP&amp;FFT), tridiagonal in z (<code>ipoiss = 0</code> default) (src/modpois.f90:64-415)</td>
+<td>aligned for periodic domains</td>
+</tr>
+<tr>
+<td>RHS</td>
+<td><code>rhobf (du/dx + dv/dy) + d(rhobh w)/dz</code> of <code>u + dt up</code> (DALES modpois.f90:318-320)</td>
+<td>plain divergence (src/modpois.f90:962)</td>
+<td>aligned for constant density</td>
+</tr>
+<tr>
+<td>form</td>
+<td>full pressure each substep</td>
+<td>incremental: <code>pres0</code> gradient added in the advection routines, the solve gives the increment, <code>pres0 += p</code> (src/modadvection.f90:180, 224, 274; src/modpois.f90:1146)</td>
+<td>aligned (the same projected velocity)</td>
+</tr>
+<tr>
+<td>boundaries</td>
+<td>w = 0 at bottom and top, periodic laterally</td>
+<td>the same for the cases here</td>
+<td>aligned</td>
+</tr>
+</tbody>
+</table>
+<h2 id="subgrid-scale-models">Subgrid-scale models<a class="headerlink" href="#subgrid-scale-models" title="Permanent link">&para;</a></h2>
+<p>The three validation cases use the one-equation (Deardorff) TKE model with <code>ldelta = .false.</code>, as DALES.</p>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>constants</td>
+<td><code>cm = cf/(2 pi) (1.5 alpha)^-1.5</code> (0.118), <code>ch = 1/Prandtl</code>, <code>ch2 = ch - ch1</code>, <code>ceps</code>, <code>ce1 = cn^2 (cm/Rigc - ch1 cm)</code>, <code>ce2 = ceps - ce1</code>; cf 2.5, cn 0.76, Rigc 0.25, Prandtl &#8531;, ch1 1 (DALES modsubgrid.f90:71-79, modsubgriddata.f90:42-54)</td>
+<td>the same (src/modsubgrid.f90:75-83, src/modsubgriddata.f90:43-55)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>length scale</td>
+<td><code>zlt = delta</code>, or <code>min(delta, cn e12 / N)</code> where <code>dthvdz &gt; 0</code> (DALES modsubgrid.f90:462-465)</td>
+<td>the same, with <code>max(abs(dthvdz), eps1)</code> under the root (src/modsubgrid.f90:398-406)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Km, Kh</td>
+<td><code>ekm = cm zlt e12</code>, <code>ekh = (ch1 + ch2 zlt/delta) ekm</code> (DALES modsubgrid.f90:469-470)</td>
+<td>the same (src/modsubgrid.f90:400-401, 407-408)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>floors</td>
+<td><code>max(ekm, ekmin)</code>, <code>max(ekh, ekmin)</code>, <code>ekmin = 1e-6</code> (DALES modsubgrid.f90:472-473)</td>
+<td><code>+ numol</code> (1.5e-5) and <code>+ numol/0.71</code>, no floor (src/modsubgrid.f90:402-403, 409-410)</td>
+<td>different by design</td>
+<td>negligible (1e-5 m2/s in the free troposphere)</td>
+</tr>
+<tr>
+<td>TKE sources</td>
+<td>shear <code>Km S^2/(2 e12)</code>, buoyancy <code>-Kh (g/thvf) dthvdz/(2 e12)</code>, dissipation <code>-(ce1 + ce2 zlt/delta) e12^2/(2 zlt)</code> (DALES modsubgrid.f90:579-581)</td>
+<td>the same, molecular parts subtracted, near-wall <code>damp</code> (1 away from walls) (src/modsubgrid.f90:502-509)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>first level</td>
+<td>MO shears <code>dudz</code>, <code>dvdz</code> and <code>dthvdz(1)</code> in the k = 1 block (<code>sgs_surface_fix = .false.</code>) (DALES modsubgrid.f90:648-678)</td>
+<td>the same in the fluid cells that own a c-grid section of a horizontal Monin-Obukhov facet (at a roof edge this can be a cell beside the roof) (<code>iwallmom = 4</code>, facet normal +z to within 1e-6; a start-up line counts the cells): <code>du/dz</code>, <code>dv/dz</code> from a per-cell Monin-Obukhov state on the cell-centre <code>thl</code>, <code>qt</code> and wind (the DALES per-column surface; not mapped from the u/v section states, which would need section data from the neighbouring rank at tile edges), <code>dthvdz</code> from the surface-layer <code>dthl/dz</code>, <code>dqt/dz</code> (src/modibm.f90:mo_cells_update, src/modsubgrid.f90:523-556, src/modthermodynamics.f90:calthv). Next to sloped Monin-Obukhov facets and every other wall: no sources at <code>kb</code>, <code>dthvdz(kb) = 0</code></td>
+<td>aligned (horizontal Monin-Obukhov facets); different by design elsewhere</td>
+<td>BOMEX: resolved w'thl' at 40 m 1.79e-3 against DALES 1.82e-3 K m/s (3.47e-3 without the treatment); RF01: at 15 m 5.34e-3 against 5.36e-3 K m/s (7.86e-3 without); all mean and flux profiles within the spread in both cases; RF01 cloud cover moves from 1.2 % below to 1.2 % above DALES (examples/301, 303 RESULTS.md)</td>
+</tr>
+<tr>
+<td>SGS fluxes</td>
+<td><code>rhobh/rhobf</code>-weighted diffusion; surface flux enters as <code>flux/dzf</code> (DALES modsubgrid.f90:701-737)</td>
+<td>the same stencil without density; the facet flux replaces the diffusion across the floor (<code>modibm:diffu_corr</code>, <code>diffc_corr</code>, <code>wallfunmom</code>, <code>wallfunheat</code>)</td>
+<td>aligned for constant density</td>
+<td>-</td>
+</tr>
+<tr>
+<td>e12 halos</td>
+<td>exchanged with the other prognostic fields</td>
+<td>exchanged when <code>loneeqn</code> (src/modboundary.f90:91-94; #405)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>wall damping</td>
+<td>none (optional Mason length scale, <code>lmason</code>)</td>
+<td><code>damp = 1</code> (Piomelli damping commented out) (src/modsubgrid.f90:385-390)</td>
+<td>aligned in effect</td>
+<td>-</td>
+</tr>
+<tr>
+<td>Smagorinsky</td>
+<td><code>ekm = (cs delta)^2 sqrt(2 S^2) sqrt(1 - Ri/Pr)</code>, MO <code>dudz</code> at k = 1 (DALES modsubgrid.f90:262-363)</td>
+<td>neutral <code>(cs delta damp)^2 sqrt(2 S^2)</code>, no stability correction (src/modsubgrid.f90:219-279)</td>
+<td>different by design</td>
+<td>not used by the validation cases</td>
+</tr>
+<tr>
+<td>Vreman</td>
+<td>not available</td>
+<td>Vreman (2004), optional buoyancy correction (<code>lbuoycorr</code>) (src/modsubgrid.f90:281-371)</td>
+<td>uDALES only</td>
+<td>-</td>
+</tr>
+<tr>
+<td>top</td>
+<td><code>ekm(k1) = ekm(kmax)</code></td>
+<td>the same</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<h2 id="surface-schemes">Surface schemes<a class="headerlink" href="#surface-schemes" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>where</td>
+<td>the flat bottom, per column (<code>isurf</code>)</td>
+<td>facets: <code>iwallmom = 4</code> on facets within <code>mo_maxslope</code> (30 degrees) of horizontal, per facet section of the u, v and w grids; the floor of 301-303 is one horizontal facet (src/modibm.f90:293-321, 1847-1910)</td>
+<td>different by design</td>
+<td>-</td>
+</tr>
+<tr>
+<td>MO with prescribed u*</td>
+<td><code>isurf = 3</code> (DALES surface/modsurface.f90:478-485)</td>
+<td><code>iwallmom = 4</code> with <code>ustin &gt; 0</code> in <code>&amp;WALLS</code> (src/modsurface.f90:39-59)</td>
+<td>aligned</td>
+<td>BOMEX</td>
+</tr>
+<tr>
+<td>MO with diagnosed u*</td>
+<td><code>isurf = 4</code> (DALES surface/modsurface.f90:486-493)</td>
+<td><code>iwallmom = 4</code> (src/modsurface.f90:39-59)</td>
+<td>aligned</td>
+<td>RF01, smoke</td>
+</tr>
+<tr>
+<td>MO with prescribed surface temperature</td>
+<td><code>isurf = 2</code>: <code>calc_mean_wind</code>, <code>get_obl</code> (L from Rib between the first level and <code>tskin = thls</code>, <code>qskin</code> of the previous step), <code>calc_drag_coefficients</code> with that new L, <code>ra = 1/(Cs horv)</code>, <code>tskin = thls</code>, <code>qtsurf</code>, <code>u* = sqrt(Cm) horv</code>, <code>thlflux = (tskin - thl)/ra</code> (DALES surface/modsurface.f90:468-477, 507-555, 558-573, 724-797, 905-958)</td>
+<td><code>iwallmom = 4</code> with <code>iwalltemp = 2</code>: the same sequence per facet section with <code>tskin</code> = the facet temperature <code>facT(fac,1)</code>; <code>w'thl' = Cs U (Tfacet - thl)</code> (src/modsurface.f90:72-91, src/modibm.f90:1641-1688); applied by <code>wallfunheat</code> on the c-grid sections (src/modibm.f90:2091-2111), the stress by <code>wallfunmom</code> (src/modibm.f90:1886-1891)</td>
+<td>aligned</td>
+<td>example 304 (RESULTS.md)</td>
+</tr>
+<tr>
+<td>surface humidity with a prescribed surface temperature</td>
+<td><code>qtsurf</code>: <code>qskin = surfwet qsat(tskin) + (1 - surfwet) qt</code>, <code>surfwet = ra/(ra + rsisurf2)</code> (DALES surface/modsurface.f90:867-902)</td>
+<td>facets with <code>lGR = 1</code>: <code>bcqfz</code> (<code>iwallmoist = 1</code>) or the uDALES resistance law <code>moist_flux</code> with <code>resa = 1/(Cs U)</code> (vegetation fraction 0.8, canopy and soil resistances <code>facf</code>, <code>fachurel</code>, the model's Tetens <code>qsat</code> at the hydrostatic pressure of the facet's level) (<code>iwallmoist = 2</code>); <code>qskin = qt + w'qt'/(Cs U)</code> from the previous flux, as DALES uses the <code>qskin</code> of its previous <code>qtsurf</code>; other facets <code>qskin = qt</code>; the diagnosed <code>qskin</code> is bounded to <code>qt +- 5e-2</code> (the <code>calc_surface_scalars</code> bound of isurf &frac34;, which DALES isurf 2 does not apply) (src/modibm.f90:1641-1688)</td>
+<td>different by design (uDALES facet moisture laws)</td>
+<td>304 is dry</td>
+</tr>
+<tr>
+<td><code>ustin</code> with a prescribed surface temperature</td>
+<td>not available (<code>isurf = 2</code> diagnoses u*)</td>
+<td><code>ustin &gt; 0</code> prescribes u* also under <code>iwalltemp = 2</code> (src/modsurface.f90:85-89)</td>
+<td>uDALES extension</td>
+<td>-</td>
+</tr>
+<tr>
+<td>cold start, prescribed surface temperature</td>
+<td><code>tskin = thls</code>, <code>obl = -0.1</code>, <code>qskin</code> from <code>qtsurf</code> with <code>ra = 50</code> (DALES modstartup.f90:833-834, 855-862)</td>
+<td>per section at its first visit: <code>L = -0.1</code>, <code>qskin = qt</code> (zero flux), one extra update (src/modibm.f90:1652-1659)</td>
+<td>aligned (except the DALES <code>ra = 50</code> start of <code>qskin</code>)</td>
+<td>-</td>
+</tr>
+<tr>
+<td>steep facets with a facet temperature</td>
+<td>-</td>
+<td><code>iwallmom = 4</code>, <code>iwalltemp = 2</code>: facets steeper than <code>mo_maxslope</code> use the wall function with its stability correction (the <code>iwallmom = 2</code> path; src/modibm.f90:1823); neutral under <code>iwalltemp = 1</code></td>
+<td>uDALES only</td>
+<td>-</td>
+</tr>
+<tr>
+<td>stability functions, Obukhov length iteration</td>
+<td>unstable Businger-Dyer, stable Beljaars-Holtslag; <code>calc_obl_iter</code> Newton iteration on Rib (DALES surface/modsurface.f90)</td>
+<td>the same formulas (src/modsurface.f90:94-130, 140-)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>local or domain-mean MO</td>
+<td>dev default <code>lmostlocal = .true.</code>: per-column L, Cm and (isurf 4) u* = sqrt(Cm) times the local wind speed (DALES surface/modsurfdata.f90:240, surface/modsurface.f90:651-690, 905-958); 4.4.2 default <code>.false.</code></td>
+<td>local: per facet section, L, Cm, Cs, u*, tskin and qskin from the air state interpolated to the section's point (the u, v points on a flat floor) (src/modsurface.f90:39-59)</td>
+<td>aligned (summary #7)</td>
+<td>RF01 u* 0.2464 vs 0.2469 m/s (0.2 %); BOMEX u* prescribed</td>
+</tr>
+<tr>
+<td>surface fluxes</td>
+<td><code>wtsurf</code>, <code>wqsurf</code>, positive upward</td>
+<td>facet fluxes <code>bctfz</code>, <code>bcqfz</code> (on facets of a type with <code>lGR = 1</code>), positive downward</td>
+<td>aligned (sign converted)</td>
+<td>-</td>
+</tr>
+<tr>
+<td>cold start</td>
+<td><code>tskin = thlprof(1)</code>, <code>qskin = qtprof(1)</code>, <code>obl = -0.1</code>, one <code>surface</code> call in <code>readinitfiles</code> (DALES modstartup.f90:836-889)</td>
+<td>the same per section at its first visit (src/modibm.f90:1899-1906); the first-level cells at a cold start in <code>readinitfiles</code> (src/modibm.f90:1706-1768)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>warm start</td>
+<td>the restart file holds <code>ustar</code>, <code>thlflux</code>, <code>qtflux</code>, <code>dthldz</code>, <code>dqtdz</code>, <code>obl</code>, <code>tskin</code>, <code>qskin</code>, and <code>dthvdz</code>, <code>ekh</code>, <code>presf</code>, <code>presh</code> (DALES modstartup.f90:1413-1433)</td>
+<td>per-rank <code>initm</code> files with the per-section L, <code>tskin</code>, <code>qskin</code>, u*, Cs, csu, fluxes, the first-level-cell gradients and, with <code>loneeqn</code>, the <code>e120</code>, <code>e12m</code> ghost planes <code>kb - 1</code> (src/modibm.f90:476-560, read in src/modstartup.f90:2484-2506); <code>presf</code>, <code>presh</code>, <code>exnf</code>, <code>rhof</code>, <code>thv0h</code>, <code>dthvdz</code> re-diagnosed from the restored fields instead of stored, and the cold-start values of the <code>thl0</code>, <code>qt0</code> ghost level <code>kb - 1</code> restored (src/modthermodynamics.f90:63, src/modstartup.f90:1884-1908); without <code>initm</code> the cold start</td>
+<td>aligned (bit-identical continuation with a fixed time step and an unchanged <code>prof.inp</code>; with <code>ladaptive</code> the warm start resets <code>ekm</code>/<code>ekh</code>, which <code>tstep_update</code> reads for the time-step limit before <code>subgrid</code> recomputes them, #421)</td>
+<td>the re-diagnosis runs with <code>iwallmom = 4</code>, <code>iradiation /= 0</code> or <code>lmoist</code>; a dry warm start without Monin-Obukhov facets and radiation runs its first substep without it (<code>dthvdz = 0</code> in that substep, #421)</td>
+</tr>
+<tr>
+<td>von Karman constant</td>
+<td>0.4 (parameter, DALES modglobal.f90:101)</td>
+<td>0.40 (<code>&amp;WALLS fkar</code>, src/modglobal.f90)</td>
+<td>aligned</td>
+<td>0.41 against 0.4 gives a 2.3 % u* difference in RF01</td>
+</tr>
+<tr>
+<td>order</td>
+<td><code>surface</code> before advection and subgrid (DALES program.f90:232-238)</td>
+<td>the stress in the wall function (<code>ibmwallfun</code>, after subgrid), from the same <code>u0</code>, <code>thl0</code>, <code>qt0</code> of the substep; the first-level cells above horizontal Monin-Obukhov facets (<code>mo_cells_update</code>) before subgrid, and at a cold start once before the start-up thermodynamics, as DALES <code>readinitfiles</code> (src/program.f90:166, src/modstartup.f90:1696-1703)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>stress stencil</td>
+<td>cell-centred <code>u + cu</code>, 4-point v, u* averaged over two cells, wind floor 1e-10 (DALES modsubgrid.f90:942-951)</td>
+<td>u* and L of the section at the u (v) point, 4-point v (u), <code>min_horv = 0.1</code> in Cm (src/modibm.f90:1886-1910)</td>
+<td>different by design</td>
+<td>second-order equivalent; on the saved first-level fields of example 304 the uDALES stencil gives a 0.04-0.06 % larger mean stress (examples/304/RESULTS.md)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="wall-functions">Wall functions<a class="headerlink" href="#wall-functions" title="Permanent link">&para;</a></h3>
+<p>Every uDALES facet outside <code>iwallmom = 4</code> uses a wall function instead of Monin-Obukhov
+similarity. DALES has no wall-function bottom conditions; its grid-conforming immersed-boundary method
+(<code>lapply_ibm</code>) applies a neutral log-law drag on vertical walls and a Monin-Obukhov drag on horizontal surfaces of
+obstacles (DALES modibm.f90:183-193, 640-649), without a facet energy balance. The comparison cases use neither.</p>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>flat bottom</td>
+<td>MO only (<code>isurf</code>)</td>
+<td>a floor of facets: <code>iwallmom = 2</code>, a log-law stress and heat flux with a Richardson-number stability correction (Uno et al. 1995, Cai 2012; extension of Louis 1979 to rough walls); <code>iwallmom = 3</code>, neutral log law; <code>iwallmom = 4</code>, Monin-Obukhov (above) (src/modibm.f90:wallfunmom, wallfunheat)</td>
+<td>different by design</td>
+</tr>
+<tr>
+<td>building facets</td>
+<td><code>lapply_ibm</code>: constant neutral law-of-the-wall coefficients for vertical walls, MO drag with stability for horizontal faces; prescribed wall temperatures (<code>lwallheat</code>)</td>
+<td>the same wall functions at every IBM facet, <code>iwallmom = 2</code> (stability) or 3 (neutral), with <code>iwalltemp</code>/<code>iwallmoist</code> for scalars; with <code>iwallmom = 4</code> MO on the near-horizontal facets and on the others the stability-corrected wall function (<code>iwalltemp = 2</code>) or the neutral law (<code>iwalltemp = 1</code>) (src/modibm.f90:wallfunmom, wallfunheat)</td>
+<td>different by design</td>
+</tr>
+<tr>
+<td>TKE at the first level</td>
+<td>MO sources at k = 1</td>
+<td>MO sources above horizontal Monin-Obukhov facets (<code>iwallmom = 4</code>, see Subgrid model); no sources at <code>kb</code> next to the wall functions and sloped Monin-Obukhov facets (src/modsubgrid.f90:515-556)</td>
+<td>aligned on horizontal Monin-Obukhov facets; different by design elsewhere</td>
+</tr>
+</tbody>
+</table>
+<h2 id="thermodynamics">Thermodynamics<a class="headerlink" href="#thermodynamics" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>constants</td>
+<td>grav 9.81, rd 287.04, rv 461.5, cp 1004, rlv 2.53e6, pref0 1e5, tmelt 273.16 (DALES modglobal.f90:78-95)</td>
+<td>the same (src/modglobal.f90:287-331)</td>
+<td>aligned</td>
+<td><code>rlv = 2.53e6</code> is the DALES value, chosen for identical constants; the real value is 2.50e6 at 0 °C and 2.45e6 at 20 °C (2.53e6 is about 3 % above it), and the old uDALES 2.26e6 is the 100 °C value</td>
+</tr>
+<tr>
+<td>es</td>
+<td>Murphy and Koop (2005) table, 0.2 K spacing, linear interpolation; liquid-ice blend between 253 and 268 K (DALES modthermodynamics.f90:136-156, 701-716)</td>
+<td>Tetens, <code>610.78 exp(17.27 (T - 273.16)/(T - 35.86))</code> (src/modthermodynamics.f90:saturation_vapor_pressure, shared by thermo, the rh output, the facet qsat and the canopy); no ice</td>
+<td>aligned in the validation (DALES patched to Tetens)</td>
+<td>Tetens is 0.10-0.13 % lower at 285-298 K, about +1 % ql at 0.5 g/kg (offline estimate)</td>
+</tr>
+<tr>
+<td>qsat</td>
+<td><code>(rd/rv) es / (p - (1 - rd/rv) es)</code></td>
+<td>the same (src/modthermodynamics.f90:saturation_humidity)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>saturation adjustment</td>
+<td>two linearised steps, the second re-linearised at the first estimate (DALES modthermodynamics.f90:766-797); its <code>lqlnr</code> is ignored. 4.4.2: Newton-Raphson iteration (<code>icethermo0</code>) by default</td>
+<td><code>lqlnr = .true.</code>: Newton-Raphson to 1e-5 relative (src/modthermodynamics.f90:491-520), used by 301-303; default <code>.false.</code>: one linearised step (src/modthermodynamics.f90:521-544)</td>
+<td>different by design (summary #3)</td>
+<td>dev two-step within about 0.2 % of exact; the one-step default overestimates ql by 0.6-9 % in BOMEX cores (offline estimate)</td>
+</tr>
+<tr>
+<td>half levels</td>
+<td>linear (or kappa, see Advection) with <code>thls</code>, <code>qts</code> at the surface; saturation adjustment repeated at half levels</td>
+<td>linear; the floor half level takes the first full level (src/modthermodynamics.f90:calc_halflev); uDALES has no namelist <code>thls</code>, <code>qts</code> (DALES re-diagnoses its <code>thls</code>, <code>qts</code> every step from <code>tskin</code>, <code>qskin</code>; uDALES has no such surface under an immersed boundary); repeated at half levels</td>
+<td>different by design at the floor half level</td>
+<td>none on the flow: <code>thl0h(kb)</code>, <code>qt0h(kb)</code> reach only <code>ql0h(kb)</code> and <code>thv0h(kb)</code>, and the buoyancy force starts at <code>kb + 1</code></td>
+</tr>
+<tr>
+<td><code>calthv</code></td>
+<td>Deardorff moist/dry <code>dthvdz</code> with <code>chi_half = 0.5</code>, MO gradient at k = 1 (DALES modthermodynamics.f90:333-479)</td>
+<td>the same, plus a guard against a zero denominator (src/modthermodynamics.f90:140-274)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>density</td>
+<td><code>rhof = presf/(rd Tv)</code> (DALES modthermodynamics.f90:575)</td>
+<td>the same (src/modthermodynamics.f90:386)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<h2 id="radiation">Radiation<a class="headerlink" href="#radiation" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>parametrised longwave</td>
+<td><code>radpar</code>: <code>lwd = dlwtop exp(-rka LWP_above)</code>, <code>lwu = dlwbot exp(-rka LWP_below)</code>, <code>thlprad = -dF/dz /(rhof cp exnf)</code> (DALES modradiation.f90:339-452)</td>
+<td><code>iradiation = 2</code>, the same (src/modradiation.f90:138-174); absorber ql or a scalar (<code>rad_absorber</code>)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>update</td>
+<td>at <code>rk3step = 1</code> every <code>timerad</code>, held for all substeps (DALES modradiation.f90:243-248)</td>
+<td>the same (src/modradiation.f90:124-134)</td>
+<td>aligned</td>
+<td>-</td>
+</tr>
+<tr>
+<td>warm start</td>
+<td><code>tnext_radiation</code> and <code>thlprad</code> in the restart file (DALES modstartup.f90:1436-1437)</td>
+<td>not stored: updated at the first step of a warm start, then on the <code>timerad</code> grid of the continued run (src/modradiation.f90:122-129)</td>
+<td>different by design</td>
+<td>with <code>timerad &gt; 0</code> and a checkpoint between updates, one interval differs</td>
+</tr>
+<tr>
+<td>DYCOMS free-troposphere term</td>
+<td><code>rad_user</code> in <code>cases/dycoms_rf02/moduser.f90</code>: pointwise derivative, sign that warms (dalesteam/dales#347)</td>
+<td>case hook <code>dycoms_rf01</code>: divergence of the analytic flux between faces, cooling (src/cases/case_dycoms_rf01.f90:112-149)</td>
+<td>different by design; the DALES reference was patched to the uDALES form</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>iradiation = 10</code></td>
+<td><code>initradiation</code> resets <code>rad_longw = rad_shortw = rad_smoke = .false.</code> for <code>iradiation = 10</code>, so <code>radpar</code> never runs in the <code>irad_user</code> branch (DALES modradiation.f90:187; also in 4.4.2)</td>
+<td>not applicable</td>
+<td>DALES defect (dalesteam/dales#347); the DALES comparison inputs patch it</td>
+<td>without the patch DALES RF01 has no cloud-top longwave cooling</td>
+</tr>
+<tr>
+<td>prescribed cooling</td>
+<td><code>thlpcar</code> added through <code>rad_ls</code> (DALES modradiation.f90:570)</td>
+<td>added in <code>forces</code> (src/modforces.f90:107)</td>
+<td>aligned</td>
+<td>BOMEX -2 K/day</td>
+</tr>
+</tbody>
+</table>
+<h2 id="large-scale-forcing-and-subsidence">Large-scale forcing and subsidence<a class="headerlink" href="#large-scale-forcing-and-subsidence" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>subsidence</td>
+<td>upwind <code>-whls dphi/dz</code> on the local fields, ascent term not at k = 1 (DALES modforces.f90:339-345)</td>
+<td>the same (src/modforces.f90:766-783)</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>momentum subsidence</td>
+<td><code>lmomsubs</code>, default off</td>
+<td>the same</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>prescribed tendencies</td>
+<td><code>dqtdtls</code>, advective <code>dthldxls</code> etc. (DALES modforces.f90:381)</td>
+<td>the same (src/modforces.f90:782-785)</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>geostrophic forcing</td>
+<td><code>dpdxl = om23_gs vg</code>, <code>dpdyl = -om23_gs ug</code></td>
+<td>the same (src/modstartup.f90:2255-2256)</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>Coriolis</td>
+<td>4-point averages with the <code>2 Omega cos(lat)</code> terms (<code>om22</code>) in u and w, <code>omega = 7.292e-5</code>, plus <code>cu</code>, <code>cv</code> terms (DALES modforces.f90:200-286)</td>
+<td>the same without <code>cu</code>, <code>cv</code> (src/modforces.f90:631-675)</td>
+<td>aligned for <code>cu = cv = 0</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="galilean-transform-sponge-layer-and-boundary-conditions">Galilean transform, sponge layer and boundary conditions<a class="headerlink" href="#galilean-transform-sponge-layer-and-boundary-conditions" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Galilean transform</td>
+<td><code>cu</code>, <code>cv</code>: fields stored relative to the moving frame, correction terms in Coriolis, damping and the surface wind (DALES modglobal.f90:162-163)</td>
+<td>none</td>
+<td>different by design (summary #4)</td>
+<td>not measured; DALES BOMEX uses <code>cu = -8</code></td>
+</tr>
+<tr>
+<td>sponge</td>
+<td><code>igrw_damp = 2</code> default: u, v relax to <code>ug - cu</code>, <code>vg - cv</code>, w to 0, thl, qt to slab means; <code>ksp = min(3 kmax/4, kmax - 15)</code>, <code>tsc = rnu0 sin^2(...)</code>, <code>rnu0 = 2.75e-3</code> (DALES modglobal.f90:117, modboundary.f90:81-92, 261-268)</td>
+<td><code>igrw_damp = 0</code> default; option 2 is the same with <code>cu = 0</code> (src/modboundary.f90:47-59, 1485-1492)</td>
+<td>aligned in the validation (both 2)</td>
+<td>BOMEX from zf = 2380 m, RF01 from 1122.5 m</td>
+</tr>
+<tr>
+<td>kmax pinning</td>
+<td><code>thl0(kmax)</code>, <code>qt0(kmax)</code> set to the slab mean every substep (DALES modboundary.f90:305-308)</td>
+<td>none</td>
+<td>different by design</td>
+<td>inside the sponge only</td>
+</tr>
+<tr>
+<td>top boundary</td>
+<td><code>e12(k1) = e12min</code>; thl, qt extrapolated with the top gradient (DALES modboundary.f90:340-420)</td>
+<td>free slip, zero gradient for thl, qt and e12 (src/modboundary.f90:175-190)</td>
+<td>different by design</td>
+<td>only in the top cell (inside the sponge); RF01 top cell cools by about 0.2 K over 4 h</td>
+</tr>
+<tr>
+<td>lateral</td>
+<td>periodic</td>
+<td>periodic for these cases; inflow, outflow and driver options</td>
+<td>aligned for these cases</td>
+<td>-</td>
+</tr>
+</tbody>
+</table>
+<h2 id="random-perturbations">Random perturbations<a class="headerlink" href="#random-perturbations" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>generator</td>
+<td>sequential LCG over the global domain, carried across levels and fields (DALES modstartup.f90:1623-1662)</td>
+<td>counter-based splitmix64 hash of <code>(irandom, field, i, j, k)</code> (src/modstartup.f90:2665-2713)</td>
+<td>different by design (other realisations)</td>
+</tr>
+<tr>
+<td>fields and levels</td>
+<td>thl and qt on levels <code>1..krand</code> (default all), m and 0 fields drawn separately; u, v, w on <code>krandumin..krandumax</code> (default none) (DALES modstartup.f90:763-786)</td>
+<td>u, v, w on <code>kb..krand</code> with <code>randu</code>; thl, qt with <code>randthl</code>, <code>randqt</code> (one draw for the m and 0 fields) (src/modstartup.f90:1302-1326)</td>
+<td>aligned in the validation (no velocity noise, thl 0.1 K and qt 2.5e-5 on all levels)</td>
+</tr>
+<tr>
+<td>qt cap</td>
+<td>amplitude capped at the local qt</td>
+<td>the same</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>level mean</td>
+<td>not removed</td>
+<td>removed on every level (exact integer sum, decomposition-independent), so the slab-mean profiles are unchanged</td>
+<td>different by design (no net momentum or heat source from the noise)</td>
+</tr>
+<tr>
+<td>defaults</td>
+<td><code>randthl = 0.1</code>, <code>randqt = 1e-5</code>, <code>randu = 0.5</code>, <code>irandom = 0</code> (DALES modstartup.f90:44-47)</td>
+<td><code>randu = 0.01</code>, <code>randthl = randqt = 0</code>, <code>irandom = 43</code> (src/modstartup.f90:42-44)</td>
+<td>different</td>
+</tr>
+</tbody>
+</table>
+<h2 id="diagnostics">Diagnostics<a class="headerlink" href="#diagnostics" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>item</th>
+<th>DALES</th>
+<th>uDALES bldump</th>
+<th>status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LWP</td>
+<td>mean over columns of <code>sum rhof ql dzf</code> (DALES modtimestat.f90:424-435, 617)</td>
+<td>the same (src/modbldiag.f90:115-119)</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>cloud cover</td>
+<td>fraction of columns with column ql &gt; 0 (DALES modtimestat.f90:432, 616)</td>
+<td>fraction of columns with any ql &gt; 0 (src/modbldiag.f90:120)</td>
+<td>aligned</td>
+</tr>
+<tr>
+<td>zi</td>
+<td>max gradient of thv on 4-column composites, refined by the zero of the gradient change (DALES modtimestat.f90:60-61, 1191-1221)</td>
+<td>per column, half level of the max dthl/dz, then averaged (src/modbldiag.f90:121-129)</td>
+<td>different; the validation computes zi identically for both codes from the 600 s block-mean thl profile (<code>compare_dales.py</code>)</td>
+</tr>
+<tr>
+<td>zi from qt</td>
+<td>no timestat output (the DYCOMS <code>rad_user</code> uses a qt = 8 g/kg crossing per column for the radiation only)</td>
+<td><code>zi_qt</code> with <code>zi_qt_thres</code> (src/modbldiag.f90:130)</td>
+<td>the validation computes <code>zi_qt8</code> for both codes from the block-mean qt profile (<code>compare_dales.py</code>)</td>
+</tr>
+<tr>
+<td>sampling</td>
+<td>after <code>thermodynamics</code>; profiles are 600 s block means of 60 s samples</td>
+<td>after <code>thermodynamics</code> (src/program.f90:240-243); 60 s snapshots, block-averaged in <code>compare_dales.py</code></td>
+<td>aligned</td>
+</tr>
+</tbody>
+</table>
+<h2 id="settings-of-the-validation-runs">Settings of the validation runs<a class="headerlink" href="#settings-of-the-validation-runs" title="Permanent link">&para;</a></h2>
+<p>The full side-by-side settings of the comparison runs are in
+<a href="https://github.com/uDALES/u-dales/blob/master/examples/301/RESULTS.md">examples/301/RESULTS.md</a> and
+<a href="https://github.com/uDALES/u-dales/blob/master/examples/303/RESULTS.md">examples/303/RESULTS.md</a>; the input
+sources are in each case README. The tables below give the reason for each numerics setting and flag the ones
+known to matter. "DALES case" means the DALES <code>cases/&lt;name&gt;/namoptions.001</code>; "match" means chosen so that both
+codes run the same numerics.</p>
+<h3 id="301-bomex">301 BOMEX<a class="headerlink" href="#301-bomex" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>setting</th>
+<th>uDALES 301</th>
+<th>DALES reference (<code>dales_inputs/bomex</code>)</th>
+<th>reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>grid</td>
+<td>64 x 64 x 80, 100 m x 100 m x 40 m</td>
+<td>the same</td>
+<td>DALES case</td>
+</tr>
+<tr>
+<td>advection</td>
+<td>cd2 for u, v, w, e12, thl, qt</td>
+<td>cd2 for all</td>
+<td>DALES case</td>
+</tr>
+<tr>
+<td>time step</td>
+<td>fixed 2.0 s (commented block in <code>namoptions.301</code>); adaptive by default (<code>courant = 0.55</code>, <code>diffnr = 0.2</code>, <code>dtmax = 20</code>)</td>
+<td>fixed 2.0 s (10800 steps); adaptive: <code>courant</code> 1.0 (L2), <code>peclet</code> 0.15</td>
+<td>match; 2.0 s is below both adaptive steps</td>
+</tr>
+<tr>
+<td>SGS</td>
+<td>one-equation TKE, <code>ldelta = .false.</code>, DALES constants</td>
+<td>the same</td>
+<td>DALES case</td>
+</tr>
+<tr>
+<td>surface</td>
+<td>facet floor, <code>iwallmom = 4</code>, <code>ustin = 0.28</code>, <code>bctfz</code>/<code>bcqfz</code> = 8e-3 and 5.2e-5 upward, z0 = z0h = 2e-4</td>
+<td><code>isurf = 3</code>, the same values; <code>lmostlocal</code> default (<code>.true.</code>)</td>
+<td>DALES case; local MO in both</td>
+</tr>
+<tr>
+<td>von Karman</td>
+<td>0.40 (default)</td>
+<td>0.4</td>
+<td>DALES value; u* is prescribed, so only the surface-layer gradients see it (the value used in the comparison runs is recorded in RESULTS)</td>
+</tr>
+<tr>
+<td>saturation</td>
+<td><code>lqlnr = .true.</code> (exact)</td>
+<td>two-step</td>
+<td>closest uDALES option</td>
+</tr>
+<tr>
+<td>radiation</td>
+<td>none (<code>iradiation = 0</code>, <code>timerad</code> unused); -2 K/day <code>thlpcar</code></td>
+<td><code>rad_ls</code></td>
+<td>DALES case</td>
+</tr>
+<tr>
+<td>forcing, subsidence</td>
+<td>DALES <code>lscale.inp</code>, local upwind subsidence</td>
+<td>the same</td>
+<td>DALES case</td>
+</tr>
+<tr>
+<td>Coriolis</td>
+<td><code>xlat = 15</code></td>
+<td>15</td>
+<td>DALES case</td>
+</tr>
+<tr>
+<td>sponge</td>
+<td><code>igrw_damp = 2</code>, <code>ksp = 60</code> (zf = 2380 m), <code>rnu0 = 2.75e-3</code></td>
+<td>the same</td>
+<td>DALES default</td>
+</tr>
+<tr>
+<td>Galilean shift</td>
+<td>none</td>
+<td><code>cu = cv = 0</code></td>
+<td>uDALES constraint (DALES case: <code>cu = -8</code>)</td>
+</tr>
+<tr>
+<td>noise</td>
+<td>thl 0.1 K, qt 2.5e-5 on all 80 levels, no u, v, w noise, seeds 43-45</td>
+<td>the same</td>
+<td>DALES case</td>
+</tr>
+<tr>
+<td>base state</td>
+<td>Boussinesq</td>
+<td><code>ibas_prf = 5</code>, constant <code>rhobf</code>, <code>pb</code> from the uDALES hydrostatic profile</td>
+<td>uDALES constraint</td>
+</tr>
+<tr>
+<td>run, statistics</td>
+<td>6 h; window 3-6 h, 600 s blocks</td>
+<td>the same</td>
+<td>6 h is enough for a quasi-steady 3-6 h window (the DALES file runs 8 h)</td>
+</tr>
+</tbody>
+</table>
+<p>Known to matter at this resolution: the Galilean shift (DALES runs BOMEX at <code>cu = -8</code>; not tested) and the
+anelastic base state (not tested). The adaptive steps differ (see <a href="#time-integration-and-time-step-control">Time integration</a>).</p>
+<h3 id="303-dycoms-ii-rf01">303 DYCOMS-II RF01<a class="headerlink" href="#303-dycoms-ii-rf01" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>setting</th>
+<th>uDALES 303</th>
+<th>DALES reference (<code>dales_inputs/rf01</code>)</th>
+<th>reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>grid</td>
+<td>96 x 96 x 300, 35 m x 35 m x 5 m</td>
+<td>the same</td>
+<td>Stevens et al. (2005)</td>
+</tr>
+<tr>
+<td>advection</td>
+<td>cd2 for u, v, w, e12, thl, qt</td>
+<td>cd2 for all</td>
+<td>match; DALES's own stratocumulus case (RF02) uses 5<sup>th</sup> order</td>
+</tr>
+<tr>
+<td>time step</td>
+<td>fixed 0.3 s (commented block in <code>namoptions.303</code>); adaptive by default (<code>courant = 0.5</code>, <code>diffnr = 0.16</code>, <code>dtmax = 20</code>)</td>
+<td>fixed 0.3 s (48000 steps); <code>dtmax = 0.3</code></td>
+<td>match; below both adaptive steps</td>
+</tr>
+<tr>
+<td>SGS</td>
+<td>one-equation TKE, DALES constants</td>
+<td>the same</td>
+<td>DALES default</td>
+</tr>
+<tr>
+<td>surface</td>
+<td>facet floor, <code>iwallmom = 4</code>, fixed SHF 15 and LHF 115 W/m2 (<code>bctfz</code>, <code>bcqfz</code>), z0 = z0h giving neutral Cm = 0.0011</td>
+<td><code>isurf = 4</code>, the same fluxes and z0; <code>lmostlocal</code> default (<code>.true.</code>)</td>
+<td>Stevens et al. (2005), cross-checked against PyCLES; local MO in both</td>
+</tr>
+<tr>
+<td>von Karman</td>
+<td>0.40 (default), <code>z0 = z0h = 1.445944e-5</code> m for neutral Cm = 0.0011</td>
+<td>0.4, the same z0</td>
+<td>match (the value used in the comparison runs is recorded in RESULTS)</td>
+</tr>
+<tr>
+<td>saturation</td>
+<td><code>lqlnr = .true.</code></td>
+<td>two-step</td>
+<td>closest uDALES option</td>
+</tr>
+<tr>
+<td>radiation</td>
+<td><code>iradiation = 2</code>, rka 85, F0 70, F1 22 W/m2, <code>timerad = 0</code> (every step), case hook <code>dycoms_rf01</code> (D = 3.75e-6)</td>
+<td><code>iradiation = 10</code> with radpar made reachable by the patch, patched <code>rad_user</code>, <code>timerad = 0</code></td>
+<td>Stevens et al. (2005) via PyCLES; the DALES patches give the same formula</td>
+</tr>
+<tr>
+<td>subsidence, Coriolis</td>
+<td><code>wfls = -3.75e-6 z</code>, local upwind; <code>xlat = 31.5</code>, ug = (7, -5.5)</td>
+<td>the same</td>
+<td>Stevens et al. (2005) via PyCLES</td>
+</tr>
+<tr>
+<td>sponge</td>
+<td><code>igrw_damp = 2</code>, <code>ksp = 225</code> (zf = 1122.5 m), <code>rnu0 = 2.75e-3</code> (time scale 6 min at the top)</td>
+<td>the same</td>
+<td>DALES default</td>
+</tr>
+<tr>
+<td>Galilean shift</td>
+<td>none</td>
+<td>none</td>
+<td>uDALES constraint (DALES RF02 case uses <code>cu = 5, cv = -5.5</code>)</td>
+</tr>
+<tr>
+<td>noise</td>
+<td>thl 0.1 K, qt 2.5e-5 on all 300 levels, no velocity noise, seeds 43-45</td>
+<td>the same (<code>krandumax = 0</code>)</td>
+<td>DALES RF02 case</td>
+</tr>
+<tr>
+<td>base state</td>
+<td>Boussinesq</td>
+<td><code>ibas_prf = 5</code>, constant <code>rhobf</code></td>
+<td>uDALES constraint</td>
+</tr>
+<tr>
+<td>run, statistics</td>
+<td>4 h; window 3-4 h, 600 s blocks; entrainment fit 1-4 h</td>
+<td>the same</td>
+<td>Stevens et al. (2005) run 4 h</td>
+</tr>
+</tbody>
+</table>
+<p>Known to matter at this resolution: <strong>cd2 for qt and thl at the 5 m inversion</strong> (see
+<a href="#advection">Advection</a>); the cd2 vs 5<sup>th</sup>-order comparison with DALES is open.</p>
+<h3 id="304-dry-cbl-over-a-floor-of-fixed-temperature">304 dry CBL over a floor of fixed temperature<a class="headerlink" href="#304-dry-cbl-over-a-floor-of-fixed-temperature" title="Permanent link">&para;</a></h3>
+<p>uDALES 304 is the counterpart of DALES <code>isurf = 2</code> (not a DALES case; settings table in <code>examples/304/README.md</code>):
+96 x 96 x 80 at 50 m x 50 m x 25 m, cd2 everywhere, fixed dt 1.0 s, one-equation SGS, <code>iwallmom = 4</code> with
+<code>iwalltemp = 2</code> and the facet at 302 K (<code>lEB</code> off) against DALES <code>isurf = 2</code> with <code>thls = 302</code>, z0 = 0.1 m, z0h = 0.01 m,
+geostrophic wind (5, 0) m/s at 45 degrees, thl noise 0.1 K, seeds 43-45, constant-density DALES base state. uDALES
+is dry; DALES runs <code>lmoist</code> with qt = 0 and <code>rsisurf2 = 1e10</code> (dry <code>isurf = 2</code> leaves <code>qskin</code> uninitialised). Result
+with 6 seeds (examples/304/RESULTS.md):
+- The surface heat flux, zi and the thl and resolved w'thl' profiles are within the spread.
+- u* is 0.27 % low (1.4 of the smaller, 0.85 of the larger spread). The transfer per unit first-level wind agrees (u*/|U1|
+  within 0.03 %). The first-level wind is 0.3 % lower.
+- A prescribed-flux control (<code>iwalltemp = 1</code> against <code>isurf = 4</code>) shows the same lower wind and u* (0.48 %, 0.43 %), so
+  that difference does not come from the facet-temperature path. Its cause is not identified. The u-point stress stencil
+  (row "stress stencil") accounts for about 0.05 % of the stress on the saved fields.
+- The resolved w'thl' at 25 m is 1.9 % low (2.1 spreads). This does not appear in the control, and its cause is not
+  identified.</p>
+<h3 id="302-smoke-cloud">302 smoke cloud<a class="headerlink" href="#302-smoke-cloud" title="Permanent link">&para;</a></h3>
+<p>uDALES 302 follows DALES <code>cases/smoke</code>: 64 x 64 x 250 at 50 m x 50 m x 5 m, cd2 for momentum and e12, kappa for
+thl and the smoke scalar (qt is cd2 in uDALES and kappa in DALES, but inert: <code>lmoist = .false.</code>), adaptive
+<code>courant = 0.5</code> (L2 in DALES, L1 in uDALES), <code>diffnr = 0.16</code> for <code>peclet = 0.15</code>, <code>dtmax = 20</code>, MO with diagnosed u*
+(z0 = 0.1 m), smoke longwave radiation (rka 0.02, F0 60 W/m2) every step instead of every 600 s, no Coriolis, no
+sponge (<code>igrw_damp = 0</code>), thl noise 0.1 K on all levels. <code>xlat</code> is not set (uDALES default 52 degrees), which has no effect
+because <code>lcoriol = .false.</code>. No DALES smoke reference run exists.</p>
+<h2 id="changes-that-alter-results">Changes that alter results<a class="headerlink" href="#changes-that-alter-results" title="Permanent link">&para;</a></h2>
+<p>The changes that brought uDALES closer to DALES (SGS model, constants, surface timing, subsidence, perturbations,
+the e12 halo exchange) alter the results of existing runs. Who is affected, and by how much, is recorded in the
+<a href="../udales-changelog/">CHANGELOG</a> under "Breaking changes", which is the single source for that information.</p>
+<h2 id="open-items">Open items<a class="headerlink" href="#open-items" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Advection</strong> (planned pull request): kappa or 5<sup>th</sup>-order advection for qt and e12 as well as thl, kappa half
+   levels for the buoyancy, and the RF01 comparison of cd2 against DALES's 5<sup>th</sup>-order scheme (no result yet).</li>
+<li><strong>Local MO in DALES dev</strong> (<code>lmostlocal = .true.</code>): rerun the DALES references with <code>lmostlocal = .false.</code>, or
+   port the local variant, to remove the last unmatched surface item.</li>
+<li><strong>Galilean shift and anelastic base state</strong>: their effect on BOMEX has not been measured (DALES runs with
+   <code>cu = -8</code> and with <code>ibas_prf = 3</code> against the present references would show it).</li>
+<li><strong>Adaptive time step</strong>: retune <code>courant</code>/<code>diffnr</code> in 301 and 303 if a matched adaptive pair is wanted.</li>
+<li><strong>BOMEX zi</strong>: half a grid cell above DALES, not significant with three seeds; more seeds would resolve it.</li>
+<li><strong>Scalar advection override</strong> (#407) and the <strong>logged Courant number</strong> (#408).</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../udales-case-hooks/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Case hooks">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Case hooks
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../udales-base-state/" class="md-footer__link md-footer__link--next" aria-label="Next: Hydrostatic base state">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Hydrostatic base state
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      The uDALES Team
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.tabs.sticky", "navigation.top", "navigation.footer", "search.suggest", "search.highlight", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

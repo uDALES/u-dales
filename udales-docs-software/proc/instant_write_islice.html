@@ -1,0 +1,1181 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>instant_write_islice &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>instant_write_islice
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 1.1% of total for procedures.">186 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/out_instants.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/out_instants.f90.html'>out_instants.f90</a></li>
+                <li class="breadcrumb-item"><a href='../module/instant.html'>instant</a></li>
+            <li class="breadcrumb-item active" aria-current="page">instant_write_islice</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/instant_write_islice.html#src">instant_write_islice</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>private  subroutine instant_write_islice()  
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+    <em>None</em>
+    <br>
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~instant_write_islice~~CallsGraph Pages: 1 -->
+<svg id="procinstant_write_isliceCallsGraph" width="572pt" height="473pt"
+ viewBox="0.00 0.00 572.00 473.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~instant_write_islice~~CallsGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 469.27)">
+<title>proc~~instant_write_islice~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-469.27 567.58,-469.27 567.58,4 -4,4"/>
+<!-- proc~instant_write_islice -->
+<g id="proc~~instant_write_islice~~CallsGraph_node1" class="node">
+<title>proc~instant_write_islice</title>
+<polygon fill="none" stroke="black" points="111.27,-150.27 0,-150.27 0,-126 111.27,-126 111.27,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="55.63" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50">instant_write_islice</text>
+</g>
+<!-- interface~writestat_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node2" class="node">
+<title>interface~writestat_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node2"><a xlink:href="../interface/writestat_nc.html" xlink:title="writestat_nc">
+<polygon fill="#a7506f" stroke="#a7506f" points="236.41,-234.27 161.14,-234.27 161.14,-210 236.41,-210 236.41,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_write_islice&#45;&gt;interface~writestat_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge1" class="edge">
+<title>proc~instant_write_islice&#45;&gt;interface~writestat_nc</title>
+<path fill="none" stroke="#ff0000" d="M72.34,-150.6C89.9,-164.17 119.53,-185.96 147.27,-201.13 149.59,-202.4 152,-203.65 154.46,-204.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="152.78,-207.93 163.32,-208.94 155.71,-201.57 152.78,-207.93"/>
+</g>
+<!-- proc~air_temperature -->
+<g id="proc~~instant_write_islice~~CallsGraph_node3" class="node">
+<title>proc~air_temperature</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node3"><a xlink:href="../proc/air_temperature.html" xlink:title="air_temperature">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="247.66,-192.27 149.89,-192.27 149.89,-168 247.66,-168 247.66,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">air_temperature</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_write_islice&#45;&gt;proc~air_temperature -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge2" class="edge">
+<title>proc~instant_write_islice&#45;&gt;proc~air_temperature</title>
+<path fill="none" stroke="#ff0000" d="M98.98,-150.74C113.36,-155.01 129.6,-159.85 144.71,-164.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="143.43,-167.61 154.01,-167.11 145.42,-160.9 143.43,-167.61"/>
+</g>
+<!-- proc~ispresent -->
+<g id="proc~~instant_write_islice~~CallsGraph_node4" class="node">
+<title>proc~ispresent</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node4"><a xlink:href="../proc/ispresent.html" xlink:title="ispresent">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="228.54,-150.27 169.02,-150.27 169.02,-126 228.54,-126 228.54,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ispresent</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_write_islice&#45;&gt;proc~ispresent -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge3" class="edge">
+<title>proc~instant_write_islice&#45;&gt;proc~ispresent</title>
+<path fill="none" stroke="#ff0000" d="M111.61,-138.13C126.85,-138.13 143.11,-138.13 157.35,-138.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="157.26,-141.64 167.26,-138.14 157.26,-134.64 157.26,-141.64"/>
+</g>
+<!-- proc~relative_humidity -->
+<g id="proc~~instant_write_islice~~CallsGraph_node5" class="node">
+<title>proc~relative_humidity</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node5"><a xlink:href="../proc/relative_humidity.html" xlink:title="relative_humidity">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="250.29,-108.27 147.27,-108.27 147.27,-84 250.29,-84 250.29,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">relative_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_write_islice&#45;&gt;proc~relative_humidity -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge4" class="edge">
+<title>proc~instant_write_islice&#45;&gt;proc~relative_humidity</title>
+<path fill="none" stroke="#ff0000" d="M98.98,-125.53C113.36,-121.26 129.6,-116.42 144.71,-111.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="145.42,-115.37 154.01,-109.16 143.43,-108.66 145.42,-115.37"/>
+</g>
+<!-- proc~writeoffset -->
+<g id="proc~~instant_write_islice~~CallsGraph_node6" class="node">
+<title>proc~writeoffset</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node6"><a xlink:href="../proc/writeoffset.html" xlink:title="writeoffset">
+<polygon fill="#d9534f" stroke="#d9534f" points="396.06,-444.27 328.29,-444.27 328.29,-420 396.06,-420 396.06,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writeoffset</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_write_islice&#45;&gt;proc~writeoffset -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge5" class="edge">
+<title>proc~instant_write_islice&#45;&gt;proc~writeoffset</title>
+<path fill="none" stroke="#ff0000" d="M63.47,-150.74C87.65,-194.14 173.83,-338.67 286.29,-411.13 295.56,-417.11 306.53,-421.4 317.18,-424.49"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="316.05,-427.81 326.6,-426.91 317.79,-421.03 316.05,-427.81"/>
+</g>
+<!-- zend -->
+<g id="proc~~instant_write_islice~~CallsGraph_node7" class="node">
+<title>zend</title>
+<polygon fill="#777777" stroke="#777777" points="225.78,-66.27 171.78,-66.27 171.78,-42 225.78,-42 225.78,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zend</text>
+</g>
+<!-- proc~instant_write_islice&#45;&gt;zend -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge6" class="edge">
+<title>proc~instant_write_islice&#45;&gt;zend</title>
+<path fill="none" stroke="#ff0000" d="M72.34,-125.67C89.9,-112.1 119.53,-90.31 147.27,-75.14 151.65,-72.74 156.37,-70.44 161.09,-68.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="162.14,-71.66 169.94,-64.49 159.37,-65.23 162.14,-71.66"/>
+</g>
+<!-- zstart -->
+<g id="proc~~instant_write_islice~~CallsGraph_node8" class="node">
+<title>zstart</title>
+<polygon fill="#777777" stroke="#777777" points="225.78,-24.27 171.78,-24.27 171.78,0 225.78,0 225.78,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zstart</text>
+</g>
+<!-- proc~instant_write_islice&#45;&gt;zstart -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge7" class="edge">
+<title>proc~instant_write_islice&#45;&gt;zstart</title>
+<path fill="none" stroke="#ff0000" d="M64.43,-125.81C78.57,-104.33 110.4,-59.81 147.27,-33.13 151.45,-30.11 156.13,-27.42 160.92,-25.07"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="162.27,-28.29 170,-21.05 159.44,-21.89 162.27,-28.29"/>
+</g>
+<!-- proc~writestat_1d_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node15" class="node">
+<title>proc~writestat_1d_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node15"><a xlink:href="../proc/writestat_1d_nc.html" xlink:title="writestat_1D_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="409.93,-402.27 314.41,-402.27 314.41,-378 409.93,-378 409.93,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_1D_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_1d_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge8" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_1d_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M203.51,-234.55C212.69,-262.91 239.13,-332.82 286.29,-369.13 291.5,-373.15 297.44,-376.39 303.63,-379.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="302.21,-382.22 312.81,-382.36 304.61,-375.65 302.21,-382.22"/>
+</g>
+<!-- proc~writestat_1d_var_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node16" class="node">
+<title>proc~writestat_1d_var_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node16"><a xlink:href="../proc/writestat_1d_var_nc.html" xlink:title="writestat_1D_var_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.18,-360.27 303.16,-360.27 303.16,-336 421.18,-336 421.18,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_1D_var_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_1d_var_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge9" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_1d_var_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M206.57,-234.59C219.25,-256.66 248.69,-302.63 286.29,-327.13 288.28,-328.43 290.35,-329.65 292.48,-330.79"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="290.88,-333.91 301.42,-334.97 293.85,-327.57 290.88,-333.91"/>
+</g>
+<!-- proc~writestat_2d_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node17" class="node">
+<title>proc~writestat_2d_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node17"><a xlink:href="../proc/writestat_2d_nc.html" xlink:title="writestat_2D_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="409.93,-318.27 314.41,-318.27 314.41,-294 409.93,-294 409.93,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_2D_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_2d_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge10" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_2d_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M213.46,-234.52C229.72,-248.64 258.2,-271.52 286.29,-285.13 291.76,-287.79 297.62,-290.15 303.56,-292.26"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="302.25,-295.51 312.85,-295.29 304.43,-288.86 302.25,-295.51"/>
+</g>
+<!-- proc~writestat_2d_var_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node18" class="node">
+<title>proc~writestat_2d_var_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node18"><a xlink:href="../proc/writestat_2d_var_nc.html" xlink:title="writestat_2D_var_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.18,-276.27 303.16,-276.27 303.16,-252 421.18,-252 421.18,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_2D_var_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_2d_var_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge11" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_2d_var_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M236.81,-231.77C255.99,-236.76 279.87,-242.98 301.57,-248.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="300.66,-252 311.22,-251.14 302.42,-245.23 300.66,-252"/>
+</g>
+<!-- proc~writestat_3d_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node19" class="node">
+<title>proc~writestat_3d_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node19"><a xlink:href="../proc/writestat_3d_nc.html" xlink:title="writestat_3D_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="409.93,-234.27 314.41,-234.27 314.41,-210 409.93,-210 409.93,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_3D_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_3d_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge12" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_3d_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M236.81,-222.13C256.38,-222.13 280.86,-222.13 302.92,-222.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="302.67,-225.64 312.67,-222.14 302.67,-218.64 302.67,-225.64"/>
+</g>
+<!-- proc~writestat_3d_short_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node20" class="node">
+<title>proc~writestat_3d_short_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node20"><a xlink:href="../proc/writestat_3d_short_nc.html" xlink:title="writestat_3D_short_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="426.06,-192.27 298.29,-192.27 298.29,-168 426.06,-168 426.06,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_3D_short_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_3d_short_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge13" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_3d_short_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M236.81,-212.5C255.99,-207.51 279.87,-201.29 301.57,-195.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="302.42,-199.04 311.22,-193.13 300.66,-192.27 302.42,-199.04"/>
+</g>
+<!-- proc~writestat_3d_var_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node21" class="node">
+<title>proc~writestat_3d_var_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node21"><a xlink:href="../proc/writestat_3d_var_nc.html" xlink:title="writestat_3D_var_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="421.18,-150.27 303.16,-150.27 303.16,-126 421.18,-126 421.18,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_3D_var_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_3d_var_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge14" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_3d_var_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M235.95,-209.56C240.98,-207.12 245.91,-204.32 250.29,-201.13 270.18,-186.69 265.56,-172.36 286.29,-159.13 288.29,-157.86 290.37,-156.66 292.51,-155.53"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="293.87,-158.76 301.48,-151.39 290.94,-152.4 293.87,-158.76"/>
+</g>
+<!-- proc~writestat_time_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node22" class="node">
+<title>proc~writestat_time_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node22"><a xlink:href="../proc/writestat_time_nc.html" xlink:title="writestat_time_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="414.43,-108.27 309.91,-108.27 309.91,-84 414.43,-84 414.43,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_time_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_time_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge15" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_time_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M236.66,-210.83C241.64,-208.2 246.37,-205.01 250.29,-201.13 279.17,-172.57 255.74,-143.91 286.29,-117.14 290.16,-113.74 294.55,-110.89 299.2,-108.5"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="300.54,-111.73 308.34,-104.56 297.77,-105.3 300.54,-111.73"/>
+</g>
+<!-- proc~writestat_time_new_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_node23" class="node">
+<title>proc~writestat_time_new_nc</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node23"><a xlink:href="../proc/writestat_time_new_nc.html" xlink:title="writestat_time_new_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="427.93,-66.27 296.41,-66.27 296.41,-42 427.93,-42 427.93,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_time_new_nc</text>
+</a>
+</g>
+</g>
+<!-- interface~writestat_nc&#45;&gt;proc~writestat_time_new_nc -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge16" class="edge">
+<title>interface~writestat_nc&#45;&gt;proc~writestat_time_new_nc</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M236.86,-211.4C241.87,-208.69 246.56,-205.32 250.29,-201.13 289.02,-157.64 245.01,-116.22 286.29,-75.14 287.02,-74.41 287.78,-73.7 288.56,-73.02"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="290.23,-76.13 296.36,-67.49 286.18,-70.42 290.23,-76.13"/>
+</g>
+<!-- proc~saturation_vapor_pressure -->
+<g id="proc~~instant_write_islice~~CallsGraph_node14" class="node">
+<title>proc~saturation_vapor_pressure</title>
+<g id="a_proc~~instant_write_islice~~CallsGraph_node14"><a xlink:href="../proc/saturation_vapor_pressure.html" xlink:title="saturation_vapor_pressure">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="438.06,-24.27 286.29,-24.27 286.29,0 438.06,0 438.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.17" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">saturation_vapor_pressure</text>
+</a>
+</g>
+</g>
+<!-- proc~relative_humidity&#45;&gt;proc~saturation_vapor_pressure -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge17" class="edge">
+<title>proc~relative_humidity&#45;&gt;proc~saturation_vapor_pressure</title>
+<path fill="none" stroke="#00ff91" d="M235.95,-83.56C240.98,-81.12 245.91,-78.32 250.29,-75.14 270.18,-60.69 265.56,-46.36 286.29,-33.13 288.29,-31.86 290.37,-30.66 292.51,-29.53"/>
+<polygon fill="#00ff91" stroke="#00ff91" points="293.87,-32.76 301.48,-25.39 290.94,-26.4 293.87,-32.76"/>
+</g>
+<!-- mpi_barrier -->
+<g id="proc~~instant_write_islice~~CallsGraph_node9" class="node">
+<title>mpi_barrier</title>
+<polygon fill="#777777" stroke="#777777" points="555.7,-423.27 481.93,-423.27 481.93,-399 555.7,-399 555.7,-423.27"/>
+<text xml:space="preserve" text-anchor="middle" x="518.82" y="-407.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_barrier</text>
+</g>
+<!-- proc~writeoffset&#45;&gt;mpi_barrier -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge18" class="edge">
+<title>proc~writeoffset&#45;&gt;mpi_barrier</title>
+<path fill="none" stroke="#0091ff" d="M396.35,-427.63C417.86,-424.71 446.22,-420.86 470.13,-417.61"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="470.52,-421.09 479.96,-416.28 469.58,-414.15 470.52,-421.09"/>
+</g>
+<!-- mpi_sendrecv -->
+<g id="proc~~instant_write_islice~~CallsGraph_node10" class="node">
+<title>mpi_sendrecv</title>
+<polygon fill="#777777" stroke="#777777" points="561.33,-465.27 476.31,-465.27 476.31,-441 561.33,-441 561.33,-465.27"/>
+<text xml:space="preserve" text-anchor="middle" x="518.82" y="-449.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_sendrecv</text>
+</g>
+<!-- proc~writeoffset&#45;&gt;mpi_sendrecv -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge19" class="edge">
+<title>proc~writeoffset&#45;&gt;mpi_sendrecv</title>
+<path fill="none" stroke="#0091ff" d="M396.35,-436.64C416.24,-439.34 442,-442.84 464.67,-445.92"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="463.97,-449.35 474.35,-447.23 464.91,-442.42 463.97,-449.35"/>
+</g>
+<!-- nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_node11" class="node">
+<title>nf90_inq_varid</title>
+<polygon fill="#777777" stroke="#777777" points="563.58,-297.27 474.06,-297.27 474.06,-273 563.58,-273 563.58,-297.27"/>
+<text xml:space="preserve" text-anchor="middle" x="518.82" y="-281.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_varid</text>
+</g>
+<!-- proc~writeoffset&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge20" class="edge">
+<title>proc~writeoffset&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#0091ff" d="M396.46,-428.17C410.36,-425.22 426.04,-420.08 438.06,-411.13 473.83,-384.5 497.58,-336.66 509.28,-308.21"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="512.48,-309.66 512.88,-299.07 505.96,-307.09 512.48,-309.66"/>
+</g>
+<!-- nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_node12" class="node">
+<title>nf90_put_var</title>
+<polygon fill="#777777" stroke="#777777" points="559.08,-255.27 478.56,-255.27 478.56,-231 559.08,-231 559.08,-255.27"/>
+<text xml:space="preserve" text-anchor="middle" x="518.82" y="-239.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_var</text>
+</g>
+<!-- proc~writeoffset&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge21" class="edge">
+<title>proc~writeoffset&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#0091ff" d="M396.48,-430.2C411.06,-427.67 427.26,-422.3 438.06,-411.13 484.83,-362.79 431.67,-316.36 474.06,-264.13 474.39,-263.73 474.73,-263.32 475.08,-262.93"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="477.09,-265.82 482.42,-256.67 472.54,-260.5 477.09,-265.82"/>
+</g>
+<!-- nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_node13" class="node">
+<title>nf90_sync</title>
+<polygon fill="#777777" stroke="#777777" points="551.2,-213.27 486.43,-213.27 486.43,-189 551.2,-189 551.2,-213.27"/>
+<text xml:space="preserve" text-anchor="middle" x="518.82" y="-197.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_sync</text>
+</g>
+<!-- proc~writeoffset&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge22" class="edge">
+<title>proc~writeoffset&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#0091ff" d="M396.36,-430.51C411.1,-428.07 427.47,-422.67 438.06,-411.13 495.9,-348.15 421.92,-289.91 474.06,-222.13 474.96,-220.97 475.93,-219.87 476.98,-218.82"/>
+<polygon fill="#0091ff" stroke="#0091ff" points="479,-221.68 484.8,-212.82 474.74,-216.13 479,-221.68"/>
+</g>
+<!-- proc~writestat_1d_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge23" class="edge">
+<title>proc~writestat_1d_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#00ff66" d="M410.32,-381.08C419.9,-378.12 429.62,-374.22 438.06,-369.13 464.61,-353.14 488.1,-325.95 502.59,-306.85"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="505.32,-309.05 508.42,-298.92 499.68,-304.91 505.32,-309.05"/>
+</g>
+<!-- proc~writestat_1d_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge24" class="edge">
+<title>proc~writestat_1d_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#00ff66" d="M410.34,-384.29C420.46,-381.14 430.4,-376.37 438.06,-369.13 473.92,-335.26 441.28,-301 474.06,-264.13 474.51,-263.62 474.99,-263.12 475.47,-262.63"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="477.44,-265.54 483.1,-256.59 473.09,-260.05 477.44,-265.54"/>
+</g>
+<!-- proc~writestat_1d_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge25" class="edge">
+<title>proc~writestat_1d_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#00ff66" d="M410.43,-384.9C420.67,-381.74 430.64,-376.8 438.06,-369.13 484.83,-320.79 431.67,-274.36 474.06,-222.13 474.99,-220.99 475.99,-219.91 477.05,-218.88"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="479.07,-221.75 484.98,-212.95 474.87,-216.14 479.07,-221.75"/>
+</g>
+<!-- proc~writestat_1d_var_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge26" class="edge">
+<title>proc~writestat_1d_var_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#00ffcb" d="M413.61,-335.57C421.88,-333.06 430.28,-330.23 438.06,-327.13 454.79,-320.47 472.59,-311.31 487.13,-303.25"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="488.77,-306.34 495.75,-298.37 485.33,-300.25 488.77,-306.34"/>
+</g>
+<!-- proc~writestat_1d_var_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge27" class="edge">
+<title>proc~writestat_1d_var_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#00ffcb" d="M421.41,-336.8C427.37,-334.22 433.06,-331.04 438.06,-327.13 463.49,-307.3 450.45,-286.11 474.06,-264.13 474.82,-263.43 475.6,-262.75 476.41,-262.08"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="478.24,-265.07 484.5,-256.53 474.28,-259.3 478.24,-265.07"/>
+</g>
+<!-- proc~writestat_1d_var_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge28" class="edge">
+<title>proc~writestat_1d_var_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#00ffcb" d="M421.45,-338.06C427.54,-335.25 433.25,-331.68 438.06,-327.13 473.92,-293.26 441.28,-259 474.06,-222.13 475,-221.07 476.02,-220.06 477.08,-219.09"/>
+<polygon fill="#00ffcb" stroke="#00ffcb" points="478.8,-222.17 484.83,-213.46 474.68,-216.51 478.8,-222.17"/>
+</g>
+<!-- proc~writestat_2d_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge29" class="edge">
+<title>proc~writestat_2d_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#00cbff" d="M410.41,-299.72C426.95,-297.47 445.67,-294.93 462.79,-292.61"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="462.84,-296.13 472.27,-291.32 461.89,-289.2 462.84,-296.13"/>
+</g>
+<!-- proc~writestat_2d_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge30" class="edge">
+<title>proc~writestat_2d_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#00cbff" d="M410.15,-294.94C419.54,-292.16 429.23,-288.87 438.06,-285.13 455.12,-277.91 457.7,-272.82 474.06,-264.13 476.15,-263.02 478.32,-261.9 480.51,-260.79"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="482.05,-263.93 489.45,-256.35 478.93,-257.66 482.05,-263.93"/>
+</g>
+<!-- proc~writestat_2d_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge31" class="edge">
+<title>proc~writestat_2d_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#00cbff" d="M410.18,-298.95C420.08,-295.86 429.97,-291.45 438.06,-285.13 463.49,-265.3 450.45,-244.11 474.06,-222.13 474.95,-221.3 475.89,-220.5 476.85,-219.72"/>
+<polygon fill="#00cbff" stroke="#00cbff" points="478.61,-222.75 484.95,-214.26 474.7,-216.95 478.61,-222.75"/>
+</g>
+<!-- proc~writestat_2d_var_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge32" class="edge">
+<title>proc~writestat_2d_var_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#0066ff" d="M421.64,-272.07C435,-273.89 449.17,-275.81 462.4,-277.61"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="461.86,-281.07 472.24,-278.95 462.8,-274.13 461.86,-281.07"/>
+</g>
+<!-- proc~writestat_2d_var_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge33" class="edge">
+<title>proc~writestat_2d_var_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#0066ff" d="M421.64,-256.2C436.62,-254.16 452.61,-251.99 467.16,-250.01"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="467.54,-253.49 476.98,-248.68 466.6,-246.56 467.54,-253.49"/>
+</g>
+<!-- proc~writestat_2d_var_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge34" class="edge">
+<title>proc~writestat_2d_var_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#0066ff" d="M414.53,-251.61C422.52,-249.13 430.6,-246.3 438.06,-243.13 455.12,-235.91 457.7,-230.82 474.06,-222.13 476.15,-221.02 478.32,-219.9 480.51,-218.79"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="482.05,-221.93 489.45,-214.35 478.93,-215.66 482.05,-221.93"/>
+</g>
+<!-- proc~writestat_3d_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge35" class="edge">
+<title>proc~writestat_3d_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#0000ff" d="M410.15,-233.33C419.54,-236.11 429.23,-239.4 438.06,-243.13 455.12,-250.36 457.7,-255.45 474.06,-264.13 476.15,-265.25 478.32,-266.37 480.51,-267.48"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="478.93,-270.61 489.45,-271.92 482.05,-264.34 478.93,-270.61"/>
+</g>
+<!-- proc~writestat_3d_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge36" class="edge">
+<title>proc~writestat_3d_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#0000ff" d="M410.41,-228.55C428.28,-230.98 448.68,-233.75 466.87,-236.22"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="466.28,-239.67 476.66,-237.55 467.22,-232.73 466.28,-239.67"/>
+</g>
+<!-- proc~writestat_3d_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge37" class="edge">
+<title>proc~writestat_3d_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#0000ff" d="M410.41,-215.72C430.91,-212.94 454.74,-209.7 474.74,-206.98"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="475.09,-210.47 484.52,-205.66 474.14,-203.53 475.09,-210.47"/>
+</g>
+<!-- proc~writestat_3d_short_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge38" class="edge">
+<title>proc~writestat_3d_short_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#6500ff" d="M424.05,-192.66C429.05,-195.02 433.8,-197.81 438.06,-201.13 463.49,-220.97 450.45,-242.16 474.06,-264.13 474.82,-264.84 475.6,-265.52 476.41,-266.19"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="474.28,-268.97 484.5,-271.74 478.24,-263.2 474.28,-268.97"/>
+</g>
+<!-- proc~writestat_3d_short_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge39" class="edge">
+<title>proc~writestat_3d_short_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#6500ff" d="M414.53,-192.66C422.52,-195.14 430.6,-197.97 438.06,-201.13 455.12,-208.36 457.7,-213.45 474.06,-222.13 476.15,-223.25 478.32,-224.37 480.51,-225.48"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="478.93,-228.61 489.45,-229.92 482.05,-222.34 478.93,-228.61"/>
+</g>
+<!-- proc~writestat_3d_short_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge40" class="edge">
+<title>proc~writestat_3d_short_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#6500ff" d="M426.52,-188.74C442.87,-190.96 460.09,-193.3 475.11,-195.33"/>
+<polygon fill="#6500ff" stroke="#6500ff" points="474.23,-198.75 484.61,-196.63 475.17,-191.81 474.23,-198.75"/>
+</g>
+<!-- proc~writestat_3d_var_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge41" class="edge">
+<title>proc~writestat_3d_var_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#cc00ff" d="M421.45,-148.21C427.54,-151.02 433.25,-154.59 438.06,-159.13 473.92,-193.01 441.28,-227.27 474.06,-264.13 474.51,-264.65 474.99,-265.15 475.47,-265.64"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="473.09,-268.22 483.1,-271.68 477.44,-262.73 473.09,-268.22"/>
+</g>
+<!-- proc~writestat_3d_var_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge42" class="edge">
+<title>proc~writestat_3d_var_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#cc00ff" d="M421.41,-149.47C427.37,-152.05 433.06,-155.23 438.06,-159.13 463.49,-178.97 450.45,-200.16 474.06,-222.13 474.82,-222.84 475.6,-223.52 476.41,-224.19"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="474.28,-226.97 484.5,-229.74 478.24,-221.2 474.28,-226.97"/>
+</g>
+<!-- proc~writestat_3d_var_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge43" class="edge">
+<title>proc~writestat_3d_var_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#cc00ff" d="M413.61,-150.7C421.88,-153.21 430.28,-156.04 438.06,-159.13 454.79,-165.8 472.59,-174.96 487.13,-183.02"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="485.33,-186.02 495.75,-187.9 488.77,-179.93 485.33,-186.02"/>
+</g>
+<!-- proc~writestat_time_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge44" class="edge">
+<title>proc~writestat_time_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff00cb" d="M414.69,-102.8C423.4,-105.96 431.68,-110.54 438.06,-117.14 484.83,-165.48 431.67,-211.91 474.06,-264.13 474.39,-264.54 474.73,-264.95 475.08,-265.34"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="472.54,-267.77 482.42,-271.6 477.09,-262.45 472.54,-267.77"/>
+</g>
+<!-- proc~writestat_time_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge45" class="edge">
+<title>proc~writestat_time_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ff00cb" d="M414.6,-103.41C423.22,-106.52 431.48,-110.92 438.06,-117.14 473.92,-151.01 441.28,-185.27 474.06,-222.13 474.51,-222.65 474.99,-223.15 475.47,-223.64"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="473.09,-226.22 483.1,-229.68 477.44,-220.73 473.09,-226.22"/>
+</g>
+<!-- proc~writestat_time_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge46" class="edge">
+<title>proc~writestat_time_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#ff00cb" d="M414.66,-106.59C422.8,-109.35 430.89,-112.81 438.06,-117.14 464.61,-133.13 488.1,-160.32 502.59,-179.42"/>
+<polygon fill="#ff00cb" stroke="#ff00cb" points="499.68,-181.36 508.42,-187.35 505.32,-177.22 499.68,-181.36"/>
+</g>
+<!-- proc~writestat_time_new_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge47" class="edge">
+<title>proc~writestat_time_new_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff0066" d="M427.79,-66.71C431.57,-69.07 435.05,-71.85 438.06,-75.14 495.9,-138.12 421.92,-196.36 474.06,-264.13 474.38,-264.55 474.71,-264.96 475.05,-265.36"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="472.45,-267.74 482.27,-271.71 477.07,-262.48 472.45,-267.74"/>
+</g>
+<!-- proc~writestat_time_new_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge48" class="edge">
+<title>proc~writestat_time_new_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ff0066" d="M427.25,-66.68C431.2,-69.04 434.87,-71.84 438.06,-75.14 484.83,-123.48 431.67,-169.91 474.06,-222.13 474.39,-222.54 474.73,-222.95 475.08,-223.34"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="472.54,-225.77 482.42,-229.6 477.09,-220.45 472.54,-225.77"/>
+</g>
+<!-- proc~writestat_time_new_nc&#45;&gt;nf90_sync -->
+<g id="proc~~instant_write_islice~~CallsGraph_edge49" class="edge">
+<title>proc~writestat_time_new_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#ff0066" d="M423.52,-66.7C428.68,-69.04 433.62,-71.83 438.06,-75.14 473.83,-101.77 497.58,-149.61 509.28,-178.06"/>
+<polygon fill="#ff0066" stroke="#ff0066" points="505.96,-179.18 512.88,-187.2 512.48,-176.61 505.96,-179.18"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~instant_write_islice~~CalledByGraph Pages: 1 -->
+<svg id="procinstant_write_isliceCalledByGraph" width="470pt" height="32pt"
+ viewBox="0.00 0.00 470.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~instant_write_islice~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~instant_write_islice~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 466.06,-28.27 466.06,4 -4,4"/>
+<!-- proc~instant_write_islice -->
+<g id="proc~~instant_write_islice~~CalledByGraph_node1" class="node">
+<title>proc~instant_write_islice</title>
+<polygon fill="none" stroke="black" points="462.06,-24.27 350.79,-24.27 350.79,0 462.06,0 462.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="406.43" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">instant_write_islice</text>
+</g>
+<!-- proc~instant_slice_main -->
+<g id="proc~~instant_write_islice~~CalledByGraph_node2" class="node">
+<title>proc~instant_slice_main</title>
+<g id="a_proc~~instant_write_islice~~CalledByGraph_node2"><a xlink:href="../proc/instant_slice_main.html" xlink:title="instant_slice_main">
+<polygon fill="#d9534f" stroke="#d9534f" points="314.79,-24.27 205.77,-24.27 205.77,0 314.79,0 314.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="260.28" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">instant_slice_main</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_slice_main&#45;&gt;proc~instant_write_islice -->
+<g id="proc~~instant_write_islice~~CalledByGraph_edge1" class="edge">
+<title>proc~instant_slice_main&#45;&gt;proc~instant_write_islice</title>
+<path fill="none" stroke="#ff0000" d="M314.95,-12.13C322.9,-12.13 331.16,-12.13 339.32,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="339.23,-15.64 349.23,-12.14 339.23,-8.64 339.23,-15.64"/>
+</g>
+<!-- proc~instant_main -->
+<g id="proc~~instant_write_islice~~CalledByGraph_node3" class="node">
+<title>proc~instant_main</title>
+<g id="a_proc~~instant_write_islice~~CalledByGraph_node3"><a xlink:href="../proc/instant_main.html" xlink:title="instant_main">
+<polygon fill="#d9534f" stroke="#d9534f" points="169.77,-24.27 90,-24.27 90,0 169.77,0 169.77,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="129.88" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">instant_main</text>
+</a>
+</g>
+</g>
+<!-- proc~instant_main&#45;&gt;proc~instant_slice_main -->
+<g id="proc~~instant_write_islice~~CalledByGraph_edge2" class="edge">
+<title>proc~instant_main&#45;&gt;proc~instant_slice_main</title>
+<path fill="none" stroke="#ff0000" d="M170.11,-12.13C177.81,-12.13 186.09,-12.13 194.38,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="194.13,-15.64 204.13,-12.14 194.13,-8.64 194.13,-15.64"/>
+</g>
+<!-- program~udales -->
+<g id="proc~~instant_write_islice~~CalledByGraph_node4" class="node">
+<title>program~udales</title>
+<g id="a_proc~~instant_write_islice~~CalledByGraph_node4"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;proc~instant_main -->
+<g id="proc~~instant_write_islice~~CalledByGraph_edge3" class="edge">
+<title>program~udales&#45;&gt;proc~instant_main</title>
+<path fill="none" stroke="#ff0000" d="M54.24,-12.13C61.71,-12.13 70.1,-12.13 78.49,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="78.33,-15.64 88.33,-12.14 78.33,-8.64 78.33,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">    </span><span class="k">subroutine </span><span class="n">instant_write_islice</span>
+<span class="w">      </span><span class="k">implicit none</span>
+<span class="k">      </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">(:,:,:)</span>
+<span class="w">      </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">ii</span><span class="p">,</span><span class="w"> </span><span class="n">ii_local</span><span class="p">,</span><span class="w"> </span><span class="n">local_idx</span><span class="p">,</span><span class="w"> </span><span class="n">k</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nislice</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">local_nislice</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w">  </span><span class="c">! No islices on this processor</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! Allocate temporary array with local_nislice (module variable)</span>
+<span class="w">      </span><span class="k">allocate</span><span class="p">(</span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">))</span>
+<span class="w">      </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! Write time variable (only myidy==0 writes)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">myidy</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        call </span><span class="n">writestat_nc</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'time'</span><span class="p">,</span><span class="w"> </span><span class="n">timee</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! u velocity (interpolated to cell centers in x-direction)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'u0'</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="w">          </span><span class="c">! if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w">  </span><span class="c">! Global X-position</span>
+<span class="w">            </span><span class="c">! ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5</span><span class="o">*</span><span class="p">(</span><span class="n">um</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">um</span><span class="p">(</span><span class="n">ii_local</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">))</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'u'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">! v velocity</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'v0'</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="w">          </span><span class="c">! if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="w">            </span><span class="c">! ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'v'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! w velocity</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'w0'</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="w">          </span><span class="c">! if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="w">            </span><span class="c">! ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'w'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! p pressure</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'p0'</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="w">          </span><span class="c">! if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="w">            </span><span class="c">! ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pres0</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'p'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'pa'</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span>
+<span class="w">          </span><span class="n">tmp_slice</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">presf</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">        </span><span class="k">end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'pabs'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="w">      </span><span class="c">! temperature</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'th'</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="c">!          if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="c">!            ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">thlm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'thl'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">lslicetemp</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">ltempeq</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">air_temperature</span><span class="p">(</span><span class="n">thlm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">ql0</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">exnf</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">            </span><span class="k">end do</span>
+<span class="k">          end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'tha'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">lslicerh</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">relative_humidity</span><span class="p">(</span><span class="n">qtm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">ql0</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                  </span><span class="n">air_temperature</span><span class="p">(</span><span class="n">thlm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">ql0</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">),</span><span class="w"> </span><span class="n">exnf</span><span class="p">(</span><span class="n">k</span><span class="p">)),</span><span class="w"> </span><span class="n">presf</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">            </span><span class="k">end do</span>
+<span class="k">          end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'rh'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! moisture</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'qt'</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">lmoist</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="c">!          if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="c">!            ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">qtm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'qt'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'ql'</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">lmoist</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ql0</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'ql'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="w">      </span>
+<span class="w">      </span><span class="c">! scalars s1-s4</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'s1'</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="c">!          if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="c">!            ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">svm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">,</span><span class="mi">1</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'s1'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'s2'</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="c">!          if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="c">!            ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">svm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">,</span><span class="mi">2</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'s2'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'s3'</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">2</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="c">!          if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="c">!            ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">svm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">,</span><span class="mi">3</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'s3'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">ispresent</span><span class="p">(</span><span class="s1">'s4'</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">nsv</span><span class="o">&gt;</span><span class="mi">3</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">        </span><span class="n">tmp_slice</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="w">        </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">nislice</span>
+<span class="c">!          if ( (islice(i)-1)/(itot/nprocx) == myidx) then</span>
+<span class="w">          </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">zend</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="k">then</span>
+<span class="k">            </span><span class="n">local_idx</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">local_idx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">            </span><span class="n">ii</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">islice</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+<span class="c">!            ii_local = ii - (myidx * (itot/nprocx))</span>
+<span class="w">            </span><span class="n">ii_local</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ii</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">              </span><span class="n">tmp_slice</span><span class="p">(</span><span class="n">local_idx</span><span class="p">,:,:)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">svm</span><span class="p">(</span><span class="n">ii_local</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="p">,</span><span class="mi">4</span><span class="p">)</span>
+<span class="w">          </span><span class="k">end if</span>
+<span class="k">        end do</span>
+<span class="k">        call </span><span class="n">writeoffset</span><span class="p">(</span><span class="n">ncidislice</span><span class="p">,</span><span class="w"> </span><span class="s1">'s4'</span><span class="p">,</span><span class="w"> </span><span class="n">tmp_slice</span><span class="p">,</span><span class="w"> </span><span class="n">nrecislice</span><span class="p">,</span><span class="w"> </span><span class="n">local_nislice</span><span class="p">,</span><span class="w"> </span><span class="n">ydim</span><span class="p">,</span><span class="w"> </span><span class="n">zdim</span><span class="p">)</span>
+<span class="w">      </span><span class="k">end if</span>
+<span class="k">      </span>
+<span class="k">      deallocate</span><span class="p">(</span><span class="n">tmp_slice</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end subroutine </span><span class="n">instant_write_islice</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2027 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2027-01-02 18:22 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

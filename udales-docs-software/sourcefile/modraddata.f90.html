@@ -1,0 +1,460 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>modraddata.f90 &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>modraddata.f90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for source files.">21 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/modraddata.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">modraddata.f90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/modraddata.html">modraddata</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/modraddata.f90.html#src">modraddata.f90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: sourcefile~~modraddata.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilemodraddataf90AfferentGraph" width="641pt" height="149pt"
+ viewBox="0.00 0.00 641.00 149.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~modraddata.f90~~AfferentGraph" class="graph" transform="scale(0.968497 0.968497) rotate(0) translate(4 150.27)">
+<title>sourcefile~~modraddata.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-150.27 657.85,-150.27 657.85,4 -4,4"/>
+<!-- sourcefile~modraddata.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~modraddata.f90</title>
+<polygon fill="none" stroke="black" points="97.77,-85.27 0,-85.27 0,-61 97.77,-61 97.77,-85.27"/>
+<text xml:space="preserve" text-anchor="middle" x="48.88" y="-69.54" font-family="Helvetica,sans-Serif" font-size="10.50">modraddata.f90</text>
+</g>
+<!-- sourcefile~case_dycoms_rf01.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~case_dycoms_rf01.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/case_dycoms_rf01.f90.html" xlink:title="case_dycoms_rf01.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="263.79,-106.27 133.77,-106.27 133.77,-82 263.79,-82 263.79,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-90.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">case_dycoms_rf01.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~case_dycoms_rf01.f90&#45;&gt;sourcefile~modraddata.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~case_dycoms_rf01.f90&#45;&gt;sourcefile~modraddata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M133.34,-84.99C125.39,-83.86 117.29,-82.71 109.42,-81.59"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="109.99,-78.13 99.59,-80.19 109,-85.06 109.99,-78.13"/>
+</g>
+<!-- sourcefile~modbldiag.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~modbldiag.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/modbldiag.f90.html" xlink:title="modbldiag.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="243.16,-25.27 154.4,-25.27 154.4,-1 243.16,-1 243.16,-25.27"/>
+<text xml:space="preserve" text-anchor="middle" x="198.78" y="-9.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modbldiag.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modbldiag.f90&#45;&gt;sourcefile~modraddata.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~modbldiag.f90&#45;&gt;sourcefile~modraddata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M166.78,-25.71C144.89,-34.59 115.32,-46.59 91.39,-56.3"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="90.2,-53 82.25,-60 92.83,-59.49 90.2,-53"/>
+</g>
+<!-- sourcefile~modradiation.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~modradiation.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/modradiation.f90.html" xlink:title="modradiation.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="536.58,-146.27 432.81,-146.27 432.81,-122 536.58,-122 536.58,-146.27"/>
+<text xml:space="preserve" text-anchor="middle" x="484.69" y="-130.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modradiation.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modradiation.f90&#45;&gt;sourcefile~modraddata.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~modradiation.f90&#45;&gt;sourcefile~modraddata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M432.56,-137.78C363.49,-141.27 237.12,-142.54 133.77,-115.14 114.53,-110.03 94.54,-100.23 78.9,-91.37"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="81.01,-88.55 70.61,-86.52 77.47,-94.59 81.01,-88.55"/>
+</g>
+<!-- sourcefile~modcases.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~modcases.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/modcases.f90.html" xlink:title="modcases.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="389.31,-106.27 303.54,-106.27 303.54,-82 389.31,-82 389.31,-106.27"/>
+<text xml:space="preserve" text-anchor="middle" x="346.43" y="-90.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modcases.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modradiation.f90&#45;&gt;sourcefile~modcases.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~modradiation.f90&#45;&gt;sourcefile~modcases.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M440.95,-121.59C428.15,-117.83 413.94,-113.66 400.56,-109.73"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="401.58,-106.38 391,-106.93 399.61,-113.1 401.58,-106.38"/>
+</g>
+<!-- sourcefile~modstartup.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~modstartup.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/modstartup.f90.html" xlink:title="modstartup.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="393.06,-64.27 299.79,-64.27 299.79,-40 393.06,-40 393.06,-64.27"/>
+<text xml:space="preserve" text-anchor="middle" x="346.43" y="-48.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modstartup.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modstartup.f90&#45;&gt;sourcefile~modraddata.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~modstartup.f90&#45;&gt;sourcefile~modraddata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M299.57,-55.39C248.3,-59.04 165.12,-64.95 109,-68.93"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="109.05,-65.42 99.32,-69.62 109.54,-72.4 109.05,-65.42"/>
+</g>
+<!-- sourcefile~modcases.f90&#45;&gt;sourcefile~case_dycoms_rf01.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~modcases.f90&#45;&gt;sourcefile~case_dycoms_rf01.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M303.3,-94.14C294.48,-94.14 284.93,-94.14 275.32,-94.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="275.56,-90.64 265.56,-94.14 275.56,-97.64 275.56,-90.64"/>
+</g>
+<!-- sourcefile~modstatsdump.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~modstatsdump.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/modstatsdump.f90.html" xlink:title="modstatsdump.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="540.33,-24.27 429.06,-24.27 429.06,0 540.33,0 540.33,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="484.69" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modstatsdump.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modstatsdump.f90&#45;&gt;sourcefile~modbldiag.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~modstatsdump.f90&#45;&gt;sourcefile~modbldiag.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M428.62,-12.33C378.5,-12.51 304.91,-12.76 254.81,-12.94"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="255.05,-9.44 245.06,-12.98 255.07,-16.44 255.05,-9.44"/>
+</g>
+<!-- sourcefile~program.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~program.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/program.f90.html" xlink:title="program.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="653.85,-86.27 576.33,-86.27 576.33,-62 653.85,-62 653.85,-86.27"/>
+<text xml:space="preserve" text-anchor="middle" x="615.09" y="-70.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">program.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modradiation.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modradiation.f90</title>
+<path fill="none" stroke="#00ffff" stroke-dasharray="5,2" d="M587.17,-86.71C568.51,-95.43 543.42,-107.16 522.86,-116.77"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="521.52,-113.53 513.95,-120.93 524.49,-119.87 521.52,-113.53"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modstartup.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modstartup.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M575.85,-83.24C550.44,-88.51 516.26,-94.11 485.69,-94.14"/>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M483.69,-94.14C465.57,-94.15 423.59,-80.4 390.97,-68.63"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="392.34,-65.41 381.74,-65.26 389.94,-71.98 392.34,-65.41"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modcases.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modcases.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M483.69,-94.14C456.53,-94.15 426.32,-94.16 401.26,-94.15"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="401.29,-90.65 391.29,-94.15 401.29,-97.65 401.29,-90.65"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modstatsdump.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modstatsdump.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M593.51,-61.67C578.94,-53.1 558.78,-41.76 540.33,-33.13 537.4,-31.76 534.34,-30.41 531.25,-29.09"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="532.66,-25.88 522.08,-25.32 530,-32.36 532.66,-25.88"/>
+</g>
+<!-- sourcefile~tests.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~tests.f90</title>
+<g id="a_sourcefile~~modraddata.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/tests.f90.html" xlink:title="tests.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="512.96,-66.27 456.44,-66.27 456.44,-42 512.96,-42 512.96,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="484.69" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tests.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~tests.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~tests.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M575.91,-68.19C559.74,-65.67 540.9,-62.73 524.64,-60.2"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="525.24,-56.75 514.82,-58.67 524.17,-63.67 525.24,-56.75"/>
+</g>
+<!-- sourcefile~tests.f90&#45;&gt;sourcefile~modstartup.f90 -->
+<g id="sourcefile~~modraddata.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~tests.f90&#45;&gt;sourcefile~modstartup.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M456.12,-53.73C441.38,-53.51 422.66,-53.24 404.93,-52.98"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="405.04,-49.48 394.99,-52.83 404.93,-56.48 405.04,-49.48"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilemodraddataf90AfferentGraph = svgPanZoom('#sourcefilemodraddataf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!&gt; Radiation switches, parameters and fields (subset of DALES dev 075ac4e modraddata).</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="k">module </span><span class="n">modraddata</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="w">  </span><span class="k">implicit none</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="k">  save</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="k">  private</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="k">  public</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">irad_none</span><span class="p">,</span><span class="w"> </span><span class="n">irad_par</span><span class="p">,</span><span class="w"> </span><span class="n">iradiation</span><span class="p">,</span><span class="w"> </span><span class="n">timerad</span><span class="p">,</span><span class="w"> </span><span class="n">rad_longw</span><span class="p">,</span><span class="w"> </span><span class="n">rad_shortw</span><span class="p">,</span><span class="w"> </span><span class="n">rad_ls</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="w">            </span><span class="n">rad_absorber</span><span class="p">,</span><span class="w"> </span><span class="n">rad_absorber_sv</span><span class="p">,</span><span class="w"> </span><span class="n">rka</span><span class="p">,</span><span class="w"> </span><span class="n">dlwtop</span><span class="p">,</span><span class="w"> </span><span class="n">dlwbot</span><span class="p">,</span><span class="w"> </span><span class="n">thlprad</span><span class="p">,</span><span class="w"> </span><span class="n">lwd</span><span class="p">,</span><span class="w"> </span><span class="n">lwu</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="w">  </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">irad_none</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">     </span><span class="c">!&lt; no radiation</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="w">  </span><span class="kt">integer</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">irad_par</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="w">     </span><span class="c">!&lt; parametrised longwave (DALES radpar)</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="w">  </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iradiation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">irad_none</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="w">  </span><span class="kt">real</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">timerad</span><span class="w">    </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="w">              </span><span class="c">!&lt; update interval [s]; 0 = every step</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="w">  </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rad_longw</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span><span class="w">          </span><span class="c">!&lt; longwave on</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="w">  </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rad_shortw</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span><span class="w">         </span><span class="c">!&lt; not supported: aborts</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="w">  </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rad_ls</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span><span class="w">         </span><span class="c">!&lt; DALES compatibility only (thlpcar is applied in forces)</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="w">  </span><span class="kt">character</span><span class="p">(</span><span class="mi">16</span><span class="p">)</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rad_absorber</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'ql'</span><span class="w">    </span><span class="c">!&lt; absorber: 'ql' (liquid water) or 'sv' (scalar rad_absorber_sv)</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="w">  </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">rad_absorber_sv</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">          </span><span class="c">!&lt; scalar index of the absorber if rad_absorber = 'sv'; required</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="w">  </span><span class="kt">real</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">rka</span><span class="w">        </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="w">              </span><span class="c">!&lt; extinction coefficient kappa [m2/kg]; required (&gt; 0)</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="w">  </span><span class="kt">real</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">dlwtop</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="w">              </span><span class="c">!&lt; F0 [W/m2]; dlwtop or dlwbot required (&gt; 0)</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="w">  </span><span class="kt">real</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">dlwbot</span><span class="w">     </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="w">              </span><span class="c">!&lt; F1 [W/m2]</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="w">  </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">thlprad</span><span class="p">(:,:,:)</span><span class="w">     </span><span class="c">!&lt; radiative thl tendency [K/s] (ib:ie,jb:je,kb:ke)</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="w">  </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lwd</span><span class="p">(:,:,:)</span><span class="w">         </span><span class="c">!&lt; F0 term of net upward LW flux at faces [W/m2] (kb:ke+1)</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="w">  </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">lwu</span><span class="p">(:,:,:)</span><span class="w">         </span><span class="c">!&lt; F1 term of net upward LW flux at faces [W/m2] (kb:ke+1)</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="k">end module </span><span class="n">modraddata</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2027 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2027-01-02 18:22 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

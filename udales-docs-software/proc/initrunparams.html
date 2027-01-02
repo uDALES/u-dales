@@ -1,0 +1,873 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>initrunparams &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>initrunparams
+      <small>Subroutine</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for procedures.">11 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/modstartup.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/modstartup.f90.html'>modstartup.f90</a></li>
+                <li class="breadcrumb-item"><a href='../module/modstartup.html'>modstartup</a></li>
+            <li class="breadcrumb-item active" aria-current="page">initrunparams</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/initrunparams.html#src">initrunparams</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  subroutine initrunparams()  
+</h2>
+    
+
+
+
+    <h3>Arguments</h3>
+    <em>None</em>
+    <br>
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~initrunparams~~CallsGraph Pages: 1 -->
+<svg id="procinitrunparamsCallsGraph" width="641pt" height="777pt"
+ viewBox="0.00 0.00 641.00 777.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~initrunparams~~CallsGraph" class="graph" transform="scale(0.97888 0.97888) rotate(0) translate(4 789.71)">
+<title>proc~~initrunparams~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-789.71 650.83,-789.71 650.83,4 -4,4"/>
+<!-- proc~initrunparams -->
+<g id="proc~~initrunparams~~CallsGraph_node1" class="node">
+<title>proc~initrunparams</title>
+<polygon fill="none" stroke="black" points="86.52,-423.27 0,-423.27 0,-399 86.52,-399 86.52,-423.27"/>
+<text xml:space="preserve" text-anchor="middle" x="43.26" y="-407.53" font-family="Helvetica,sans-Serif" font-size="10.50">initrunparams</text>
+</g>
+<!-- mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_node2" class="node">
+<title>mpi_bcast</title>
+<polygon fill="#777777" stroke="#777777" points="646.83,-444.27 581.31,-444.27 581.31,-420 646.83,-420 646.83,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="614.07" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_bcast</text>
+</g>
+<!-- proc~initrunparams&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge1" class="edge">
+<title>proc~initrunparams&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ff0000" d="M49.82,-423.56C73.84,-475.5 174.48,-675.75 328.29,-747.13 415.78,-787.74 470.28,-807.74 545.31,-747.13 590.89,-710.32 607.25,-522.8 611.69,-455.9"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="615.17,-456.25 612.31,-446.05 608.19,-455.81 615.17,-456.25"/>
+</g>
+<!-- proc~broadcast_config_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node3" class="node">
+<title>proc~broadcast_config_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node3"><a xlink:href="../proc/broadcast_config_parameters.html" xlink:title="broadcast_config_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="292.29,-423.27 122.52,-423.27 122.52,-399 292.29,-399 292.29,-423.27"/>
+<text xml:space="preserve" text-anchor="middle" x="207.41" y="-407.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_config_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~initrunparams&#45;&gt;proc~broadcast_config_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge2" class="edge">
+<title>proc~initrunparams&#45;&gt;proc~broadcast_config_parameters</title>
+<path fill="none" stroke="#ff0000" d="M86.86,-411.13C94.34,-411.13 102.4,-411.13 110.66,-411.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="110.51,-414.64 120.51,-411.14 110.51,-407.64 110.51,-414.64"/>
+</g>
+<!-- proc~read_namelist_inputs -->
+<g id="proc~~initrunparams~~CallsGraph_node4" class="node">
+<title>proc~read_namelist_inputs</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node4"><a xlink:href="../proc/read_namelist_inputs.html" xlink:title="read_namelist_inputs">
+<polygon fill="#d9534f" stroke="#d9534f" points="269.42,-66.27 145.4,-66.27 145.4,-42 269.42,-42 269.42,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="207.41" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">read_namelist_inputs</text>
+</a>
+</g>
+</g>
+<!-- proc~initrunparams&#45;&gt;proc~read_namelist_inputs -->
+<g id="proc~~initrunparams~~CallsGraph_edge3" class="edge">
+<title>proc~initrunparams&#45;&gt;proc~read_namelist_inputs</title>
+<path fill="none" stroke="#ff0000" d="M49.84,-398.85C73.42,-346.93 165.08,-145.12 196.09,-76.85"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="199.1,-78.67 200.05,-68.12 192.73,-75.78 199.1,-78.67"/>
+</g>
+<!-- proc~broadcast_bc_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node5" class="node">
+<title>proc~broadcast_bc_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node5"><a xlink:href="../proc/broadcast_bc_parameters.html" xlink:title="broadcast_bc_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="511.56,-738.27 362.04,-738.27 362.04,-714 511.56,-714 511.56,-738.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-722.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_bc_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_bc_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge4" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_bc_parameters</title>
+<path fill="none" stroke="#00ff00" d="M209.41,-423.6C213.8,-469.28 235.48,-628.81 328.29,-705.13 335.05,-710.7 342.86,-714.94 351.13,-718.15"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="349.76,-721.39 360.35,-721.22 351.96,-714.74 349.76,-721.39"/>
+</g>
+<!-- proc~broadcast_chemistry_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node6" class="node">
+<title>proc~broadcast_chemistry_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node6"><a xlink:href="../proc/broadcast_chemistry_parameters.html" xlink:title="broadcast_chemistry_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="531.44,-696.27 342.17,-696.27 342.17,-672 531.44,-672 531.44,-696.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-680.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_chemistry_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_chemistry_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge5" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_chemistry_parameters</title>
+<path fill="none" stroke="#00ff00" d="M210.31,-423.54C217.37,-464.94 245.99,-599.28 328.29,-663.13 329.6,-664.16 330.96,-665.13 332.34,-666.06"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="330.16,-668.85 340.57,-670.84 333.68,-662.79 330.16,-668.85"/>
+</g>
+<!-- proc~broadcast_domain_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node7" class="node">
+<title>proc~broadcast_domain_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node7"><a xlink:href="../proc/broadcast_domain_parameters.html" xlink:title="broadcast_domain_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="525.44,-654.27 348.17,-654.27 348.17,-630 525.44,-630 525.44,-654.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-638.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_domain_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_domain_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge6" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_domain_parameters</title>
+<path fill="none" stroke="#00ff00" d="M211.54,-423.53C221.55,-460.32 256.32,-569.49 328.29,-621.13 331.17,-623.2 334.2,-625.08 337.35,-626.79"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="335.83,-629.94 346.36,-631.02 338.8,-623.6 335.83,-629.94"/>
+</g>
+<!-- proc~broadcast_driver_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node8" class="node">
+<title>proc~broadcast_driver_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node8"><a xlink:href="../proc/broadcast_driver_parameters.html" xlink:title="broadcast_driver_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="520.94,-612.27 352.67,-612.27 352.67,-588 520.94,-588 520.94,-612.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-596.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_driver_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_driver_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge7" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_driver_parameters</title>
+<path fill="none" stroke="#00ff00" d="M213.43,-423.75C226.8,-455.56 266.53,-539.38 328.29,-579.13 332.54,-581.87 337.07,-584.27 341.77,-586.36"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="340.31,-589.55 350.9,-589.93 342.86,-583.03 340.31,-589.55"/>
+</g>
+<!-- proc~broadcast_dynamics_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node9" class="node">
+<title>proc~broadcast_dynamics_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node9"><a xlink:href="../proc/broadcast_dynamics_parameters.html" xlink:title="broadcast_dynamics_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="530.69,-570.27 342.92,-570.27 342.92,-546 530.69,-546 530.69,-570.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-554.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_dynamics_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_dynamics_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge8" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_dynamics_parameters</title>
+<path fill="none" stroke="#00ff00" d="M216.26,-423.57C233.26,-449.34 276.13,-508.53 328.29,-537.13 331.01,-538.63 333.82,-540.01 336.7,-541.3"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="335.38,-544.54 345.96,-545 337.97,-538.04 335.38,-544.54"/>
+</g>
+<!-- proc~broadcast_energybalance_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node10" class="node">
+<title>proc~broadcast_energybalance_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node10"><a xlink:href="../proc/broadcast_energybalance_parameters.html" xlink:title="broadcast_energybalance_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="545.31,-528.27 328.29,-528.27 328.29,-504 545.31,-504 545.31,-528.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-512.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_energybalance_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_energybalance_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge9" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_energybalance_parameters</title>
+<path fill="none" stroke="#00ff00" d="M222,-423.6C243.09,-442.22 285.72,-477.04 328.29,-495.13 332.62,-496.98 337.12,-498.66 341.71,-500.19"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="340.54,-503.49 351.12,-503.08 342.59,-496.8 340.54,-503.49"/>
+</g>
+<!-- proc~broadcast_heatpump_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node11" class="node">
+<title>proc~broadcast_heatpump_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node11"><a xlink:href="../proc/broadcast_heatpump_parameters.html" xlink:title="broadcast_heatpump_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="532.56,-486.27 341.04,-486.27 341.04,-462 532.56,-462 532.56,-486.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-470.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_heatpump_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_heatpump_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge10" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_heatpump_parameters</title>
+<path fill="none" stroke="#00ff00" d="M240.32,-423.73C264.25,-432.82 297.96,-444.91 328.29,-453.13 336.11,-455.26 344.31,-457.26 352.54,-459.11"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="351.76,-462.52 362.28,-461.23 353.25,-455.68 351.76,-462.52"/>
+</g>
+<!-- proc~broadcast_inlet_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node12" class="node">
+<title>proc~broadcast_inlet_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node12"><a xlink:href="../proc/broadcast_inlet_parameters.html" xlink:title="broadcast_inlet_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="516.81,-444.27 356.79,-444.27 356.79,-420 516.81,-420 516.81,-444.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-428.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_inlet_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_inlet_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge11" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_inlet_parameters</title>
+<path fill="none" stroke="#00ff00" d="M292.76,-418.92C309.86,-420.5 327.92,-422.17 345.23,-423.77"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="344.7,-427.24 354.98,-424.67 345.34,-420.27 344.7,-427.24"/>
+</g>
+<!-- proc~broadcast_namsubgrid_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node13" class="node">
+<title>proc~broadcast_namsubgrid_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node13"><a xlink:href="../proc/broadcast_namsubgrid_parameters.html" xlink:title="broadcast_namsubgrid_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="537.06,-402.27 336.54,-402.27 336.54,-378 537.06,-378 537.06,-402.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-386.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_namsubgrid_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_namsubgrid_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge12" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_namsubgrid_parameters</title>
+<path fill="none" stroke="#00ff00" d="M292.76,-403.35C303.26,-402.37 314.13,-401.37 324.96,-400.37"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="325.07,-403.88 334.71,-399.47 324.43,-396.91 325.07,-403.88"/>
+</g>
+<!-- proc~broadcast_output_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node14" class="node">
+<title>proc~broadcast_output_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node14"><a xlink:href="../proc/broadcast_output_parameters.html" xlink:title="broadcast_output_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="522.44,-360.27 351.17,-360.27 351.17,-336 522.44,-336 522.44,-360.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-344.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_output_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_output_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge13" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_output_parameters</title>
+<path fill="none" stroke="#00ff00" d="M240.32,-398.54C264.25,-389.45 297.96,-377.36 328.29,-369.13 336.11,-367.01 344.31,-365.01 352.54,-363.16"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="353.25,-366.59 362.28,-361.04 351.76,-359.75 353.25,-366.59"/>
+</g>
+<!-- proc~broadcast_physics_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node15" class="node">
+<title>proc~broadcast_physics_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node15"><a xlink:href="../proc/broadcast_physics_parameters.html" xlink:title="broadcast_physics_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="524.69,-318.27 348.92,-318.27 348.92,-294 524.69,-294 524.69,-318.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-302.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_physics_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_physics_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge14" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_physics_parameters</title>
+<path fill="none" stroke="#00ff00" d="M222,-398.67C243.09,-380.05 285.72,-345.23 328.29,-327.13 332.62,-325.29 337.12,-323.61 341.71,-322.08"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="342.59,-325.47 351.12,-319.19 340.54,-318.78 342.59,-325.47"/>
+</g>
+<!-- proc~broadcast_purifs_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node16" class="node">
+<title>proc~broadcast_purifs_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node16"><a xlink:href="../proc/broadcast_purifs_parameters.html" xlink:title="broadcast_purifs_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="520.19,-276.27 353.42,-276.27 353.42,-252 520.19,-252 520.19,-276.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-260.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_purifs_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_purifs_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge15" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_purifs_parameters</title>
+<path fill="none" stroke="#00ff00" d="M216.26,-398.7C233.26,-372.93 276.13,-313.74 328.29,-285.13 332.72,-282.7 337.4,-280.55 342.21,-278.64"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="343.25,-281.99 351.51,-275.36 340.92,-275.39 343.25,-281.99"/>
+</g>
+<!-- proc~broadcast_run_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node17" class="node">
+<title>proc~broadcast_run_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node17"><a xlink:href="../proc/broadcast_run_parameters.html" xlink:title="broadcast_run_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="514.19,-234.27 359.42,-234.27 359.42,-210 514.19,-210 514.19,-234.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-218.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_run_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_run_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge16" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_run_parameters</title>
+<path fill="none" stroke="#00ff00" d="M213.43,-398.52C226.8,-366.71 266.53,-282.89 328.29,-243.13 334.52,-239.12 341.35,-235.85 348.44,-233.17"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="349.16,-236.62 357.55,-230.15 346.96,-229.98 349.16,-236.62"/>
+</g>
+<!-- proc~broadcast_scalars_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node18" class="node">
+<title>proc~broadcast_scalars_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node18"><a xlink:href="../proc/broadcast_scalars_parameters.html" xlink:title="broadcast_scalars_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="523.94,-192.27 349.67,-192.27 349.67,-168 523.94,-168 523.94,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_scalars_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_scalars_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge17" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_scalars_parameters</title>
+<path fill="none" stroke="#00ff00" d="M211.54,-398.74C221.55,-361.95 256.32,-252.78 328.29,-201.13 331.7,-198.69 335.31,-196.51 339.08,-194.57"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="340.28,-197.87 347.97,-190.59 337.42,-191.48 340.28,-197.87"/>
+</g>
+<!-- proc~broadcast_trees_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node19" class="node">
+<title>proc~broadcast_trees_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node19"><a xlink:href="../proc/broadcast_trees_parameters.html" xlink:title="broadcast_trees_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="518.31,-150.27 355.29,-150.27 355.29,-126 518.31,-126 518.31,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_trees_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_trees_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge18" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_trees_parameters</title>
+<path fill="none" stroke="#00ff00" d="M210.31,-398.73C217.37,-357.33 245.99,-222.99 328.29,-159.13 333.22,-155.31 338.65,-152.12 344.38,-149.47"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="345.56,-152.76 353.55,-145.81 342.96,-146.26 345.56,-152.76"/>
+</g>
+<!-- proc~broadcast_walls_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_node20" class="node">
+<title>proc~broadcast_walls_parameters</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node20"><a xlink:href="../proc/broadcast_walls_parameters.html" xlink:title="broadcast_walls_parameters">
+<polygon fill="#d9534f" stroke="#d9534f" points="518.31,-108.27 355.29,-108.27 355.29,-84 518.31,-84 518.31,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">broadcast_walls_parameters</text>
+</a>
+</g>
+</g>
+<!-- proc~broadcast_config_parameters&#45;&gt;proc~broadcast_walls_parameters -->
+<g id="proc~~initrunparams~~CallsGraph_edge19" class="edge">
+<title>proc~broadcast_config_parameters&#45;&gt;proc~broadcast_walls_parameters</title>
+<path fill="none" stroke="#00ff00" d="M209.41,-398.67C213.8,-352.99 235.48,-193.46 328.29,-117.14 333.16,-113.13 338.56,-109.82 344.29,-107.07"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="345.56,-110.33 353.49,-103.3 342.91,-103.85 345.56,-110.33"/>
+</g>
+<!-- proc~check_retired_keys -->
+<g id="proc~~initrunparams~~CallsGraph_node21" class="node">
+<title>proc~check_retired_keys</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node21"><a xlink:href="../proc/check_retired_keys.html" xlink:title="check_retired_keys">
+<polygon fill="#d9534f" stroke="#d9534f" points="492.81,-66.27 380.79,-66.27 380.79,-42 492.81,-42 492.81,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">check_retired_keys</text>
+</a>
+</g>
+</g>
+<!-- proc~read_namelist_inputs&#45;&gt;proc~check_retired_keys -->
+<g id="proc~~initrunparams~~CallsGraph_edge20" class="edge">
+<title>proc~read_namelist_inputs&#45;&gt;proc~check_retired_keys</title>
+<path fill="none" stroke="#0000ff" d="M269.64,-54.13C300.34,-54.13 337.57,-54.13 369,-54.13"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="368.78,-57.64 378.78,-54.14 368.78,-50.64 368.78,-57.64"/>
+</g>
+<!-- proc~default_scalar_advection -->
+<g id="proc~~initrunparams~~CallsGraph_node22" class="node">
+<title>proc~default_scalar_advection</title>
+<g id="a_proc~~initrunparams~~CallsGraph_node22"><a xlink:href="../proc/default_scalar_advection.html" xlink:title="default_scalar_advection">
+<polygon fill="#d9534f" stroke="#d9534f" points="508.94,-24.27 364.67,-24.27 364.67,0 508.94,0 508.94,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="436.8" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">default_scalar_advection</text>
+</a>
+</g>
+</g>
+<!-- proc~read_namelist_inputs&#45;&gt;proc~default_scalar_advection -->
+<g id="proc~~initrunparams~~CallsGraph_edge21" class="edge">
+<title>proc~read_namelist_inputs&#45;&gt;proc~default_scalar_advection</title>
+<path fill="none" stroke="#0000ff" d="M269.64,-42.82C296.35,-37.89 328.01,-32.04 356.49,-26.78"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="356.96,-30.26 366.15,-25 355.68,-23.37 356.96,-30.26"/>
+</g>
+<!-- proc~broadcast_bc_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge22" class="edge">
+<title>proc~broadcast_bc_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ff0000" d="M511.97,-723.05C524.31,-719.54 536.08,-713.92 545.31,-705.13 581.65,-670.58 603.3,-515.74 610.43,-455.87"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="613.89,-456.46 611.56,-446.12 606.94,-455.65 613.89,-456.46"/>
+</g>
+<!-- proc~broadcast_chemistry_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge23" class="edge">
+<title>proc~broadcast_chemistry_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ff5400" d="M531.87,-672.65C536.7,-669.99 541.23,-666.85 545.31,-663.13 605.43,-608.33 613.3,-503.31 613.62,-456.13"/>
+<polygon fill="#ff5400" stroke="#ff5400" points="617.12,-456.19 613.56,-446.21 610.12,-456.23 617.12,-456.19"/>
+</g>
+<!-- proc~broadcast_domain_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge24" class="edge">
+<title>proc~broadcast_domain_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ffaa00" d="M525.93,-633.1C532.95,-630.01 539.54,-626.09 545.31,-621.13 595.04,-578.41 608.27,-496.44 611.79,-455.96"/>
+<polygon fill="#ffaa00" stroke="#ffaa00" points="615.28,-456.33 612.51,-446.1 608.29,-455.82 615.28,-456.33"/>
+</g>
+<!-- proc~broadcast_driver_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge25" class="edge">
+<title>proc~broadcast_driver_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ffff00" d="M521.17,-592.24C529.87,-589.04 538.13,-584.77 545.31,-579.13 584.7,-548.19 602.08,-489.08 609.01,-456.02"/>
+<polygon fill="#ffff00" stroke="#ffff00" points="612.45,-456.71 610.9,-446.23 605.57,-455.39 612.45,-456.71"/>
+</g>
+<!-- proc~broadcast_dynamics_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge26" class="edge">
+<title>proc~broadcast_dynamics_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#aaff00" d="M529.92,-545.53C535.32,-543.16 540.51,-540.39 545.31,-537.13 574.93,-517.07 594.5,-479.3 604.69,-454.95"/>
+<polygon fill="#aaff00" stroke="#aaff00" points="607.83,-456.5 608.26,-445.92 601.32,-453.93 607.83,-456.5"/>
+</g>
+<!-- proc~broadcast_energybalance_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge27" class="edge">
+<title>proc~broadcast_energybalance_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#54ff00" d="M524.9,-503.52C531.97,-501.18 538.87,-498.41 545.31,-495.13 565.15,-485.03 583.38,-467.39 595.92,-453.35"/>
+<polygon fill="#54ff00" stroke="#54ff00" points="598.45,-455.77 602.31,-445.9 593.14,-451.21 598.45,-455.77"/>
+</g>
+<!-- proc~broadcast_heatpump_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge28" class="edge">
+<title>proc~broadcast_heatpump_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#00ff00" d="M508.02,-461.55C520.49,-458.99 533.32,-456.15 545.31,-453.13 553.36,-451.11 561.86,-448.69 570.03,-446.24"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="570.9,-449.63 579.43,-443.34 568.84,-442.94 570.9,-449.63"/>
+</g>
+<!-- proc~broadcast_inlet_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge29" class="edge">
+<title>proc~broadcast_inlet_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#00ff55" d="M517.23,-432.13C535.31,-432.13 553.85,-432.13 569.75,-432.13"/>
+<polygon fill="#00ff55" stroke="#00ff55" points="569.31,-435.64 579.31,-432.14 569.31,-428.64 569.31,-435.64"/>
+</g>
+<!-- proc~broadcast_namsubgrid_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge30" class="edge">
+<title>proc~broadcast_namsubgrid_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#00ffa9" d="M508.02,-402.72C520.49,-405.28 533.32,-408.12 545.31,-411.13 553.36,-413.16 561.86,-415.58 570.03,-418.03"/>
+<polygon fill="#00ffa9" stroke="#00ffa9" points="568.84,-421.33 579.43,-420.93 570.9,-414.64 568.84,-421.33"/>
+</g>
+<!-- proc~broadcast_output_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge31" class="edge">
+<title>proc~broadcast_output_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#00ffff" d="M522.66,-360.03C530.52,-362.51 538.19,-365.51 545.31,-369.13 565.15,-379.24 583.38,-396.88 595.92,-410.92"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="593.14,-413.06 602.31,-418.37 598.45,-408.5 593.14,-413.06"/>
+</g>
+<!-- proc~broadcast_physics_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge32" class="edge">
+<title>proc~broadcast_physics_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#00a9ff" d="M525.08,-316.75C532.23,-319.51 539.09,-322.92 545.31,-327.13 574.93,-347.2 594.5,-384.97 604.69,-409.32"/>
+<polygon fill="#00a9ff" stroke="#00a9ff" points="601.32,-410.34 608.26,-418.35 607.83,-407.77 601.32,-410.34"/>
+</g>
+<!-- proc~broadcast_purifs_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge33" class="edge">
+<title>proc~broadcast_purifs_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#0054ff" d="M520.63,-271.83C529.52,-275.06 537.98,-279.38 545.31,-285.13 584.7,-316.08 602.08,-375.19 609.01,-408.25"/>
+<polygon fill="#0054ff" stroke="#0054ff" points="605.57,-408.88 610.9,-418.04 612.45,-407.56 605.57,-408.88"/>
+</g>
+<!-- proc~broadcast_run_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge34" class="edge">
+<title>proc~broadcast_run_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#0000ff" d="M514.59,-226.97C525.8,-230.43 536.51,-235.58 545.31,-243.13 595.04,-285.86 608.27,-367.83 611.79,-408.31"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="608.29,-408.45 612.51,-418.17 615.28,-407.94 608.29,-408.45"/>
+</g>
+<!-- proc~broadcast_scalars_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge35" class="edge">
+<title>proc~broadcast_scalars_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#5400ff" d="M524.41,-188C532.06,-191.28 539.2,-195.56 545.31,-201.13 605.43,-255.94 613.3,-360.96 613.62,-408.14"/>
+<polygon fill="#5400ff" stroke="#5400ff" points="610.12,-408.04 613.56,-418.06 617.12,-408.08 610.12,-408.04"/>
+</g>
+<!-- proc~broadcast_trees_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge36" class="edge">
+<title>proc~broadcast_trees_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#aa00ff" d="M518.81,-143.41C528.61,-146.94 537.8,-151.99 545.31,-159.13 581.65,-193.69 603.3,-348.53 610.43,-408.4"/>
+<polygon fill="#aa00ff" stroke="#aa00ff" points="606.94,-408.62 611.56,-418.15 613.89,-407.81 606.94,-408.62"/>
+</g>
+<!-- proc~broadcast_walls_parameters&#45;&gt;mpi_bcast -->
+<g id="proc~~initrunparams~~CallsGraph_edge37" class="edge">
+<title>proc~broadcast_walls_parameters&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ff00ff" d="M518.75,-101.1C528.62,-104.66 537.84,-109.81 545.31,-117.14 587.04,-158.08 605.8,-342.17 611.28,-408.35"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="607.77,-408.4 612.05,-418.09 614.75,-407.85 607.77,-408.4"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panprocinitrunparamsCallsGraph = svgPanZoom('#procinitrunparamsCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~initrunparams~~CalledByGraph Pages: 1 -->
+<svg id="procinitrunparamsCalledByGraph" width="185pt" height="32pt"
+ viewBox="0.00 0.00 185.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~initrunparams~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~initrunparams~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 180.52,-28.27 180.52,4 -4,4"/>
+<!-- proc~initrunparams -->
+<g id="proc~~initrunparams~~CalledByGraph_node1" class="node">
+<title>proc~initrunparams</title>
+<polygon fill="none" stroke="black" points="176.52,-24.27 90,-24.27 90,0 176.52,0 176.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="133.26" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">initrunparams</text>
+</g>
+<!-- program~udales -->
+<g id="proc~~initrunparams~~CalledByGraph_node2" class="node">
+<title>program~udales</title>
+<g id="a_proc~~initrunparams~~CalledByGraph_node2"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;proc~initrunparams -->
+<g id="proc~~initrunparams~~CalledByGraph_edge1" class="edge">
+<title>program~udales&#45;&gt;proc~initrunparams</title>
+<path fill="none" stroke="#ff0000" d="M54.31,-12.13C61.69,-12.13 70,-12.13 78.37,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="78.22,-15.64 88.22,-12.14 78.22,-8.64 78.22,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">   </span><span class="k">subroutine </span><span class="n">initrunparams</span>
+
+<span class="w">      </span><span class="k">call </span><span class="n">read_namelist_inputs</span>
+<span class="w">      </span><span class="k">call </span><span class="n">broadcast_config_parameters</span>
+
+<span class="w">      </span><span class="n">tnextfac</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dtfac</span>
+<span class="w">      </span><span class="n">tnextEB</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">dtEB</span>
+<span class="w">      </span><span class="n">iangle</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">iangledeg</span><span class="o">*</span><span class="n">pi</span><span class="o">/</span><span class="mi">18</span><span class="mf">0.</span>
+
+<span class="w">      </span><span class="k">allocate</span><span class="w"> </span><span class="p">(</span><span class="n">wsvtop</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nsv</span><span class="p">))</span>
+<span class="w">      </span><span class="n">wsvtop</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wsvtopdum</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nsv</span><span class="p">)</span>
+<span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">nsv</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">call </span><span class="n">MPI_BCAST</span><span class="p">(</span><span class="n">wsvtop</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nsv</span><span class="p">),</span><span class="w"> </span><span class="n">nsv</span><span class="p">,</span><span class="w"> </span><span class="n">MY_REAL</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">comm3d</span><span class="p">,</span><span class="w"> </span><span class="n">mpierr</span><span class="p">)</span>
+<span class="w">      </span><span class="k">call </span><span class="n">MPI_BCAST</span><span class="p">(</span><span class="n">iadv_sv</span><span class="p">(</span><span class="mi">1</span><span class="p">:</span><span class="n">nsv</span><span class="p">),</span><span class="w"> </span><span class="n">nsv</span><span class="p">,</span><span class="w"> </span><span class="n">MPI_INTEGER</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="n">comm3d</span><span class="p">,</span><span class="w"> </span><span class="n">mpierr</span><span class="p">)</span>
+
+<span class="w">   </span><span class="k">end subroutine </span><span class="n">initrunparams</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2027 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2027-01-02 18:22 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

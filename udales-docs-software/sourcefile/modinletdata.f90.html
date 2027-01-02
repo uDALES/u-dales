@@ -1,0 +1,699 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>modinletdata.f90 &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>modinletdata.f90
+      <small>Source File</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.2% of total for source files.">45 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/modinletdata.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+            <li class="breadcrumb-item active" aria-current="page">modinletdata.f90</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#mods-0"
+         aria-expanded="false" aria-controls="mods-0">
+         <h4 class="card-header bg-primary text-white">Modules</h4>
+      </a>
+      <div id="mods-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/modinletdata.html">modinletdata</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../sourcefile/modinletdata.f90.html#src">modinletdata.f90</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    <div class="col-md-9" id='text'>
+      
+      <br>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Files dependent on this one</h3>
+          </div>
+          <div class="card-body">
+            <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: sourcefile~~modinletdata.f90~~AfferentGraph Pages: 1 -->
+<svg id="sourcefilemodinletdataf90AfferentGraph" width="641pt" height="215pt"
+ viewBox="0.00 0.00 641.00 215.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph" class="graph" transform="scale(0.616399 0.616399) rotate(0) translate(4 344.73)">
+<title>sourcefile~~modinletdata.f90~~AfferentGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-344.73 1035.91,-344.73 1035.91,4 -4,4"/>
+<!-- sourcefile~modinletdata.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node1" class="node">
+<title>sourcefile~modinletdata.f90</title>
+<polygon fill="none" stroke="black" points="103.02,-247.27 0,-247.27 0,-223 103.02,-223 103.02,-247.27"/>
+<text xml:space="preserve" text-anchor="middle" x="51.51" y="-231.53" font-family="Helvetica,sans-Serif" font-size="10.50">modinletdata.f90</text>
+</g>
+<!-- sourcefile~in_readnamelists.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node2" class="node">
+<title>sourcefile~in_readnamelists.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node2"><a xlink:href="../sourcefile/in_readnamelists.f90.html" xlink:title="in_readnamelists.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="641.85,-184.27 520.08,-184.27 520.08,-160 641.85,-160 641.85,-184.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.96" y="-168.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">in_readnamelists.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~modinletdata.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge1" class="edge">
+<title>sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~modinletdata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M545.9,-159.57C518.75,-150.55 479.54,-139.71 444.07,-138.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M442.07,-138.13C385.39,-135.62 369.71,-125.41 314.42,-138.13"/>
+</g>
+<!-- sourcefile~modboundary.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node3" class="node">
+<title>sourcefile~modboundary.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node3"><a xlink:href="../sourcefile/modboundary.f90.html" xlink:title="modboundary.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="366.06,-190.27 260.79,-190.27 260.79,-166 366.06,-166 366.06,-190.27"/>
+<text xml:space="preserve" text-anchor="middle" x="313.42" y="-174.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modboundary.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~modboundary.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge8" class="edge">
+<title>sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~modboundary.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M442.07,-138.13C408.78,-136.66 372.7,-149.41 347.42,-160.89"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="346.2,-157.6 338.66,-165.05 349.19,-163.93 346.2,-157.6"/>
+</g>
+<!-- sourcefile~moddriver.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node4" class="node">
+<title>sourcefile~moddriver.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node4"><a xlink:href="../sourcefile/moddriver.f90.html" xlink:title="moddriver.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="224.79,-247.27 139.02,-247.27 139.02,-223 224.79,-223 224.79,-247.27"/>
+<text xml:space="preserve" text-anchor="middle" x="181.9" y="-231.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">moddriver.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~moddriver.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge14" class="edge">
+<title>sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~moddriver.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M522.53,-184.74C509.89,-187.34 496.56,-189.95 484.08,-192.13 397.58,-207.32 296.38,-220.92 236.08,-228.59"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="235.92,-225.08 226.44,-229.8 236.8,-232.02 235.92,-225.08"/>
+</g>
+<!-- sourcefile~modibm.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node7" class="node">
+<title>sourcefile~modibm.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node7"><a xlink:href="../sourcefile/modibm.f90.html" xlink:title="modibm.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="481.08,-110.27 405.06,-110.27 405.06,-86 481.08,-86 481.08,-110.27"/>
+<text xml:space="preserve" text-anchor="middle" x="443.07" y="-94.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modibm.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~modibm.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge21" class="edge">
+<title>sourcefile~in_readnamelists.f90&#45;&gt;sourcefile~modibm.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M548.46,-159.53C539.18,-155.53 529.1,-150.9 520.08,-146.13 515.2,-143.56 492.54,-129.19 473.21,-116.84"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="475.11,-113.9 464.8,-111.45 471.34,-119.79 475.11,-113.9"/>
+</g>
+<!-- sourcefile~modboundary.f90&#45;&gt;sourcefile~modinletdata.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge2" class="edge">
+<title>sourcefile~modboundary.f90&#45;&gt;sourcefile~modinletdata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M283.83,-165.51C251.87,-152.07 202.09,-133.35 182.9,-138.13"/>
+</g>
+<!-- sourcefile~modboundary.f90&#45;&gt;sourcefile~moddriver.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge15" class="edge">
+<title>sourcefile~modboundary.f90&#45;&gt;sourcefile~moddriver.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M284,-190.64C265.7,-198.7 241.66,-209.28 221.62,-218.1"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="220.39,-214.81 212.65,-222.05 223.21,-221.22 220.39,-214.81"/>
+</g>
+<!-- sourcefile~moddriver.f90&#45;&gt;sourcefile~modinletdata.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge3" class="edge">
+<title>sourcefile~moddriver.f90&#45;&gt;sourcefile~modinletdata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M138.86,-235.13C131.11,-235.13 122.86,-235.13 114.66,-235.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="114.66,-231.64 104.66,-235.14 114.66,-238.64 114.66,-231.64"/>
+</g>
+<!-- sourcefile~modstartup.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node5" class="node">
+<title>sourcefile~modstartup.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node5"><a xlink:href="../sourcefile/modstartup.f90.html" xlink:title="modstartup.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="771.12,-222.27 677.85,-222.27 677.85,-198 771.12,-198 771.12,-222.27"/>
+<text xml:space="preserve" text-anchor="middle" x="724.48" y="-206.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modstartup.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modstartup.f90&#45;&gt;sourcefile~modinletdata.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge4" class="edge">
+<title>sourcefile~modstartup.f90&#45;&gt;sourcefile~modinletdata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M312.42,-292.13C235.39,-292.68 148.42,-268.33 97.16,-251.28"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="98.49,-248.04 87.9,-248.15 96.25,-254.67 98.49,-248.04"/>
+</g>
+<!-- sourcefile~modstartup.f90&#45;&gt;sourcefile~in_readnamelists.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge6" class="edge">
+<title>sourcefile~modstartup.f90&#45;&gt;sourcefile~in_readnamelists.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M677.54,-197.8C665.43,-194.55 652.21,-191 639.57,-187.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="640.68,-184.28 630.11,-185.06 638.86,-191.04 640.68,-184.28"/>
+</g>
+<!-- sourcefile~modstartup.f90&#45;&gt;sourcefile~modboundary.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge10" class="edge">
+<title>sourcefile~modstartup.f90&#45;&gt;sourcefile~modboundary.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M677.5,-209.03C649.78,-208.81 613.78,-209.28 581.96,-212.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M579.96,-212.13C517.96,-217.71 505.25,-189.69 444.07,-178.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M442.07,-178.13C421.31,-174.21 398.31,-173.21 377.61,-173.5"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="377.8,-170 367.89,-173.75 377.98,-176.99 377.8,-170"/>
+</g>
+<!-- sourcefile~modstartup.f90&#45;&gt;sourcefile~moddriver.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge16" class="edge">
+<title>sourcefile~modstartup.f90&#45;&gt;sourcefile~moddriver.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M579.96,-212.13C457.2,-223.16 436.98,-305.26 314.42,-292.13"/>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M312.42,-292.13C273.6,-292.41 233.36,-270.63 208.24,-253.91"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="210.54,-251.25 200.32,-248.45 206.56,-257.01 210.54,-251.25"/>
+</g>
+<!-- sourcefile~modstartup.f90&#45;&gt;sourcefile~modibm.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge23" class="edge">
+<title>sourcefile~modstartup.f90&#45;&gt;sourcefile~modibm.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M699.17,-197.61C692.09,-193.62 684.48,-188.97 677.85,-184.13 660.31,-171.35 660.64,-162.01 641.85,-151.13 617.68,-137.15 609.4,-137.32 581.96,-132.13"/>
+</g>
+<!-- sourcefile~modsubgrid.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node8" class="node">
+<title>sourcefile~modsubgrid.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node8"><a xlink:href="../sourcefile/modsubgrid.f90.html" xlink:title="modsubgrid.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="628.72,-264.27 533.2,-264.27 533.2,-240 628.72,-240 628.72,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.96" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modsubgrid.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modstartup.f90&#45;&gt;sourcefile~modsubgrid.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge27" class="edge">
+<title>sourcefile~modstartup.f90&#45;&gt;sourcefile~modsubgrid.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M681.02,-222.74C666.61,-227.01 650.32,-231.85 635.18,-236.34"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="634.44,-232.91 625.85,-239.11 636.43,-239.62 634.44,-232.91"/>
+</g>
+<!-- sourcefile~modtstep.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node6" class="node">
+<title>sourcefile~modtstep.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node6"><a xlink:href="../sourcefile/modtstep.f90.html" xlink:title="modtstep.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="484.08,-24.27 402.06,-24.27 402.06,0 484.08,0 484.08,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="443.07" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modtstep.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modtstep.f90&#45;&gt;sourcefile~modinletdata.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge5" class="edge">
+<title>sourcefile~modtstep.f90&#45;&gt;sourcefile~modinletdata.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M420.53,-24.6C414.31,-28.59 407.7,-33.25 402.06,-38.13 357.39,-76.82 372.02,-124.88 314.42,-138.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M312.42,-138.13C256.33,-151.04 238.76,-124.21 182.9,-138.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M180.9,-138.13C134.31,-149.75 92.4,-189.5 69.89,-214.36"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="67.48,-211.81 63.5,-221.64 72.73,-216.43 67.48,-211.81"/>
+</g>
+<!-- sourcefile~modibm.f90&#45;&gt;sourcefile~modboundary.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge9" class="edge">
+<title>sourcefile~modibm.f90&#45;&gt;sourcefile~modboundary.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M421.9,-110.77C415.48,-114.91 408.4,-119.62 402.06,-124.13 385.55,-135.89 383.19,-141.3 366.06,-152.13 361.53,-155 356.64,-157.8 351.73,-160.44"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="350.38,-157.2 343.11,-164.91 353.6,-163.42 350.38,-157.2"/>
+</g>
+<!-- sourcefile~modsubgrid.f90&#45;&gt;sourcefile~modboundary.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge11" class="edge">
+<title>sourcefile~modsubgrid.f90&#45;&gt;sourcefile~modboundary.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M548.46,-239.53C539.18,-235.53 529.1,-230.9 520.08,-226.13 484.76,-207.46 483.33,-185.55 444.07,-178.13"/>
+</g>
+<!-- sourcefile~program.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node9" class="node">
+<title>sourcefile~program.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node9"><a xlink:href="../sourcefile/program.f90.html" xlink:title="program.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="1031.91,-144.27 954.39,-144.27 954.39,-120 1031.91,-120 1031.91,-144.27"/>
+<text xml:space="preserve" text-anchor="middle" x="993.15" y="-128.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">program.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modboundary.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge12" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modboundary.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M723.48,-330.13C661.14,-321.82 644.3,-338.57 581.96,-330.13"/>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M579.96,-330.13C477.96,-316.34 378.23,-236.33 335.78,-198.26"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="338.25,-195.77 328.5,-191.62 333.53,-200.95 338.25,-195.77"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~moddriver.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge17" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~moddriver.f90</title>
+<path fill="none" stroke="#00ff66" stroke-dasharray="5,2" d="M579.96,-330.13C438.42,-315.93 391.42,-362.46 260.79,-306.13 235.7,-295.32 213.38,-272.96 199.13,-256.2"/>
+<polygon fill="#00ff66" stroke="#00ff66" points="202.08,-254.28 193.04,-248.75 196.66,-258.71 202.08,-254.28"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modstartup.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge18" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modstartup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M989.53,-144.76C980.56,-184.12 946.86,-303.5 863.75,-330.13"/>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M861.75,-330.13C833.11,-339.31 771.45,-268.13 741.91,-231.29"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="745.03,-229.59 736.08,-223.92 739.54,-233.93 745.03,-229.59"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modtstep.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge20" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modtstep.f90</title>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M980.24,-119.62C966.53,-105.9 942.74,-84.1 918.39,-71.13 839.47,-29.13 814.1,-2.31 725.48,-14.13"/>
+<path fill="none" stroke="#cc00ff" stroke-dasharray="5,2" d="M723.48,-14.13C644.03,-16.21 551.82,-14.81 495.74,-13.53"/>
+<polygon fill="#cc00ff" stroke="#cc00ff" points="495.93,-10.04 485.85,-13.3 495.76,-17.03 495.93,-10.04"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modibm.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge25" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modibm.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M954.11,-136.8C881.15,-144.72 716.84,-157.61 581.96,-132.13"/>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modsubgrid.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge29" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modsubgrid.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M861.75,-330.13C804.08,-348.62 785.52,-338.15 725.48,-330.13"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M723.48,-330.13C677.17,-323.95 631.22,-292.8 604.76,-271.79"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="607.06,-269.15 597.1,-265.53 602.63,-274.56 607.06,-269.15"/>
+</g>
+<!-- sourcefile~tests.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node10" class="node">
+<title>sourcefile~tests.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node10"><a xlink:href="../sourcefile/tests.f90.html" xlink:title="tests.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="891.01,-203.27 834.49,-203.27 834.49,-179 891.01,-179 891.01,-203.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.75" y="-187.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">tests.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~tests.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge31" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~tests.f90</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M964.92,-144.65C946.37,-153.17 921.56,-164.57 901.16,-173.95"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="899.95,-170.65 892.32,-178.01 902.87,-177.01 899.95,-170.65"/>
+</g>
+<!-- sourcefile~out_instants.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node12" class="node">
+<title>sourcefile~out_instants.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node12"><a xlink:href="../sourcefile/out_instants.f90.html" xlink:title="out_instants.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="628.72,-104.27 533.2,-104.27 533.2,-80 628.72,-80 628.72,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="580.96" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">out_instants.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~out_instants.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge33" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~out_instants.f90</title>
+<path fill="none" stroke="#00ff00" stroke-dasharray="5,2" d="M723.48,-14.13C677.17,-20.32 631.22,-51.47 604.76,-72.48"/>
+<polygon fill="#00ff00" stroke="#00ff00" points="602.63,-69.71 597.1,-78.74 607.06,-75.12 602.63,-69.71"/>
+</g>
+<!-- sourcefile~out_stats.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node13" class="node">
+<title>sourcefile~out_stats.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node13"><a xlink:href="../sourcefile/out_stats.f90.html" xlink:title="out_stats.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="763.99,-302.27 684.97,-302.27 684.97,-278 763.99,-278 763.99,-302.27"/>
+<text xml:space="preserve" text-anchor="middle" x="724.48" y="-286.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">out_stats.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~out_stats.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge34" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~out_stats.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M861.75,-330.13C843.69,-335.92 798.12,-320.31 764.63,-306.92"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="766.22,-303.79 755.64,-303.26 763.58,-310.27 766.22,-303.79"/>
+</g>
+<!-- sourcefile~modstatsdump.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node14" class="node">
+<title>sourcefile~modstatsdump.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node14"><a xlink:href="../sourcefile/modstatsdump.f90.html" xlink:title="modstatsdump.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="918.39,-104.27 807.12,-104.27 807.12,-80 918.39,-80 918.39,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="862.75" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modstatsdump.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~program.f90&#45;&gt;sourcefile~modstatsdump.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge36" class="edge">
+<title>sourcefile~program.f90&#45;&gt;sourcefile~modstatsdump.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M953.97,-120.24C941.73,-116.43 927.97,-112.14 914.95,-108.08"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="916.27,-104.83 905.68,-105.2 914.19,-111.51 916.27,-104.83"/>
+</g>
+<!-- sourcefile~tests.f90&#45;&gt;sourcefile~in_readnamelists.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge7" class="edge">
+<title>sourcefile~tests.f90&#45;&gt;sourcefile~in_readnamelists.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M723.48,-170.13C700.89,-167 676.08,-166.41 653.62,-166.92"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="653.52,-163.42 643.63,-167.23 653.74,-170.41 653.52,-163.42"/>
+</g>
+<!-- sourcefile~tests.f90&#45;&gt;sourcefile~modboundary.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge13" class="edge">
+<title>sourcefile~tests.f90&#45;&gt;sourcefile~modboundary.f90</title>
+<path fill="none" stroke="#cbff00" stroke-dasharray="5,2" d="M853.23,-178.59C833.02,-149.04 782.98,-77.04 771.12,-71.13 697.69,-34.58 470.35,-31.7 402.06,-77.13 371.28,-97.61 391.96,-125.74 366.06,-152.13 363.34,-154.91 360.27,-157.43 357,-159.73"/>
+<polygon fill="#cbff00" stroke="#cbff00" points="355.44,-156.58 348.75,-164.79 359.1,-162.55 355.44,-156.58"/>
+</g>
+<!-- sourcefile~tests.f90&#45;&gt;sourcefile~modstartup.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge19" class="edge">
+<title>sourcefile~tests.f90&#45;&gt;sourcefile~modstartup.f90</title>
+<path fill="none" stroke="#0066ff" stroke-dasharray="5,2" d="M834.18,-194.98C819.37,-197.04 800.55,-199.67 782.74,-202.15"/>
+<polygon fill="#0066ff" stroke="#0066ff" points="782.45,-198.66 773.03,-203.51 783.42,-205.59 782.45,-198.66"/>
+</g>
+<!-- sourcefile~tests.f90&#45;&gt;sourcefile~modibm.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge26" class="edge">
+<title>sourcefile~tests.f90&#45;&gt;sourcefile~modibm.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M834.13,-186.63C806.62,-182.2 763.18,-175.36 725.48,-170.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M723.48,-170.13C658.98,-161.19 645.96,-144.22 581.96,-132.13"/>
+</g>
+<!-- sourcefile~tests.f90&#45;&gt;sourcefile~modsubgrid.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge30" class="edge">
+<title>sourcefile~tests.f90&#45;&gt;sourcefile~modsubgrid.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M838.62,-203.71C820.72,-212.84 795.04,-224.69 771.12,-231.13 728.18,-242.7 678.12,-247.91 640.28,-250.25"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="640.25,-246.74 630.46,-250.8 640.65,-253.73 640.25,-246.74"/>
+</g>
+<!-- sourcefile~tests.f90&#45;&gt;sourcefile~out_stats.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge35" class="edge">
+<title>sourcefile~tests.f90&#45;&gt;sourcefile~out_stats.f90</title>
+<path fill="none" stroke="#0000ff" stroke-dasharray="5,2" d="M847.55,-203.77C830.16,-218.95 799.51,-244.8 771.12,-264.13 767.22,-266.79 763.03,-269.44 758.83,-271.97"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="757.33,-268.79 750.45,-276.85 760.85,-274.84 757.33,-268.79"/>
+</g>
+<!-- sourcefile~modbldiag.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_node11" class="node">
+<title>sourcefile~modbldiag.f90</title>
+<g id="a_sourcefile~~modinletdata.f90~~AfferentGraph_node11"><a xlink:href="../sourcefile/modbldiag.f90.html" xlink:title="modbldiag.f90">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="768.87,-104.27 680.1,-104.27 680.1,-80 768.87,-80 768.87,-104.27"/>
+<text xml:space="preserve" text-anchor="middle" x="724.48" y="-88.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modbldiag.f90</text>
+</a>
+</g>
+</g>
+<!-- sourcefile~modbldiag.f90&#45;&gt;sourcefile~modibm.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge22" class="edge">
+<title>sourcefile~modbldiag.f90&#45;&gt;sourcefile~modibm.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M702.19,-104.61C674.74,-119.18 625.37,-140.33 581.96,-132.13"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M579.96,-132.13C550.61,-126.59 518.14,-118.54 492.31,-111.66"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="493.33,-108.32 482.76,-109.09 491.51,-115.07 493.33,-108.32"/>
+</g>
+<!-- sourcefile~out_instants.f90&#45;&gt;sourcefile~modibm.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge24" class="edge">
+<title>sourcefile~out_instants.f90&#45;&gt;sourcefile~modibm.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M532.82,-94.22C519.77,-94.79 505.6,-95.42 492.48,-96"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="492.63,-92.49 482.8,-96.43 492.94,-99.48 492.63,-92.49"/>
+</g>
+<!-- sourcefile~out_stats.f90&#45;&gt;sourcefile~modsubgrid.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge28" class="edge">
+<title>sourcefile~out_stats.f90&#45;&gt;sourcefile~modsubgrid.f90</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M684.81,-279.75C670.92,-276.02 654.93,-271.73 639.76,-267.65"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="640.93,-264.34 630.37,-265.13 639.12,-271.11 640.93,-264.34"/>
+</g>
+<!-- sourcefile~modstatsdump.f90&#45;&gt;sourcefile~modbldiag.f90 -->
+<g id="sourcefile~~modinletdata.f90~~AfferentGraph_edge32" class="edge">
+<title>sourcefile~modstatsdump.f90&#45;&gt;sourcefile~modbldiag.f90</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M806.72,-92.13C797.99,-92.13 788.96,-92.13 780.24,-92.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="780.51,-88.64 770.51,-92.14 780.51,-95.64 780.51,-88.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var pansourcefilemodinletdataf90AfferentGraph = svgPanZoom('#sourcefilemodinletdataf90AfferentGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#AfferentGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="AfferentGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="200pt" height="32pt"
+ viewBox="0.00 0.00 200.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 195.52,-28.27 195.52,4 -4,4"/>
+<!-- Source File -->
+<g id="node1" class="node">
+<title>Source File</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Source File</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node2" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="191.52,-24.27 87.75,-24.27 87.75,0 191.52,0 191.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a file to a file which it depends on. A file
+is dependent upon another if the latter must be compiled before the former
+can be.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+          </div>
+        </div>
+<br>
+      <section>
+        <h2><span class="anchor" id="src"></span>Source Code</h2>
+        <div class="hl codehilite"><pre><span></span><a id="ln-1" name="ln-1" href="#ln-1"></a><span class="c">!!</span>
+<a id="ln-2" name="ln-2" href="#ln-2"></a><span class="c">!!  \author Jasper Tomas,TU Delft, 31 March 2014</span>
+<a id="ln-3" name="ln-3" href="#ln-3"></a><span class="c">!!  \par Revision list</span>
+<a id="ln-4" name="ln-4" href="#ln-4"></a><span class="c">!!  \todo Documentation</span>
+<a id="ln-5" name="ln-5" href="#ln-5"></a><span class="c">!</span>
+<a id="ln-6" name="ln-6" href="#ln-6"></a><span class="c">!  This file is part of DALES.</span>
+<a id="ln-7" name="ln-7" href="#ln-7"></a><span class="c">!</span>
+<a id="ln-8" name="ln-8" href="#ln-8"></a><span class="c">! DALES is free software; you can redistribute it and/or modify</span>
+<a id="ln-9" name="ln-9" href="#ln-9"></a><span class="c">! it under the terms of the GNU General Public License as published by</span>
+<a id="ln-10" name="ln-10" href="#ln-10"></a><span class="c">! the Free Software Foundation; either version 3 of the License, or</span>
+<a id="ln-11" name="ln-11" href="#ln-11"></a><span class="c">! (at your option) any later version.</span>
+<a id="ln-12" name="ln-12" href="#ln-12"></a><span class="c">!</span>
+<a id="ln-13" name="ln-13" href="#ln-13"></a><span class="c">! DALES is distributed in the hope that it will be useful,</span>
+<a id="ln-14" name="ln-14" href="#ln-14"></a><span class="c">! but WITHOUT ANY WARRANTY; without even the implied warranty of</span>
+<a id="ln-15" name="ln-15" href="#ln-15"></a><span class="c">! MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the</span>
+<a id="ln-16" name="ln-16" href="#ln-16"></a><span class="c">! GNU General Public License for more details.</span>
+<a id="ln-17" name="ln-17" href="#ln-17"></a><span class="c">!</span>
+<a id="ln-18" name="ln-18" href="#ln-18"></a><span class="c">! You should have received a copy of the GNU General Public License</span>
+<a id="ln-19" name="ln-19" href="#ln-19"></a><span class="c">! along with this program.  If not, see &lt;http://www.gnu.org/licenses/&gt;.</span>
+<a id="ln-20" name="ln-20" href="#ln-20"></a><span class="c">!</span>
+<a id="ln-21" name="ln-21" href="#ln-21"></a><span class="c">!  Copyright 1993-2009 Delft University of Technology, Wageningen University, Utrecht University, KNMI</span>
+<a id="ln-22" name="ln-22" href="#ln-22"></a><span class="c">!</span>
+<a id="ln-23" name="ln-23" href="#ln-23"></a><span class="k">module </span><span class="n">modinletdata</span>
+<a id="ln-24" name="ln-24" href="#ln-24"></a><span class="w">  </span><span class="k">implicit none</span>
+<a id="ln-25" name="ln-25" href="#ln-25"></a><span class="k">  save</span>
+<a id="ln-26" name="ln-26" href="#ln-26"></a>
+<a id="ln-27" name="ln-27" href="#ln-27"></a><span class="k">    </span><span class="kt">real</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ubulk</span><span class="o">=</span><span class="mf">0.</span><span class="w">   </span><span class="c">!&lt; Bulk velocity (to be determined at first time step)</span>
+<a id="ln-28" name="ln-28" href="#ln-28"></a><span class="w">    </span><span class="kt">real</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vbulk</span><span class="o">=</span><span class="mf">0.</span><span class="w">   </span><span class="c">!&lt; Bulk velocity (to be determined at first time step)</span>
+<a id="ln-29" name="ln-29" href="#ln-29"></a><span class="w">    </span><span class="kt">real</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iangle</span><span class="w">    </span><span class="c">!&lt; inflow angle in radians (change with respect to inlet velocity that is read in)</span>
+<a id="ln-30" name="ln-30" href="#ln-30"></a><span class="w">    </span><span class="kt">real</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">iangledeg</span><span class="o">=</span><span class="mf">0.</span><span class="w"> </span><span class="c">!&lt; inflow angle in degrees (change with respect to inlet velocity that is read in)</span>
+<a id="ln-31" name="ln-31" href="#ln-31"></a>
+<a id="ln-32" name="ln-32" href="#ln-32"></a><span class="c">! Inlet driver simulation variables - idriver - ae1212</span>
+<a id="ln-33" name="ln-33" href="#ln-33"></a>
+<a id="ln-34" name="ln-34" href="#ln-34"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storeu0driver</span><span class="p">(:,:,:)</span>
+<a id="ln-35" name="ln-35" href="#ln-35"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storev0driver</span><span class="p">(:,:,:)</span>
+<a id="ln-36" name="ln-36" href="#ln-36"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storew0driver</span><span class="p">(:,:,:)</span>
+<a id="ln-37" name="ln-37" href="#ln-37"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storethl0driver</span><span class="p">(:,:,:)</span>
+<a id="ln-38" name="ln-38" href="#ln-38"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storee120driver</span><span class="p">(:,:,:)</span>
+<a id="ln-39" name="ln-39" href="#ln-39"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storeqt0driver</span><span class="p">(:,:,:)</span>
+<a id="ln-40" name="ln-40" href="#ln-40"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storesv0driver</span><span class="p">(:,:,:,:)</span>
+<a id="ln-41" name="ln-41" href="#ln-41"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storetdriver</span><span class="p">(:)</span>
+<a id="ln-42" name="ln-42" href="#ln-42"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u0driver</span><span class="p">(:,:)</span>
+<a id="ln-43" name="ln-43" href="#ln-43"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v0driver</span><span class="p">(:,:)</span>
+<a id="ln-44" name="ln-44" href="#ln-44"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">u0driverrot</span><span class="p">(:,:)</span>
+<a id="ln-45" name="ln-45" href="#ln-45"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">v0driverrot</span><span class="p">(:,:)</span>
+<a id="ln-46" name="ln-46" href="#ln-46"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">w0driver</span><span class="p">(:,:)</span>
+<a id="ln-47" name="ln-47" href="#ln-47"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">e120driver</span><span class="p">(:,:)</span>
+<a id="ln-48" name="ln-48" href="#ln-48"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">tdriver</span><span class="p">(:)</span>
+<a id="ln-49" name="ln-49" href="#ln-49"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">thl0driver</span><span class="p">(:,:)</span>
+<a id="ln-50" name="ln-50" href="#ln-50"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">qt0driver</span><span class="p">(:,:)</span>
+<a id="ln-51" name="ln-51" href="#ln-51"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">sv0driver</span><span class="p">(:,:,:)</span>
+<a id="ln-52" name="ln-52" href="#ln-52"></a>
+<a id="ln-53" name="ln-53" href="#ln-53"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storeumdriver</span><span class="p">(:,:,:)</span>
+<a id="ln-54" name="ln-54" href="#ln-54"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">umdriver</span><span class="p">(:,:)</span>
+<a id="ln-55" name="ln-55" href="#ln-55"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storevmdriver</span><span class="p">(:,:,:)</span>
+<a id="ln-56" name="ln-56" href="#ln-56"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">vmdriver</span><span class="p">(:,:)</span>
+<a id="ln-57" name="ln-57" href="#ln-57"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storewmdriver</span><span class="p">(:,:,:)</span>
+<a id="ln-58" name="ln-58" href="#ln-58"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">wmdriver</span><span class="p">(:,:)</span>
+<a id="ln-59" name="ln-59" href="#ln-59"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storee12mdriver</span><span class="p">(:,:,:)</span>
+<a id="ln-60" name="ln-60" href="#ln-60"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">e12mdriver</span><span class="p">(:,:)</span>
+<a id="ln-61" name="ln-61" href="#ln-61"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storethlmdriver</span><span class="p">(:,:,:)</span>
+<a id="ln-62" name="ln-62" href="#ln-62"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">thlmdriver</span><span class="p">(:,:)</span>
+<a id="ln-63" name="ln-63" href="#ln-63"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storeqtmdriver</span><span class="p">(:,:,:)</span>
+<a id="ln-64" name="ln-64" href="#ln-64"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">qtmdriver</span><span class="p">(:,:)</span>
+<a id="ln-65" name="ln-65" href="#ln-65"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">storesvmdriver</span><span class="p">(:,:,:,:)</span>
+<a id="ln-66" name="ln-66" href="#ln-66"></a><span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">svmdriver</span><span class="p">(:,:,:)</span>
+<a id="ln-67" name="ln-67" href="#ln-67"></a>
+<a id="ln-68" name="ln-68" href="#ln-68"></a><span class="w">    </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">irecydriver</span>
+<a id="ln-69" name="ln-69" href="#ln-69"></a><span class="w">    </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nstepreaddriver</span><span class="o">=</span><span class="mi">0</span>
+<a id="ln-70" name="ln-70" href="#ln-70"></a>
+<a id="ln-71" name="ln-71" href="#ln-71"></a><span class="w">    </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">chunkreadctr</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="w">             </span><span class="c">! chunk reading counter</span>
+<a id="ln-72" name="ln-72" href="#ln-72"></a><span class="w">    </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">chunkread_s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">              </span><span class="c">! chunk reading loop start</span>
+<a id="ln-73" name="ln-73" href="#ln-73"></a><span class="w">    </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">chunkread_e</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="w">              </span><span class="c">! chunk reading loop end</span>
+<a id="ln-74" name="ln-74" href="#ln-74"></a><span class="w">    </span>
+<a id="ln-75" name="ln-75" href="#ln-75"></a><span class="k">end module</span>
+</pre></div>
+
+      </section>
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2027 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2027-01-02 18:22 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

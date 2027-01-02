@@ -1,0 +1,2089 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>tests_sgs_statistics &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>tests_sgs_statistics
+      <small>Function</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 1.0% of total for procedures.">176 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/tests.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/tests.f90.html'>tests.f90</a></li>
+                <li class="breadcrumb-item"><a href='../module/tests.html'>tests</a></li>
+            <li class="breadcrumb-item active" aria-current="page">tests_sgs_statistics</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+  
+  <div class="row">
+    <div class="col-md-3 hidden-xs hidden-sm visible-md visible-lg">
+      <div id="sidebar">
+      <h3>Contents</h3>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+    <div class="card card-primary">
+      <div class="card-header text-left"><h3 class="card-title">Source Code</h3></div>
+      <div class="list-group">
+        <a class="list-group-item" href="../proc/tests_sgs_statistics.html#src">tests_sgs_statistics</a>
+      </div>
+    </div>
+
+
+  </div>
+
+    </div>
+    
+    <div class="col-md-9" id='text'>
+    <h2>public  function tests_sgs_statistics()  
+</h2>
+        <div class="card mb-4">
+      <h3 class="card-header card-title bg-light">Uses</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <ul class="list-inline">
+                  <li class="list-inline-item"><a href='../module/modibm.html'>modibm</a></li>
+                  <li class="list-inline-item"><a href='../module/modfields.html'>modfields</a></li>
+                  <li class="list-inline-item"><a href='../module/modsubgrid.html'>modsubgrid</a></li>
+                  <li class="list-inline-item"><a href='../module/stats.html'>stats</a></li>
+                  <li class="list-inline-item"><a href='../module/initfac.html'>initfac</a></li>
+                  <li class="list-inline-item"><a href='../module/modglobal.html'>modglobal</a></li>
+                  <li class="list-inline-item"><a href='../module/modboundary.html'>modboundary</a></li>
+                  <li class="list-inline-item">decomp_2d</li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~tests_sgs_statistics~~UsesGraph Pages: 1 -->
+<svg id="proctests_sgs_statisticsUsesGraph" width="627pt" height="452pt"
+ viewBox="0.00 0.00 627.00 452.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~tests_sgs_statistics~~UsesGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 447.61)">
+<title>proc~~tests_sgs_statistics~~UsesGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-447.61 623.08,-447.61 623.08,4 -4,4"/>
+<!-- proc~tests_sgs_statistics -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node1" class="node">
+<title>proc~tests_sgs_statistics</title>
+<polygon fill="none" stroke="black" points="619.08,-299.61 509.31,-299.61 509.31,-275.34 619.08,-275.34 619.08,-299.61"/>
+<text xml:space="preserve" text-anchor="middle" x="564.19" y="-283.88" font-family="Helvetica,sans-Serif" font-size="10.50">tests_sgs_statistics</text>
+</g>
+<!-- decomp_2d -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node2" class="node">
+<title>decomp_2d</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="176.52,-37.61 102.75,-37.61 102.75,-13.34 176.52,-13.34 176.52,-37.61"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-21.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">decomp_2d</text>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;decomp_2d -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge1" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;decomp_2d</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M561.78,-274.99C555.94,-230.16 529.13,-77.3 431.05,-26.48"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M429.05,-26.48C352.2,13.34 247.63,-0.16 187.82,-13.12"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="187.29,-9.66 178.31,-15.28 188.83,-16.48 187.29,-9.66"/>
+</g>
+<!-- module~initfac -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node3" class="node">
+<title>module~initfac</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node3"><a xlink:href="../module/initfac.html" xlink:title="initfac">
+<polygon fill="#337ab7" stroke="#337ab7" points="457.05,-319.61 403.05,-319.61 403.05,-295.34 457.05,-295.34 457.05,-319.61"/>
+<text xml:space="preserve" text-anchor="middle" x="430.05" y="-303.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initfac</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~initfac -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge2" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~initfac</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M509.07,-295.67C495.42,-297.73 481.08,-299.91 468.46,-301.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="468.29,-298.3 458.93,-303.26 469.34,-305.22 468.29,-298.3"/>
+</g>
+<!-- module~modboundary -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node4" class="node">
+<title>module~modboundary</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node4"><a xlink:href="../module/modboundary.html" xlink:title="modboundary">
+<polygon fill="#337ab7" stroke="#337ab7" points="473.31,-361.61 386.79,-361.61 386.79,-337.34 473.31,-337.34 473.31,-361.61"/>
+<text xml:space="preserve" text-anchor="middle" x="430.05" y="-345.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modboundary</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~modboundary -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge3" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~modboundary</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M536.45,-300.02C516.75,-309.27 489.71,-321.95 467.95,-332.16"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="466.69,-328.89 459.12,-336.31 469.66,-335.23 466.69,-328.89"/>
+</g>
+<!-- module~modfields -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node5" class="node">
+<title>module~modfields</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node5"><a xlink:href="../module/modfields.html" xlink:title="modfields">
+<polygon fill="#337ab7" stroke="#337ab7" points="320.04,-78.61 256.02,-78.61 256.02,-54.34 320.04,-54.34 320.04,-78.61"/>
+<text xml:space="preserve" text-anchor="middle" x="288.03" y="-62.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modfields</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~modfields -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge4" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~modfields</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M429.05,-26.48C420.19,-21.89 368.98,-38.18 331.04,-51.34"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="329.96,-48.01 321.68,-54.62 332.27,-54.62 329.96,-48.01"/>
+</g>
+<!-- module~modglobal -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node6" class="node">
+<title>module~modglobal</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node6"><a xlink:href="../module/modglobal.html" xlink:title="modglobal">
+<polygon fill="#337ab7" stroke="#337ab7" points="322.29,-323.61 253.77,-323.61 253.77,-299.34 322.29,-299.34 322.29,-323.61"/>
+<text xml:space="preserve" text-anchor="middle" x="288.03" y="-307.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modglobal</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~modglobal -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge5" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~modglobal</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M429.05,-267.48C424.05,-267.51 372.6,-284.03 333.5,-296.81"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="332.44,-293.47 324.03,-299.91 334.62,-300.12 332.44,-293.47"/>
+</g>
+<!-- module~modibm -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node7" class="node">
+<title>module~modibm</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node7"><a xlink:href="../module/modibm.html" xlink:title="modibm">
+<polygon fill="#337ab7" stroke="#337ab7" points="457.93,-403.61 402.16,-403.61 402.16,-379.34 457.93,-379.34 457.93,-403.61"/>
+<text xml:space="preserve" text-anchor="middle" x="430.05" y="-387.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modibm</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~modibm -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge6" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~modibm</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M551.92,-299.92C535.74,-317.28 504.44,-349.02 473.31,-370.48 471.54,-371.7 469.69,-372.89 467.79,-374.04"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="466.41,-370.8 459.4,-378.74 469.84,-376.91 466.41,-370.8"/>
+</g>
+<!-- module~modsubgrid -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node8" class="node">
+<title>module~modsubgrid</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node8"><a xlink:href="../module/modsubgrid.html" xlink:title="modsubgrid">
+<polygon fill="#337ab7" stroke="#337ab7" points="325.66,-281.61 250.39,-281.61 250.39,-257.34 325.66,-257.34 325.66,-281.61"/>
+<text xml:space="preserve" text-anchor="middle" x="288.03" y="-265.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modsubgrid</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~modsubgrid -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge7" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~modsubgrid</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M508.82,-275.34C485.07,-271.05 456.8,-267.32 431.05,-267.48"/>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M429.05,-267.48C398.55,-267.67 364.33,-268.15 337.35,-268.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="337.33,-265.1 327.39,-268.76 337.45,-272.09 337.33,-265.1"/>
+</g>
+<!-- module~stats -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node9" class="node">
+<title>module~stats</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node9"><a xlink:href="../module/stats.html" xlink:title="stats">
+<polygon fill="#337ab7" stroke="#337ab7" points="457.05,-218.61 403.05,-218.61 403.05,-194.34 457.05,-194.34 457.05,-218.61"/>
+<text xml:space="preserve" text-anchor="middle" x="430.05" y="-202.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;module~stats -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge8" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;module~stats</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M542.84,-275C521.08,-261.66 486.34,-240.37 461.36,-225.05"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="463.29,-222.14 452.94,-219.89 459.64,-228.1 463.29,-222.14"/>
+</g>
+<!-- module~initfac&#45;&gt;module~modglobal -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge9" class="edge">
+<title>module~initfac&#45;&gt;module~modglobal</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M402.71,-308.23C383.42,-308.78 356.76,-309.54 334.1,-310.19"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="334.09,-306.69 324.2,-310.47 334.29,-313.69 334.09,-306.69"/>
+</g>
+<!-- module~modmpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node11" class="node">
+<title>module~modmpi</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node11"><a xlink:href="../module/modmpi.html" xlink:title="modmpi">
+<polygon fill="#337ab7" stroke="#337ab7" points="167.52,-239.61 111.75,-239.61 111.75,-215.34 167.52,-215.34 167.52,-239.61"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-223.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modmpi</text>
+</a>
+</g>
+</g>
+<!-- module~initfac&#45;&gt;module~modmpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge10" class="edge">
+<title>module~initfac&#45;&gt;module~modmpi</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M402.58,-318.67C368.62,-332.61 311.4,-354.46 289.03,-353.48"/>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M287.03,-353.48C258.07,-352.2 248.91,-349.26 225.27,-332.48 204.1,-317.45 205.53,-306.72 189.27,-286.48 179.14,-273.86 167.63,-259.89 158.35,-248.71"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="161.22,-246.68 152.13,-241.22 155.83,-251.15 161.22,-246.68"/>
+</g>
+<!-- mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node16" class="node">
+<title>mpi</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node16"><a xlink:href="http://www.mpi-forum.org/docs/mpi-3.1/mpi31-report/node410.htm" xlink:title="mpi">
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-219.61 0,-219.61 0,-195.34 54,-195.34 54,-219.61"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-203.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi</text>
+</a>
+</g>
+</g>
+<!-- module~initfac&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge11" class="edge">
+<title>module~initfac&#45;&gt;mpi</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M287.03,-353.48C222.03,-350.61 197.08,-385.84 140.63,-353.48"/>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M138.63,-353.48C117.55,-341.39 107.17,-345.67 90,-328.48 62.08,-300.52 44.17,-257.4 35.11,-230.89"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="38.46,-229.86 32.04,-221.44 31.8,-232.03 38.46,-229.86"/>
+</g>
+<!-- module~modboundary&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge12" class="edge">
+<title>module~modboundary&#45;&gt;mpi</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M405.39,-361.97C378.05,-375.13 331.36,-393.68 289.03,-391.48"/>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M287.03,-391.48C219.9,-387.99 198.95,-386.91 140.63,-353.48"/>
+</g>
+<!-- module~modfields&#45;&gt;decomp_2d -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge13" class="edge">
+<title>module~modfields&#45;&gt;decomp_2d</title>
+<path fill="none" stroke="#00ff3f" stroke-dasharray="5,2" d="M255.62,-57.68C235.86,-52.15 209.98,-44.9 187.78,-38.68"/>
+<polygon fill="#00ff3f" stroke="#00ff3f" points="188.92,-35.37 178.35,-36.04 187.03,-42.11 188.92,-35.37"/>
+</g>
+<!-- module~modibmdata -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node10" class="node">
+<title>module~modibmdata</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node10"><a xlink:href="../module/modibmdata.html" xlink:title="modibmdata">
+<polygon fill="#337ab7" stroke="#337ab7" points="327.91,-443.61 248.14,-443.61 248.14,-419.34 327.91,-419.34 327.91,-443.61"/>
+<text xml:space="preserve" text-anchor="middle" x="288.03" y="-427.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modibmdata</text>
+</a>
+</g>
+</g>
+<!-- module~modibm&#45;&gt;module~modibmdata -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge14" class="edge">
+<title>module~modibm&#45;&gt;module~modibmdata</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M401.72,-399.28C383.98,-404.35 360.32,-411.11 339.26,-417.13"/>
+<polygon fill="#003fff" stroke="#003fff" points="338.32,-413.76 329.67,-419.87 340.25,-420.49 338.32,-413.76"/>
+</g>
+<!-- module~modibm&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge15" class="edge">
+<title>module~modibm&#45;&gt;mpi</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M401.92,-392.31C373.7,-392.98 328.24,-393.52 289.03,-391.48"/>
+</g>
+<!-- module~modsubgriddata -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node13" class="node">
+<title>module~modsubgriddata</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node13"><a xlink:href="../module/modsubgriddata.html" xlink:title="modsubgriddata">
+<polygon fill="#337ab7" stroke="#337ab7" points="189.27,-319.61 90,-319.61 90,-295.34 189.27,-295.34 189.27,-319.61"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-303.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modsubgriddata</text>
+</a>
+</g>
+</g>
+<!-- module~modsubgrid&#45;&gt;module~modsubgriddata -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge16" class="edge">
+<title>module~modsubgrid&#45;&gt;module~modsubgriddata</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M250.09,-279.07C234.94,-283 217.02,-287.65 200.12,-292.04"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="199.46,-288.59 190.66,-294.49 201.22,-295.37 199.46,-288.59"/>
+</g>
+<!-- module~modsubgrid&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge17" class="edge">
+<title>module~modsubgrid&#45;&gt;mpi</title>
+<path fill="none" stroke="#7f00ff" stroke-dasharray="5,2" d="M249.92,-270.69C209.42,-270.84 143.25,-267.63 90,-248.48 76.1,-243.48 62.23,-234.75 51.15,-226.63"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="53.46,-223.99 43.4,-220.68 49.2,-229.55 53.46,-223.99"/>
+</g>
+<!-- module~stats&#45;&gt;decomp_2d -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge18" class="edge">
+<title>module~stats&#45;&gt;decomp_2d</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M420.13,-194.03C406.92,-176.48 380.49,-144.58 350.79,-126.48 326.27,-111.53 315.77,-117.94 289.03,-107.48"/>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M287.03,-107.48C260.16,-96.96 249.38,-103.33 225.27,-87.48 205.01,-74.15 208.88,-60.74 189.27,-46.48 187.92,-45.5 186.52,-44.55 185.08,-43.64"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="186.93,-40.66 176.49,-38.84 183.52,-46.77 186.93,-40.66"/>
+</g>
+<!-- module~stats&#45;&gt;module~modfields -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge19" class="edge">
+<title>module~stats&#45;&gt;module~modfields</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M423.28,-193.92C412.23,-171.09 385.98,-122.44 350.79,-93.48 344.84,-88.58 337.87,-84.42 330.79,-80.93"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="332.39,-77.81 321.83,-76.93 329.53,-84.2 332.39,-77.81"/>
+</g>
+<!-- module~stats&#45;&gt;module~modglobal -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge20" class="edge">
+<title>module~stats&#45;&gt;module~modglobal</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M417.9,-218.76C397.26,-241.45 354.83,-287.86 350.79,-290.48 345.37,-293.98 339.3,-296.97 333.14,-299.5"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="332.37,-296.05 324.2,-302.79 334.8,-302.61 332.37,-296.05"/>
+</g>
+<!-- module~stats&#45;&gt;module~modsubgrid -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge23" class="edge">
+<title>module~stats&#45;&gt;module~modsubgrid</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M407.93,-219.04C392.44,-227.95 370.73,-239.81 350.79,-248.48 346.23,-250.46 341.41,-252.38 336.56,-254.2"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="335.63,-250.82 327.41,-257.51 338,-257.41 335.63,-250.82"/>
+</g>
+<!-- module~stats&#45;&gt;module~modmpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge21" class="edge">
+<title>module~stats&#45;&gt;module~modmpi</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M402.87,-204.46C363.96,-201.91 288.66,-198.73 225.27,-206.48 209.86,-208.36 193.2,-212.11 178.78,-215.92"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="177.93,-212.52 169.22,-218.56 179.79,-219.27 177.93,-212.52"/>
+</g>
+<!-- module~modstat_nc -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node12" class="node">
+<title>module~modstat_nc</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node12"><a xlink:href="../module/modstat_nc.html" xlink:title="modstat_nc">
+<polygon fill="#337ab7" stroke="#337ab7" points="324.54,-159.61 251.52,-159.61 251.52,-135.34 324.54,-135.34 324.54,-159.61"/>
+<text xml:space="preserve" text-anchor="middle" x="288.03" y="-143.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modstat_nc</text>
+</a>
+</g>
+</g>
+<!-- module~stats&#45;&gt;module~modstat_nc -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge22" class="edge">
+<title>module~stats&#45;&gt;module~modstat_nc</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M402.61,-195.32C387.44,-188.93 368.05,-180.75 350.79,-173.48 343.88,-170.57 336.54,-167.48 329.42,-164.48"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="330.84,-161.28 320.27,-160.62 328.13,-167.73 330.84,-161.28"/>
+</g>
+<!-- module~modthermodynamics -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node14" class="node">
+<title>module~modthermodynamics</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node14"><a xlink:href="../module/modthermodynamics.html" xlink:title="modthermodynamics">
+<polygon fill="#337ab7" stroke="#337ab7" points="350.79,-239.61 225.27,-239.61 225.27,-215.34 350.79,-215.34 350.79,-239.61"/>
+<text xml:space="preserve" text-anchor="middle" x="288.03" y="-223.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modthermodynamics</text>
+</a>
+</g>
+</g>
+<!-- module~stats&#45;&gt;module~modthermodynamics -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge24" class="edge">
+<title>module~stats&#45;&gt;module~modthermodynamics</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M402.71,-210.43C391.1,-212.17 376.81,-214.31 362.34,-216.48"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="362.14,-212.97 352.77,-217.92 363.18,-219.9 362.14,-212.97"/>
+</g>
+<!-- module~vegetation -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node15" class="node">
+<title>module~vegetation</title>
+<g id="a_proc~~tests_sgs_statistics~~UsesGraph_node15"><a xlink:href="../module/vegetation.html" xlink:title="vegetation">
+<polygon fill="#337ab7" stroke="#337ab7" points="173.89,-79.61 105.38,-79.61 105.38,-55.34 173.89,-55.34 173.89,-79.61"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-63.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">vegetation</text>
+</a>
+</g>
+</g>
+<!-- module~stats&#45;&gt;module~vegetation -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge25" class="edge">
+<title>module~stats&#45;&gt;module~vegetation</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M287.03,-107.48C268.52,-100.23 220.97,-87.63 185.04,-78.51"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="186.33,-75.22 175.78,-76.17 184.62,-82.01 186.33,-75.22"/>
+</g>
+<!-- module~stats&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge26" class="edge">
+<title>module~stats&#45;&gt;mpi</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M287.03,-107.48C205.1,-75.42 166.92,-83.77 90,-126.48 66.44,-139.55 48.99,-165.7 38.7,-184.76"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="35.59,-183.16 34.17,-193.66 41.83,-186.33 35.59,-183.16"/>
+</g>
+<!-- netcdf -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_node17" class="node">
+<title>netcdf</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="166.63,-159.61 112.63,-159.61 112.63,-135.34 166.63,-135.34 166.63,-159.61"/>
+<text xml:space="preserve" text-anchor="middle" x="139.63" y="-143.88" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">netcdf</text>
+</g>
+<!-- module~stats&#45;&gt;netcdf -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge27" class="edge">
+<title>module~stats&#45;&gt;netcdf</title>
+<path fill="none" stroke="#ff00bf" stroke-dasharray="5,2" d="M287.03,-107.48C267.16,-99.7 213.81,-117.78 177.31,-132.11"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="176.43,-128.69 168.45,-135.66 179.03,-135.19 176.43,-128.69"/>
+</g>
+<!-- module~modmpi&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge28" class="edge">
+<title>module~modmpi&#45;&gt;mpi</title>
+<path fill="none" stroke="#ffbf00" stroke-dasharray="5,2" d="M111.29,-222.53C97.42,-220.03 80.36,-216.94 65.31,-214.22"/>
+<polygon fill="#ffbf00" stroke="#ffbf00" points="66.22,-210.83 55.76,-212.5 64.98,-217.72 66.22,-210.83"/>
+</g>
+<!-- module~modstat_nc&#45;&gt;module~modmpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge29" class="edge">
+<title>module~modstat_nc&#45;&gt;module~modmpi</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M252.6,-160.09C243.48,-163.93 233.8,-168.48 225.27,-173.48 207.78,-183.72 206.27,-190.44 189.27,-201.48 185.05,-204.22 180.5,-206.93 175.95,-209.51"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="174.51,-206.31 167.42,-214.18 177.88,-212.45 174.51,-206.31"/>
+</g>
+<!-- module~modstat_nc&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge30" class="edge">
+<title>module~modstat_nc&#45;&gt;mpi</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M251.28,-155.76C202.46,-167.07 115.32,-187.25 65.56,-198.78"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="64.78,-195.36 55.83,-201.03 66.36,-202.18 64.78,-195.36"/>
+</g>
+<!-- module~modstat_nc&#45;&gt;netcdf -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge31" class="edge">
+<title>module~modstat_nc&#45;&gt;netcdf</title>
+<path fill="none" stroke="#7fff00" stroke-dasharray="5,2" d="M251.22,-147.48C229.12,-147.48 200.8,-147.48 178.36,-147.48"/>
+<polygon fill="#7fff00" stroke="#7fff00" points="178.41,-143.98 168.41,-147.48 178.41,-150.98 178.41,-143.98"/>
+</g>
+<!-- module~vegetation&#45;&gt;mpi -->
+<g id="proc~~tests_sgs_statistics~~UsesGraph_edge32" class="edge">
+<title>module~vegetation&#45;&gt;mpi</title>
+<path fill="none" stroke="#003fff" stroke-dasharray="5,2" d="M108.48,-80.08C101.88,-83.75 95.3,-88.22 90,-93.48 63.64,-119.65 45.51,-159.4 35.95,-184.38"/>
+<polygon fill="#003fff" stroke="#003fff" points="32.73,-183.01 32.58,-193.6 39.3,-185.42 32.73,-183.01"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsesGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsesGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+
+
+
+    <h3>Arguments</h3>
+    <em>None</em>
+    <br>
+      <h3>Return Value
+        <small>
+          <span class="anchor" id="variable-tests_sgs_statistics"></span>
+          logical
+        </small>
+      </h3>
+      
+    <br>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Calls</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~tests_sgs_statistics~~CallsGraph Pages: 1 -->
+<svg id="proctests_sgs_statisticsCallsGraph" width="641pt" height="1147pt"
+ viewBox="0.00 0.00 641.00 1147.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~tests_sgs_statistics~~CallsGraph" class="graph" transform="scale(0.790285 0.790285) rotate(0) translate(4 1447.27)">
+<title>proc~~tests_sgs_statistics~~CallsGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-1447.27 807.1,-1447.27 807.1,4 -4,4"/>
+<!-- proc~tests_sgs_statistics -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node1" class="node">
+<title>proc~tests_sgs_statistics</title>
+<polygon fill="none" stroke="black" points="109.77,-1213.27 0,-1213.27 0,-1189 109.77,-1189 109.77,-1213.27"/>
+<text xml:space="preserve" text-anchor="middle" x="54.88" y="-1197.54" font-family="Helvetica,sans-Serif" font-size="10.50">tests_sgs_statistics</text>
+</g>
+<!-- proc~compare_real_3d -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node2" class="node">
+<title>proc~compare_real_3d</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node2"><a xlink:href="../proc/compare_real_3d.html" xlink:title="compare_real_3d">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="248.79,-1443.27 145.77,-1443.27 145.77,-1419 248.79,-1419 248.79,-1443.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1427.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">compare_real_3d</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~compare_real_3d -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge1" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~compare_real_3d</title>
+<path fill="none" stroke="#ff0000" d="M57.88,-1213.56C64.19,-1249.04 86.9,-1351.98 145.77,-1410.13 146.49,-1410.85 147.25,-1411.54 148.02,-1412.21"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="145.66,-1414.83 155.87,-1417.7 149.68,-1409.1 145.66,-1414.83"/>
+</g>
+<!-- proc~createmasks -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node3" class="node">
+<title>proc~createmasks</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node3"><a xlink:href="../proc/createmasks.html" xlink:title="createmasks">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.79,-1060.27 157.77,-1060.27 157.77,-1036 236.79,-1036 236.79,-1060.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1044.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">createmasks</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~createmasks -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge2" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~createmasks</title>
+<path fill="none" stroke="#ff0000" d="M67.37,-1188.61C91.56,-1162.26 147.91,-1100.84 177.45,-1068.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="179.82,-1071.25 184,-1061.52 174.66,-1066.52 179.82,-1071.25"/>
+</g>
+<!-- proc~diffc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node4" class="node">
+<title>proc~diffc</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node4"><a xlink:href="../proc/diffc.html" xlink:title="diffc">
+<polygon fill="#d9534f" stroke="#d9534f" points="224.28,-1359.27 170.28,-1359.27 170.28,-1335 224.28,-1335 224.28,-1359.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1343.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diffc</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~diffc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge3" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~diffc</title>
+<path fill="none" stroke="#ff0000" d="M61.81,-1213.53C74.16,-1238.17 104.94,-1293.74 145.77,-1326.13 149.97,-1329.46 154.77,-1332.35 159.7,-1334.82"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="157.92,-1337.85 168.48,-1338.7 160.75,-1331.45 157.92,-1337.85"/>
+</g>
+<!-- proc~diffu -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node5" class="node">
+<title>proc~diffu</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node5"><a xlink:href="../proc/diffu.html" xlink:title="diffu">
+<polygon fill="#d9534f" stroke="#d9534f" points="224.28,-1317.27 170.28,-1317.27 170.28,-1293 224.28,-1293 224.28,-1317.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1301.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diffu</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~diffu -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge4" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~diffu</title>
+<path fill="none" stroke="#ff0000" d="M66.7,-1213.58C82.57,-1231.22 113.76,-1263.62 145.77,-1284.13 150.07,-1286.89 154.79,-1289.41 159.57,-1291.68"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="158.02,-1294.82 168.58,-1295.62 160.82,-1288.41 158.02,-1294.82"/>
+</g>
+<!-- proc~diffw -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node6" class="node">
+<title>proc~diffw</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node6"><a xlink:href="../proc/diffw.html" xlink:title="diffw">
+<polygon fill="#d9534f" stroke="#d9534f" points="224.28,-1275.27 170.28,-1275.27 170.28,-1251 224.28,-1251 224.28,-1275.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1259.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">diffw</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~diffw -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge5" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~diffw</title>
+<path fill="none" stroke="#ff0000" d="M82.92,-1213.76C100.71,-1221.99 124.54,-1232.88 145.77,-1242.13 150.18,-1244.06 154.82,-1246.04 159.42,-1247.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="158.02,-1251.19 168.6,-1251.82 160.72,-1244.73 158.02,-1251.19"/>
+</g>
+<!-- proc~initboundary -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node7" class="node">
+<title>proc~initboundary</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node7"><a xlink:href="../proc/initboundary.html" xlink:title="initboundary">
+<polygon fill="#d9534f" stroke="#d9534f" points="236.79,-1233.27 157.77,-1233.27 157.77,-1209 236.79,-1209 236.79,-1233.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1217.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initboundary</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~initboundary -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge6" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~initboundary</title>
+<path fill="none" stroke="#ff0000" d="M110.17,-1208.87C121.97,-1210.55 134.41,-1212.32 146.05,-1213.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="145.48,-1217.43 155.87,-1215.38 146.47,-1210.5 145.48,-1217.43"/>
+</g>
+<!-- proc~initfields -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node8" class="node">
+<title>proc~initfields</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node8"><a xlink:href="../proc/initfields.html" xlink:title="initfields">
+<polygon fill="#d9534f" stroke="#d9534f" points="225.54,-1401.27 169.02,-1401.27 169.02,-1377 225.54,-1377 225.54,-1401.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1385.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initfields</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~initfields -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge7" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~initfields</title>
+<path fill="none" stroke="#ff0000" d="M59.34,-1213.43C68.46,-1243.78 95.97,-1323.07 145.77,-1368.13 149.52,-1371.52 153.88,-1374.41 158.46,-1376.86"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="156.71,-1379.91 167.25,-1380.91 159.63,-1373.55 156.71,-1379.91"/>
+</g>
+<!-- proc~initibm -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node9" class="node">
+<title>proc~initibm</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node9"><a xlink:href="../proc/initibm.html" xlink:title="initibm">
+<polygon fill="#d9534f" stroke="#d9534f" points="224.28,-1143.27 170.28,-1143.27 170.28,-1119 224.28,-1119 224.28,-1143.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-1127.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initibm</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~initibm -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge8" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~initibm</title>
+<path fill="none" stroke="#ff0000" d="M80.98,-1188.62C103.35,-1177.47 136.29,-1161.04 161.25,-1148.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="162.66,-1151.81 170.04,-1144.22 159.53,-1145.55 162.66,-1151.81"/>
+</g>
+<!-- proc~initsubgrid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node10" class="node">
+<title>proc~initsubgrid</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node10"><a xlink:href="../proc/initsubgrid.html" xlink:title="initsubgrid">
+<polygon fill="#d9534f" stroke="#d9534f" points="231.16,-673.27 163.39,-673.27 163.39,-649 231.16,-649 231.16,-673.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-657.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initsubgrid</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~initsubgrid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge9" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~initsubgrid</title>
+<path fill="none" stroke="#ff0000" d="M59.15,-1188.58C77.31,-1118.72 166,-777.61 190.18,-684.6"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="193.52,-685.64 192.65,-675.08 186.75,-683.88 193.52,-685.64"/>
+</g>
+<!-- proc~readfacetfiles -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node11" class="node">
+<title>proc~readfacetfiles</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node11"><a xlink:href="../proc/readfacetfiles.html" xlink:title="readfacetfiles">
+<polygon fill="#d9534f" stroke="#d9534f" points="239.41,-168.27 155.14,-168.27 155.14,-144 239.41,-144 239.41,-168.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-152.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">readfacetfiles</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~readfacetfiles -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge10" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~readfacetfiles</title>
+<path fill="none" stroke="#ff0000" d="M57.56,-1188.67C71.88,-1082.05 173.74,-323.89 193.11,-179.76"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="196.52,-180.63 194.38,-170.26 189.58,-179.7 196.52,-180.63"/>
+</g>
+<!-- proc~stats_sgs_fluxes -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node12" class="node">
+<title>proc~stats_sgs_fluxes</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node12"><a xlink:href="../proc/stats_sgs_fluxes.html" xlink:title="stats_sgs_fluxes">
+<polygon fill="#d9534f" stroke="#d9534f" points="245.04,-66.27 149.52,-66.27 149.52,-42 245.04,-42 245.04,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_sgs_fluxes</text>
+</a>
+</g>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;proc~stats_sgs_fluxes -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge11" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;proc~stats_sgs_fluxes</title>
+<path fill="none" stroke="#ff0000" d="M56.14,-1188.52C58.35,-1082.88 76.21,-344.43 145.77,-135.13 153.08,-113.12 167.5,-90.97 179.06,-75.41"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="181.57,-77.9 184.88,-67.83 176.01,-73.63 181.57,-77.9"/>
+</g>
+<!-- zstart -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node13" class="node">
+<title>zstart</title>
+<polygon fill="#777777" stroke="#777777" points="754.22,-1264.27 700.22,-1264.27 700.22,-1240 754.22,-1240 754.22,-1264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-1248.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zstart</text>
+</g>
+<!-- proc~tests_sgs_statistics&#45;&gt;zstart -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge12" class="edge">
+<title>proc~tests_sgs_statistics&#45;&gt;zstart</title>
+<path fill="none" stroke="#ff0000" d="M95.67,-1188.53C137.69,-1177.84 203.94,-1168.72 248.79,-1200.13 287.14,-1226.99 249.91,-1267.9 284.79,-1299.13 338.04,-1346.82 380.14,-1299.75 441.06,-1337.13 462.02,-1349.99 454.72,-1368.86 477.06,-1379.13 532.89,-1404.81 564.31,-1413.39 615.33,-1379.13 650.41,-1355.58 622.85,-1322.36 651.33,-1291.13 661.7,-1279.77 676.15,-1271.17 689.59,-1264.98"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="690.84,-1268.25 698.67,-1261.11 688.1,-1261.81 690.84,-1268.25"/>
+</g>
+<!-- mpi_allreduce -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node16" class="node">
+<title>mpi_allreduce</title>
+<polygon fill="#777777" stroke="#777777" points="589.45,-974.27 502.93,-974.27 502.93,-950 589.45,-950 589.45,-974.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-958.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_allreduce</text>
+</g>
+<!-- proc~createmasks&#45;&gt;mpi_allreduce -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge13" class="edge">
+<title>proc~createmasks&#45;&gt;mpi_allreduce</title>
+<path fill="none" stroke="#ff7f00" d="M215.9,-1035.52C232.75,-1024.11 259.3,-1007.82 284.79,-999.13 353.65,-975.68 437.65,-967.09 491.28,-963.95"/>
+<polygon fill="#ff7f00" stroke="#ff7f00" points="491.27,-967.45 501.07,-963.42 490.9,-960.46 491.27,-967.45"/>
+</g>
+<!-- alloc_z -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node14" class="node">
+<title>alloc_z</title>
+<polygon fill="#777777" stroke="#777777" points="389.92,-1412.27 335.92,-1412.27 335.92,-1388 389.92,-1388 389.92,-1412.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1396.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_z</text>
+</g>
+<!-- proc~initfields&#45;&gt;alloc_z -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge14" class="edge">
+<title>proc~initfields&#45;&gt;alloc_z</title>
+<path fill="none" stroke="#00ffff" d="M225.67,-1390.98C252.66,-1392.79 294.11,-1395.58 324.21,-1397.6"/>
+<polygon fill="#00ffff" stroke="#00ffff" points="323.81,-1401.08 334.02,-1398.26 324.28,-1394.1 323.81,-1401.08"/>
+</g>
+<!-- exchange_halo_z -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node15" class="node">
+<title>exchange_halo_z</title>
+<polygon fill="#777777" stroke="#777777" points="414.06,-1122.27 311.79,-1122.27 311.79,-1098 414.06,-1098 414.06,-1122.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1106.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">exchange_halo_z</text>
+</g>
+<!-- proc~initibm&#45;&gt;exchange_halo_z -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge15" class="edge">
+<title>proc~initibm&#45;&gt;exchange_halo_z</title>
+<path fill="none" stroke="#007fff" d="M224.57,-1127.76C244.96,-1125.15 274.05,-1121.41 300.21,-1118.05"/>
+<polygon fill="#007fff" stroke="#007fff" points="300.62,-1121.53 310.1,-1116.79 299.73,-1114.59 300.62,-1121.53"/>
+</g>
+<!-- proc~define_nc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node19" class="node">
+<title>proc~define_nc</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node19"><a xlink:href="../proc/define_nc.html" xlink:title="define_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="394.56,-537.27 331.29,-537.27 331.29,-513 394.56,-513 394.56,-537.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-521.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">define_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~define_nc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge16" class="edge">
+<title>proc~initibm&#45;&gt;proc~define_nc</title>
+<path fill="none" stroke="#007fff" d="M212.1,-1118.88C224.08,-1107.35 240.72,-1088.93 248.79,-1069.13 315.66,-905.07 234.67,-842.07 284.79,-672.13 298.74,-624.83 328.51,-575.08 346.72,-547.29"/>
+<polygon fill="#007fff" stroke="#007fff" points="349.59,-549.29 352.23,-539.03 343.77,-545.4 349.59,-549.29"/>
+</g>
+<!-- proc~initibm_mo -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node21" class="node">
+<title>proc~initibm_mo</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node21"><a xlink:href="../proc/initibm_mo.html" xlink:title="initibm_mo">
+<polygon fill="#d9534f" stroke="#d9534f" points="398.31,-1080.27 327.54,-1080.27 327.54,-1056 398.31,-1056 398.31,-1080.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1064.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initibm_mo</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~initibm_mo -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge17" class="edge">
+<title>proc~initibm&#45;&gt;proc~initibm_mo</title>
+<path fill="none" stroke="#007fff" d="M221.26,-1118.52C238.4,-1109.47 262.59,-1097.46 284.79,-1089.13 294.81,-1085.38 305.79,-1081.98 316.25,-1079.06"/>
+<polygon fill="#007fff" stroke="#007fff" points="317.1,-1082.46 325.85,-1076.48 315.29,-1075.69 317.1,-1082.46"/>
+</g>
+<!-- proc~initibm_mocells -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node22" class="node">
+<title>proc~initibm_mocells</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node22"><a xlink:href="../proc/initibm_mocells.html" xlink:title="initibm_mocells">
+<polygon fill="#d9534f" stroke="#d9534f" points="410.31,-1032.27 315.54,-1032.27 315.54,-1008 410.31,-1008 410.31,-1032.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1016.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initibm_mocells</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~initibm_mocells -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge18" class="edge">
+<title>proc~initibm&#45;&gt;proc~initibm_mocells</title>
+<path fill="none" stroke="#007fff" d="M208.15,-1118.56C222.99,-1100.43 252.74,-1066.95 284.79,-1047.13 291.11,-1043.23 298.08,-1039.78 305.16,-1036.79"/>
+<polygon fill="#007fff" stroke="#007fff" points="306.12,-1040.17 314.15,-1033.26 303.57,-1033.65 306.12,-1040.17"/>
+</g>
+<!-- proc~initibmnorm -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node23" class="node">
+<title>proc~initibmnorm</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node23"><a xlink:href="../proc/initibmnorm.html" xlink:title="initibmnorm">
+<polygon fill="#d9534f" stroke="#d9534f" points="401.31,-1290.27 324.54,-1290.27 324.54,-1266 401.31,-1266 401.31,-1290.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1274.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initibmnorm</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~initibmnorm -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge19" class="edge">
+<title>proc~initibm&#45;&gt;proc~initibmnorm</title>
+<path fill="none" stroke="#007fff" d="M221.43,-1143.65C230.93,-1149.72 241.4,-1157.74 248.79,-1167.13 275.41,-1201.01 252.63,-1228.47 284.79,-1257.13 292.78,-1264.26 302.95,-1268.99 313.27,-1272.14"/>
+<polygon fill="#007fff" stroke="#007fff" points="312.41,-1275.53 322.96,-1274.59 314.12,-1268.74 312.41,-1275.53"/>
+</g>
+<!-- proc~initibmwallfun -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node24" class="node">
+<title>proc~initibmwallfun</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node24"><a xlink:href="../proc/initibmwallfun.html" xlink:title="initibmwallfun">
+<polygon fill="#d9534f" stroke="#d9534f" points="406.18,-1206.27 319.66,-1206.27 319.66,-1182 406.18,-1182 406.18,-1206.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1190.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">initibmwallfun</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~initibmwallfun -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge20" class="edge">
+<title>proc~initibm&#45;&gt;proc~initibmwallfun</title>
+<path fill="none" stroke="#007fff" d="M221.26,-1143.75C238.4,-1152.8 262.59,-1164.81 284.79,-1173.13 292.38,-1175.98 300.53,-1178.63 308.58,-1181.01"/>
+<polygon fill="#007fff" stroke="#007fff" points="307.41,-1184.31 317.98,-1183.68 309.32,-1177.58 307.41,-1184.31"/>
+</g>
+<!-- proc~ncinfo -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node25" class="node">
+<title>proc~ncinfo</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node25"><a xlink:href="../proc/ncinfo.html" xlink:title="ncinfo">
+<polygon fill="#d9534f" stroke="#d9534f" points="389.92,-1248.27 335.92,-1248.27 335.92,-1224 389.92,-1224 389.92,-1248.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1232.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">ncinfo</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~ncinfo -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge21" class="edge">
+<title>proc~initibm&#45;&gt;proc~ncinfo</title>
+<path fill="none" stroke="#007fff" d="M218.56,-1143.5C228.25,-1149.92 239.7,-1158.26 248.79,-1167.13 267.87,-1185.76 262.73,-1200.15 284.79,-1215.13 296.42,-1223.04 310.93,-1227.97 324.22,-1231.05"/>
+<polygon fill="#007fff" stroke="#007fff" points="323.49,-1234.48 333.99,-1233.01 324.87,-1227.61 323.49,-1234.48"/>
+</g>
+<!-- proc~open_nc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node26" class="node">
+<title>proc~open_nc</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node26"><a xlink:href="../proc/open_nc.html" xlink:title="open_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="391.18,-705.27 334.66,-705.27 334.66,-681 391.18,-681 391.18,-705.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-689.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">open_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~open_nc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge22" class="edge">
+<title>proc~initibm&#45;&gt;proc~open_nc</title>
+<path fill="none" stroke="#007fff" d="M210.73,-1118.9C222.1,-1107.1 238.64,-1088.27 248.79,-1069.13 314.57,-945.2 347.71,-777.51 358.17,-716.53"/>
+<polygon fill="#007fff" stroke="#007fff" points="361.57,-717.42 359.76,-706.98 354.66,-716.27 361.57,-717.42"/>
+</g>
+<!-- proc~report_unprescribed_facets -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node27" class="node">
+<title>proc~report_unprescribed_facets</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node27"><a xlink:href="../proc/report_unprescribed_facets.html" xlink:title="report_unprescribed_facets">
+<polygon fill="#d9534f" stroke="#d9534f" points="441.06,-1370.27 284.79,-1370.27 284.79,-1346 441.06,-1346 441.06,-1370.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1354.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">report_unprescribed_facets</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~report_unprescribed_facets -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge23" class="edge">
+<title>proc~initibm&#45;&gt;proc~report_unprescribed_facets</title>
+<path fill="none" stroke="#007fff" d="M209.13,-1143.63C220.25,-1156.92 237.46,-1178.92 248.79,-1200.13 270.84,-1241.44 257.08,-1261.4 284.79,-1299.13 296.66,-1315.3 314.15,-1329.18 329.48,-1339.41"/>
+<polygon fill="#007fff" stroke="#007fff" points="327.57,-1342.34 337.88,-1344.78 331.34,-1336.44 327.57,-1342.34"/>
+</g>
+<!-- proc~solid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node28" class="node">
+<title>proc~solid</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node28"><a xlink:href="../proc/solid.html" xlink:title="solid">
+<polygon fill="#d9534f" stroke="#d9534f" points="389.92,-1164.27 335.92,-1164.27 335.92,-1140 389.92,-1140 389.92,-1164.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-1148.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">solid</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~solid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge24" class="edge">
+<title>proc~initibm&#45;&gt;proc~solid</title>
+<path fill="none" stroke="#007fff" d="M224.57,-1134.51C251.57,-1137.97 293.84,-1143.4 324.36,-1147.31"/>
+<polygon fill="#007fff" stroke="#007fff" points="323.56,-1150.74 333.93,-1148.54 324.45,-1143.8 323.56,-1150.74"/>
+</g>
+<!-- proc~writestat_dims_nc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node32" class="node">
+<title>proc~writestat_dims_nc</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node32"><a xlink:href="../proc/writestat_dims_nc.html" xlink:title="writestat_dims_nc">
+<polygon fill="#d9534f" stroke="#d9534f" points="415.93,-369.27 309.91,-369.27 309.91,-345 415.93,-345 415.93,-369.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-353.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">writestat_dims_nc</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm&#45;&gt;proc~writestat_dims_nc -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge25" class="edge">
+<title>proc~initibm&#45;&gt;proc~writestat_dims_nc</title>
+<path fill="none" stroke="#007fff" d="M212.23,-1118.93C224.29,-1107.43 240.99,-1089.04 248.79,-1069.13 340.63,-834.87 216.84,-746.41 284.79,-504.13 298.11,-456.64 328.09,-406.96 346.51,-379.23"/>
+<polygon fill="#007fff" stroke="#007fff" points="349.38,-381.23 352.09,-370.98 343.59,-377.3 349.38,-381.23"/>
+</g>
+<!-- proc~subgridnamelist -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node31" class="node">
+<title>proc~subgridnamelist</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node31"><a xlink:href="../proc/subgridnamelist.html" xlink:title="subgridnamelist">
+<polygon fill="#d9534f" stroke="#d9534f" points="411.43,-268.27 314.41,-268.27 314.41,-244 411.43,-244 411.43,-268.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-252.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">subgridnamelist</text>
+</a>
+</g>
+</g>
+<!-- proc~initsubgrid&#45;&gt;proc~subgridnamelist -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge26" class="edge">
+<title>proc~initsubgrid&#45;&gt;proc~subgridnamelist</title>
+<path fill="none" stroke="#0000ff" d="M199.33,-648.8C203.57,-604 222.39,-446.74 284.79,-336.13 298.11,-312.52 320.05,-290.73 337.13,-275.87"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="339.01,-278.87 344.39,-269.74 334.49,-273.52 339.01,-278.87"/>
+</g>
+<!-- mpi_bcast -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node17" class="node">
+<title>mpi_bcast</title>
+<polygon fill="#777777" stroke="#777777" points="759.98,-223.27 694.46,-223.27 694.46,-199 759.98,-199 759.98,-223.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-207.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_bcast</text>
+</g>
+<!-- proc~readfacetfiles&#45;&gt;mpi_bcast -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge27" class="edge">
+<title>proc~readfacetfiles&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#7f00ff" d="M239.64,-155.56C253.94,-155.39 270.07,-155.22 284.79,-155.13 354.24,-154.73 371.8,-150 441.06,-155.13 519.16,-160.93 538.68,-165.1 615.33,-181.13 638.06,-185.89 663.05,-192.52 683.55,-198.35"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="682.39,-201.66 692.97,-201.06 684.33,-194.93 682.39,-201.66"/>
+</g>
+<!-- proc~checkviewfactors -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node18" class="node">
+<title>proc~checkviewfactors</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node18"><a xlink:href="../proc/checkviewfactors.html" xlink:title="checkviewfactors">
+<polygon fill="#d9534f" stroke="#d9534f" points="414.81,-188.27 311.04,-188.27 311.04,-164 414.81,-164 414.81,-188.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-172.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">checkviewfactors</text>
+</a>
+</g>
+</g>
+<!-- proc~readfacetfiles&#45;&gt;proc~checkviewfactors -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge28" class="edge">
+<title>proc~readfacetfiles&#45;&gt;proc~checkviewfactors</title>
+<path fill="none" stroke="#7f00ff" d="M239.57,-161.18C257.71,-163.4 279.39,-166.05 299.43,-168.5"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="298.83,-171.95 309.18,-169.69 299.68,-165 298.83,-171.95"/>
+</g>
+<!-- proc~facet_saturation_humidity -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node20" class="node">
+<title>proc~facet_saturation_humidity</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node20"><a xlink:href="../proc/facet_saturation_humidity.html" xlink:title="facet_saturation_humidity">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="437.68,-108.27 288.16,-108.27 288.16,-84 437.68,-84 437.68,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">facet_saturation_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~readfacetfiles&#45;&gt;proc~facet_saturation_humidity -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge29" class="edge">
+<title>proc~readfacetfiles&#45;&gt;proc~facet_saturation_humidity</title>
+<path fill="none" stroke="#7f00ff" d="M228.97,-143.65C245.44,-137.05 266.14,-128.94 284.79,-122.14 293.76,-118.86 303.37,-115.51 312.65,-112.34"/>
+<polygon fill="#7f00ff" stroke="#7f00ff" points="313.56,-115.73 321.91,-109.21 311.32,-109.1 313.56,-115.73"/>
+</g>
+<!-- proc~stats_compute_sgs -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node29" class="node">
+<title>proc~stats_compute_sgs</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node29"><a xlink:href="../proc/stats_compute_sgs.html" xlink:title="stats_compute_sgs">
+<polygon fill="#d9534f" stroke="#d9534f" points="418.56,-66.27 307.29,-66.27 307.29,-42 418.56,-42 418.56,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_compute_sgs</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_sgs_fluxes&#45;&gt;proc~stats_compute_sgs -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge30" class="edge">
+<title>proc~stats_sgs_fluxes&#45;&gt;proc~stats_compute_sgs</title>
+<path fill="none" stroke="#ff00ff" d="M245.17,-54.13C260.83,-54.13 278.58,-54.13 295.44,-54.13"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="295.41,-57.64 305.41,-54.14 295.41,-50.64 295.41,-57.64"/>
+</g>
+<!-- proc~stats_sgs_momentum -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node30" class="node">
+<title>proc~stats_sgs_momentum</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node30"><a xlink:href="../proc/stats_sgs_momentum.html" xlink:title="stats_sgs_momentum">
+<polygon fill="#d9534f" stroke="#d9534f" points="426.06,-24.27 299.79,-24.27 299.79,0 426.06,0 426.06,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="362.92" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">stats_sgs_momentum</text>
+</a>
+</g>
+</g>
+<!-- proc~stats_sgs_fluxes&#45;&gt;proc~stats_sgs_momentum -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge31" class="edge">
+<title>proc~stats_sgs_fluxes&#45;&gt;proc~stats_sgs_momentum</title>
+<path fill="none" stroke="#ff00ff" d="M245.17,-42.1C262.78,-37.58 283.03,-32.38 301.68,-27.6"/>
+<polygon fill="#ff00ff" stroke="#ff00ff" points="302.46,-31.01 311.28,-25.13 300.72,-24.23 302.46,-31.01"/>
+</g>
+<!-- proc~checkviewfactors&#45;&gt;mpi_bcast -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge32" class="edge">
+<title>proc~checkviewfactors&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#bbff00" d="M415.01,-180.16C465.83,-184.27 546.03,-191.04 615.33,-198.13 637.68,-200.42 662.52,-203.3 683.01,-205.77"/>
+<polygon fill="#bbff00" stroke="#bbff00" points="682.37,-209.22 692.71,-206.95 683.21,-202.27 682.37,-209.22"/>
+</g>
+<!-- proc~abort_all_ranks -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node48" class="node">
+<title>proc~abort_all_ranks</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node48"><a xlink:href="../proc/abort_all_ranks.html" xlink:title="abort_all_ranks">
+<polygon fill="#d9534f" stroke="#d9534f" points="592.45,-264.27 499.93,-264.27 499.93,-240 592.45,-240 592.45,-264.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-248.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">abort_all_ranks</text>
+</a>
+</g>
+</g>
+<!-- proc~checkviewfactors&#45;&gt;proc~abort_all_ranks -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge33" class="edge">
+<title>proc~checkviewfactors&#45;&gt;proc~abort_all_ranks</title>
+<path fill="none" stroke="#bbff00" d="M393.86,-188.68C424.16,-201.39 471.23,-221.12 504.82,-235.21"/>
+<polygon fill="#bbff00" stroke="#bbff00" points="503.25,-238.34 513.82,-238.98 505.95,-231.89 503.25,-238.34"/>
+</g>
+<!-- nf90_def_var -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node36" class="node">
+<title>nf90_def_var</title>
+<polygon fill="#777777" stroke="#777777" points="586.45,-600.27 505.93,-600.27 505.93,-576 586.45,-576 586.45,-600.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-584.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_var</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge34" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#6bff00" d="M394.97,-537.2C417.61,-545.86 449.09,-557.64 477.06,-567.13 482.77,-569.07 488.78,-571.04 494.77,-572.94"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="493.41,-576.18 504,-575.84 495.51,-569.51 493.41,-576.18"/>
+</g>
+<!-- nf90_enddef -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node37" class="node">
+<title>nf90_enddef</title>
+<polygon fill="#777777" stroke="#777777" points="585.33,-642.27 507.06,-642.27 507.06,-618 585.33,-618 585.33,-642.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-626.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_enddef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge35" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#6bff00" d="M377.53,-537.69C397.8,-555.79 437.78,-589.24 477.06,-609.13 483,-612.14 489.46,-614.82 495.95,-617.16"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="494.79,-620.46 505.38,-620.32 497.01,-613.82 494.79,-620.46"/>
+</g>
+<!-- nf90_inq_dimid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node39" class="node">
+<title>nf90_inq_dimid</title>
+<polygon fill="#777777" stroke="#777777" points="592.45,-558.27 499.93,-558.27 499.93,-534 592.45,-534 592.45,-558.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-542.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_dimid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge36" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#6bff00" d="M394.67,-528.7C420.31,-531.67 457.53,-535.98 488.53,-539.57"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="487.81,-543.01 498.14,-540.68 488.61,-536.06 487.81,-543.01"/>
+</g>
+<!-- nf90_inq_varid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node40" class="node">
+<title>nf90_inq_varid</title>
+<polygon fill="#777777" stroke="#777777" points="590.95,-390.27 501.43,-390.27 501.43,-366 590.95,-366 590.95,-390.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-374.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inq_varid</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge37" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#6bff00" d="M371.66,-512.73C387.99,-487.55 428.52,-430.18 477.06,-399.13 481.28,-396.44 485.87,-394.07 490.6,-391.99"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="491.66,-395.33 499.71,-388.44 489.12,-388.81 491.66,-395.33"/>
+</g>
+<!-- nf90_put_att -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node44" class="node">
+<title>nf90_put_att</title>
+<polygon fill="#777777" stroke="#777777" points="584.95,-516.27 507.43,-516.27 507.43,-492 584.95,-492 584.95,-516.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-500.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_att</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge38" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#6bff00" d="M394.67,-521.57C422.41,-518.36 463.7,-513.58 496.02,-509.83"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="496.01,-513.36 505.54,-508.73 495.2,-506.4 496.01,-513.36"/>
+</g>
+<!-- nf90_redef -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node46" class="node">
+<title>nf90_redef</title>
+<polygon fill="#777777" stroke="#777777" points="580.45,-432.27 511.93,-432.27 511.93,-408 580.45,-408 580.45,-432.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-416.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_redef</text>
+</g>
+<!-- proc~define_nc&#45;&gt;nf90_redef -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge39" class="edge">
+<title>proc~define_nc&#45;&gt;nf90_redef</title>
+<path fill="none" stroke="#6bff00" d="M377.53,-512.58C397.8,-494.48 437.78,-461.03 477.06,-441.13 484.5,-437.37 492.74,-434.13 500.85,-431.4"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="501.79,-434.77 510.29,-428.45 499.7,-428.09 501.79,-434.77"/>
+</g>
+<!-- proc~nchandle_error -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node52" class="node">
+<title>proc~nchandle_error</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node52"><a xlink:href="../proc/nchandle_error.html" xlink:title="nchandle_error">
+<polygon fill="#d9534f" stroke="#d9534f" points="592.45,-474.27 499.93,-474.27 499.93,-450 592.45,-450 592.45,-474.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-458.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nchandle_error</text>
+</a>
+</g>
+</g>
+<!-- proc~define_nc&#45;&gt;proc~nchandle_error -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge40" class="edge">
+<title>proc~define_nc&#45;&gt;proc~nchandle_error</title>
+<path fill="none" stroke="#6bff00" d="M394.97,-513.07C417.61,-504.41 449.09,-492.63 477.06,-483.13 482,-481.46 487.16,-479.76 492.34,-478.1"/>
+<polygon fill="#6bff00" stroke="#6bff00" points="492.99,-481.57 501.47,-475.22 490.88,-474.89 492.99,-481.57"/>
+</g>
+<!-- proc~saturation_humidity -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node55" class="node">
+<title>proc~saturation_humidity</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node55"><a xlink:href="../proc/saturation_humidity.html" xlink:title="saturation_humidity">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="604.83,-108.27 487.56,-108.27 487.56,-84 604.83,-84 604.83,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">saturation_humidity</text>
+</a>
+</g>
+</g>
+<!-- proc~facet_saturation_humidity&#45;&gt;proc~saturation_humidity -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge41" class="edge">
+<title>proc~facet_saturation_humidity&#45;&gt;proc~saturation_humidity</title>
+<path fill="none" stroke="#1aff00" d="M438.18,-96.14C450.68,-96.14 463.61,-96.14 475.98,-96.14"/>
+<polygon fill="#1aff00" stroke="#1aff00" points="475.63,-99.64 485.63,-96.14 475.63,-92.64 475.63,-99.64"/>
+</g>
+<!-- mpi_abort -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node33" class="node">
+<title>mpi_abort</title>
+<polygon fill="#777777" stroke="#777777" points="759.98,-1033.27 694.46,-1033.27 694.46,-1009 759.98,-1009 759.98,-1033.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-1017.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_abort</text>
+</g>
+<!-- proc~initibm_mo&#45;&gt;mpi_abort -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge42" class="edge">
+<title>proc~initibm_mo&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#00ff35" d="M398.47,-1071.13C447.29,-1074.54 539.04,-1077.89 615.33,-1063.13 641.15,-1058.14 668.81,-1047.68 690.04,-1038.44"/>
+<polygon fill="#00ff35" stroke="#00ff35" points="691.44,-1041.65 699.14,-1034.38 688.58,-1035.26 691.44,-1041.65"/>
+</g>
+<!-- proc~alloc_mo_state -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node50" class="node">
+<title>proc~alloc_mo_state</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node50"><a xlink:href="../proc/alloc_mo_state.html" xlink:title="alloc_mo_state">
+<polygon fill="#d9534f" stroke="#d9534f" points="591.7,-1054.27 500.68,-1054.27 500.68,-1030 591.7,-1030 591.7,-1054.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-1038.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alloc_mo_state</text>
+</a>
+</g>
+</g>
+<!-- proc~initibm_mo&#45;&gt;proc~alloc_mo_state -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge43" class="edge">
+<title>proc~initibm_mo&#45;&gt;proc~alloc_mo_state</title>
+<path fill="none" stroke="#00ff35" d="M398.45,-1063.18C424.13,-1059.5 459.73,-1054.39 489.44,-1050.13"/>
+<polygon fill="#00ff35" stroke="#00ff35" points="489.6,-1053.65 499,-1048.76 488.6,-1046.72 489.6,-1053.65"/>
+</g>
+<!-- proc~initibm_mocells&#45;&gt;zstart -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge46" class="edge">
+<title>proc~initibm_mocells&#45;&gt;zstart</title>
+<path fill="none" stroke="#00ff86" d="M406.4,-1007.55C459.66,-994.44 551.68,-980.91 615.33,-1021.13 689.36,-1067.92 715.1,-1179.35 723.05,-1228.34"/>
+<polygon fill="#00ff86" stroke="#00ff86" points="719.57,-1228.76 724.51,-1238.13 726.5,-1227.72 719.57,-1228.76"/>
+</g>
+<!-- proc~initibm_mocells&#45;&gt;mpi_allreduce -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge44" class="edge">
+<title>proc~initibm_mocells&#45;&gt;mpi_allreduce</title>
+<path fill="none" stroke="#00ff86" d="M403.26,-1007.55C430.22,-998.92 466.21,-987.41 495.2,-978.13"/>
+<polygon fill="#00ff86" stroke="#00ff86" points="496.04,-981.54 504.5,-975.16 493.91,-974.87 496.04,-981.54"/>
+</g>
+<!-- proc~initibm_mocells&#45;&gt;proc~alloc_mo_state -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge45" class="edge">
+<title>proc~initibm_mocells&#45;&gt;proc~alloc_mo_state</title>
+<path fill="none" stroke="#00ff86" d="M410.61,-1025.8C434.53,-1028.7 463.85,-1032.26 489,-1035.32"/>
+<polygon fill="#00ff86" stroke="#00ff86" points="488.38,-1038.77 498.73,-1036.5 489.23,-1031.82 488.38,-1038.77"/>
+</g>
+<!-- proc~read_sparse_ijk -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node54" class="node">
+<title>proc~read_sparse_ijk</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node54"><a xlink:href="../proc/read_sparse_ijk.html" xlink:title="read_sparse_ijk">
+<polygon fill="#d9534f" stroke="#d9534f" points="592.83,-1290.27 499.56,-1290.27 499.56,-1266 592.83,-1266 592.83,-1290.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-1274.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">read_sparse_ijk</text>
+</a>
+</g>
+</g>
+<!-- proc~initibmnorm&#45;&gt;proc~read_sparse_ijk -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge47" class="edge">
+<title>proc~initibmnorm&#45;&gt;proc~read_sparse_ijk</title>
+<path fill="none" stroke="#00ffd6" d="M401.48,-1278.13C426.46,-1278.13 459.73,-1278.13 487.97,-1278.13"/>
+<polygon fill="#00ffd6" stroke="#00ffd6" points="487.81,-1281.64 497.81,-1278.14 487.81,-1274.64 487.81,-1281.64"/>
+</g>
+<!-- proc~initibmwallfun&#45;&gt;zstart -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge54" class="edge">
+<title>proc~initibmwallfun&#45;&gt;zstart</title>
+<path fill="none" stroke="#00d6ff" d="M406.46,-1204.44C427.6,-1209.33 453.59,-1214.99 477.06,-1219.13 551.69,-1232.3 639.74,-1242.79 688.65,-1248.18"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="688.09,-1251.64 698.41,-1249.24 688.85,-1244.68 688.09,-1251.64"/>
+</g>
+<!-- proc~initibmwallfun&#45;&gt;mpi_bcast -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge49" class="edge">
+<title>proc~initibmwallfun&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#00d6ff" d="M406.31,-1189.45C418.58,-1186.38 431.29,-1181.36 441.06,-1173.13 469.96,-1148.81 447.78,-1120 477.06,-1096.13 526.03,-1056.22 575.12,-1111.87 615.33,-1063.13 674.15,-991.85 593.91,-304.56 651.33,-232.13 659.1,-222.33 671.05,-216.88 683.15,-213.9"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="683.51,-217.39 692.68,-212.1 682.21,-210.52 683.51,-217.39"/>
+</g>
+<!-- proc~initibmwallfun&#45;&gt;mpi_abort -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge48" class="edge">
+<title>proc~initibmwallfun&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#00d6ff" d="M406.49,-1184.31C417.88,-1181.2 430.08,-1177.44 441.06,-1173.13 539.04,-1134.74 646.53,-1071 696.99,-1039.68"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="698.67,-1042.75 705.3,-1034.48 694.97,-1036.81 698.67,-1042.75"/>
+</g>
+<!-- proc~alignment -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node49" class="node">
+<title>proc~alignment</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node49"><a xlink:href="../proc/alignment.html" xlink:title="alignment">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="578.95,-1370.27 513.43,-1370.27 513.43,-1346 578.95,-1346 578.95,-1370.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-1354.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">alignment</text>
+</a>
+</g>
+</g>
+<!-- proc~initibmwallfun&#45;&gt;proc~alignment -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge50" class="edge">
+<title>proc~initibmwallfun&#45;&gt;proc~alignment</title>
+<path fill="none" stroke="#00d6ff" d="M406.64,-1197.92C419.07,-1200.93 431.79,-1206.16 441.06,-1215.13 480.15,-1252.97 439.88,-1292.42 477.06,-1332.13 483.98,-1339.52 493.21,-1344.83 502.65,-1348.64"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="501.25,-1351.86 511.85,-1351.84 503.55,-1345.25 501.25,-1351.86"/>
+</g>
+<!-- proc~plane_line_intersection -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node53" class="node">
+<title>proc~plane_line_intersection</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node53"><a xlink:href="../proc/plane_line_intersection.html" xlink:title="plane_line_intersection">
+<polygon fill="#d9534f" stroke="#d9534f" points="613.45,-1210.27 478.93,-1210.27 478.93,-1186 613.45,-1186 613.45,-1210.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-1194.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">plane_line_intersection</text>
+</a>
+</g>
+</g>
+<!-- proc~initibmwallfun&#45;&gt;proc~plane_line_intersection -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge51" class="edge">
+<title>proc~initibmwallfun&#45;&gt;proc~plane_line_intersection</title>
+<path fill="none" stroke="#00d6ff" d="M406.42,-1195.07C424.52,-1195.47 446.23,-1195.95 467.05,-1196.41"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="466.9,-1199.91 476.97,-1196.63 467.05,-1192.91 466.9,-1199.91"/>
+</g>
+<!-- proc~initibmwallfun&#45;&gt;proc~read_sparse_ijk -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge52" class="edge">
+<title>proc~initibmwallfun&#45;&gt;proc~read_sparse_ijk</title>
+<path fill="none" stroke="#00d6ff" d="M406.39,-1201.39C418.13,-1204.52 430.54,-1208.93 441.06,-1215.13 460.83,-1226.78 457.89,-1239.53 477.06,-1252.13 482.15,-1255.48 487.74,-1258.49 493.45,-1261.17"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="491.83,-1264.28 502.4,-1265.03 494.61,-1257.86 491.83,-1264.28"/>
+</g>
+<!-- zend -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node56" class="node">
+<title>zend</title>
+<polygon fill="#777777" stroke="#777777" points="754.22,-1324.27 700.22,-1324.27 700.22,-1300 754.22,-1300 754.22,-1324.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-1308.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">zend</text>
+</g>
+<!-- proc~initibmwallfun&#45;&gt;zend -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge53" class="edge">
+<title>proc~initibmwallfun&#45;&gt;zend</title>
+<path fill="none" stroke="#00d6ff" d="M406.47,-1198.63C418.75,-1201.69 431.43,-1206.76 441.06,-1215.13 471.71,-1241.79 443.75,-1275.9 477.06,-1299.13 540.48,-1343.37 636.59,-1332.24 688.97,-1321.44"/>
+<polygon fill="#00d6ff" stroke="#00d6ff" points="689.57,-1324.9 698.6,-1319.35 688.08,-1318.06 689.57,-1324.9"/>
+</g>
+<!-- proc~open_nc&#45;&gt;mpi_abort -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge55" class="edge">
+<title>proc~open_nc&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#0035ff" d="M366.91,-705.53C376.33,-741.85 408.86,-848.84 477.06,-903.13 526.92,-942.83 557.85,-913.61 615.33,-941.13 648.71,-957.12 682.57,-983.31 703.93,-1001.35"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="701.54,-1003.91 711.41,-1007.77 706.11,-998.6 701.54,-1003.91"/>
+</g>
+<!-- nf90_create -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node34" class="node">
+<title>nf90_create</title>
+<polygon fill="#777777" stroke="#777777" points="583.45,-768.27 508.93,-768.27 508.93,-744 583.45,-744 583.45,-768.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-752.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_create</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_create -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge56" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_create</title>
+<path fill="none" stroke="#0035ff" d="M391.66,-703.93C414.47,-712.69 447.7,-725.17 477.06,-735.13 483.75,-737.41 490.85,-739.71 497.84,-741.92"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="496.62,-745.2 507.21,-744.84 498.7,-738.52 496.62,-745.2"/>
+</g>
+<!-- nf90_def_dim -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node35" class="node">
+<title>nf90_def_dim</title>
+<polygon fill="#777777" stroke="#777777" points="587.95,-726.27 504.43,-726.27 504.43,-702 587.95,-702 587.95,-726.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-710.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_def_dim</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_dim -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge57" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_dim</title>
+<path fill="none" stroke="#0035ff" d="M391.46,-696.32C418.3,-699.43 459.81,-704.24 492.93,-708.08"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="492.42,-711.54 502.75,-709.22 493.22,-704.59 492.42,-711.54"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_def_var -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge58" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_def_var</title>
+<path fill="none" stroke="#0035ff" d="M377.53,-680.58C397.8,-662.48 437.78,-629.03 477.06,-609.13 482.79,-606.23 489,-603.64 495.25,-601.36"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="495.96,-604.82 504.31,-598.29 493.72,-598.19 495.96,-604.82"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_enddef -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge59" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_enddef</title>
+<path fill="none" stroke="#0035ff" d="M391.66,-682.34C414.47,-673.58 447.7,-661.1 477.06,-651.13 483.22,-649.05 489.72,-646.93 496.16,-644.88"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="496.93,-648.31 505.43,-641.98 494.84,-641.63 496.93,-648.31"/>
+</g>
+<!-- nf90_get_var -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node38" class="node">
+<title>nf90_get_var</title>
+<polygon fill="#777777" stroke="#777777" points="586.45,-684.27 505.93,-684.27 505.93,-660 586.45,-660 586.45,-684.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-668.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_get_var</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_get_var -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge60" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_get_var</title>
+<path fill="none" stroke="#0035ff" d="M391.46,-689.95C418.66,-686.79 460.91,-681.9 494.24,-678.04"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="494.58,-681.52 504.11,-676.89 493.78,-674.57 494.58,-681.52"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_dimid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge61" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_dimid</title>
+<path fill="none" stroke="#0035ff" d="M371.66,-680.73C387.99,-655.55 428.52,-598.18 477.06,-567.13 480.82,-564.73 484.88,-562.58 489.07,-560.67"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="490.31,-563.94 498.28,-556.96 487.7,-557.45 490.31,-563.94"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge62" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#0035ff" d="M371.82,-680.65C387.18,-655.88 421.27,-598.43 441.06,-546.13 464.86,-483.22 430.92,-448.08 477.06,-399.13 480.99,-394.96 485.73,-391.61 490.86,-388.93"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="491.89,-392.29 499.69,-385.13 489.12,-385.86 491.89,-392.29"/>
+</g>
+<!-- nf90_inquire -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node41" class="node">
+<title>nf90_inquire</title>
+<polygon fill="#777777" stroke="#777777" points="584.95,-894.27 507.43,-894.27 507.43,-870 584.95,-870 584.95,-894.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-878.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge63" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire</title>
+<path fill="none" stroke="#0035ff" d="M368.71,-705.37C381.45,-736.29 419.18,-818.17 477.06,-861.13 482.8,-865.4 489.42,-868.8 496.22,-871.52"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="494.95,-874.79 505.55,-874.76 497.25,-868.18 494.95,-874.79"/>
+</g>
+<!-- nf90_inquire_dimension -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node42" class="node">
+<title>nf90_inquire_dimension</title>
+<polygon fill="#777777" stroke="#777777" points="615.33,-348.27 477.06,-348.27 477.06,-324 615.33,-324 615.33,-348.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-332.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_inquire_dimension</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge64" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#0035ff" d="M372.07,-680.73C387.84,-656.12 422.64,-598.93 441.06,-546.13 469.23,-465.4 420.03,-420.85 477.06,-357.13 477.52,-356.62 478,-356.11 478.49,-355.62"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="480.44,-358.53 486.12,-349.59 476.1,-353.04 480.44,-358.53"/>
+</g>
+<!-- nf90_open -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node43" class="node">
+<title>nf90_open</title>
+<polygon fill="#777777" stroke="#777777" points="580.08,-852.27 512.31,-852.27 512.31,-828 580.08,-828 580.08,-852.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-836.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_open</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_open -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge65" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_open</title>
+<path fill="none" stroke="#0035ff" d="M371.66,-705.54C387.99,-730.72 428.52,-788.09 477.06,-819.13 484.38,-823.82 492.82,-827.51 501.2,-830.41"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="500.06,-833.72 510.64,-833.32 502.12,-827.03 500.06,-833.72"/>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_put_att -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge66" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_put_att</title>
+<path fill="none" stroke="#0035ff" d="M368.71,-680.9C381.45,-649.98 419.18,-568.1 477.06,-525.13 482.8,-520.87 489.42,-517.47 496.22,-514.75"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="497.25,-518.09 505.55,-511.51 494.95,-511.48 497.25,-518.09"/>
+</g>
+<!-- nf90_sync -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node47" class="node">
+<title>nf90_sync</title>
+<polygon fill="#777777" stroke="#777777" points="578.58,-810.27 513.81,-810.27 513.81,-786 578.58,-786 578.58,-810.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-794.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_sync</text>
+</g>
+<!-- proc~open_nc&#45;&gt;nf90_sync -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge67" class="edge">
+<title>proc~open_nc&#45;&gt;nf90_sync</title>
+<path fill="none" stroke="#0035ff" d="M377.53,-705.69C397.8,-723.79 437.78,-757.24 477.06,-777.13 485.06,-781.19 493.98,-784.62 502.67,-787.47"/>
+<polygon fill="#0035ff" stroke="#0035ff" points="501.43,-790.75 512.01,-790.33 503.47,-784.06 501.43,-790.75"/>
+</g>
+<!-- proc~is_equal -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node51" class="node">
+<title>proc~is_equal</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node51"><a xlink:href="../proc/is_equal.html" xlink:title="is_equal">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="754.73,-1375.27 699.71,-1375.27 699.71,-1351 754.73,-1351 754.73,-1375.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-1359.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">is_equal</text>
+</a>
+</g>
+</g>
+<!-- proc~report_unprescribed_facets&#45;&gt;proc~is_equal -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge68" class="edge">
+<title>proc~report_unprescribed_facets&#45;&gt;proc~is_equal</title>
+<path fill="none" stroke="#1a00ff" d="M421.98,-1370.68C428.6,-1373.06 435.1,-1375.85 441.06,-1379.13 460.07,-1389.61 456.83,-1404.27 477.06,-1412.13 534.33,-1434.41 555.2,-1424.83 615.33,-1412.13 643.65,-1406.16 673.53,-1392.47 695.13,-1381.07"/>
+<polygon fill="#1a00ff" stroke="#1a00ff" points="696.58,-1384.27 703.7,-1376.43 693.24,-1378.12 696.58,-1384.27"/>
+</g>
+<!-- proc~subgridnamelist&#45;&gt;mpi_bcast -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge69" class="edge">
+<title>proc~subgridnamelist&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ff00a1" d="M411.82,-244.02C431.87,-239.35 455.48,-234.37 477.06,-231.13 548.77,-220.39 633.03,-215.15 682.89,-212.81"/>
+<polygon fill="#ff00a1" stroke="#ff00a1" points="682.85,-216.31 692.68,-212.37 682.54,-209.32 682.85,-216.31"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inq_varid -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge70" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inq_varid</title>
+<path fill="none" stroke="#ff0050" d="M416.36,-363.21C439.45,-365.88 466.59,-369.03 490,-371.74"/>
+<polygon fill="#ff0050" stroke="#ff0050" points="489.31,-375.18 499.65,-372.86 490.12,-368.23 489.31,-375.18"/>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge71" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_inquire_dimension</title>
+<path fill="none" stroke="#ff0050" d="M416.36,-351.06C431.65,-349.29 448.72,-347.31 465.3,-345.39"/>
+<polygon fill="#ff0050" stroke="#ff0050" points="465.64,-348.88 475.17,-344.25 464.83,-341.92 465.64,-348.88"/>
+</g>
+<!-- nf90_put_var -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node45" class="node">
+<title>nf90_put_var</title>
+<polygon fill="#777777" stroke="#777777" points="586.45,-306.27 505.93,-306.27 505.93,-282 586.45,-282 586.45,-306.27"/>
+<text xml:space="preserve" text-anchor="middle" x="546.19" y="-290.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_put_var</text>
+</g>
+<!-- proc~writestat_dims_nc&#45;&gt;nf90_put_var -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge72" class="edge">
+<title>proc~writestat_dims_nc&#45;&gt;nf90_put_var</title>
+<path fill="none" stroke="#ff0050" d="M396.43,-344.51C418.94,-335.91 449.68,-324.43 477.06,-315.13 482.77,-313.2 488.78,-311.23 494.77,-309.33"/>
+<polygon fill="#ff0050" stroke="#ff0050" points="495.51,-312.76 504,-306.43 493.41,-306.09 495.51,-312.76"/>
+</g>
+<!-- proc~abort_all_ranks&#45;&gt;mpi_abort -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge73" class="edge">
+<title>proc~abort_all_ranks&#45;&gt;mpi_abort</title>
+<path fill="none" stroke="#003fff" d="M592.84,-258.48C601.37,-261.63 609.44,-266.28 615.33,-273.13 621.44,-280.25 705.08,-871.3 722.89,-997.57"/>
+<polygon fill="#003fff" stroke="#003fff" points="719.38,-997.69 724.24,-1007.1 726.31,-996.71 719.38,-997.69"/>
+</g>
+<!-- mpi_barrier -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node57" class="node">
+<title>mpi_barrier</title>
+<polygon fill="#777777" stroke="#777777" points="764.1,-265.27 690.33,-265.27 690.33,-241 764.1,-241 764.1,-265.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-249.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">mpi_barrier</text>
+</g>
+<!-- proc~abort_all_ranks&#45;&gt;mpi_barrier -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge74" class="edge">
+<title>proc~abort_all_ranks&#45;&gt;mpi_barrier</title>
+<path fill="none" stroke="#003fff" d="M592.83,-252.39C619.09,-252.54 652.04,-252.72 678.63,-252.87"/>
+<polygon fill="#003fff" stroke="#003fff" points="678.43,-256.37 688.45,-252.92 678.47,-249.37 678.43,-256.37"/>
+</g>
+<!-- proc~alignment&#45;&gt;proc~is_equal -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge75" class="edge">
+<title>proc~alignment&#45;&gt;proc~is_equal</title>
+<path fill="none" stroke="#0000ff" d="M579.2,-1359.03C609.74,-1359.88 655.78,-1361.17 688.18,-1362.07"/>
+<polygon fill="#0000ff" stroke="#0000ff" points="687.84,-1365.56 697.94,-1362.35 688.04,-1358.57 687.84,-1365.56"/>
+</g>
+<!-- nf90_strerror -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node58" class="node">
+<title>nf90_strerror</title>
+<polygon fill="#777777" stroke="#777777" points="767.1,-474.27 687.33,-474.27 687.33,-450 767.1,-450 767.1,-474.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-458.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">nf90_strerror</text>
+</g>
+<!-- proc~nchandle_error&#45;&gt;nf90_strerror -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge76" class="edge">
+<title>proc~nchandle_error&#45;&gt;nf90_strerror</title>
+<path fill="none" stroke="#bf00ff" d="M592.83,-462.13C618.19,-462.13 649.79,-462.13 675.86,-462.13"/>
+<polygon fill="#bf00ff" stroke="#bf00ff" points="675.52,-465.64 685.52,-462.14 675.52,-458.64 675.52,-465.64"/>
+</g>
+<!-- proc~read_sparse_ijk&#45;&gt;zstart -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge79" class="edge">
+<title>proc~read_sparse_ijk&#45;&gt;zstart</title>
+<path fill="none" stroke="#ff00bf" d="M593.3,-1271.44C622.94,-1267.13 660.96,-1261.61 688.74,-1257.58"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="689.07,-1261.07 698.47,-1256.17 688.07,-1254.14 689.07,-1261.07"/>
+</g>
+<!-- proc~read_sparse_ijk&#45;&gt;mpi_bcast -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge77" class="edge">
+<title>proc~read_sparse_ijk&#45;&gt;mpi_bcast</title>
+<path fill="none" stroke="#ff00bf" d="M569.65,-1265.59C585.53,-1255.36 605.66,-1239.31 615.33,-1219.13 662.75,-1120.17 583.45,-318.36 651.33,-232.13 659.07,-222.31 671.01,-216.84 683.1,-213.87"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="683.47,-217.36 692.65,-212.07 682.17,-210.48 683.47,-217.36"/>
+</g>
+<!-- proc~read_sparse_ijk&#45;&gt;zend -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge78" class="edge">
+<title>proc~read_sparse_ijk&#45;&gt;zend</title>
+<path fill="none" stroke="#ff00bf" d="M593.3,-1286.89C622.94,-1292.52 660.96,-1299.74 688.74,-1305.02"/>
+<polygon fill="#ff00bf" stroke="#ff00bf" points="688,-1308.44 698.48,-1306.87 689.31,-1301.56 688,-1308.44"/>
+</g>
+<!-- proc~saturation_vapor_pressure -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_node59" class="node">
+<title>proc~saturation_vapor_pressure</title>
+<g id="a_proc~~tests_sgs_statistics~~CallsGraph_node59"><a xlink:href="../proc/saturation_vapor_pressure.html" xlink:title="saturation_vapor_pressure">
+<polygon fill="#d94e8f" stroke="#d94e8f" points="803.1,-108.27 651.33,-108.27 651.33,-84 803.1,-84 803.1,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="727.22" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">saturation_vapor_pressure</text>
+</a>
+</g>
+</g>
+<!-- proc~saturation_humidity&#45;&gt;proc~saturation_vapor_pressure -->
+<g id="proc~~tests_sgs_statistics~~CallsGraph_edge80" class="edge">
+<title>proc~saturation_humidity&#45;&gt;proc~saturation_vapor_pressure</title>
+<path fill="none" stroke="#ff007f" d="M605.32,-96.14C616.38,-96.14 628.18,-96.14 639.9,-96.14"/>
+<polygon fill="#ff007f" stroke="#ff007f" points="639.58,-99.64 649.58,-96.14 639.58,-92.64 639.58,-99.64"/>
+</g>
+</g>
+</svg>
+</div>                <script>
+                  var panproctests_sgs_statisticsCallsGraph = svgPanZoom('#proctests_sgs_statisticsCallsGraph',
+                    {zoomEnabled: true, controlIconsEnabled: true, fit: true, center: true,}
+                  );
+                </script>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CallsGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CallsGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+  <h3 class="card-title">Called by</h3>
+      </div>
+      <div class="card-body">
+  <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: proc~~tests_sgs_statistics~~CalledByGraph Pages: 1 -->
+<svg id="proctests_sgs_statisticsCalledByGraph" width="395pt" height="32pt"
+ viewBox="0.00 0.00 395.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="proc~~tests_sgs_statistics~~CalledByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>proc~~tests_sgs_statistics~~CalledByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 390.79,-28.27 390.79,4 -4,4"/>
+<!-- proc~tests_sgs_statistics -->
+<g id="proc~~tests_sgs_statistics~~CalledByGraph_node1" class="node">
+<title>proc~tests_sgs_statistics</title>
+<polygon fill="none" stroke="black" points="386.79,-24.27 277.02,-24.27 277.02,0 386.79,0 386.79,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="331.9" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">tests_sgs_statistics</text>
+</g>
+<!-- proc~execute_runmode_actions -->
+<g id="proc~~tests_sgs_statistics~~CalledByGraph_node2" class="node">
+<title>proc~execute_runmode_actions</title>
+<g id="a_proc~~tests_sgs_statistics~~CalledByGraph_node2"><a xlink:href="../proc/execute_runmode_actions.html" xlink:title="execute_runmode_actions">
+<polygon fill="#d9534f" stroke="#d9534f" points="241.02,-24.27 90,-24.27 90,0 241.02,0 241.02,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="165.51" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">execute_runmode_actions</text>
+</a>
+</g>
+</g>
+<!-- proc~execute_runmode_actions&#45;&gt;proc~tests_sgs_statistics -->
+<g id="proc~~tests_sgs_statistics~~CalledByGraph_edge1" class="edge">
+<title>proc~execute_runmode_actions&#45;&gt;proc~tests_sgs_statistics</title>
+<path fill="none" stroke="#ff0000" d="M241.49,-12.13C249.46,-12.13 257.51,-12.13 265.36,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="265.15,-15.64 275.15,-12.14 265.15,-8.64 265.15,-15.64"/>
+</g>
+<!-- program~udales -->
+<g id="proc~~tests_sgs_statistics~~CalledByGraph_node3" class="node">
+<title>program~udales</title>
+<g id="a_proc~~tests_sgs_statistics~~CalledByGraph_node3"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;proc~execute_runmode_actions -->
+<g id="proc~~tests_sgs_statistics~~CalledByGraph_edge2" class="edge">
+<title>program~udales&#45;&gt;proc~execute_runmode_actions</title>
+<path fill="none" stroke="#ff0000" d="M54.32,-12.13C61.49,-12.13 69.66,-12.13 78.24,-12.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="78.19,-15.64 88.19,-12.14 78.19,-8.64 78.19,-15.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#CalledByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="CalledByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="641pt" height="28pt"
+ viewBox="0.00 0.00 641.00 28.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(0.873868 0.873868) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 729.52,-28.27 729.52,4 -4,4"/>
+<!-- Subroutine -->
+<g id="node1" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="69.27,-24.27 0,-24.27 0,0 69.27,0 69.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="34.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node2" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="143.89,-24.27 87.38,-24.27 87.38,0 143.89,0 143.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="115.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Interface -->
+<g id="node3" class="node">
+<title>Interface</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="221.39,-24.27 161.88,-24.27 161.88,0 221.39,0 221.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="191.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Interface</text>
+</g>
+<!-- Type Bound Procedure -->
+<g id="node4" class="node">
+<title>Type Bound Procedure</title>
+<polygon fill="#a7506f" stroke="#a7506f" points="368.27,-24.27 239,-24.27 239,0 368.27,0 368.27,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="303.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Type Bound Procedure</text>
+</g>
+<!-- Unknown Procedure Type -->
+<g id="node5" class="node">
+<title>Unknown Procedure Type</title>
+<polygon fill="#777777" stroke="#777777" points="529.39,-24.27 385.88,-24.27 385.88,0 529.39,0 529.39,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="457.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Unknown Procedure Type</text>
+</g>
+<!-- Program -->
+<g id="node6" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="603.89,-24.27 547.38,-24.27 547.38,0 603.89,0 603.89,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="575.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node7" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="725.52,-24.27 621.75,-24.27 621.75,0 725.52,0 725.52,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="673.63" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a procedure to one which it calls. Dashed 
+arrows point from an interface to procedures which implement that interface.
+This could include the module procedures in a generic interface or the
+implementation in a submodule of an interface in a parent module.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <br>
+
+
+    
+    
+
+    
+    
+
+
+
+    
+    <section>
+    <h2><span class="anchor" id="src"></span>Source Code</h2>
+    <div class="hl codehilite"><pre><span></span><span class="w">  </span><span class="kt">logical </span><span class="k">function </span><span class="n">tests_sgs_statistics</span><span class="p">()</span>
+<span class="w">    </span><span class="k">use </span><span class="n">modglobal</span><span class="p">,</span><span class="w">    </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">ib</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="p">,</span><span class="w"> </span><span class="n">ih</span><span class="p">,</span><span class="w"> </span><span class="n">jb</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="p">,</span><span class="w"> </span><span class="n">jh</span><span class="p">,</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="p">,</span><span class="w"> </span><span class="n">kh</span><span class="p">,</span><span class="w"> </span><span class="n">runmode</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                             </span><span class="n">dx</span><span class="p">,</span><span class="w"> </span><span class="n">dzf</span><span class="p">,</span><span class="w"> </span><span class="n">dzfi</span><span class="p">,</span><span class="w"> </span><span class="n">dzh</span><span class="p">,</span><span class="w"> </span><span class="n">dzhi</span><span class="p">,</span><span class="w"> </span><span class="n">zf</span><span class="p">,</span><span class="w"> </span><span class="n">zh</span>
+<span class="w">    </span><span class="k">use </span><span class="n">modfields</span><span class="p">,</span><span class="w">    </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">initfields</span><span class="p">,</span><span class="w"> </span><span class="n">um</span><span class="p">,</span><span class="w"> </span><span class="n">vm</span><span class="p">,</span><span class="w"> </span><span class="n">wm</span><span class="p">,</span><span class="w"> </span><span class="n">thlm</span><span class="p">,</span><span class="w"> </span><span class="n">u0</span><span class="p">,</span><span class="w"> </span><span class="n">v0</span><span class="p">,</span><span class="w"> </span><span class="n">w0</span><span class="p">,</span><span class="w"> </span><span class="n">thl0</span><span class="p">,</span><span class="w"> </span><span class="n">up</span><span class="p">,</span><span class="w"> </span><span class="n">wp</span><span class="p">,</span><span class="w"> </span><span class="n">thlp</span>
+<span class="w">    </span><span class="k">use </span><span class="n">modsubgrid</span><span class="p">,</span><span class="w">   </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">initsubgrid</span><span class="p">,</span><span class="w"> </span><span class="n">diffc</span><span class="p">,</span><span class="w"> </span><span class="n">diffu</span><span class="p">,</span><span class="w"> </span><span class="n">diffw</span><span class="p">,</span><span class="w"> </span><span class="n">ekh</span><span class="p">,</span><span class="w"> </span><span class="n">ekm</span>
+<span class="w">    </span><span class="k">use </span><span class="n">modboundary</span><span class="p">,</span><span class="w">  </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">initboundary</span>
+<span class="w">    </span><span class="k">use </span><span class="n">modibm</span><span class="p">,</span><span class="w">       </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">initibm</span><span class="p">,</span><span class="w"> </span><span class="n">createmasks</span>
+<span class="w">    </span><span class="k">use </span><span class="n">stats</span><span class="p">,</span><span class="w">        </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">stats_sgs_fluxes</span>
+<span class="w">    </span><span class="k">use </span><span class="n">initfac</span><span class="p">,</span><span class="w">      </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">readfacetfiles</span>
+<span class="w">    </span><span class="k">use </span><span class="n">decomp_2d</span><span class="p">,</span><span class="w">    </span><span class="k">only</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">zstart</span>
+
+<span class="w">    </span><span class="k">implicit none</span>
+
+<span class="k">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">acoef</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.37</span><span class="w">   </span><span class="c">! u   = acoef*z^2</span>
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">bcoef</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.21</span><span class="w">   </span><span class="c">! w   = bcoef*x + dcoef*z</span>
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">ccoef</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.53</span><span class="w">   </span><span class="c">! thl = ccoef*z^2</span>
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">dcoef</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.43</span>
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">nuconst</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.17</span><span class="w"> </span><span class="c">! constant ekm for the manufactured solution</span>
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">parameter</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">kaconst</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.29</span><span class="w"> </span><span class="c">! constant ekh for the manufactured solution</span>
+
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">usgs</span><span class="p">(:,:,:),</span><span class="w"> </span><span class="n">vsgs</span><span class="p">(:,:,:),</span><span class="w"> </span><span class="n">wsgs</span><span class="p">(:,:,:)</span>
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">thlsgs</span><span class="p">(:,:,:),</span><span class="w"> </span><span class="n">qtsgs</span><span class="p">(:,:,:)</span>
+<span class="w">    </span><span class="kt">real</span><span class="p">,</span><span class="w"> </span><span class="k">allocatable</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">zc</span><span class="p">(:),</span><span class="w"> </span><span class="n">zw</span><span class="p">(:),</span><span class="w"> </span><span class="n">got</span><span class="p">(:,:,:),</span><span class="w"> </span><span class="nb">exp</span><span class="p">(:,:,:)</span>
+<span class="w">    </span><span class="kt">logical</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">all_passed</span>
+<span class="w">    </span><span class="kt">real</span><span class="w">    </span><span class="kd">::</span><span class="w"> </span><span class="n">trunc_tol</span><span class="p">,</span><span class="w"> </span><span class="nb">scale</span>
+<span class="nb">    </span><span class="kt">integer</span><span class="w"> </span><span class="kd">::</span><span class="w"> </span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="n">j</span><span class="p">,</span><span class="w"> </span><span class="n">k</span><span class="p">,</span><span class="w"> </span><span class="n">gi</span>
+
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">myid</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">      write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'================================================'</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A, I8)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'runmode = '</span><span class="p">,</span><span class="w"> </span><span class="n">runmode</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'tests_sgs_statistics: SGS STATISTICS TEST'</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'------------------------------------------------'</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'Using stretched-grid case 300 to validate the out_stats SGS fluxes'</span>
+<span class="w">    </span><span class="k">end if</span>
+
+<span class="k">    call </span><span class="n">initfields</span>
+<span class="w">    </span><span class="k">call </span><span class="n">initboundary</span>
+<span class="w">    </span><span class="k">call </span><span class="n">initsubgrid</span>
+<span class="w">    </span><span class="k">call </span><span class="n">readfacetfiles</span>
+<span class="w">    </span><span class="k">call </span><span class="n">initibm</span>
+<span class="w">    </span><span class="k">call </span><span class="n">createmasks</span>
+
+<span class="w">    </span><span class="c">! the statistics hold the SGS fluxes on the interior cells only</span>
+<span class="w">    </span><span class="k">allocate</span><span class="p">(</span><span class="n">usgs</span><span class="w">  </span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">))</span>
+<span class="w">    </span><span class="k">allocate</span><span class="p">(</span><span class="n">vsgs</span><span class="w">  </span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">))</span>
+<span class="w">    </span><span class="k">allocate</span><span class="p">(</span><span class="n">wsgs</span><span class="w">  </span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">))</span>
+<span class="w">    </span><span class="k">allocate</span><span class="p">(</span><span class="n">thlsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">))</span>
+<span class="w">    </span><span class="k">allocate</span><span class="p">(</span><span class="n">qtsgs</span><span class="w"> </span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">))</span>
+<span class="w">    </span><span class="k">allocate</span><span class="p">(</span><span class="n">got</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">),</span><span class="w"> </span><span class="nb">exp</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">))</span>
+
+<span class="w">    </span><span class="c">! Cell-centre heights, extended one level below the surface by mirroring</span>
+<span class="w">    </span><span class="c">! (zh(kb) = 0), which is the level the kb stencils actually reach into.</span>
+<span class="w">    </span><span class="k">allocate</span><span class="p">(</span><span class="n">zc</span><span class="p">(</span><span class="n">kb</span><span class="o">-</span><span class="n">kh</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">),</span><span class="w"> </span><span class="n">zw</span><span class="p">(</span><span class="n">kb</span><span class="o">-</span><span class="n">kh</span><span class="p">:</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">))</span>
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="n">zc</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zf</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="n">zw</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zh</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    </span><span class="n">zc</span><span class="p">(</span><span class="n">kb</span><span class="o">-</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zf</span><span class="p">(</span><span class="n">kb</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dzh</span><span class="p">(</span><span class="n">kb</span><span class="p">)</span>
+<span class="w">    </span><span class="n">zw</span><span class="p">(</span><span class="n">kb</span><span class="o">-</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zh</span><span class="p">(</span><span class="n">kb</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dzf</span><span class="p">(</span><span class="n">kb</span><span class="p">)</span>
+
+<span class="w">    </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">true</span><span class="p">.</span>
+
+<span class="w">    </span><span class="c">!----------------------------------------------------------------------</span>
+<span class="w">    </span><span class="c">! (a) Manufactured solution on the stretched grid</span>
+<span class="w">    </span><span class="c">!----------------------------------------------------------------------</span>
+<span class="w">    </span><span class="n">ekm</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">nuconst</span>
+<span class="w">    </span><span class="n">ekh</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kaconst</span>
+
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="o">-</span><span class="n">kh</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="k">do </span><span class="n">j</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jb</span><span class="o">-</span><span class="n">jh</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="o">+</span><span class="n">jh</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ib</span><span class="o">-</span><span class="n">ih</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="o">+</span><span class="n">ih</span>
+<span class="w">          </span><span class="n">gi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">          </span><span class="n">um</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="n">acoef</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">zc</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">**</span><span class="mi">2</span>
+<span class="w">          </span><span class="n">vm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">          </span><span class="n">wm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="n">bcoef</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="kt">real</span><span class="p">(</span><span class="n">gi</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">0.5</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">dx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">dcoef</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">zw</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">          </span><span class="n">thlm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ccoef</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">zc</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="o">**</span><span class="mi">2</span>
+<span class="w">        </span><span class="k">end do</span>
+<span class="k">      end do</span>
+<span class="k">    end do</span>
+
+<span class="k">    call </span><span class="n">stats_sgs_fluxes</span><span class="p">(</span><span class="n">usgs</span><span class="p">,</span><span class="n">vsgs</span><span class="p">,</span><span class="n">wsgs</span><span class="p">,</span><span class="n">thlsgs</span><span class="p">,</span><span class="n">qtsgs</span><span class="p">)</span>
+
+<span class="w">    </span><span class="c">! (a1) exact discrete identity: the second-order stencils are exact for a</span>
+<span class="w">    </span><span class="c">!      quadratic in z and a linear in x, so no truncation error enters here.</span>
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">usgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">nuconst</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">acoef</span><span class="o">*</span><span class="p">(</span><span class="n">zc</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">zc</span><span class="p">(</span><span class="n">k</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">bcoef</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'usgs discrete'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="mf">1.e-10</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">thlsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">kaconst</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">ccoef</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">zc</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">zc</span><span class="p">(</span><span class="n">k</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'thlsgs discrete'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="mf">1.e-10</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="c">! wsgs is the normal stress tau_33 = -2*K_m*dw/dz at the CELL CENTRE, so with</span>
+<span class="w">    </span><span class="c">! dw/dz = dcoef it is exactly -2*nu*dcoef everywhere. If wsgs were the</span>
+<span class="w">    </span><span class="c">! vertical part of the diffw tendency instead (units m/s^2, not m^2/s^2) this</span>
+<span class="w">    </span><span class="c">! would be identically zero for a linear w and the check would fail.</span>
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="mf">2.</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">nuconst</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">dcoef</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="p">;</span><span class="w"> </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'wsgs discrete'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="mf">1.e-10</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="c">! (a2) second-order consistency with the analytic flux at the w-levels.</span>
+<span class="w">    </span><span class="c">!      The stretched grid gives zf(k)+zf(k-1) - 2*zh(k) = (dzf(k)-dzf(k-1))/2,</span>
+<span class="w">    </span><span class="c">!      so anything worse than that bound (a dzf/dzh swap, a missing factor,</span>
+<span class="w">    </span><span class="c">!      a sign error) is caught here.</span>
+<span class="w">    </span><span class="n">trunc_tol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="n">trunc_tol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="n">trunc_tol</span><span class="p">,</span><span class="w"> </span><span class="nb">abs</span><span class="p">(</span><span class="n">dzf</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">dzf</span><span class="p">(</span><span class="n">k</span><span class="o">-</span><span class="mi">1</span><span class="p">)))</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    </span><span class="n">trunc_tol</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">trunc_tol</span>
+
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">usgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">nuconst</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="mf">2.</span><span class="o">*</span><span class="n">acoef</span><span class="o">*</span><span class="n">zh</span><span class="p">(</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">bcoef</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'usgs vs analytic'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="mf">1.05</span><span class="o">*</span><span class="n">nuconst</span><span class="o">*</span><span class="n">acoef</span><span class="o">*</span><span class="n">trunc_tol</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">1.e-10</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">thlsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">kaconst</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="mf">2.</span><span class="o">*</span><span class="n">ccoef</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">zh</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'thlsgs vs analytic'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">                              </span><span class="mf">1.05</span><span class="o">*</span><span class="n">kaconst</span><span class="o">*</span><span class="n">ccoef</span><span class="o">*</span><span class="n">trunc_tol</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">1.e-10</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="c">!----------------------------------------------------------------------</span>
+<span class="w">    </span><span class="c">! (c) Sign regression: monotone positive shear must give a negative</span>
+<span class="w">    </span><span class="c">!     (down-gradient) SGS momentum flux. One-line guard on the convention.</span>
+<span class="w">    </span><span class="c">!----------------------------------------------------------------------</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nb">maxval</span><span class="p">(</span><span class="n">usgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="o">+</span><span class="mi">1</span><span class="p">:</span><span class="n">ke</span><span class="p">))</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mf">0.</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">myid</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="s1">'(A,1X,A,1X,ES12.4)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'FAIL'</span><span class="p">,</span><span class="w"> </span><span class="s1">'usgs sign'</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">           </span><span class="nb">maxval</span><span class="p">(</span><span class="n">usgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="o">+</span><span class="mi">1</span><span class="p">:</span><span class="n">ke</span><span class="p">))</span>
+<span class="w">      </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">    </span><span class="k">end if</span>
+<span class="k">    if</span><span class="w"> </span><span class="p">(</span><span class="nb">maxval</span><span class="p">(</span><span class="n">thlsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="o">+</span><span class="mi">1</span><span class="p">:</span><span class="n">ke</span><span class="p">))</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="mf">0.</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">      if</span><span class="w"> </span><span class="p">(</span><span class="n">myid</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="s1">'(A,1X,A,1X,ES12.4)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'FAIL'</span><span class="p">,</span><span class="w"> </span><span class="s1">'thlsgs sign'</span><span class="p">,</span><span class="w"> </span><span class="p">&amp;</span>
+<span class="w">           </span><span class="nb">maxval</span><span class="p">(</span><span class="n">thlsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">kb</span><span class="o">+</span><span class="mi">1</span><span class="p">:</span><span class="n">ke</span><span class="p">))</span>
+<span class="w">      </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+<span class="w">    </span><span class="k">end if</span>
+
+<span class="w">    </span><span class="c">!----------------------------------------------------------------------</span>
+<span class="w">    </span><span class="c">! (b) Consistency with the solver's diffusion terms.</span>
+<span class="w">    </span><span class="c">!     u, v and thl vary in z only and w varies in x only, so the x- and</span>
+<span class="w">    </span><span class="c">!     y-terms of diffu/diffc vanish identically and what is left is exactly</span>
+<span class="w">    </span><span class="c">!     minus the vertical divergence of the SGS fluxes.</span>
+<span class="w">    </span><span class="c">!----------------------------------------------------------------------</span>
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="o">-</span><span class="n">kh</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="k">do </span><span class="n">j</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jb</span><span class="o">-</span><span class="n">jh</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="o">+</span><span class="n">jh</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ib</span><span class="o">-</span><span class="n">ih</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="o">+</span><span class="n">ih</span>
+<span class="w">          </span><span class="n">gi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">zstart</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">          </span><span class="n">ekm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="mf">0.5</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.4</span><span class="o">*</span><span class="nb">sin</span><span class="p">(</span><span class="mf">1.7</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">gi</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.9</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.31</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">          </span><span class="n">ekh</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="mf">0.6</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.3</span><span class="o">*</span><span class="nb">cos</span><span class="p">(</span><span class="mf">0.7</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">gi</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">1.1</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">j</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.53</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">          </span><span class="n">um</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="nb">sin</span><span class="p">(</span><span class="mf">0.41</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.3</span><span class="o">*</span><span class="nb">cos</span><span class="p">(</span><span class="mf">0.17</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">          </span><span class="n">vm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="nb">cos</span><span class="p">(</span><span class="mf">0.23</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">0.2</span><span class="o">*</span><span class="nb">sin</span><span class="p">(</span><span class="mf">0.61</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">          </span><span class="n">wm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="mf">0.7</span><span class="o">*</span><span class="nb">sin</span><span class="p">(</span><span class="mf">0.29</span><span class="o">*</span><span class="p">(</span><span class="kt">real</span><span class="p">(</span><span class="n">gi</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mf">0.5</span><span class="p">)</span><span class="o">*</span><span class="n">dx</span><span class="p">)</span>
+<span class="w">          </span><span class="n">thlm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">28</span><span class="mf">8.</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nb">sin</span><span class="p">(</span><span class="mf">0.37</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.4</span><span class="o">*</span><span class="nb">cos</span><span class="p">(</span><span class="mf">0.13</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">        </span><span class="k">end do</span>
+<span class="k">      end do</span>
+<span class="k">    end do</span>
+<span class="k">    </span><span class="n">u0</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="n">um</span>
+<span class="w">    </span><span class="n">v0</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="n">vm</span>
+<span class="w">    </span><span class="n">w0</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="n">wm</span>
+<span class="w">    </span><span class="n">thl0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">thlm</span>
+
+<span class="w">    </span><span class="k">call </span><span class="n">stats_sgs_fluxes</span><span class="p">(</span><span class="n">usgs</span><span class="p">,</span><span class="n">vsgs</span><span class="p">,</span><span class="n">wsgs</span><span class="p">,</span><span class="n">thlsgs</span><span class="p">,</span><span class="n">qtsgs</span><span class="p">)</span>
+
+<span class="w">    </span><span class="n">up</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="n">thlp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="k">call </span><span class="n">diffu</span><span class="p">(</span><span class="n">up</span><span class="p">)</span>
+<span class="w">    </span><span class="k">call </span><span class="n">diffc</span><span class="p">(</span><span class="n">ih</span><span class="p">,</span><span class="n">jh</span><span class="p">,</span><span class="n">kh</span><span class="p">,</span><span class="n">thl0</span><span class="p">,</span><span class="n">thlp</span><span class="p">)</span>
+
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">up</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="p">(</span><span class="n">usgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">usgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">))</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">dzfi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="p">;</span><span class="w"> </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="nb">scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="nb">maxval</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="nb">exp</span><span class="p">)),</span><span class="w"> </span><span class="mf">1.</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'diffu vs div(usgs)'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="mf">1.e-10</span><span class="o">*</span><span class="nb">scale</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">thlp</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="p">(</span><span class="n">thlsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="o">+</span><span class="mi">1</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">thlsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">))</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">dzfi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="p">;</span><span class="w"> </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="nb">scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="nb">maxval</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="nb">exp</span><span class="p">)),</span><span class="w"> </span><span class="mf">1.</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'diffc vs div(thlsgs)'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="mf">1.e-10</span><span class="o">*</span><span class="nb">scale</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="c">! Same idea for the normal stress: with u = v = 0 and w a function of z only,</span>
+<span class="w">    </span><span class="c">! the horizontal terms of diffw vanish and what is left is exactly minus the</span>
+<span class="w">    </span><span class="c">! vertical divergence of wsgs. This is the check that pins wsgs to a flux</span>
+<span class="w">    </span><span class="c">! (m^2/s^2) rather than a tendency (m/s^2).</span>
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="o">-</span><span class="n">kh</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span><span class="o">+</span><span class="n">kh</span>
+<span class="w">      </span><span class="k">do </span><span class="n">j</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">jb</span><span class="o">-</span><span class="n">jh</span><span class="p">,</span><span class="w"> </span><span class="n">je</span><span class="o">+</span><span class="n">jh</span>
+<span class="w">        </span><span class="k">do </span><span class="n">i</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ib</span><span class="o">-</span><span class="n">ih</span><span class="p">,</span><span class="w"> </span><span class="n">ie</span><span class="o">+</span><span class="n">ih</span>
+<span class="w">          </span><span class="n">um</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">          </span><span class="n">vm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">          </span><span class="n">wm</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="n">j</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">sin</span><span class="p">(</span><span class="mf">0.33</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mf">0.5</span><span class="o">*</span><span class="nb">cos</span><span class="p">(</span><span class="mf">0.19</span><span class="o">*</span><span class="kt">real</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+<span class="w">        </span><span class="k">end do</span>
+<span class="k">      end do</span>
+<span class="k">    end do</span>
+<span class="k">    </span><span class="n">u0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">um</span>
+<span class="w">    </span><span class="n">v0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">vm</span>
+<span class="w">    </span><span class="n">w0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wm</span>
+
+<span class="w">    </span><span class="k">call </span><span class="n">stats_sgs_fluxes</span><span class="p">(</span><span class="n">usgs</span><span class="p">,</span><span class="n">vsgs</span><span class="p">,</span><span class="n">wsgs</span><span class="p">,</span><span class="n">thlsgs</span><span class="p">,</span><span class="n">qtsgs</span><span class="p">)</span>
+
+<span class="w">    </span><span class="n">wp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="k">call </span><span class="n">diffw</span><span class="p">(</span><span class="n">wp</span><span class="p">)</span>
+
+<span class="w">    </span><span class="n">got</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span><span class="p">;</span><span class="w"> </span><span class="nb">exp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.</span>
+<span class="w">    </span><span class="k">do </span><span class="n">k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kb</span><span class="o">+</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">ke</span>
+<span class="w">      </span><span class="n">got</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">wp</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span>
+<span class="w">      </span><span class="nb">exp</span><span class="p">(:,:,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="p">(</span><span class="n">wsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">wsgs</span><span class="p">(</span><span class="n">ib</span><span class="p">:</span><span class="n">ie</span><span class="p">,</span><span class="n">jb</span><span class="p">:</span><span class="n">je</span><span class="p">,</span><span class="n">k</span><span class="o">-</span><span class="mi">1</span><span class="p">))</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">dzhi</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+<span class="w">    </span><span class="k">end do</span>
+<span class="k">    </span><span class="nb">scale</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">max</span><span class="p">(</span><span class="nb">maxval</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="nb">exp</span><span class="p">)),</span><span class="w"> </span><span class="mf">1.</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">compare_real_3d</span><span class="p">(</span><span class="s1">'diffw vs div(wsgs)'</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="mf">1.e-10</span><span class="o">*</span><span class="nb">scale</span><span class="p">))</span><span class="w"> </span><span class="n">all_passed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">.</span><span class="n">false</span><span class="p">.</span>
+
+<span class="w">    </span><span class="k">deallocate</span><span class="p">(</span><span class="n">usgs</span><span class="p">,</span><span class="w"> </span><span class="n">vsgs</span><span class="p">,</span><span class="w"> </span><span class="n">wsgs</span><span class="p">,</span><span class="w"> </span><span class="n">thlsgs</span><span class="p">,</span><span class="w"> </span><span class="n">qtsgs</span><span class="p">,</span><span class="w"> </span><span class="n">got</span><span class="p">,</span><span class="w"> </span><span class="nb">exp</span><span class="p">,</span><span class="w"> </span><span class="n">zc</span><span class="p">,</span><span class="w"> </span><span class="n">zw</span><span class="p">)</span>
+
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">all_passed</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">myid</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">      write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'------------------------------------------------'</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'ALL TESTS PASSED: tests_sgs_statistics'</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'================================================'</span>
+<span class="w">    </span><span class="k">else if</span><span class="w"> </span><span class="p">((.</span><span class="nb">not</span><span class="p">.</span><span class="w"> </span><span class="n">all_passed</span><span class="p">)</span><span class="w"> </span><span class="p">.</span><span class="nb">and</span><span class="p">.</span><span class="w"> </span><span class="n">myid</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">then</span>
+<span class="k">      write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'------------------------------------------------'</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'TESTS FAILED: tests_sgs_statistics'</span>
+<span class="w">      </span><span class="k">write</span><span class="p">(</span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="s1">'(A)'</span><span class="p">)</span><span class="w"> </span><span class="s1">'================================================'</span>
+<span class="w">    </span><span class="k">end if</span>
+
+<span class="k">    </span><span class="n">tests_sgs_statistics</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">all_passed</span>
+
+<span class="w">  </span><span class="k">end function </span><span class="n">tests_sgs_statistics</span>
+</pre></div>
+
+    </section>
+    <br>
+    
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2027 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2027-01-02 18:22 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>

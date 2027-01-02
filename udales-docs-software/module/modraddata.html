@@ -1,0 +1,687 @@
+<!-- -*- mode: jinja2 -*- -->
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="description" content="API documentation of the Fortran source code of uDALES, the open-source multi-physics large-eddy simulation model for urban environments.">
+    <meta name="author" content="The uDALES Team" >
+    <link rel="icon" href="../favicon.png">
+
+    <title>modraddata &ndash; uDALES</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+            integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+    <!-- Font Awesome -->
+    <link href="../css/fontawesome.min.css" rel="stylesheet">
+    <link href="../css/brands.min.css" rel="stylesheet">
+    <link href="../css/regular.min.css" rel="stylesheet">
+    <link href="../css/solid.min.css" rel="stylesheet">
+    <link href="../css/v4-font-face.min.css" rel="stylesheet">
+    <link href="../css/v4-shims.min.css" rel="stylesheet">
+    <!-- MathJax -->
+    <script type="text/x-mathjax-config">
+      MathJax.Hub.Config({
+        TeX: { equationNumbers: { autoNumber: "AMS" } }
+      });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@2.7.9/MathJax.js?config=TeX-AMS-MML_HTMLorMML" async
+            integrity="sha256-DViIOMYdwlM/axqoGDPeUyf0urLoHMN4QACBKyB58Uw=" crossorigin="anonymous"></script>
+    <!-- Other scripts and stylesheets -->
+    <link href="../css/local.css" rel="stylesheet">
+    <link href="../css/pygments.css" rel="stylesheet">
+    <script src="../js/svg-pan-zoom.min.js"></script>
+  </head>
+
+  <body>
+
+    <!-- Fixed navbar -->
+    <div class="container-fluid mb-sm-4 mb-xl-2">
+      <nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+        <div class="container">
+          <a class="navbar-brand" href="../index.html">uDALES </a>
+          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar"
+                  aria-expanded="false" aria-controls="navbar" aria-label="Toggle navigation">
+                  <span class="navbar-toggler-icon">
+          </button>
+
+          <div id="navbar" class="navbar-collapse collapse">
+            <ul class="navbar-nav">
+                  <li class="nav-item">
+                    <a class="nav-link" href="../lists/files.html">Source Files</a>
+                  </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/modules.html">Modules</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/procedures.html">Procedures</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/absint.html">Abstract Interfaces</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/types.html">Derived Types</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../lists/namelists.html">Namelists</a>
+                </li>
+                <li class="nav-item">
+                  <a class="nav-link" href="../program/udales.html">Program</a>
+                </li>
+            </ul>
+              <div class="d-flex align-items-end flex-grow-1">
+                <form action="../search.html" role="search" class="ms-auto">
+                  <input type="text" class="form-control" aria-label="Search" placeholder="Search" name="q" id="tipue_search_input" autocomplete="off" required>
+                </form>
+              </div>
+          </div><!--/.nav-collapse -->
+        </div>
+      </nav>
+    </div>
+
+    <div class="container">
+  <div class="row">
+    <h1>modraddata
+      <small>Module</small>
+      
+    </h1>
+      <div class="container p-2 mb-4 bg-light border rounded-3">
+    <div class="row align-items-center justify-content-between" id="info-bar">
+      <div class="col">
+        <ul class="list-inline" style="margin-bottom:0px;display:inline">
+
+            <li class="list-inline-item" id="statements"><i class="fa fa-list-ol"></i>
+              <a data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-html="true"
+                 title=" 0.1% of total for modules and submodules.">21 statements</a>
+            </li>
+
+            <li class="list-inline-item" id="source-file">
+              <i class="fa fa-code"></i>
+              <a href="../src/modraddata.f90"> Source File</a>
+            </li>
+        </ul>
+      </div>
+      <div class="col">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb justify-content-end mb-0">
+                <li class="breadcrumb-item"><a href='../sourcefile/modraddata.f90.html'>modraddata.f90</a></li>
+            <li class="breadcrumb-item active" aria-current="page">modraddata</li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Enable Bootstrap tooltips
+    (function () {
+      const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]')
+      const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl))
+    })();
+  </script>
+
+  </div>
+
+  <div class="row">
+    <div class="col-md-3">
+        <div id="sidebar">
+      <h3>Contents</h3>
+  
+      <div class="card mb-4">
+      <a data-bs-toggle="collapse" href="#vars-0"
+         aria-expanded="false" aria-controls="vars-0">
+         <h4 class="card-header bg-primary text-white">Variables</h4>
+      </a>
+      <div id="vars-0" class="collapse">
+        <div class="list-group list-group-flush">
+            <a class="list-group-item" href="../module/modraddata.html#variable-irad_none">irad_none</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-irad_par">irad_par</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-iradiation">iradiation</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-timerad">timerad</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-rad_longw">rad_longw</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-rad_shortw">rad_shortw</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-rad_ls">rad_ls</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-rad_absorber">rad_absorber</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-rad_absorber_sv">rad_absorber_sv</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-rka">rka</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-dlwtop">dlwtop</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-dlwbot">dlwbot</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-thlprad">thlprad</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-lwd">lwd</a>
+            <a class="list-group-item" href="../module/modraddata.html#variable-lwu">lwu</a>
+        </div>
+      </div>
+    </div>
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+
+  </div>
+
+    </div>
+
+    <div class="col-md-9" id='text'>
+      
+<br>      
+          <div class="card">
+      <h3 class="card-header card-title bg-light">Used by</h3>
+      <div class="card-body">
+        <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <div class="depgraph"><?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: module~~modraddata~~UsedByGraph Pages: 1 -->
+<svg id="modulemodraddataUsedByGraph" width="345pt" height="200pt"
+ viewBox="0.00 0.00 345.00 200.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="module~~modraddata~~UsedByGraph" class="graph" transform="scale(1 1) rotate(0) translate(4 196.27)">
+<title>module~~modraddata~~UsedByGraph</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-196.27 340.54,-196.27 340.54,4 -4,4"/>
+<!-- module~modraddata -->
+<g id="module~~modraddata~~UsedByGraph_node1" class="node">
+<title>module~modraddata</title>
+<polygon fill="none" stroke="black" points="77.52,-108.27 0,-108.27 0,-84 77.52,-84 77.52,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="38.76" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50">modraddata</text>
+</g>
+<!-- module~modradiation -->
+<g id="module~~modraddata~~UsedByGraph_node2" class="node">
+<title>module~modradiation</title>
+<g id="a_module~~modraddata~~UsedByGraph_node2"><a xlink:href="../module/modradiation.html" xlink:title="modradiation">
+<polygon fill="#337ab7" stroke="#337ab7" points="221.79,-192.27 138.27,-192.27 138.27,-168 221.79,-168 221.79,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="180.03" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">modradiation</text>
+</a>
+</g>
+</g>
+<!-- module~modradiation&#45;&gt;module~modraddata -->
+<g id="module~~modraddata~~UsedByGraph_edge1" class="edge">
+<title>module~modradiation&#45;&gt;module~modraddata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M137.79,-169.67C129.5,-166.81 121.03,-163.32 113.52,-159.13 93.18,-147.79 73.29,-130.32 59.3,-116.65"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="62,-114.41 52.47,-109.79 57.04,-119.35 62,-114.41"/>
+</g>
+<!-- proc~bldiag -->
+<g id="module~~modraddata~~UsedByGraph_node3" class="node">
+<title>proc~bldiag</title>
+<g id="a_module~~modraddata~~UsedByGraph_node3"><a xlink:href="../proc/bldiag.html" xlink:title="bldiag">
+<polygon fill="#d9534f" stroke="#d9534f" points="207.03,-150.27 153.03,-150.27 153.03,-126 207.03,-126 207.03,-150.27"/>
+<text xml:space="preserve" text-anchor="middle" x="180.03" y="-134.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">bldiag</text>
+</a>
+</g>
+</g>
+<!-- proc~bldiag&#45;&gt;module~modraddata -->
+<g id="module~~modraddata~~UsedByGraph_edge2" class="edge">
+<title>proc~bldiag&#45;&gt;module~modraddata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M152.83,-130.24C134.85,-124.81 110.43,-117.45 88.89,-110.95"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="89.97,-107.62 79.39,-108.09 87.95,-114.32 89.97,-107.62"/>
+</g>
+<!-- proc~dycoms_rf01_config -->
+<g id="module~~modraddata~~UsedByGraph_node4" class="node">
+<title>proc~dycoms_rf01_config</title>
+<g id="a_module~~modraddata~~UsedByGraph_node4"><a xlink:href="../proc/dycoms_rf01_config.html" xlink:title="dycoms_rf01_config">
+<polygon fill="#d9534f" stroke="#d9534f" points="239.04,-108.27 121.02,-108.27 121.02,-84 239.04,-84 239.04,-108.27"/>
+<text xml:space="preserve" text-anchor="middle" x="180.03" y="-92.54" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dycoms_rf01_config</text>
+</a>
+</g>
+</g>
+<!-- proc~dycoms_rf01_config&#45;&gt;module~modraddata -->
+<g id="module~~modraddata~~UsedByGraph_edge3" class="edge">
+<title>proc~dycoms_rf01_config&#45;&gt;module~modraddata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M120.77,-96.14C110.27,-96.14 99.41,-96.14 89.18,-96.14"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="89.47,-92.64 79.47,-96.14 89.47,-99.64 89.47,-92.64"/>
+</g>
+<!-- proc~dycoms_rf01_radiation -->
+<g id="module~~modraddata~~UsedByGraph_node5" class="node">
+<title>proc~dycoms_rf01_radiation</title>
+<g id="a_module~~modraddata~~UsedByGraph_node5"><a xlink:href="../proc/dycoms_rf01_radiation.html" xlink:title="dycoms_rf01_radiation">
+<polygon fill="#d9534f" stroke="#d9534f" points="246.54,-66.27 113.52,-66.27 113.52,-42 246.54,-42 246.54,-66.27"/>
+<text xml:space="preserve" text-anchor="middle" x="180.03" y="-50.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">dycoms_rf01_radiation</text>
+</a>
+</g>
+</g>
+<!-- proc~dycoms_rf01_radiation&#45;&gt;module~modraddata -->
+<g id="module~~modraddata~~UsedByGraph_edge4" class="edge">
+<title>proc~dycoms_rf01_radiation&#45;&gt;module~modraddata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M137.24,-66.74C121.88,-71.37 104.35,-76.66 88.43,-81.46"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="87.73,-78.01 79.17,-84.25 89.75,-84.71 87.73,-78.01"/>
+</g>
+<!-- proc~readinitfiles -->
+<g id="module~~modraddata~~UsedByGraph_node6" class="node">
+<title>proc~readinitfiles</title>
+<g id="a_module~~modraddata~~UsedByGraph_node6"><a xlink:href="../proc/readinitfiles.html" xlink:title="readinitfiles">
+<polygon fill="#d9534f" stroke="#d9534f" points="216.91,-24.27 143.15,-24.27 143.15,0 216.91,0 216.91,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="180.03" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">readinitfiles</text>
+</a>
+</g>
+</g>
+<!-- proc~readinitfiles&#45;&gt;module~modraddata -->
+<g id="module~~modraddata~~UsedByGraph_edge5" class="edge">
+<title>proc~readinitfiles&#45;&gt;module~modraddata</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M142.94,-20.89C133.07,-24.03 122.6,-28.08 113.52,-33.13 93.18,-44.48 73.29,-61.95 59.3,-75.62"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="57.04,-72.92 52.47,-82.48 62,-77.86 57.04,-72.92"/>
+</g>
+<!-- program~udales -->
+<g id="module~~modraddata~~UsedByGraph_node7" class="node">
+<title>program~udales</title>
+<g id="a_module~~modraddata~~UsedByGraph_node7"><a xlink:href="../program/udales.html" xlink:title="uDALES">
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="336.54,-192.27 282.54,-192.27 282.54,-168 336.54,-168 336.54,-192.27"/>
+<text xml:space="preserve" text-anchor="middle" x="309.54" y="-176.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">uDALES</text>
+</a>
+</g>
+</g>
+<!-- program~udales&#45;&gt;module~modradiation -->
+<g id="module~~modraddata~~UsedByGraph_edge6" class="edge">
+<title>program~udales&#45;&gt;module~modradiation</title>
+<path fill="none" stroke="#ff0000" stroke-dasharray="5,2" d="M282.12,-180.13C268.01,-180.13 250.14,-180.13 233.36,-180.13"/>
+<polygon fill="#ff0000" stroke="#ff0000" points="233.49,-176.64 223.49,-180.14 233.49,-183.64 233.49,-176.64"/>
+</g>
+</g>
+</svg>
+</div>          <div>
+            <a type="button" class="graph-help" data-bs-toggle="modal" href="#UsedByGraph-help-text">Help</a>
+          </div>
+          <div class="modal fade" id="UsedByGraph-help-text" tabindex="-1" role="dialog">
+            <div class="modal-dialog modal-lg" role="document">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h4 class="modal-title" id="-graph-help-label">Graph Key</h4>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+<p>Nodes of different colours represent the following: </p>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+ "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 14.1.3 (0)
+ -->
+<!-- Title: Graph Key Pages: 1 -->
+<svg width="511pt" height="32pt"
+ viewBox="0.00 0.00 511.00 32.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 28.27)">
+<title>Graph Key</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-28.27 506.88,-28.27 506.88,4 -4,4"/>
+<!-- Module -->
+<g id="node1" class="node">
+<title>Module</title>
+<polygon fill="#337ab7" stroke="#337ab7" points="54,-24.27 0,-24.27 0,0 54,0 54,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="27" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Module</text>
+</g>
+<!-- Submodule -->
+<g id="node2" class="node">
+<title>Submodule</title>
+<polygon fill="#5bc0de" stroke="#5bc0de" points="144.13,-24.27 71.87,-24.27 71.87,0 144.13,0 144.13,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="108" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Submodule</text>
+</g>
+<!-- Subroutine -->
+<g id="node3" class="node">
+<title>Subroutine</title>
+<polygon fill="#d9534f" stroke="#d9534f" points="231.63,-24.27 162.37,-24.27 162.37,0 231.63,0 231.63,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="197" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Subroutine</text>
+</g>
+<!-- Function -->
+<g id="node4" class="node">
+<title>Function</title>
+<polygon fill="#d94e8f" stroke="#d94e8f" points="306.26,-24.27 249.74,-24.27 249.74,0 306.26,0 306.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="278" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Function</text>
+</g>
+<!-- Program -->
+<g id="node5" class="node">
+<title>Program</title>
+<polygon fill="#f0ad4e" stroke="#f0ad4e" points="381.26,-24.27 324.74,-24.27 324.74,0 381.26,0 381.26,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="353" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50" fill="white">Program</text>
+</g>
+<!-- This Page&#39;s Entity -->
+<g id="node6" class="node">
+<title>This Page&#39;s Entity</title>
+<polygon fill="none" stroke="black" points="502.88,-24.27 399.12,-24.27 399.12,0 502.88,0 502.88,-24.27"/>
+<text xml:space="preserve" text-anchor="middle" x="451" y="-8.53" font-family="Helvetica,sans-Serif" font-size="10.50">This Page&#39;s Entity</text>
+</g>
+</g>
+</svg>
+
+<p>Solid arrows point from a submodule to the (sub)module which it is
+descended from. Dashed arrows point from a module or program unit to 
+modules which it uses.
+</p>
+ Where possible, edges connecting nodes are
+given different colours to make them easier to distinguish in
+large graphs.</div>
+            </div>
+          </div>
+        </div>
+            </li>
+        </ul>
+      </div>
+    </div>
+
+      <br>
+
+
+        <section>
+          <h2>Variables</h2>
+            <table class="table table-striped varlist">
+    <thead>
+      <tr>
+        <th scope="col">Type</th>
+<th scope="col">Visibility</th>        <th scope="col">Attributes</th>
+        <th scope="col"></th>
+        <th scope="col">Name</th>
+<th></th><th scope="col">Initial</th>        <th scope="col"></th>
+    </thead>
+    <tbody>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-irad_none"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>irad_none</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-irad_par"></span>
+              integer,
+            </td>
+              <td>public,</td>
+            <td>
+parameter               
+            </td>
+            <td>::</td>
+            <td><strong>irad_par</strong></td>
+<td> =</td>
+                <td>2</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-iradiation"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>iradiation</strong></td>
+<td> =</td>
+                <td>irad_none</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-timerad"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>timerad</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rad_longw"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rad_longw</strong></td>
+<td> =</td>
+                <td>.true.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rad_shortw"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rad_shortw</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rad_ls"></span>
+              logical,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rad_ls</strong></td>
+<td> =</td>
+                <td>.false.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rad_absorber"></span>
+              character(len=16),
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rad_absorber</strong></td>
+<td> =</td>
+                <td>&#39;ql&#39;</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rad_absorber_sv"></span>
+              integer,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rad_absorber_sv</strong></td>
+<td> =</td>
+                <td>0</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-rka"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>rka</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dlwtop"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dlwtop</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-dlwbot"></span>
+              real,
+            </td>
+              <td>public</td>
+            <td>
+              
+            </td>
+            <td>::</td>
+            <td><strong>dlwbot</strong></td>
+<td> =</td>
+                <td>0.</td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-thlprad"></span>
+              real,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>thlprad</strong>(:,:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lwd"></span>
+              real,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>lwd</strong>(:,:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+        <tr>
+            <td>
+              <span class="anchor" id="variable-lwu"></span>
+              real,
+            </td>
+              <td>public,</td>
+            <td>
+              allocatable
+            </td>
+            <td>::</td>
+            <td><strong>lwu</strong>(:,:,:)</td>
+                <td></td>
+                <td></td>
+            <td>
+                
+            </td>
+        </tr>
+    </tbody>
+  </table>
+
+        </section>
+        <br>
+
+
+
+
+
+
+
+
+
+    </div>
+  </div>
+
+      <hr>
+    </div> <!-- /container -->
+    <footer>
+      <div class="container">
+        <div class="row justify-content-between">
+          <div class="col">
+            <p>
+              uDALES
+ was developed by The uDALES Team<br>              &copy; 2027 
+</p>
+          </div>
+          <div class="col">
+            <p class="text-end">
+              Documentation generated by
+              <a href="https://github.com/Fortran-FOSS-Programmers/ford">FORD</a>
+ on 2027-01-02 18:22 +0000             </p>
+          </div>
+        </div>
+        <br>
+      </div> <!-- /container -->
+    </footer>
+  </body>
+</html>
