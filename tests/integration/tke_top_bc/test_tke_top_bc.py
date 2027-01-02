@@ -137,7 +137,7 @@ def _write_case(run_dir: Path, bctopm: int) -> None:
             raise RuntimeError(f"expected exactly one '{key}' setting in namoptions.{CASE_ID}, found {n}")
     # Output costs wall-clock and disk and nothing here reads it.
     text = re.sub(r"(?m)^(\s*l\w*dump\s*=\s*).*$", r"\g<1>.false.", text)
-    # The lid is selected by adding BCtopm to the case's &BC group (which carries thls).
+    # The lid is selected by adding BCtopm to the case's &BC group.
     text, n = re.subn(r"(?m)^(\s*&BC\b.*\n)", lambda m: m.group(1) + f"BCtopm       = {bctopm}\n", text)
     if n != 1:
         raise RuntimeError(f"expected exactly one &BC group in namoptions.{CASE_ID}, found {n}")

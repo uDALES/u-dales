@@ -281,12 +281,6 @@
           "default": 0,
           "description": "Switch for fixing u-velocity at infinity"
         },
-        "iinletgen": {
-          "type": "integer",
-          "enum": [0,1,2],
-          "default": 0,
-          "description": "Inlet generator option: 0=no inlet generator, 1=Lund (1998) turbulent inlet generator, 2=read inlet from file"
-        },
         "lvinf": {
           "type": "boolean",
           "default": false,
@@ -570,30 +564,6 @@
           "default": 1,
           "description": "Scalars BC at top: 1=flux (determined by wstop), 2=value (fixed sv_top)"
         },
-        "bcbotm": {
-          "type": "integer",
-          "enum": [1,2,3],
-          "default": 2,
-          "description": "Momentum BC at bottom: 1=freeslip (do nothing), 2=wall function, 3=wall function (neutral)"
-        },
-        "bcbott": {
-          "type": "integer",
-          "enum": [1,2],
-          "default": 1,
-          "description": "Temperature BC at bottom: 1=flux (determined by wtsurf), 2=wall function"
-        },
-        "bcbotq": {
-          "type": "integer",
-          "enum": [1],
-          "default": 1,
-          "description": "Moisture BC at bottom: 1=flux (determined by wtsurf)"
-        },
-        "bcbots": {
-          "type": "integer",
-          "enum": [1],
-          "default": 1,
-          "description": "Scalars BC at bottom: 1=flux (zero flux)"
-        },
         "bctfxm": {
           "type": "number",
           "default": 288.0,
@@ -664,19 +634,6 @@
           "default": 0.0,
           "description": "Fixed moisture at top [kg/kg]"
         },
-        "qts": {
-          "type": "number",
-          "default": 0.0,
-          "description": "Surface moisture [kg/kg]; not used by the equations"
-        },
-        "wsvsurfdum": {
-          "type": "array",
-          "items": {
-            "type": "number"
-          },
-          "default": [],
-          "description": "Surface scalar fluxes [varies]"
-        },
         "wsvtopdum": {
           "type": "array",
           "items": {
@@ -684,33 +641,6 @@
           },
           "default": [],
           "description": "Top scalar fluxes [varies]"
-        },
-        "wtsurf": {
-          "type": "number",
-          "default": 0.0,
-          "description": "Surface heat flux [K*m/s]"
-        },
-        "wqsurf": {
-          "type": "number",
-          "default": 0.0,
-          "description": "Surface moisture flux [kg/kg*m/s]"
-        },
-        "thls": {
-          "type": "number",
-          "default": 288.0,
-          "description": "Surface temperature of the flat-bottom wall functions (lbottom) [K]"
-        },
-        "z0": {
-          "type": "number",
-          "minimum": 0,
-          "default": 0.1,
-          "description": "Surface roughness length for momentum [m]"
-        },
-        "z0h": {
-          "type": "number",
-          "minimum": 0,
-          "default": 0.01,
-          "description": "Surface roughness length for heat [m]"
         },
         "bczp": {
           "type": "integer",
@@ -742,50 +672,10 @@
           "default": 0.0,
           "description": "Free stream velocity in y-direction [m/s]"
         },
-        "di": {
-          "type": "number",
-          "default": 1.0,
-          "description": "Inlet distance parameter [m]"
-        },
-        "dti": {
-          "type": "number",
-          "default": 1.0,
-          "description": "Inlet time step parameter [s]"
-        },
         "inletav": {
           "type": "number",
           "default": 600.0,
-          "description": "Inlet averaging time [s]"
-        },
-        "linletra": {
-          "type": "boolean",
-          "default": false,
-          "description": "Switch for running average in inlet generator"
-        },
-        "lstoreplane": {
-          "type": "boolean",
-          "default": false,
-          "description": "Switch for storing i-plane data to serve as inlet for future simulation"
-        },
-        "lreadminl": {
-          "type": "boolean",
-          "default": false,
-          "description": "Switch for reading mean inlet/recycle plane profiles"
-        },
-        "lfixinlet": {
-          "type": "boolean",
-          "default": false,
-          "description": "Switch for keeping average inlet velocity and temperature fixed at inlet"
-        },
-        "lfixutauin": {
-          "type": "boolean",
-          "default": false,
-          "description": "Switch for keeping utau fixed at inlet"
-        },
-        "lwallfunc": {
-          "type": "boolean",
-          "default": false,
-          "description": "Switch for wall function"
+          "description": "Averaging interval of the free-stream velocity (ifixuinf = 2) [s]"
         }
       }
     },
@@ -822,7 +712,7 @@
         "iplane": {
           "type": "integer",
           "default": 2,
-          "description": "i-plane that is stored if lstoreplane is true"
+          "description": "i-plane that the driver stores (idriver = 1)"
         },
         "iangledeg": {
           "type": "number",
@@ -938,11 +828,6 @@
           "type": "integer",
           "default": 0,
           "description": "Number of facet sections for scalars"
-        },
-        "lbottom": {
-          "type": "boolean",
-          "default": true,
-          "description": "Switch for bottom boundary"
         },
         "lnorec": {
           "type": "boolean",

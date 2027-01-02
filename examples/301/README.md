@@ -9,8 +9,8 @@ Outputs of interest: `bldump_t.301.nc`, `bldump_z.301.nc`.
 
 ## Floor
 
-The floor is one horizontal facet covering the domain (`libm = .true.`, `lbottom = .false.`, `nfcts = 1`),
-as in every uDALES case: the flat bottom boundary (`lbottom`) is not used. Its IBM files (`facets.inp`,
+The floor is one horizontal facet covering the domain (`libm = .true.`, `nfcts = 1`): the ground of a
+uDALES case is a facet surface. Its IBM files (`facets.inp`,
 `factypes.inp`, `facetarea.inp`, `solid_*.txt`, `fluid_boundary_*.txt`, `facet_sections_*.txt`) were written by
 `python -m udprep.flat_floor examples/301 301 --itot 64 --jtot 64 --dx 100 --dy 100 --z1 20 --z0 2e-4 --z0h 2e-4`
 (from `tools/python`), which prints the `&WALLS` counts. The surface layer is the Monin-Obukhov facet scheme
@@ -26,8 +26,7 @@ moisture (`iwallmoist = 1` applies `bcqfz` to it)).
 | duration | 21600 s (6 h) | case setup; the DALES file has `runtime = 28800` |
 | time step | `ladaptive`, `courant = 0.55`, `diffnr = 0.2`, `dtmax = 20` | DALES `ladaptive`; `courant` tuned so that the mean dt matches the DALES run (see "Time step"); `diffnr` = DALES `peclet = 0.15` x 1.32 (not limiting); `dtmax` = DALES default |
 | `ps` | 101500 Pa | DALES `ps` |
-| `thls` | 299.1 K | DALES `thls`; not read by the equations (the base state comes from `prof.inp` and `ps`); the floor facet diagnoses its own surface thl every step |
-| `qts` | 1.7e-2 kg/kg | `qt` at the first level; reference value only, as `thls` |
+| surface thl, qt | diagnosed | DALES `thls = 299.1` has no uDALES key (the base state comes from `prof.inp` and `ps`); the floor facet diagnoses its own surface thl and qt every step |
 | `bctfz` | -8.0e-3 K m/s | DALES `wtsurf = +8e-3` (upward), negated: uDALES prescribed fluxes are positive downward (D1) |
 | `bcqfz` | -5.2e-5 kg/kg m/s | DALES `wqsurf = +5.2e-5`, negated |
 | `iwallmom`, `ustin` | 4 (MO facets), 0.28 m/s (prescribed u*) | DALES `isurf = 3`, `ustin` |
@@ -39,7 +38,7 @@ moisture (`iwallmoist = 1` applies `bcqfz` to it)).
 | advection | `iadv_mom = iadv_tke = iadv_thl = iadv_qt = 2` | DALES `iadv_* = 2` |
 | sponge | `igrw_damp = 2`, `ksp` default (top quarter, `rnu0 = 2.75e-3`) | DALES default `igrw_damp = 2`; the `ksp` default is the same formula |
 | `lqlnr` | `.true.` | exact liquid water by Newton-Raphson; DALES dev uses two linearised steps (within 0.2 % of exact) and ignores its `lqlnr` |
-| surface | `libm = .true.`, `lbottom = .false.`, one floor facet, `iwalltemp = iwallmoist = 1` | a facet floor without buildings (see "Floor") |
+| surface | `libm = .true.`, one floor facet, `iwalltemp = iwallmoist = 1` | a facet floor without buildings (see "Floor") |
 | bldump | `lbldump`, `tstatsdump = 60` s | case setup |
 | `timerad` | 0 | case setup (radiation every step; unused with `iradiation = 0`) |
 | initial noise | `lrandomize`, `randthl = 0.1` K, `randqt = 2.5e-5` kg/kg, `randu = 0`, `krand = 80` (all levels), `irandom = 43` | DALES `randthl`, `randqt`, `irandom`; DALES BOMEX applies no u, v, w noise (its momentum noise is off) and perturbs all levels |
@@ -109,5 +108,5 @@ reported runs in [RESULTS.md](RESULTS.md).
 ## Concerns
 
 - The dt match is a 6 h-mean match (see "Time step"); hours 1-3 run about 25 % longer steps than DALES.
-- The `qts` and `thls` namelist values are reference values only; the comparison should use the
-  diagnosed `thls`, `qts`, `ustar` and `obl` in `bldump_t` (area means over the floor sections).
+- The comparison should use the diagnosed `thls`, `qts`, `ustar` and `obl` in `bldump_t` (area means
+  over the floor sections).

@@ -157,20 +157,17 @@ BCs at the bottom (BCbot; only effective if not covered with ground facets): 1 =
 | qt_top | -1. | `REAL` >= 0| Humidity at the top boundary. | [kg/kg] |
 | wttop | 0. | `REAL` | Temperature flux at the top boundary (used when `BCtopT = 1`). When non-zero with `lperiodicEBcorr = .true.` and `BCtopT = 1`, replaces the top-cell volume heat sink in `periodicEBcorr`. | [Km/s] |
 | wqtop | 0. | `REAL` | Moisture flux at the top boundary (used when `BCtopq = 1`). When non-zero with `lperiodicEBcorr = .true.` and `BCtopq = 1`, replaces the top-cell volume moisture sink in `periodicEBcorr`. | [kg/kg m/s] |
-| BCbotm | 2 | 1,2,3 | Boundary condition for momentum at domain bottom (if `lbottom = .true.`). | - |
-| BCbotT | 1 | 1,2 | Boundary condition for temperature at domain bottom (if `lbottom = .true.`). | - |
-| BCbotq | 1 | 1 | Boundary condition for humidity at domain bottom (if `lbottom = .true.`). | - |
-| BCbots | 1 | 1 | Boundary condition for scalars at domain bottom (if `lbottom = .true.`). | - |
-| wtsurf | -1. |`REAL` | Kinematic heat flux at domain bottom, positive downward (into the surface) (if `lbottom = .true.`). | [Km/s] |
-| wqsurf | -1. | `REAL`| Kinematic moisture flux at domain bottom, positive downward (into the surface) (if `lbottom = .true.`).  | [m/s] |
-| thls | -1. (unset) |  `REAL` > 0 | Surface temperature of the wall functions of the flat-bottom scheme: required with `lbottom = .true.`, `ltempeq` and `BCbotm = 2` or `BCbotT = 2` (the run aborts if it is unset). It does not enter the thermodynamics; see [hydrostatic base state](udales-base-state.md). | [K] |
-| qts | -1. (unset) | `REAL` >= 0 | Not used by the equations (it was the moisture of the floor half level and of the first-level pressure); written to the `bldump` time series `qts` when there are no Monin-Obukhov facets. | [kg/kg] |
-| z0 | -1. |  `REAL`| Momentum roughness length of the domain bottom (if `lbottom = .true.`).  | [m] |
-| z0h | -1. |  `REAL`| Heat roughness length of the domain bottom (if `lbottom = .true.`).| [m] |
+
+The bottom of the domain has no boundary-condition keys: the ground is a facet surface, set up with `iwallmom`,
+`iwalltemp`, `iwallmoist` (`&WALLS`), the facet types (`factypes.inp`: `z0`, `z0h`), `Tfacinit.inp` and the facet
+fluxes `bctfz`, `bcqfz`. The keys of the former flat-surface scheme (`lbottom` in `&WALLS`; `BCbotm`, `BCbotT`,
+`BCbotq`, `BCbots`, `thls`, `qts`, `z0`, `z0h`, `wtsurf`, `wqsurf`, `wsvsurfdum` in `&BC`) and of the recycling inlet
+generator (`di`, `dti`, `linletRA`, `lstoreplane`, `lreadminl`, `lfixinlet`, `lfixutauin`, `lwallfunc` in `&INLET`)
+are no longer read: a `namoptions` that sets one of them stops at start-up with a message that names the key.
+The thermodynamic base state comes from `prof.inp` and `ps` ([hydrostatic base state](udales-base-state.md)).
 
 <!---
 | wsvtopdum | 0 | | Scalar boundary conditions top. | - |
-| wsvsurfdum | | | Scalar flux at domain bottom (if `lbottom = .true.`). | - |
 --->
 ## Namelist NAMSUBGRID
 
@@ -243,10 +240,9 @@ Parameters of the `dycoms_rf01` hook: the free-troposphere term of the DYCOMS-II
 | iwalltemp | 1 | 1, 2 |  Building wall temperature flux: 1 prescribed (`factypeflux.inp`, else `bctf*`; zero on other facets), 2 from the facet temperature (`Tfacinit.inp`, evolved by `lEB`). Other values stop the run. | - |
 | iwallmoist | 1 | 1, 2 |  Building wall moisture flux: 1 prescribed (`factypeflux.inp`, else `bcqf*`; zero on other facets), 2 resistance law on facets with `lGR = 1` and on water facets (needs `ltempeq` and `iwalltemp = 2`; with `iwallmom = 4` it requires `iwalltemp = 2`). Other values stop the run. | - |
 | iwallscal | 1 | 1, 2 | Building wall scalar flux | - |
-| lbottom | .false. | .true., .false. | Switch for using wall function as bottom BC. *Used only if no ground facets.* | - |
 | mo_maxslope | 30. | `REAL` in [0, 90) | `iwallmom = 4`: facets whose normal is at most `mo_maxslope` from the vertical use Monin-Obukhov. | [deg] |
 | ustin | 0. | `REAL` >= 0 | `iwallmom = 4`: prescribed friction velocity on the Monin-Obukhov facets (DALES `isurf = 3`); 0 computes it from Monin-Obukhov similarity. | [m/s] |
-| fkar | 0.40 | `REAL` > 0 | von Karman constant of the wall functions and the Monin-Obukhov surface (the DALES, PALM and WRF value). Was 0.41 before; set `fkar = 0.41` to keep the old wall stresses (see the CHANGELOG). The inlet generator keeps its own 0.41. | - |
+| fkar | 0.40 | `REAL` > 0 | von Karman constant of the wall functions and the Monin-Obukhov surface (the DALES, PALM and WRF value). Was 0.41 before; set `fkar = 0.41` to keep the old wall stresses (see the CHANGELOG). | - |
 | nsolpts_u | 0 | `INTEGER` | Number of solid points on u-grid. | - |
 | nsolpts_v | 0 | `INTEGER` | Number of solid points on v-grid. | - |
 | nsolpts_w | 0 | `INTEGER` | Number of solid points on w-grid. | - |
@@ -373,8 +369,8 @@ Time-series and profile diagnostics for boundary-layer cases. Off by default. Va
 | qlmax | Maximum liquid water | kg/kg |
 | ustar | Friction velocity | m/s |
 | obl | Obukhov length | m |
-| thls | Surface thl | K |
-| qts | Surface qt | kg/kg |
+| thls | `iwallmom = 4`: surface thl, area mean over the Monin-Obukhov facet sections; 0 otherwise | K |
+| qts | `iwallmom = 4`: surface qt, area mean over the Monin-Obukhov facet sections; 0 otherwise | kg/kg |
 | u1 | Slab-mean u at first level | m/s |
 | v1 | Slab-mean v at first level | m/s |
 | wtheta | `iwallmom = 4`: surface kinematic heat flux, area mean of the flux applied on the Monin-Obukhov c-grid facet sections in the last substep, upward positive (DALES tmser `wtheta`); 0 otherwise | K m/s |

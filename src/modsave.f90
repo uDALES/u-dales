@@ -48,12 +48,10 @@ contains
     use modfields, only : u0,v0,w0,thl0,qt0,ql0,ql0h,e120,pres0,sv0,mindist,wall
     use modglobal, only : ib,ie,ih,jb,je,jh,kb,ke,kh,trestart,tnextrestart,timee,&
                           cexpnr,rk3step,ifoutput,nsv,dt,ntrun,&
-                          iinletgen,timee,nstore,&
                           nfcts,nfaclyrs,lEB,iwallmom,iwalltemp,iwallmoist,ifacrestartversion,&
                           tEB,tnextEB
     use modmpi,    only : cmyidx,cmyidy,myid,slabsum,excjs,comm3d
     use modsubgriddata, only : ekm
-    use modinletdata, only   : nstepread
     use initfac,   only : facT,facwsoil,facqsat,fachurel,facf,fachfi,facefi
 
     implicit none
@@ -63,12 +61,7 @@ contains
     character(len=25) :: name
 
     if (timee == 0) return
-!    if (rk3step /=3) return
-    if ((iinletgen==2) .and. (nstepread==nstore)) then                ! This overrules the need for rk3step to be 3 in case of reading inletfiles
-      write(6,*) 'Writing restartfiles after reading in new inletfiles'
-    else
-      if (rk3step /=3) return   ! Normal check
-    end if
+    if (rk3step /=3) return
 
     if (myid == 0) then
       name = 'exit_now.'//cexpnr
@@ -83,7 +76,7 @@ contains
       call MPI_Abort(MPI_COMM_WORLD, err_code, ierr)
     end if
 
-    if (((timee>=tnextrestart)) .or. ((lexitnow) .or. (nstepread == nstore+1))) then
+    if ((timee>=tnextrestart) .or. lexitnow) then
       tnextrestart = tnextrestart+trestart
 
       name = 'initd        _   _   .'

@@ -36,13 +36,12 @@ module readnamelists
 use mpi
    use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
    use modglobal, mg_rv => rv
-   use modsurfdata
+   use modbasestate, only : ps
    use modfields
    use modpois
    use modboundary
    use modthermodynamics
    use modmpi
-   use modinlet
    use modinletdata
    use modibmdata
    use modforces
@@ -94,15 +93,12 @@ use mpi
       BCxm, BCxT, BCxq, BCxs, &
       BCym, BCyT, BCyq, BCys, &
       BCtopm, BCtopT, BCtopq, BCtops, &
-      BCbotm, BCbotT, BCbotq, BCbots, &
       bctfxm, bctfxp, bctfym, bctfyp, bctfz, &
       bcqfxm, bcqfxp, bcqfym, bcqfyp, bcqfz, &
-      wttop, wqtop, thl_top, qt_top, qts, wsvsurfdum, wsvtopdum, &
-      wtsurf, wqsurf, thls, z0, z0h, BCzp, ds
+      wttop, wqtop, thl_top, qt_top, wsvtopdum, &
+      BCzp, ds
    namelist/INLET/ &
-      Uinf, Vinf, di, dti, inletav, linletRA, &
-      lstoreplane, lreadminl, lfixinlet, lfixutauin, &
-      lwallfunc
+      Uinf, Vinf, inletav
    namelist/DRIVER/ &
       idriver, tdriverstart, driverjobnr, dtdriver, &
       driverstore, iplane, iangledeg, &
@@ -111,7 +107,7 @@ use mpi
       nfcts, iwallmom, iwalltemp, iwallmoist, iwallscal, &
       nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
       nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
-      nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c, lbottom, lnorec, &
+      nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c, lnorec, &
       prandtlturb, fkar, mo_maxslope, ustin, lwritefac, dtfac
    namelist/ENERGYBALANCE/ &
       lEB, lwriteEBfiles, lperiodicEBcorr, sinkbase, lconstW, dtEB, bldT, flrT, waterT, wsoil, wgrmax, wwilt, wfc, &
@@ -167,6 +163,9 @@ contains
             write(0, *) 'iostat error: ', ierr
             stop 1
          end if
+
+         call check_retired_keys
+         rewind (ifnamopt)
 
          read (ifnamopt, RUN, iostat=ierr)
          if (ierr > 0) then
@@ -371,6 +370,72 @@ contains
       end if
    end subroutine read_namelist_inputs
 
+   !> Stops on the keys that left the namelists with the flat-surface scheme and the recycling
+   !> inlet generator. The namelist read would stop on them too, but with the group name only;
+   !> this names the key, the line and what replaces it. Only the first assignment of a line is
+   !> looked at (any other still stops the namelist read).
+   subroutine check_retired_keys
+      implicit none
+      character(len=10), parameter :: bckeys(11) = [character(len=10) :: 'thls', 'qts', 'z0', 'z0h', 'wtsurf', &
+         'wqsurf', 'wsvsurfdum', 'bcbotm', 'bcbott', 'bcbotq', 'bcbots']
+      character(len=11), parameter :: inletkeys(8) = [character(len=11) :: 'di', 'dti', 'linletra', 'lstoreplane', &
+         'lreadminl', 'lfixinlet', 'lfixutauin', 'lwallfunc']
+      character(len=256) :: line, key
+      character(len=16)  :: group, gname
+      integer :: ios, ic, ieq, lineno, nfound, iretired
+      logical :: lflat, linlet
+
+      group = ''
+      lineno = 0
+      nfound = 0
+      lflat = .false.
+      linlet = .false.
+      do
+         read (ifnamopt, '(a)', iostat=ios) line
+         if (ios /= 0) exit
+         lineno = lineno + 1
+         ic = index(line, '!')
+         if (ic > 0) line(ic:) = ' '
+         line = adjustl(line)
+         do ic = 1, len_trim(line)
+            if (line(ic:ic) >= 'A' .and. line(ic:ic) <= 'Z') line(ic:ic) = achar(iachar(line(ic:ic)) + 32)
+         end do
+         if (line(1:1) == '&') then
+            group = line(1:min(len(group), max(1, scan(line, ' ') - 1)))
+            cycle
+         end if
+         ieq = index(line, '=')
+         if (ieq < 2) cycle
+         key = line(1:ieq - 1)
+         ic = index(key, '(')           ! an array element: wsvsurfdum(1) = ...
+         if (ic > 0) key(ic:) = ' '
+         iretired = 0
+         if (group == '&bc' .and. any(bckeys == trim(key))) iretired = 1
+         if (group == '&walls' .and. trim(key) == 'lbottom') iretired = 1
+         if (group == '&inlet' .and. any(inletkeys == trim(key))) iretired = 2
+         if (iretired == 0) cycle
+         nfound = nfound + 1
+         gname = group
+         do ic = 2, len_trim(gname)
+            gname(ic:ic) = achar(iachar(gname(ic:ic)) - 32)
+         end do
+         write(0, '(5a,i0,a)') ' ERROR: ', trim(key), ' in ', trim(gname), ' is no longer read (namoptions line ', lineno, ').'
+         if (iretired == 1) lflat = .true.
+         if (iretired == 2) linlet = .true.
+      end do
+      if (nfound == 0) return
+      if (lflat) then
+         write(0, '(a)') '        The flat-surface scheme (lbottom, BCbotm, BCbotT, BCbotq, BCbots, thls, qts, z0, z0h, wtsurf,'
+         write(0, '(a)') '        wqsurf, wsvsurfdum) was removed. The ground is a facet surface: its wall functions are'
+         write(0, '(a)') '        iwallmom, iwalltemp, iwallmoist in &WALLS, its roughness lengths are in factypes.inp, its'
+         write(0, '(a)') '        temperature in Tfacinit.inp and its prescribed fluxes are bctfz, bcqfz in &BC. The'
+         write(0, '(a)') '        thermodynamic base state comes from prof.inp and ps.'
+      end if
+      if (linlet) write(0, '(a)') '        The recycling inlet generator was removed; &INLET reads Uinf, Vinf and inletav.'
+      write(0, '(a)') '        Remove these keys from namoptions.'
+      stop 1
+   end subroutine check_retired_keys
+
    subroutine default_scalar_advection
       implicit none
       integer :: n
@@ -558,10 +623,6 @@ contains
       !-----------------------------------------------------------------|
       ! Broadcast BC namelist parameters to all processes
       !-----------------------------------------------------------------|
-      call MPI_BCAST(bcbotm, 1, MPI_INTEGER, 0, comm3d, mpierr)
-      call MPI_BCAST(bcbotq, 1, MPI_INTEGER, 0, comm3d, mpierr)
-      call MPI_BCAST(bcbots, 1, MPI_INTEGER, 0, comm3d, mpierr)
-      call MPI_BCAST(bcbott, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(bcqfxm, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(bcqfxp, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(bcqfym, 1, MY_REAL, 0, comm3d, mpierr)
@@ -587,17 +648,10 @@ contains
       call MPI_BCAST(bczp, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(ds, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(qt_top, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(qts, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(thl_top, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(thls, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(wqsurf, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wqtop, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(wsvsurfdum, size(wsvsurfdum), MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wsvtopdum, size(wsvtopdum), MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(wtsurf, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(wttop, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(z0, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(z0h, 1, MY_REAL, 0, comm3d, mpierr)
    end subroutine broadcast_bc_parameters
    subroutine broadcast_driver_parameters()
       !-----------------------------------------------------------------|
@@ -654,15 +708,7 @@ contains
       !-----------------------------------------------------------------|
       ! Broadcast INLET namelist parameters to all processes
       !-----------------------------------------------------------------|
-      call MPI_BCAST(di, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(dti, 1, MY_REAL, 0, comm3d, mpierr)
-      call MPI_BCAST(inletav, 1, MPI_INTEGER, 0, comm3d, mpierr)
-      call MPI_BCAST(lfixinlet, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(lfixutauin, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(linletra, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(lreadminl, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(lstoreplane, 1, MPI_LOGICAL, 0, comm3d, mpierr)
-      call MPI_BCAST(lwallfunc, 1, MPI_LOGICAL, 0, comm3d, mpierr)
+      call MPI_BCAST(inletav, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(uinf, 1, MY_REAL, 0, comm3d, mpierr)
       call MPI_BCAST(vinf, 1, MY_REAL, 0, comm3d, mpierr)
    end subroutine broadcast_inlet_parameters
@@ -769,7 +815,6 @@ contains
       call MPI_BCAST(iwallmom, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(iwallscal, 1, MPI_INTEGER, 0, comm3d, mpierr)
       call MPI_BCAST(iwalltemp, 1, MPI_INTEGER, 0, comm3d, mpierr)
-      call MPI_BCAST(lbottom, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lnorec, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(lwritefac, 1, MPI_LOGICAL, 0, comm3d, mpierr)
       call MPI_BCAST(nbndpts_c, 1, MPI_INTEGER, 0, comm3d, mpierr)

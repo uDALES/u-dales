@@ -38,7 +38,7 @@ Environment
 
         bash tools/python/setup_venv.sh <common|icl|ecmwf>
         source tools/python/.venv/bin/activate
-        PREPROC_NCPU=8 python tools/write_inputs.py examples/999
+        PREPROC_NCPU=8 python tools/write_inputs.py examples/001
 
     If the virtual environment is not active, a clear error message is
     printed with the exact commands needed to set it up.

@@ -32,12 +32,12 @@ program uDALES
   use modstartup,        only : initrunparams,init2decomp,checkinitvalues,readinitfiles,exitmodules
   use modfields,         only : initfields
   use modsave,           only : writerestartfiles
-  use modboundary,       only : initboundary,boundary,grwdamp,halos
+  use modboundary,       only : initboundary,boundary,grwdamp,halos,e12ghostbottom
   use modthermodynamics, only : initthermodynamics,thermodynamics
   use modsubgrid,        only : initsubgrid,subgrid
   use modforces,         only : calcfluidvolumes,forces,coriolis,lstend,fixuinf1,fixuinf2,fixthetainf,nudge,masscorr,shiftedPBCs,periodicEBcorr
   use modpois,           only : initpois,poisson
-  use modibm,            only : initibm,createmasks,ibmwallfun,ibmnorm,bottom,mo_cells_update
+  use modibm,            only : initibm,createmasks,ibmwallfun,ibmnorm,mo_cells_update
   use vegetation,        only : init_vegetation, vegetation_forcing
   use modpurifiers,      only : createpurifiers,purifiers
   use modheatpump,       only : init_heatpump,heatpump,exit_heatpump
@@ -175,10 +175,10 @@ program uDALES
     call subgrid
 
 !-----------------------------------------------------
-!   3.3   THE SURFACE LAYER
+!   3.3   GHOST LEVEL OF THE SUBGRID ENERGY BELOW THE FLOOR
 !-----------------------------------------------------
 
-    call bottom
+    call e12ghostbottom
 
 !-----------------------------------------------------
 !   3.4   REMAINING TERMS

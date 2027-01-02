@@ -79,13 +79,11 @@ nfctsecs_u   = 4096
 nfctsecs_v   = 4096
 nfctsecs_w   = 0
 nfctsecs_c   = 4096
-lbottom      = .false.
 iwallmom     = 4            ! Monin-Obukhov on the floor facet, u* from MO (DALES isurf = 4, lmostlocal)
 iwalltemp    = 1            ! prescribed facet heat flux bctfz (zero)
 /
 
 &BC
-thls         = 288.         ! DALES thls; not read here: the base state comes from prof.inp and ps
 bctfz        = 0.           ! DALES wtsurf = 0 (floor z0 = z0h = 0.1 m, DALES, in factypes.inp.302)
 /
 

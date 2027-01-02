@@ -262,6 +262,6 @@ Write-Host "Example workflow:" -ForegroundColor Cyan
 Write-Host "  cd $UDALES_ROOT"
 Write-Host "  $VenvDir\Scripts\Activate.ps1"
 Write-Host "  `$env:PREPROC_NCPU = `"8`""
-Write-Host "  python tools\write_inputs.py examples\999"
+Write-Host "  python tools\write_inputs.py examples\001"
 Write-Host "  deactivate"
 Write-Host ""

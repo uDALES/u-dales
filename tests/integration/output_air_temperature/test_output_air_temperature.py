@@ -50,10 +50,6 @@ class AirTemperatureOutputTest(unittest.TestCase):
         run.update(runtime=3.0, dtmax=1.0)
         namelist["physics"]["ltempeq"] = ltempeq
         namelist["physics"]["lmoist"] = lmoist
-        # the solver requires the surface reference state when the temperature or moisture equation is on
-        bc = namelist.setdefault("bc", {})
-        bc.setdefault("thls", 300.0)
-        bc.setdefault("qts", 0.01)
         output = namelist["output"]
         output.pop("tfielddump", None)
         output.update(

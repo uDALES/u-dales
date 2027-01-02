@@ -1,4 +1,4 @@
-"""Programmatic flat-bottom test cases for the thermo integration tests."""
+"""Programmatic flat-floor test cases for the thermo integration tests."""
 from __future__ import annotations
 
 import os
@@ -33,10 +33,13 @@ BASE = {
     "PHYSICS": {"ltempeq": ".true.", "lmoist": ".true.", "lbuoyancy": ".true.",
                 "lcoriol": ".false.", "ps": "101780."},
     "NAMSUBGRID": {"loneeqn": ".true.", "lvreman": ".false.", "ldelta": ".false."},
-    "WALLS": {"nfcts": "0", "lbottom": ".true."},
-    "BC": {"BCbotm": "3", "BCbotT": "1", "BCbotq": "1", "thls": "289.0", "qts": "9.0e-3",
-           "wtsurf": "0.", "wqsurf": "0.", "z0": "1.e-4", "z0h": "1.e-4"},
+    "WALLS": {},
+    "BC": {},
 }
+
+# The floor of a case that does not ask for one: a horizontal facet with the neutral wall
+# function (iwallmom = 3) and the prescribed facet fluxes bctfz, bcqfz (default 0).
+DEFAULT_FLOOR = {"z0": 1.e-4, "z0h": 1.e-4}
 
 
 def rf01_profiles(zf: np.ndarray, zi: float = 840.0):
@@ -48,18 +51,21 @@ def rf01_profiles(zf: np.ndarray, zi: float = 840.0):
 
 def write_case(run_dir: Path, groups: dict | None = None, ktot: int = 64, dz: float = 20.0,
                thl=None, qt=None, u=7.0, v=-5.5, wfls=None, thlpcar=None, sv=None,
-               floor: dict | None = None, ug=None, vg=None) -> Path:
+               floor: dict | bool | None = None, ug=None, vg=None) -> Path:
     """Write namoptions/prof.inp/lscale.inp for a flat case. Returns run_dir.
 
-    floor: if given, the bottom is a facet floor (udprep.flat_floor) with Monin-Obukhov
-    facets (iwallmom = 4) instead of the flat bottom boundary (lbottom). Its keys are the
-    keyword arguments of write_flat_floor (z0 and z0h are required); the facet fluxes
-    bctfz/bcqfz go in groups["BC"]. groups are applied after the floor settings.
+    floor: the bottom is a facet floor (udprep.flat_floor). None: DEFAULT_FLOOR with the
+    neutral wall function (iwallmom = 3). A dict: Monin-Obukhov facets (iwallmom = 4); its
+    keys are the keyword arguments of write_flat_floor (z0 and z0h are required). False: no
+    floor files are written (the caller supplies the IBM input, or the case has no facets).
+    The facet fluxes bctfz/bcqfz go in groups["BC"]. groups are applied after the floor settings.
     ug, vg: geostrophic wind of lscale.inp (default u, v). Note that uDALES applies the
     geostrophic pressure gradient (modstartup: dpdxl = om23_gs vg) even with lcoriol off."""
     run_dir.mkdir(parents=True, exist_ok=True)
     nml = {g: dict(kv) for g, kv in BASE.items()}
-    if floor is not None:
+    if floor is not False:
+        iwallmom = "3" if floor is None else "4"
+        floor = DEFAULT_FLOOR if floor is None else floor
         itot, jtot = int(nml["DOMAIN"]["itot"]), int(nml["DOMAIN"]["jtot"])
         for g, kv in (groups or {}).items():          # a domain override must reach the floor too
             if g == "DOMAIN":
@@ -68,9 +74,11 @@ def write_case(run_dir: Path, groups: dict | None = None, ktot: int = 64, dz: fl
         ylen = float(((groups or {}).get("DOMAIN") or {}).get("ylen", nml["DOMAIN"]["ylen"]))
         counts = write_flat_floor(run_dir, EXPNR, itot, jtot, xlen / itot, ylen / jtot, z1=0.5 * dz, **floor)
         nml["RUN"]["libm"] = ".true."
-        nml["WALLS"] = {"lbottom": ".false.", "iwallmom": "4", "iwalltemp": "1", "iwallmoist": "1",
+        nml["WALLS"] = {"iwallmom": iwallmom, "iwalltemp": "1", "iwallmoist": "1",
                         **{k: str(v) for k, v in counts.items()}}
-        nml["BC"] = {k: v for k, v in nml["BC"].items() if k in ("thls", "qts")}
+    else:
+        nml["RUN"]["libm"] = ".false."
+        nml["WALLS"] = {"nfcts": "0"}
     for g, kv in (groups or {}).items():
         nml.setdefault(g, {}).update(kv)
     nml["DOMAIN"]["ktot"] = str(ktot)
@@ -160,9 +168,9 @@ def prepare_stl(parent: Path, write_stl, z0: float, z0h: float, dz: float = 20.0
     (one floor type with z0, z0h and lGR = 1) and the STL; write_ridge_run copies it."""
     from udprep import UDPrep
     d = parent / EXPNR
-    write_case(d, ktot=ktot, dz=dz, groups={
+    write_case(d, ktot=ktot, dz=dz, floor=False, groups={
         "RUN": {"libm": ".true."}, "INPS": {"stl_file": f"geom.{EXPNR}.stl", "zsize": str(ktot * dz)},
-        "WALLS": {"lbottom": ".false.", "iwallmom": "4", "iwalltemp": "1", "iwallmoist": "1"}})
+        "WALLS": {"iwallmom": "4", "iwalltemp": "1", "iwallmoist": "1"}})
     write_stl(d / f"geom.{EXPNR}.stl")
     write_floor_factypes(d, EXPNR, z0, z0h)
     prep = UDPrep(EXPNR, d)
@@ -186,10 +194,10 @@ def write_ridge_run(prep_dir: Path, run_dir: Path, groups: dict | None = None, k
     shutil.copytree(prep_dir, run_dir)
     counts = {k: v for k, v in (l.split() for l in (run_dir / "counts.txt").read_text().splitlines())}
     g = {"RUN": {"libm": ".true."},
-         "WALLS": {"lbottom": ".false.", "iwallmom": "4", "iwalltemp": "1", "iwallmoist": "1", **counts}}
+         "WALLS": {"iwallmom": "4", "iwalltemp": "1", "iwallmoist": "1", **counts}}
     for name, kv in (groups or {}).items():
         g.setdefault(name, {}).update(kv)
-    return write_case(run_dir, groups=g, ktot=ktot, dz=dz, **kw)
+    return write_case(run_dir, groups=g, ktot=ktot, dz=dz, floor=False, **kw)
 
 
 def restart_set(run_dir: Path, ntrun: int) -> list:

@@ -31,8 +31,9 @@ module modbasestate
    save
    private
    public :: initbasestate, exitbasestate
-   public :: kps, thl_b, qt_b, thv_b, thvh_b, pf_b, ph_b, exnf_b, exnh_b
+   public :: ps, kps, thl_b, qt_b, thv_b, thvh_b, pf_b, ph_b, exnf_b, exnh_b
 
+   real              :: ps = 101325. !< pressure at the bottom face of level kps (&PHYSICS) [Pa]
    integer           :: kps = 1    !< level of the pressure anchor: the lowest level with fluid cells
    real, allocatable :: thl_b(:)   !< base-state liquid water potential temperature, full levels [K]
    real, allocatable :: qt_b(:)    !< base-state total specific humidity, full levels [kg/kg]
@@ -51,7 +52,6 @@ contains
    subroutine initbasestate(thlprof, qtprof)
       use modglobal,   only : kb, ke, kh, zf, zh, dzf, dzh, grav, cp, rd, rv, pref0
       use modfields,   only : IIcs
-      use modsurfdata, only : ps
       use modmpi,      only : myid
       implicit none
       real, intent(in) :: thlprof(kb:ke), qtprof(kb:ke)

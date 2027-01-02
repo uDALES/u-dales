@@ -11,7 +11,7 @@ that column every time step from the horizontal means of the flow (`modthermodyn
 
 Both come from the **base state** (`src/modbasestate.f90`): a fixed column built at every start
 (cold, warm and `lstratstart`) from the `thl` and `qt` profiles of `prof.inp` and the pressure
-`ps` of `&PHYSICS`. The namelist values `thls` and `qts` do not enter it
+`ps` of `&PHYSICS`. The former namelist values `thls` and `qts` do not enter it
 (issues [#299](https://github.com/uDALES/u-dales/issues/299),
 [#302](https://github.com/uDALES/u-dales/issues/302)).
 
@@ -91,16 +91,15 @@ starts at `kb + 1` and does not read them.
 
 ## `thls` and `qts`
 
-`thls` is still the surface temperature of the wall functions of the flat-bottom scheme
-(`lbottom = .true.` with `BCbotm = 2` or `BCbotT = 2`), and a run that uses them must set it.
-Nothing else in the equations reads `thls` or `qts`. Without Monin-Obukhov facets the `bldump`
-time series `thls` and `qts` hold the namelist values.
+The namelist keys `thls` and `qts` were removed with the flat-bottom scheme that was their last
+reader; a `namoptions` that sets them stops at start-up. The `bldump` time series `thls` and
+`qts` are the surface values diagnosed on Monin-Obukhov facets (`iwallmom = 4`), and 0 without
+them.
 
 ## Tests
 
 - In-solver unit test, `runmode = 1014` (`tests.f90:tests_basestate`): closed form for a uniform
   column, running sums for a stratified one, the column of `thermodynamics` against the base
   state with and without solid levels on the floor, the anchor under warmer air.
-- `tests/integration/thermo/test_thermo.py`, `TestBaseState`: runs with `thls` and `qts` far
-  apart and unset write identical restart files; a floor raised by two cells against the same
-  column on a floor at the domain bottom.
+- `tests/integration/thermo/test_thermo.py`, `TestBaseState`: a floor raised by two cells
+  against the same column on a floor at the domain bottom.

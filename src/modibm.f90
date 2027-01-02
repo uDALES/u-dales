@@ -27,7 +27,7 @@ module modibm
    !use wf_uno
    implicit none
    save
-   public :: initibm, ibmnorm, ibmwallfun, bottom, lbottom, createmasks, &
+   public :: initibm, ibmnorm, ibmwallfun, createmasks, &
              nsolpts_u, nsolpts_v, nsolpts_w, nsolpts_c, &
              nbndpts_u, nbndpts_v, nbndpts_w, nbndpts_c, &
              nfctsecs_u, nfctsecs_v, nfctsecs_w, nfctsecs_c, &
@@ -54,7 +54,6 @@ module modibm
       end function interp_scalar
     end interface
 
-   logical :: lbottom = .false.
    logical :: lnorec = .false.
 
    ! read from namoptions
@@ -310,7 +309,7 @@ module modibm
        end if
      end do
      nmo = count(lfacmo)
-     ! the other facets: wfuno with its stability correction if the facet temperature is known
+     ! the other facets: the stability-corrected wall function (Uno et al. 1995) if the facet temperature is known
      wf = 'the neutral wall function'
      if (iwalltemp == 2) wf = 'the stability-corrected wall function'
      if (myid == 0) write(*, '(a,i0,a,f5.1,a,i0,a,a)') ' iwallmom = 4: ', nmo, &
@@ -472,7 +471,7 @@ module modibm
    !> mocell_dthldz and mocell_dqtdz of the last substep, whose air state the end-of-step fields no
    !> longer hold, so they are stored rather than re-diagnosed (DALES writes dthldz, dqtdz too).
    !> With the one-equation closure also the e120, e12m ghost planes kb - 1 (with their halos):
-   !> modibm:bottom sets them from the previous substep after subgrid has read them, so they are
+   !> modboundary:e12ghostbottom sets them from the previous substep after subgrid has read them, so they are
    !> state that the end-of-step fields cannot reproduce. Header: version, the numbers of u, v, w, c
    !> sections and of first-level cells on the rank, and 1 if the e12 planes follow (else 0).
    subroutine mo_write_restart(name)
@@ -1603,9 +1602,9 @@ module modibm
 
 
    subroutine ibmwallfun
-     use modglobal, only : libm, iwallmom, xhat, yhat, zhat, ltempeq, lmoist, &
+     use modglobal, only : libm, iwallmom, xhat, yhat, zhat, ltempeq, lmoist, lfielddump, &
                            ih, ihc, jh, jhc, kh, khc, nsv, totheatflux, totqflux, nfcts, rk3step, timee, lwritefac, dt, dtfac, tfac, tnextfac
-     use modfields, only : thl0, qt0, sv0, up, vp, wp, thlp, qtp, svp
+     use modfields, only : thl0, qt0, sv0, up, vp, wp, thlp, qtp, svp, tau_x, tau_y, tau_z, thl_flux
      use modmpi, only : myid
      use modstat_nc, only : writestat_nc, writestat_1D_nc, writestat_2D_nc
 
@@ -1617,7 +1616,14 @@ module modibm
       ! tau_x += up - rhs: ~16 full-grid sweeps + a heap allocation per substep)
       ! is gone: the wall functions now accumulate their stress/flux deltas
       ! directly into tau_x/tau_y/tau_z/thl_flux at the facet sections they
-      ! modify, gated on lfielddump (the only consumer; see #330).
+      ! modify, gated on lfielddump (the only consumer; see #330). They are
+      ! per-substep deltas, so they are reset here first.
+      if (lfielddump) then
+         tau_x = 0.
+         tau_y = 0.
+         tau_z = 0.
+         thl_flux = 0.
+      end if
       if (iwallmom > 1) then
         call wallfunmom(xhat, up, bound_info_u)
         call wallfunmom(yhat, vp, bound_info_v)
@@ -1909,7 +1915,7 @@ module modibm
 
      ! w lives on zh(k), so its control volume is dzh(k) thick; u and v live on zf(k) (dzf(k)).
      lwgrid = (alignment(dir) == 3)
-     ! the stability-corrected wall function (wfuno): iwallmom = 2, and the facets of iwallmom = 4
+     ! the stability-corrected wall function (Uno et al. 1995): iwallmom = 2, and the facets of iwallmom = 4
      ! steeper than mo_maxslope when the facet temperature is known (iwalltemp = 2); with
      ! iwalltemp = 1 those stay neutral, as master turns iwallmom = 2 into 3 there (modstartup)
      lstab = (iwallmom == 2) .or. ((iwallmom == iwallmom_mo) .and. (iwalltemp == 2))
@@ -2186,7 +2192,7 @@ module modibm
              ! substep (same u0, thl0); the others are updated here.
              if (.not. lmocsec(sec)) call mo_section_tskin(bound_info_c, sec, fac, Tair, qtair, utan, dist, .true.)
              hflux = -bound_info_c%mo_wthl(sec)
-             ! cth: the Monin-Obukhov Cs; htc = flux / (|utan| dT) as for wfuno, = Cs max(|U|, 0.1)/|utan|,
+             ! cth: the Monin-Obukhov Cs; htc = flux / (|utan| dT) as for the wall function, = Cs max(|U|, 0.1)/|utan|,
              ! with |utan| floored as U (so htc = Cs below the wind floor)
              cth = bound_info_c%mo_cs(sec)
              htc = bound_info_c%mo_csu(sec) / max(abs(utan), min_horv)
@@ -2713,125 +2719,6 @@ module modibm
                      (1 - cveg)* (qtair - qwall * hurel) / (resa + ress))
 
    end function moist_flux
-
-
-   subroutine bottom
-     ! By Ivo Suter.
-      !kind of obsolete when road facets are being used
-      !vegetated floor not added (could simply be copied from vegetated horizontal facets)
-      use modwallfunctions, only:wfuno, wfmneutral
-      use modglobal, only:ib, ie, ih, jh, kb, kh, jb, je, nsv, &
-         dzf, dzfi, ltempeq, lmoist, BCbotT, BCbotq, BCbotm, BCbots, dzh2i, lfielddump
-      use modfields, only : u0,v0,e120,e12m,thl0,qt0,sv0,up,vp,thlp,qtp,svp,momfluxb,tfluxb,tau_x,tau_y,tau_z,thl_flux
-      use modsurfdata, only:wtsurf, wqsurf, thls, z0, z0h
-      use modsubgriddata, only:ekh
-      implicit none
-      integer :: i, j, m
-
-      e120(:, :, kb - 1) = e120(:, :, kb)
-      e12m(:, :, kb - 1) = e12m(:, :, kb)
-      ! wm(:, :, kb) = 0. ! SO moved to modboundary
-      ! w0(:, :, kb) = 0.
-
-      ! tau_*/thl_flux are per-substep stress/flux deltas consumed only by
-      ! fielddump; ibmwallfun accumulates into them after this reset. The
-      ! bottom wall functions modify the kb plane only, so the former 8
-      ! full-field snapshot/diff sweeps reduce to plane copies (#330).
-      if (lfielddump) then
-         tau_x = 0.
-         tau_y = 0.
-         tau_z = 0.
-         thl_flux = 0.
-         if (lbottom) then
-            tau_x(:,:,kb) = up(:,:,kb)
-            tau_y(:,:,kb) = vp(:,:,kb)
-            thl_flux(:,:,kb) = thlp(:,:,kb)
-         end if
-      end if
-
-      !if (.not.(libm)) then
-      if (lbottom) then
-      !momentum
-      if (BCbotm.eq.2) then
-      call wfuno(ih, jh, kh, up, vp, thlp, momfluxb, tfluxb, bcTfluxA, u0, v0, thl0, thls, z0, z0h, 91)
-      elseif (BCbotm.eq.3) then
-      call wfmneutral(ih, jh, kh, up, vp, momfluxb, u0, v0, z0, 91)
-      else
-      write(0, *) "ERROR: bottom boundary type for momentum undefined"
-      stop 1
-      end if
-
-
-      ! wtsurf, wqsurf (like wttop, wqtop, bctf*): prescribed fluxes, positive in -z (downward)
-      if (ltempeq) then
-         if (BCbotT.eq.1) then !neumann/fixed flux bc for temperature
-            do j = jb, je
-               do i = ib, ie
-                  thlp(i, j, kb) = thlp(i, j, kb) &
-                                   + ( &
-                                   0.5*(dzf(kb - 1)*ekh(i, j, kb) + dzf(kb)*ekh(i, j, kb - 1)) &
-                                   *(thl0(i, j, kb) - thl0(i, j, kb - 1)) &
-                                   *dzh2i(kb) &
-                                   - wtsurf &
-                                   )*dzfi(kb)
-               end do
-            end do
-         else if (BCbotT.eq.2) then !wall function bc for temperature (fixed temperature)
-            call wfuno(ih, jh, kh, up, vp, thlp, momfluxb, tfluxb, bcTfluxA, u0, v0, thl0, thls, z0, z0h, 92)
-         else
-         write(0, *) "ERROR: bottom boundary type for temperature undefined"
-         stop 1
-         end if
-      end if ! ltempeq
-
-      if (lmoist) then
-         if (BCbotq.eq.1) then !neumann/fixed flux bc for moisture
-            do j = jb, je
-               do i = ib, ie
-                  qtp(i, j, kb) = qtp(i, j, kb) + ( &
-                                  0.5*(dzf(kb - 1)*ekh(i, j, kb) + dzf(kb)*ekh(i, j, kb - 1)) &
-                                  *(qt0(i, j, kb) - qt0(i, j, kb - 1)) &
-                                  *dzh2i(kb) &
-                                  - wqsurf &
-                                  )*dzfi(kb)
-               end do
-            end do
-         else
-          write(0, *) "ERROR: bottom boundary type for moisture undefined"
-          stop 1
-         end if !
-      end if !lmoist
-
-      if (nsv>0) then
-         if (BCbots.eq.1) then !neumann/fixed flux bc for moisture
-            do j = jb, je
-               do i = ib, ie
-                  do m = 1, nsv
-                      svp(i, j, kb, m) = svp(i, j, kb, m) + ( &
-                                      0.5*(dzf(kb - 1)*ekh(i, j, kb) + dzf(kb)*ekh(i, j, kb - 1)) &
-                                     *(sv0(i, j, kb, m) - sv0(i, j, kb - 1, m)) &
-                                     *dzh2i(kb) &
-                                     + 0. &
-                                     )*dzfi(kb)
-                  end do
-               end do
-            end do
-         else
-          write(0, *) "ERROR: bottom boundary type for scalars undefined"
-          stop 1
-         end if !
-      end if
-
-      end if
-
-      if (lfielddump .and. lbottom) then
-         tau_x(:,:,kb) = up(:,:,kb) - tau_x(:,:,kb)
-         tau_y(:,:,kb) = vp(:,:,kb) - tau_y(:,:,kb)
-         thl_flux(:,:,kb) = thlp(:,:,kb) - thl_flux(:,:,kb)
-      end if
-
-      return
-   end subroutine bottom
 
 
    subroutine createmasks

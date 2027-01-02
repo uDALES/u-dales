@@ -15,8 +15,6 @@ lmoist       = .true.
 /
 
 &BC
-thls         = 300.
-qts          = 0.01
 /
 
 &OUTPUT

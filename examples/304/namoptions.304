@@ -71,13 +71,11 @@ nfctsecs_u   = 9216
 nfctsecs_v   = 9216
 nfctsecs_w   = 0
 nfctsecs_c   = 9216
-lbottom      = .false.
 iwallmom     = 4            ! Monin-Obukhov on the floor facet
 iwalltemp    = 2            ! from the facet temperature (Tfacinit.inp.304, 302 K; fixed: lEB off) = DALES isurf 2
 /
 
 &BC
-thls         = 302.         ! not read here (base state: prof.inp and ps); the facet temperature, as DALES thls
 /
 
 &ENERGYBALANCE

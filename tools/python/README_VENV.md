@@ -30,7 +30,7 @@ Then activate and use:
 
 ```bash
 source tools/python/.venv/bin/activate
-./tools/write_inputs.sh -p examples/999
+./tools/write_inputs.sh -p examples/001
 deactivate
 ```
 
@@ -54,7 +54,7 @@ Then activate and use:
 ```powershell
 tools\python\.venv\Scripts\Activate.ps1
 $env:PREPROC_NCPU = "8"
-python tools\write_inputs.py examples\999
+python tools\write_inputs.py examples\001
 deactivate
 ```
 

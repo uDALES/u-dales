@@ -528,7 +528,7 @@
       real function facet_saturation_humidity(n)
          use modthermodynamics, only : saturation_humidity
          use modfields, only : presf
-         use modsurfdata, only : ps
+         use modbasestate, only : ps
          implicit none
          integer, intent(in) :: n
          real :: pressure

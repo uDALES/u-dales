@@ -2,8 +2,9 @@
 
 Solver tests for the moist thermodynamics, Monin-Obukhov (MO) facet surface and
 parametrised radiation. Each test writes a small flat case (16 x 16 x 64,
-`thermo_case.py`), runs `u-dales` and compares the netCDF output with an
-independent Python reference. Output is single precision, so tolerances allow
+`thermo_case.py`; the floor is one horizontal facet, by default with the neutral wall
+function and no heat or moisture flux), runs `u-dales` and compares the netCDF output
+with an independent Python reference. Output is single precision, so tolerances allow
 float32 rounding.
 
 Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
@@ -20,19 +21,21 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
 
 ## Test classes
 
-- `TestInitChecks`: a run with `thls` and `qts` unset starts (they do not enter the
-  thermodynamics); the flat bottom with a temperature wall function (`BCbotT = 2`) and
-  `thls` unset aborts; a dry case without `qts` runs. Reference: the documented start-up checks.
+- `TestInitChecks`: the keys removed with the flat-surface scheme and the inlet generator
+  (`thls`, `qts`, `z0`, `z0h`, `wtsurf`, `wqsurf`, `wsvsurfdum`, `BCbot*`, `lbottom`; `di`,
+  `dti`, `linletRA`, `lstoreplane`, `lreadminl`, `lfixinlet`, `lfixutauin`, `lwallfunc`), one
+  per run: the run stops and names the key and its group. Controls: the same case without
+  such a key runs, as does a dry case, and a key of the same name in a group the solver does
+  not read is left alone. Reference: the documented start-up check.
 - `TestBaseState`: the hydrostatic base state from `prof.inp` and `ps`
   (`docs/udales-base-state.md`; #299, #302). In-solver `runmode = 1014`
   (`tests.f90:tests_basestate`): the closed form of a uniform column, the running sums of a
   stratified one, the column of `thermodynamics` against the base state with and without
   two solid levels on the floor (tolerance 1e-12), `ps` and the first pressure step under
-  warmer air. A cloudy column run with `thls`, `qts` at two far-apart settings and unset:
-  restart files identical to the byte. A floor raised by two cells (STL plane through the
+  warmer air. A floor raised by two cells (STL plane through the
   Python IBM preprocessing) against the same column on a floor at the domain bottom with
   two levels fewer and the same `ps`: `exnf`, `rhof`, `thl`, `ql` of the fluid levels agree.
-- `TestSurfaceSign`: a positive `wtsurf`/`wqsurf` is a downward flux (decision D1).
+- `TestSurfaceSign`: a positive floor flux `bctfz`/`bcqfz` is a downward flux (decision D1).
   Reference: sign of the resulting surface-layer tendency.
 - `TestMO`: the Monin-Obukhov facet surface (`iwallmom = 4`) on a flat facet floor
   (`udprep.flat_floor`) in a laminar homogeneous column: `ustar` and the Obukhov length in an
@@ -56,7 +59,7 @@ Run: `python tests/integration/thermo/test_thermo.py -v [TestClass]`.
   derivation in the class docstring); `iwallmoist = 2` on the green floor (`wq = -moist_flux` with
   `resa = 1/(Cs U)`, `qts = qt + wq/(Cs U)`); a 60 degree facet runs the `iwallmom = 2` wall function
   bit for bit (and differs from the neutral one); the slope split (20 degree facet MO, 60 degree facet
-  wfuno); `lEB` (the facEB `hf` is `-rhof(kb) cp wtheta`, the next MO step uses the EB facet temperature);
+  the `iwallmom = 2` wall function); `lEB` (the facEB `hf` is `-rhof(kb) cp wtheta`, the next MO step uses the EB facet temperature);
   the ridge on 1 and 2 ranks (rtol 1e-6, skips without `gfortran`); the start-up checks of `iwalltemp`/`iwallmoist`;
   a stable facet (2 K colder: L > 0, downward flux, same identities); the first-level `dthvdz(kb)` from the facet-temperature
   state (unstable and stable, rtol 1e-3); and with `lEB` and `iwallmoist = 2` the facEB `ef` is `-rhof(kb) rlv wq`.

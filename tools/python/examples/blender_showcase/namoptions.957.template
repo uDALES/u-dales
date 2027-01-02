@@ -45,9 +45,6 @@ BCym         = 1
 BCxs         = 2
 BCys         = 2
 BCtopm       = 3
-BCbotm       = 3
-z0           = 0.02
-z0h          = 0.00035
 BCzp         = 1
 /
 
@@ -56,22 +53,8 @@ lvreman      = .true.
 /
 
 &WALLS
-lbottom      = .true.
 lwritefac    = .true.
 dtfac        = 0.125
-  nfcts = 147016
-  nsolpts_u = 2393766
-  nsolpts_v = 2399187
-  nsolpts_w = 2419598
-  nsolpts_c = 2397663
-  nbndpts_u = 272586
-  nbndpts_v = 274280
-  nbndpts_w = 272170
-  nbndpts_c = 273387
-  nfctsecs_u = 729642
-  nfctsecs_v = 710601
-  nfctsecs_w = 897621
-  nfctsecs_c = 861257
 /
 
 &SCALARS
@@ -110,7 +93,7 @@ lzstretch    = .true.
 lstretchexp  = .true.
 dzlin        = 0.25
 hlin         = 36.
-stl_ground   = .false.
+stl_ground   = .true.
 diag_neighbs = .true.
 stl_file     = 'geom.957.STL'
 gen_geom     = .false.

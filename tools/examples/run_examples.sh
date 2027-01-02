@@ -30,7 +30,7 @@
 # taken from nprocx*nprocy in its namoptions file.
 #
 # uDALES runs one MPI rank per CPU and never oversubscribes (see
-# tools/mpi_env.sh): cases 001 and 999 use 8 ranks and the others 4, so the
+# tools/mpi_env.sh): case 001 uses 8 ranks and the others 4, so the
 # full sweep needs 8 CPUs. On a machine with 4 CPUs pass the 4-rank cases
 # explicitly, e.g. ./tools/examples/run_examples.sh 002 101 102 201 949 950.
 
